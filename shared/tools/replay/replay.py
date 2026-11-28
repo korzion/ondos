@@ -29,6 +29,7 @@ from shared.interfaces import validate_file
 
 NEVER_REPLAYED_PREFIXES = ("cs/variables/", "sys/online/")
 NEVER_REPLAYED = {T.GAME_STATE, T.CS_COMMAND, T.VISION_IMAGE}
+RECORDING_EXTENSION = ".jsonl"  # IF-09: <game_id>.jsonl
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -185,6 +186,18 @@ class Replayer:
             self.bus.close()
 
 
+def recording_path(recordings: Path, name) -> Path | None:
+    """The file in the recordings folder that cs/command replay names, or None if the name is not a
+    plain recording file name. The same rule as the Control Station's file list: no folder part, not
+    hidden, ends with .jsonl. "/", "\\" and ":" (a Windows drive) are refused on every OS, so a name
+    is checked the same way on Windows and Linux."""
+    if not isinstance(name, str) or any(c in name for c in "/\\:"):
+        return None
+    if Path(name).name != name or name.startswith(".") or not name.endswith(RECORDING_EXTENSION):
+        return None
+    return recordings / name
+
+
 def listen(recordings: Path, host: str, port: int) -> None:
     """Wait for cs/command replay from the Control Station and play the file."""
     import paho.mqtt.client as mqtt
@@ -201,7 +214,11 @@ def listen(recordings: Path, host: str, port: int) -> None:
         current = state["replayer"]
         if current is not None and not current.is_finished():
             return  # one replay at a time
-        r = Replayer(recordings / msg["file"], msg["speed"], host, port)
+        path = recording_path(recordings, msg.get("file"))
+        if path is None:
+            print(f"refused cs/command replay: not a recording file name: {msg.get('file')!r}")
+            return
+        r = Replayer(path, msg["speed"], host, port)
         state["replayer"] = r
         threading.Thread(target=r.run, daemon=True).start()
 
