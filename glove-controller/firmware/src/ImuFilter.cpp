@@ -24,11 +24,44 @@ bool ImuFilter::readRegisters(uint8_t start_reg, uint8_t* buf, uint8_t len) {
   return true;
 }
 
+bool ImuFilter::readRawSample(RawSample& out) {
+  uint8_t raw[RAW_PACKET_LEN];
+  if (!readRegisters(REG_ACCEL_XOUT_H, raw, RAW_PACKET_LEN)) {
+    return false;
+  }
+
+  const int16_t ax_raw = static_cast<int16_t>((raw[0] << 8) | raw[1]);
+  const int16_t ay_raw = static_cast<int16_t>((raw[2] << 8) | raw[3]);
+  const int16_t az_raw = static_cast<int16_t>((raw[4] << 8) | raw[5]);
+  const int16_t gx_raw = static_cast<int16_t>((raw[8] << 8) | raw[9]);
+  const int16_t gy_raw = static_cast<int16_t>((raw[10] << 8) | raw[11]);
+  const int16_t gz_raw = static_cast<int16_t>((raw[12] << 8) | raw[13]);
+
+  if (ax_raw == 0 && ay_raw == 0 && az_raw == 0) {
+    return false;
+  }
+
+  out.ax_g = ax_raw / ACCEL_LSB_PER_G;
+  out.ay_g = ay_raw / ACCEL_LSB_PER_G;
+  out.az_g = az_raw / ACCEL_LSB_PER_G;
+  out.gx_deg_s = gx_raw / GYRO_LSB_PER_DEG_S;
+  out.gy_deg_s = gy_raw / GYRO_LSB_PER_DEG_S;
+  out.gz_deg_s = gz_raw / GYRO_LSB_PER_DEG_S;
+  return true;
+}
+
+float ImuFilter::clampTiltDeg(float deg) {
+  if (deg > MAX_TILT_DEG) return MAX_TILT_DEG;
+  if (deg < -MAX_TILT_DEG) return -MAX_TILT_DEG;
+  return deg;
+}
+
 bool ImuFilter::begin(int sda_pin, int scl_pin, uint8_t addr) {
   addr_ = addr;
   initialized_ = false;
   has_valid_read_ = false;
   fault_ = true;
+  calibrating_ = false;
   sample_.is_calibrated = false;
 
   Wire.begin(sda_pin, scl_pin);
@@ -49,11 +82,73 @@ bool ImuFilter::begin(int sda_pin, int scl_pin, uint8_t addr) {
     return false;
   }
 
+  if (who_am_i == WHO_AM_I_MPU6500) {
+    if (!writeRegister(REG_ACCEL_CONFIG2, ACCEL_DLPF_CFG_41HZ)) {
+      return false;
+    }
+  }
+
   initialized_ = true;
   fault_ = false;
   consecutive_errors_ = 0;
   last_read_us_ = micros();
   return true;
+}
+
+void ImuFilter::setFilterStrength(float alpha) {
+  if (!std::isfinite(alpha)) return;
+  if (alpha < MIN_ALPHA) alpha = MIN_ALPHA;
+  if (alpha > MAX_ALPHA) alpha = MAX_ALPHA;
+  alpha_ = alpha;
+}
+
+void ImuFilter::startCalibration(uint16_t samples) {
+  if (!initialized_ || samples == 0) return;
+  calibrating_ = true;
+  cal_target_samples_ = samples;
+  cal_valid_samples_ = 0;
+  cal_sum_x_deg_ = 0.0;
+  cal_sum_y_deg_ = 0.0;
+  cal_sum_gx_deg_s_ = 0.0;
+  cal_sum_gy_deg_s_ = 0.0;
+  cal_sum_gz_deg_s_ = 0.0;
+  sample_.is_calibrated = false;
+}
+
+void ImuFilter::stepCalibration(const RawSample& raw) {
+  const float gyro_mag_deg_s = std::sqrt(raw.gx_deg_s * raw.gx_deg_s +
+                                         raw.gy_deg_s * raw.gy_deg_s +
+                                         raw.gz_deg_s * raw.gz_deg_s);
+  if (gyro_mag_deg_s > STILL_GYRO_MAX_DEG_S) {
+    // Hand is moving; wait until still before accepting a window of samples
+    cal_valid_samples_ = 0;
+    cal_sum_x_deg_ = 0.0;
+    cal_sum_y_deg_ = 0.0;
+    cal_sum_gx_deg_s_ = 0.0;
+    cal_sum_gy_deg_s_ = 0.0;
+    cal_sum_gz_deg_s_ = 0.0;
+    return;
+  }
+
+  cal_sum_x_deg_ += SIGN_X * (std::atan2(-raw.ax_g, raw.az_g) * RAD_TO_DEG_F);
+  cal_sum_y_deg_ += SIGN_Y * (std::atan2(-raw.ay_g, raw.az_g) * RAD_TO_DEG_F);
+  cal_sum_gx_deg_s_ += raw.gx_deg_s;
+  cal_sum_gy_deg_s_ += raw.gy_deg_s;
+  cal_sum_gz_deg_s_ += raw.gz_deg_s;
+  ++cal_valid_samples_;
+
+  if (cal_valid_samples_ >= cal_target_samples_) {
+    offset_x_deg_ = static_cast<float>(cal_sum_x_deg_ / cal_valid_samples_);
+    offset_y_deg_ = static_cast<float>(cal_sum_y_deg_ / cal_valid_samples_);
+    gyro_bias_x_deg_s_ = static_cast<float>(cal_sum_gx_deg_s_ / cal_valid_samples_);
+    gyro_bias_y_deg_s_ = static_cast<float>(cal_sum_gy_deg_s_ / cal_valid_samples_);
+    gyro_bias_z_deg_s_ = static_cast<float>(cal_sum_gz_deg_s_ / cal_valid_samples_);
+    sample_.hand_tilt_x_deg = 0.0f;
+    sample_.hand_tilt_y_deg = 0.0f;
+    sample_.is_calibrated = true;
+    has_valid_read_ = true;
+    calibrating_ = false;
+  }
 }
 
 bool ImuFilter::update() {
@@ -62,8 +157,8 @@ bool ImuFilter::update() {
     return false;
   }
 
-  uint8_t raw[RAW_PACKET_LEN];
-  if (!readRegisters(REG_ACCEL_XOUT_H, raw, RAW_PACKET_LEN)) {
+  RawSample raw{};
+  if (!readRawSample(raw)) {
     if (++consecutive_errors_ >= MAX_ERRORS) {
       fault_ = true;
     }
@@ -73,29 +168,17 @@ bool ImuFilter::update() {
   consecutive_errors_ = 0;
   fault_ = false;
 
-  const int16_t ax_raw = static_cast<int16_t>((raw[0] << 8) | raw[1]);
-  const int16_t ay_raw = static_cast<int16_t>((raw[2] << 8) | raw[3]);
-  const int16_t az_raw = static_cast<int16_t>((raw[4] << 8) | raw[5]);
-  const int16_t gx_raw = static_cast<int16_t>((raw[8] << 8) | raw[9]);
-  const int16_t gy_raw = static_cast<int16_t>((raw[10] << 8) | raw[11]);
-  const int16_t gz_raw = static_cast<int16_t>((raw[12] << 8) | raw[13]);
-
-  if (ax_raw == 0 && ay_raw == 0 && az_raw == 0) {
-    fault_ = true;
-    return false;
+  if (calibrating_) {
+    stepCalibration(raw);
   }
 
-  const float ax_g = ax_raw / ACCEL_LSB_PER_G;
-  const float ay_g = ay_raw / ACCEL_LSB_PER_G;
-  const float az_g = az_raw / ACCEL_LSB_PER_G;
+  const float gx_deg_s = raw.gx_deg_s - gyro_bias_x_deg_s_;
+  const float gy_deg_s = raw.gy_deg_s - gyro_bias_y_deg_s_;
+  const float gz_deg_s = raw.gz_deg_s - gyro_bias_z_deg_s_;
 
-  const float gx_deg_s = (gx_raw / GYRO_LSB_PER_DEG_S) - gyro_bias_x_deg_s_;
-  const float gy_deg_s = (gy_raw / GYRO_LSB_PER_DEG_S) - gyro_bias_y_deg_s_;
-  const float gz_deg_s = (gz_raw / GYRO_LSB_PER_DEG_S) - gyro_bias_z_deg_s_;
-
-  sample_.ax_m_s2 = ax_g * GRAVITY_M_S2;
-  sample_.ay_m_s2 = ay_g * GRAVITY_M_S2;
-  sample_.az_m_s2 = az_g * GRAVITY_M_S2;
+  sample_.ax_m_s2 = raw.ax_g * GRAVITY_M_S2;
+  sample_.ay_m_s2 = raw.ay_g * GRAVITY_M_S2;
+  sample_.az_m_s2 = raw.az_g * GRAVITY_M_S2;
   sample_.gx_deg_s = gx_deg_s;
   sample_.gy_deg_s = gy_deg_s;
   sample_.gz_deg_s = gz_deg_s;
@@ -108,12 +191,12 @@ bool ImuFilter::update() {
   }
 
   // Board frame (D4): +x edge down gives ax_g < 0, so use atan2(-ax_g, az_g)
-  const float accel_x_deg = SIGN_X * (std::atan2(-ax_g, az_g) * RAD_TO_DEG_F) - offset_x_deg_;
-  const float accel_y_deg = SIGN_Y * (std::atan2(-ay_g, az_g) * RAD_TO_DEG_F) - offset_y_deg_;
+  const float accel_x_deg = SIGN_X * (std::atan2(-raw.ax_g, raw.az_g) * RAD_TO_DEG_F) - offset_x_deg_;
+  const float accel_y_deg = SIGN_Y * (std::atan2(-raw.ay_g, raw.az_g) * RAD_TO_DEG_F) - offset_y_deg_;
 
   if (!has_valid_read_) {
-    sample_.hand_tilt_x_deg = accel_x_deg;
-    sample_.hand_tilt_y_deg = accel_y_deg;
+    sample_.hand_tilt_x_deg = clampTiltDeg(accel_x_deg);
+    sample_.hand_tilt_y_deg = clampTiltDeg(accel_y_deg);
     has_valid_read_ = true;
     return true;
   }
@@ -121,66 +204,24 @@ bool ImuFilter::update() {
   const float gyro_rate_x_deg_s = SIGN_X * gy_deg_s;
   const float gyro_rate_y_deg_s = -SIGN_Y * gx_deg_s;
 
-  sample_.hand_tilt_x_deg =
-      ALPHA * (sample_.hand_tilt_x_deg + gyro_rate_x_deg_s * dt_s) + (1.0f - ALPHA) * accel_x_deg;
-  sample_.hand_tilt_y_deg =
-      ALPHA * (sample_.hand_tilt_y_deg + gyro_rate_y_deg_s * dt_s) + (1.0f - ALPHA) * accel_y_deg;
+  const float next_x_deg =
+      alpha_ * (sample_.hand_tilt_x_deg + gyro_rate_x_deg_s * dt_s) + (1.0f - alpha_) * accel_x_deg;
+  const float next_y_deg =
+      alpha_ * (sample_.hand_tilt_y_deg + gyro_rate_y_deg_s * dt_s) + (1.0f - alpha_) * accel_y_deg;
 
+  sample_.hand_tilt_x_deg = clampTiltDeg(next_x_deg);
+  sample_.hand_tilt_y_deg = clampTiltDeg(next_y_deg);
   return true;
 }
 
-bool ImuFilter::calibrate(uint16_t samples) {
-  if (!initialized_ || samples == 0) return false;
-
-  double sum_x_deg = 0.0;
-  double sum_y_deg = 0.0;
-  double sum_gx_deg_s = 0.0;
-  double sum_gy_deg_s = 0.0;
-  double sum_gz_deg_s = 0.0;
-  uint16_t valid = 0;
-
-  for (uint16_t i = 0; i < samples; ++i) {
-    uint8_t raw[RAW_PACKET_LEN];
-    if (readRegisters(REG_ACCEL_XOUT_H, raw, RAW_PACKET_LEN)) {
-      const int16_t ax_raw = static_cast<int16_t>((raw[0] << 8) | raw[1]);
-      const int16_t ay_raw = static_cast<int16_t>((raw[2] << 8) | raw[3]);
-      const int16_t az_raw = static_cast<int16_t>((raw[4] << 8) | raw[5]);
-      const int16_t gx_raw = static_cast<int16_t>((raw[8] << 8) | raw[9]);
-      const int16_t gy_raw = static_cast<int16_t>((raw[10] << 8) | raw[11]);
-      const int16_t gz_raw = static_cast<int16_t>((raw[12] << 8) | raw[13]);
-
-      if (ax_raw != 0 || ay_raw != 0 || az_raw != 0) {
-        const float ax_g = ax_raw / ACCEL_LSB_PER_G;
-        const float ay_g = ay_raw / ACCEL_LSB_PER_G;
-        const float az_g = az_raw / ACCEL_LSB_PER_G;
-
-        sum_x_deg += SIGN_X * (std::atan2(-ax_g, az_g) * RAD_TO_DEG_F);
-        sum_y_deg += SIGN_Y * (std::atan2(-ay_g, az_g) * RAD_TO_DEG_F);
-        sum_gx_deg_s += gx_raw / GYRO_LSB_PER_DEG_S;
-        sum_gy_deg_s += gy_raw / GYRO_LSB_PER_DEG_S;
-        sum_gz_deg_s += gz_raw / GYRO_LSB_PER_DEG_S;
-        ++valid;
-      }
-    }
-    delay(CALIBRATE_SAMPLE_DELAY_MS);
+GloveImuSample ImuFilter::getSample() const {
+  if (fault_) {
+    GloveImuSample safe = sample_;
+    safe.hand_tilt_x_deg = 0.0f;
+    safe.hand_tilt_y_deg = 0.0f;
+    return safe;
   }
-
-  if (valid == 0 || valid < (samples / 2)) {
-    fault_ = true;
-    return false;
-  }
-
-  offset_x_deg_ = static_cast<float>(sum_x_deg / valid);
-  offset_y_deg_ = static_cast<float>(sum_y_deg / valid);
-  gyro_bias_x_deg_s_ = static_cast<float>(sum_gx_deg_s / valid);
-  gyro_bias_y_deg_s_ = static_cast<float>(sum_gy_deg_s / valid);
-  gyro_bias_z_deg_s_ = static_cast<float>(sum_gz_deg_s / valid);
-  sample_.hand_tilt_x_deg = 0.0f;
-  sample_.hand_tilt_y_deg = 0.0f;
-  sample_.is_calibrated = true;
-  has_valid_read_ = true;
-  last_read_us_ = micros();
-  return true;
+  return sample_;
 }
 
 }  // namespace ondos
