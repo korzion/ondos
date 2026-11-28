@@ -20,6 +20,38 @@ Sample recordings in `shared/samples/` are owned by E.
 
 The internal folder layout of this module is decided by the module team.
 
+## Desktop app
+
+The Electron app: the main process is in `src/main/`, the UI in `src/renderer/`. The UI imports `shared/` from the repository root (`@shared/bus/bus`, `@shared/topics`, `@shared/mazes/mazes`), so both folders need their packages; otherwise typecheck and build fail with `mqtt` and `ajv` not found:
+
+```
+npm ci              # in the repository root: mqtt and ajv for shared/
+cd control-station
+npm ci              # Electron, electron-vite and electron-builder
+```
+
+Then, in `control-station/`:
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | starts the app with live reload |
+| `npm run typecheck` | checks the types of the app and GameManager without building |
+| `npm run build` | builds the app into `out/` |
+| `npm run dist:win` | Windows installer in `dist/` |
+| `npm run dist:linux` | Linux AppImage in `dist/` |
+
+The app connects to the broker over WebSocket at `ws://127.0.0.1:9001` (IF-03). Mosquitto opens that port only with the shared config:
+
+```
+mosquitto -c ../shared/bus/mosquitto.conf
+```
+
+On Ubuntu 24.04 the AppImage needs `sudo apt install libfuse2t64`, or run it with `--appimage-extract-and-run`.
+
+### Maze view
+
+The Start tab's right column shows the maze, north (+y) up: walls, the start cell, the exit marker (green), the path to the exit (yellow) and the ball (a grey ring when it is lost or older than 200 ms). A wall hit (`vision/event`) turns that wall red for 1 s. The path follows `plan/distance_map` from the `ball_cell` of `plan/route` with the shared maze helper (`shared/mazes/mazes.ts`), and is drawn only while the maze, the map and the route have the same `maze_id`, the route is younger than 300 ms and `vision/edit_state` is `clear` (a missing or stale edit state counts as not clear). "No path to the exit" is shown only for a route with status `no_path`. It redraws at 20 Hz while the Start tab is open (`maze_view_rate_hz` follows with the cs variables, #142).
+
 ## GameManager
 
 A Node.js background process in `game-manager/`, separate from the Electron app. Run `npm ci` once at the repository root (GameManager takes `mqtt`, `ajv` and `tsx` from there), then from this folder:
@@ -39,6 +71,18 @@ npm run recorder -- <broker-url> # another broker
 ```
 
 It writes one IF-09 JSONL file per game into `recordings/` in this folder by default. The recording folder and tail duration come from the Control Station variable spec and applied settings (`recording_folder` and `recording_tail_s`). The tail defaults to 2 seconds.
+
+## Replay
+
+The replay controls are on the Start tab (ReplayController). They list the files in `recordings/` in this folder, and the shared replay tool plays the chosen file. Start the tool once from this folder, with the Python venv active (it runs `python -m shared.tools.replay listen` from the repository root with the same folder):
+
+```
+npm run replay
+```
+
+The replay tool skips every topic whose real writer is online, so stop the fixture publisher before a replay. The publisher also has a script: `npm run fixture-publisher` (options after `--`, e.g. `npm run fixture-publisher -- --no-respond`).
+
+Then choose a file and a speed (0.5x, 1x, 2x) and press Play. Pause, Play (to continue) and Stop send `replay_pause`, `replay_resume` and `replay_stop`. While the replay runs, the top bar shows the "Replay" banner and the controls show the recorded state, mode, time, progress and result.
 
 ## Tests and Dec 4 demo
 
