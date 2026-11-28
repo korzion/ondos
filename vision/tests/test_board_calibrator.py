@@ -23,7 +23,9 @@ FRAME_HEIGHT_PX = 480
 PIXELS_PER_MM = 1.4
 MARKER_PIXEL_SIZE = 100
 WHITE = 255
-POINT_TOLERANCE_MM = 0.5
+POINT_TOLERANCE_MM = 0.2  # to_board_mm on a synthetic frame (the drawing itself is exact to about 0.03 mm)
+REPROJECTION_TOLERANCE_MM = 0.5  # corner detection on the small synthetic markers is good to about 0.3 px
+PIXEL_CENTRE_OFFSET = 0.5
 HEIGHT_TOLERANCE_MM = 15.0
 
 
@@ -50,8 +52,9 @@ def draw_frame(config: VisionConfig, board_to_pixel: np.ndarray, hidden_ids: tup
         if marker.marker_id in hidden_ids:
             continue
         image = cv2.aruco.generateImageMarker(dictionary, marker.marker_id, MARKER_PIXEL_SIZE)
+        # warpPerspective counts pixel centres: the marker image spans -0.5 .. MARKER_PIXEL_SIZE - 0.5
         source = np.array([[0, 0], [MARKER_PIXEL_SIZE, 0], [MARKER_PIXEL_SIZE, MARKER_PIXEL_SIZE],
-                           [0, MARKER_PIXEL_SIZE]], dtype=np.float32)
+                           [0, MARKER_PIXEL_SIZE]], dtype=np.float32) - PIXEL_CENTRE_OFFSET
         board = np.array([[marker.centre_x_mm - half_mm, marker.centre_y_mm + half_mm],
                           [marker.centre_x_mm + half_mm, marker.centre_y_mm + half_mm],
                           [marker.centre_x_mm + half_mm, marker.centre_y_mm - half_mm],
@@ -126,7 +129,7 @@ def test_markers_coming_back_restores_calibration(config):
 def test_calibrate_reports_a_small_error(config):
     calibrator = BoardCalibrator(config)
     error_mm, _ = calibrator.calibrate(draw_frame(config, board_to_pixel_matrix()))
-    assert error_mm < POINT_TOLERANCE_MM
+    assert error_mm < REPROJECTION_TOLERANCE_MM
     assert calibrator.reprojection_error_mm == error_mm
 
 
@@ -170,7 +173,7 @@ def test_marker_size_from_the_config_reaches_the_calibrator(config):
     frame = draw_frame(big_config, board_to_pixel_matrix())
     error_mm, _ = BoardCalibrator(big_config).calibrate(frame)
     wrong_error_mm, _ = BoardCalibrator(config).calibrate(frame)
-    assert error_mm < POINT_TOLERANCE_MM < wrong_error_mm
+    assert error_mm < REPROJECTION_TOLERANCE_MM < wrong_error_mm
 
 
 def test_main_builds_the_calibrator_from_the_config_argument(tmp_path, monkeypatch, config):
@@ -194,4 +197,38 @@ def test_main_builds_the_calibrator_from_the_config_argument(tmp_path, monkeypat
     other_config = load_vision_config(config_file)
     frame = draw_frame(other_config, board_to_pixel_matrix())
     error_mm, _ = created[0].calibrate(frame)
-    assert error_mm < POINT_TOLERANCE_MM
+    assert error_mm < REPROJECTION_TOLERANCE_MM
+
+
+def test_rectify_scale_is_constant_and_covers_the_whole_plate(config):
+    calibrator = BoardCalibrator(config)
+    assert calibrator.plate_size_mm == (config.plate_width_mm, config.plate_height_mm)
+    scale_x, scale_y = calibrator.rectified_px_per_mm((160, 120))
+    assert scale_x * config.plate_width_mm == pytest.approx(160)
+    assert scale_y * config.plate_height_mm == pytest.approx(120)
+
+
+def test_rectify_puts_board_points_where_the_layout_says(config):
+    """Column 0 = left edge (-x), row 0 = far edge (+y), constant px per mm over the whole plate."""
+    matrix = board_to_pixel_matrix()
+    frame = draw_frame(config, matrix)
+    calibrator = BoardCalibrator(config)
+    calibrator.update(frame)
+    width_mm, height_mm = calibrator.plate_size_mm
+    size_px = (400, 300)
+    scale_x, scale_y = calibrator.rectified_px_per_mm(size_px)
+    baseline = calibrator.rectify(frame, size_px)
+    assert baseline.shape == (size_px[1], size_px[0])
+    for x_mm, y_mm in [(0.0, 0.0), (40.0, 30.0), (-60.0, -20.0), (-90.0, 90.0)]:
+        u_px, v_px = pixel_of(matrix, x_mm, y_mm)
+        painted = frame.copy()
+        cv2.circle(painted, (round(u_px), round(v_px)), 3, WHITE, -1)
+        dot = cv2.absdiff(calibrator.rectify(painted, size_px), baseline)  # the markers are white in places too
+        row_px, column_px = np.unravel_index(np.argmax(cv2.GaussianBlur(dot, (5, 5), 0)), dot.shape)
+        assert (column_px + 0.5) / scale_x - width_mm / 2 == pytest.approx(x_mm, abs=3.0)
+        assert height_mm / 2 - (row_px + 0.5) / scale_y == pytest.approx(y_mm, abs=3.0)
+
+
+def test_rectify_needs_a_valid_homography(config):
+    with pytest.raises(NotCalibratedError):
+        BoardCalibrator(config).rectify(np.zeros((FRAME_HEIGHT_PX, FRAME_WIDTH_PX), np.uint8), (160, 120))
