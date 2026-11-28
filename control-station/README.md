@@ -74,7 +74,7 @@ It writes one IF-09 JSONL file per game into `recordings/` in this folder by def
 
 ## Station: the background programs in one terminal
 
-GameManager, the Recorder and the shared replay tool (`listen` mode, for the app's replay controls) run outside the app. Start the broker first, activate the Python venv (the replay tool is Python), then from this folder:
+GameManager, the Recorder and the shared replay tool (`listen` mode, for the app's replay controls) run outside the app. Run `npm ci` once at the repository root and once in this folder (`concurrently` comes from here). Start the broker first, activate the Python venv (the replay tool is Python), then from this folder:
 
 ```
 npm run station
@@ -86,7 +86,8 @@ npm run station
 - **Keep this terminal open during a game.** Closing it stops the programs, and so the recording too.
 - The app is started separately (`npm run dev` or the built app).
 - The same command works on Windows and Linux (E-R12).
-- The programs connect to the broker at start and stop if it is not there; start the broker first.
+- It always uses the local broker (`127.0.0.1:1883`); for another broker, start the three programs one by one (`npm run game-manager <broker-url>`, ...).
+- The programs connect to the broker at start and stop if it is not there; start the broker first. GameManager and the Recorder print "no broker", the replay tool a `ConnectionRefusedError`.
 
 ## Replay
 
