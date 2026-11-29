@@ -17,6 +17,8 @@ bool EspNowLink::begin(const uint8_t peer_mac[MAC_LEN]) {
 
   instance_ = this;
   if (esp_now_register_recv_cb(onDataRecv) != ESP_OK) {
+    esp_now_deinit();
+    instance_ = nullptr;
     return false;
   }
 
@@ -28,6 +30,8 @@ bool EspNowLink::begin(const uint8_t peer_mac[MAC_LEN]) {
 
     const esp_err_t add_err = esp_now_add_peer(&peer_info);
     if (add_err != ESP_OK && add_err != ESP_ERR_ESPNOW_EXIST) {
+      esp_now_deinit();
+      instance_ = nullptr;
       return false;
     }
   }
@@ -55,6 +59,7 @@ void EspNowLink::handleRecv(const uint8_t* src_mac, const uint8_t* data, int len
     portENTER_CRITICAL(&mux_);
     rx_game_info_ = pkt;
     rx_game_info_pending_ = true;
+    ++rx_game_info_count_;
     portEXIT_CRITICAL(&mux_);
   } else if (msg_type == espnow::MSG_HAPTIC && len == static_cast<int>(sizeof(espnow::Haptic))) {
     espnow::Haptic pkt{};
@@ -104,13 +109,14 @@ void EspNowLink::update(uint32_t now_ms, const GloveImuSample& imu_sample) {
     return;
   }
 
-  // Track GameInfo freshness in main-loop clock domain
-  bool has_new_game_info = false;
+  // Track GameInfo freshness via receive counter (independent of consumeGameInfo())
+  uint32_t rx_count = 0;
   portENTER_CRITICAL(&mux_);
-  has_new_game_info = rx_game_info_pending_;
+  rx_count = rx_game_info_count_;
   portEXIT_CRITICAL(&mux_);
 
-  if (has_new_game_info) {
+  if (rx_count != last_seen_game_info_count_) {
+    last_seen_game_info_count_ = rx_count;
     ever_received_game_info_ = true;
     last_game_info_ms_ = now_ms;
   }
@@ -121,11 +127,21 @@ void EspNowLink::update(uint32_t now_ms, const GloveImuSample& imu_sample) {
   }
   was_connected_ = connected_now;
 
-  // 50 Hz GloveData transmission
-  if (!has_sent_data_ || (now_ms - last_data_tx_ms_) >= GLOVE_DATA_PERIOD_MS) {
+  // 50 Hz GloveData transmission (drift-free += period with lag re-sync)
+  if (!has_sent_data_) {
     last_data_tx_ms_ = now_ms;
     has_sent_data_ = true;
     sendGloveData(imu_sample);
+  } else {
+    const uint32_t elapsed_ms = now_ms - last_data_tx_ms_;
+    if (elapsed_ms >= GLOVE_DATA_PERIOD_MS) {
+      if (elapsed_ms >= MAX_TX_LAG_MS) {
+        last_data_tx_ms_ = now_ms;
+      } else {
+        last_data_tx_ms_ += GLOVE_DATA_PERIOD_MS;
+      }
+      sendGloveData(imu_sample);
+    }
   }
 
   // 1 Hz and on-change GloveStatus transmission

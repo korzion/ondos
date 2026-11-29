@@ -13,12 +13,15 @@ namespace ondos {
 // ASSUMPTION (B.5): EspNowLink defers incoming GameInfo, Haptic, and 1 s
 // disconnect events via thread-safe consume*() methods so main.cpp can drive
 // HapticController from loop() instead of inside the Wi-Fi receive callback.
+// ASSUMPTION (B-R4 / B-T3): No disconnect event fires at boot if the platform
+// has never been seen yet (was_connected_ starts false).
 // ASSUMPTION (Single-task): begin(), update(), setStatus(), and consume*()
 // are called from the main Arduino loop task; only onDataRecv runs in Wi-Fi context.
 class EspNowLink {
  public:
   static constexpr uint8_t MAC_LEN = 6;
-  static constexpr uint32_t GLOVE_DATA_PERIOD_MS = 20;    // 50 Hz (IF-01)
+  static constexpr uint32_t GLOVE_DATA_PERIOD_MS = 20;      // 50 Hz (IF-01)
+  static constexpr uint32_t MAX_TX_LAG_MS = 40;             // Re-sync if >= 2 periods behind
   static constexpr uint32_t GLOVE_STATUS_PERIOD_MS = 1000;  // 1 Hz (IF-01)
   static constexpr uint8_t MAX_BATTERY_PCT = 100;
 
@@ -61,14 +64,16 @@ class EspNowLink {
   bool has_sent_status_ = false;
 
   // Protected by mux_ between Wi-Fi recv callback and loop()
-  mutable portMUX_TYPE mux_ = portMUX_INITIALIZER_UNLOCKED;
+  portMUX_TYPE mux_ = portMUX_INITIALIZER_UNLOCKED;
   espnow::GameInfo rx_game_info_{};
   bool rx_game_info_pending_ = false;
+  uint32_t rx_game_info_count_ = 0;
   espnow::Haptic rx_haptic_{};
   bool rx_haptic_pending_ = false;
 
   // Main-loop connection tracking
   espnow::GameInfo last_game_info_{};
+  uint32_t last_seen_game_info_count_ = 0;
   bool ever_received_game_info_ = false;
   uint32_t last_game_info_ms_ = 0;
   bool was_connected_ = false;

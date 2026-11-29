@@ -62,6 +62,7 @@ bool ImuFilter::begin(int sda_pin, int scl_pin, uint8_t addr) {
   has_valid_read_ = false;
   fault_ = true;
   calibrating_ = false;
+  last_cal_succeeded_ = false;
   sample_.is_calibrated = false;
 
   Wire.begin(sda_pin, scl_pin);
@@ -117,6 +118,7 @@ void ImuFilter::resetCalibrationSums() {
 void ImuFilter::startCalibration(uint16_t samples) {
   if (!initialized_ || samples == 0) return;
   calibrating_ = true;
+  last_cal_succeeded_ = false;
   cal_start_ms_ = millis();
   cal_target_samples_ = samples;
   resetCalibrationSums();
@@ -125,6 +127,7 @@ void ImuFilter::startCalibration(uint16_t samples) {
 void ImuFilter::stepCalibration(const RawSample& raw) {
   if ((millis() - cal_start_ms_) >= CALIBRATION_TIMEOUT_MS) {
     calibrating_ = false;
+    last_cal_succeeded_ = false;
     return;
   }
 
@@ -159,6 +162,7 @@ void ImuFilter::stepCalibration(const RawSample& raw) {
     sample_.hand_tilt_x_deg = 0.0f;
     sample_.hand_tilt_y_deg = 0.0f;
     sample_.is_calibrated = true;
+    last_cal_succeeded_ = true;
     has_valid_read_ = true;
     calibrating_ = false;
   }
