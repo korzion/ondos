@@ -18,13 +18,19 @@ if str(REPO_ROOT) not in sys.path:
 if str(MODULE_DIR) not in sys.path:
     sys.path.insert(0, str(MODULE_DIR))
 
-from ai.common.action_scaling import to_target_tilt_deg  # noqa: E402
 from ai.model_metadata import ModelLoadError  # noqa: E402
 from ai.model_versions import DEFAULT_MODELS_DIR, list_model_versions  # noqa: E402
 from output_shaper import OutputShaper  # noqa: E402
 from pid_controller import PIDController  # noqa: E402
 from shared import topics as T  # noqa: E402
 from shared.bus import now_s as _default_clock_s  # noqa: E402
+
+try:
+    from ai.common.action_scaling import to_target_tilt_deg as _to_target_tilt_deg  # noqa: E402
+    _SCALING_IMPORT_ERROR: str | None = None
+except ImportError as exc:
+    _to_target_tilt_deg = None
+    _SCALING_IMPORT_ERROR = str(exc)
 
 try:
     from ai.ai_controller import AIController as _AIController  # noqa: E402
@@ -562,11 +568,13 @@ class AutoControllerApp:
         maze_id: str,
         max_tilt_deg: float,
     ) -> None:
+        if _to_target_tilt_deg is None:
+            raise RuntimeError(f"action_scaling unavailable: {_SCALING_IMPORT_ERROR}")
         obs = self._ai_controller.observation_builder.build(
             ball, plat, self._previous_action, route["target_points_mm"]
         )
         raw_action = self._ai_controller.act(obs)
-        scaled = to_target_tilt_deg(raw_action, max_tilt_deg, self._ai_settings["tilt_scale_pct"])
+        scaled = _to_target_tilt_deg(raw_action, max_tilt_deg, self._ai_settings["tilt_scale_pct"])
         tilt_x_deg, tilt_y_deg = self._ai_shaper.shape(
             scaled,
             {

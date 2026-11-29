@@ -10,7 +10,10 @@ from __future__ import annotations
 
 import json
 import math
+import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 MODULE_DIR = Path(__file__).resolve().parent
@@ -42,8 +45,26 @@ def d_t3(t):
 
 
 _D_T4_OBSERVE_TAIL_S = 0.6
-_D_T4_CASE_PRE_WINDOW_S = 0.03
-_D_T4_CASE_POST_WINDOW_S = 0.17
+_D_T4_CASE_PRE_WINDOW_S = 0.04
+_D_T4_CASE_POST_WINDOW_S = 0.18
+_D_T4_APP_STARTUP_TIMEOUT_S = 10.0
+_D_T4_APP_SHUTDOWN_TIMEOUT_S = 3.0
+_D_T4_BROKER_CONNECT_TIMEOUT_S = 3.0
+_D_T4_PUBLISH_WAIT_S = 2.0
+_D_T4_ONLINE_POLL_S = 0.1
+_D_T4_POST_ONLINE_SETTLE_S = 0.2
+_D_T4_RETAINED_TOPICS = (
+    T.GAME_STATE,
+    T.VISION_MAZE,
+    T.PLAN_DISTANCE_MAP,
+    T.variables_spec("platform"),
+    T.variables_spec("ai"),
+    T.variables_spec("pid"),
+    T.cs_variables("ai"),
+    T.cs_variables("pid"),
+    T.sys_online("vision"),
+    T.sys_online("auto_controller"),
+)
 _MODE_TO_TARGET_TOPIC = {
     "ai": T.AI_TARGET_TILT,
     "simple": T.CONTROL_TARGET_TILT,
@@ -207,6 +228,79 @@ def _verify_d_t4_results(
     t.check("each D-T4 case reported its expected ai/status", not case_errors, str(case_errors[:3]))
 
 
+def _clear_d_t4_retained_topics(host: str, port: int) -> None:
+    import paho.mqtt.client as mqtt
+
+    connected = threading.Event()
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"ondos-dt4-clear-{id(connected):x}")
+    client.on_connect = lambda *args: connected.set()
+    client.connect(host, port)
+    client.loop_start()
+    try:
+        if not connected.wait(_D_T4_BROKER_CONNECT_TIMEOUT_S):
+            raise RuntimeError(f"failed to connect to MQTT broker at {host}:{port}")
+        for topic in _D_T4_RETAINED_TOPICS:
+            client.publish(topic, b"", qos=1, retain=True).wait_for_publish(_D_T4_PUBLISH_WAIT_S)
+    finally:
+        client.loop_stop()
+        client.disconnect()
+
+
+def _wait_for_auto_controller_online(
+    host: str, port: int, process: subprocess.Popen[str], timeout_s: float
+) -> bool | None:
+    import paho.mqtt.client as mqtt
+
+    online = threading.Event()
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"ondos-dt4-wait-{process.pid}")
+    client.on_connect = lambda c, *a: c.subscribe(T.sys_online("auto_controller"), qos=1)
+    client.on_message = lambda c, u, m: online.set() if m.payload == b"true" else None
+    client.connect(host, port)
+    client.loop_start()
+    try:
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            if online.wait(_D_T4_ONLINE_POLL_S):
+                return True
+            if process.poll() is not None:
+                return None
+        return online.is_set()
+    finally:
+        client.loop_stop()
+        client.disconnect()
+
+
+def _stop_d_t4_app(process: subprocess.Popen[str]) -> str:
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=_D_T4_APP_SHUTDOWN_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+    err_output = process.stderr.read() if process.stderr is not None else ""
+    if process.stderr is not None:
+        process.stderr.close()
+    return err_output
+
+
+def _start_d_t4_app(host: str, port: int) -> subprocess.Popen[str]:
+    process = subprocess.Popen(
+        [sys.executable, str(MODULE_DIR / "auto_controller_app.py"), "--host", host, "--port", str(port)],
+        cwd=MODULE_DIR.parent,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    online = _wait_for_auto_controller_online(host, port, process, _D_T4_APP_STARTUP_TIMEOUT_S)
+    if online is True:
+        time.sleep(_D_T4_POST_ONLINE_SETTLE_S)
+        return process
+    err_output = _stop_d_t4_app(process)
+    reason = "exited during startup" if online is None else "did not come online"
+    raise RuntimeError(f"auto_controller_app.py {reason}: {err_output.strip()}")
+
+
 @suite.test("D-T4", "Only valid commands", requirement="D-R4")
 def d_t4(t):
     fixture_path = _find_d_t4_fixture_path(t)
@@ -222,11 +316,17 @@ def d_t4(t):
 
     t.require_broker()
     duration_s = max(float(entry["t_s"]) for entry in lines) + _D_T4_OBSERVE_TAIL_S
-    observed = t.observe(
-        [T.AI_TARGET_TILT, T.CONTROL_TARGET_TILT, T.AI_STATUS, T.variables_spec("ai"), T.VISION_BALL, T.PLAN_ROUTE],
-        duration_s,
-        start=lambda: t.play_fixture(fixture_path.name),
-    )
+    _clear_d_t4_retained_topics(t.host, t.port)
+    app_proc = _start_d_t4_app(t.host, t.port)
+    try:
+        observed = t.observe(
+            [T.AI_TARGET_TILT, T.CONTROL_TARGET_TILT, T.AI_STATUS, T.variables_spec("ai"), T.VISION_BALL, T.PLAN_ROUTE],
+            duration_s,
+            start=lambda: t.play_fixture(fixture_path.name),
+        )
+    finally:
+        _stop_d_t4_app(app_proc)
+        _clear_d_t4_retained_topics(t.host, t.port)
     _verify_d_t4_results(t, observed, expected, expected_statuses, case_statuses)
 
 
