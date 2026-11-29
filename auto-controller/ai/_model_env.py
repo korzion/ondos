@@ -41,13 +41,14 @@ class _ModelEnv(gymnasium.Env):
         self._previous_command_deg = NO_COMMAND_DEG
         # The ball is always seen in the first frame (SimulatedVision), so the first state has a route.
         self._last_observation = self._build_observation(state, info)
-        return self._last_observation, info
+        return self._last_observation, _with_controller_inputs(info, state, is_episode_start=True)
 
     def step(self, action: np.ndarray) -> tuple[dict, float, bool, bool, dict]:
         """Apply the model's action (-1...1 per axis) until the next camera frame."""
         command_deg = to_target_tilt_deg(action, self._train_env.config.max_tilt_deg, FULL_TILT_SCALE_PCT)
         state, reward, terminated, truncated, info = self._train_env.step(np.array(command_deg))
         self._previous_command_deg = command_deg
+        is_episode_start = False
         while not info["target_points_mm"] and not (terminated or truncated):
             # ASSUMPTION (#67): without a route (ball not visible) the AI Controller sends nothing and starts
             # again with the previous command (0, 0); the platform levels the plate after its command timeout.
@@ -55,9 +56,11 @@ class _ModelEnv(gymnasium.Env):
             state, level_reward, terminated, truncated, info = self._train_env.step(np.array(NO_COMMAND_DEG))
             reward += level_reward
             self._previous_command_deg = NO_COMMAND_DEG
+            is_episode_start = True
         if info["target_points_mm"]:
             self._last_observation = self._build_observation(state, info)
         # Otherwise the episode ended while the ball was not visible: the last observation is given again.
+        info = _with_controller_inputs(info, state, is_episode_start)
         return self._last_observation, reward, terminated, truncated, info
 
     def close(self) -> None:
@@ -68,3 +71,11 @@ class _ModelEnv(gymnasium.Env):
         """The model's observation for a raw state of TrainEnv and the route points of its info."""
         values = {key: float(state[key]) for key in STATE_KEYS}  # TrainEnv gives 0-d arrays
         return self._observation_builder.build(values, values, self._previous_command_deg, info["target_points_mm"])
+
+
+def _with_controller_inputs(info: dict, state: dict, is_episode_start: bool) -> dict:
+    """TrainEnv's info and what a controller that is not the model (the PID Controller) needs on the same
+    episodes: the ball as in vision/ball, and whether the controllers start again with this observation
+    (after a reset or after steps without a route)."""
+    ball = {key: float(state[key]) for key in BALL_POSITION_KEYS + VELOCITY_KEYS}
+    return {**info, "ball": ball, "is_episode_start": is_episode_start}

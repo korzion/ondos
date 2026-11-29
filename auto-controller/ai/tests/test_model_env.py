@@ -65,7 +65,7 @@ def test_reset_gives_the_observation_of_observation_builder():
     assert observation["tilt_y_deg"] == pytest.approx([-0.2])
     assert observation["target_tilt_x_deg"] == [0.0] and observation["target_tilt_y_deg"] == [0.0]
     assert observation["target_points_mm"] == pytest.approx(np.array([[0.25, 0.0], [0.25, 0.25], [0.25, 0.25]]))
-    assert returned_info is info
+    assert returned_info["target_points_mm"] == info["target_points_mm"]
 
 
 def test_reset_starts_train_env_on_one_of_the_mazes_with_the_seed():
@@ -91,7 +91,7 @@ def test_step_gives_train_env_the_action_in_degrees_and_shows_it_as_the_previous
     assert observation["target_tilt_y_deg"] == pytest.approx([-4.0 / 15.0])
     assert observation["vx_mm_s"] == pytest.approx([0.1])
     assert (reward, terminated, truncated) == (0.25, False, False)
-    assert info is route
+    assert info["target_points_mm"] == route["target_points_mm"]
 
 
 def test_without_a_route_the_plate_is_levelled_until_the_ball_is_seen_again():
@@ -109,7 +109,7 @@ def test_without_a_route_the_plate_is_levelled_until_the_ball_is_seen_again():
     assert observation["target_points_mm"][0] == pytest.approx([0.2, 0.0])
     # As at runtime after a ball that was not visible: the previous command is (0, 0) again.
     assert observation["target_tilt_x_deg"] == [0.0] and observation["target_tilt_y_deg"] == [0.0]
-    assert not terminated and not truncated and info is route
+    assert not terminated and not truncated and info["target_points_mm"] == route["target_points_mm"]
 
 
 @pytest.mark.parametrize("ending", [(True, False), (False, True)])  # (terminated, truncated)
@@ -126,6 +126,25 @@ def test_episode_that_ends_without_a_route_gives_the_last_observation_again(endi
     assert train_env.actions_deg == [[4.0, 0.0], [0.0, 0.0]]
     for key, value in first_observation.items():
         assert np.array_equal(observation[key], value)
+
+
+def test_info_has_the_ball_and_the_episode_start_for_the_pid_controller():
+    route, no_route = {"target_points_mm": [[25.0, 0.0]]}, {"target_points_mm": []}
+    start = raw_state(x_mm=10.0, y_mm=-20.0, vx_mm_s=50.0, vy_mm_s=-100.0)
+    train_env = ScriptedTrainEnv(reset_output=(start, route), step_outputs=[
+        (raw_state(x_mm=11.0), 0.0, False, False, route),
+        (raw_state(), 0.0, False, False, no_route),
+        (raw_state(x_mm=12.0), 0.0, False, False, route)])
+    env = model_env(train_env)
+    action = np.zeros(2, dtype=np.float32)
+    _, reset_info = env.reset(seed=1)
+    *_, step_info = env.step(action)
+    *_, info_after_no_route = env.step(action)
+    assert reset_info["ball"] == {"x_mm": 10.0, "y_mm": -20.0, "vx_mm_s": 50.0, "vy_mm_s": -100.0}
+    assert reset_info["is_episode_start"] is True
+    assert step_info["ball"]["x_mm"] == 11.0 and step_info["is_episode_start"] is False
+    # After steps without a route the controllers start again, as after a reset.
+    assert info_after_no_route["ball"]["x_mm"] == 12.0 and info_after_no_route["is_episode_start"] is True
 
 
 def test_close_frees_train_env():
