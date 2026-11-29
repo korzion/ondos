@@ -1249,10 +1249,10 @@ def check_twin_replay(t, log: list[dict], rows: list[dict], start_s: float, end_
     body = [row for row in rows[1:] if Replayer.is_replayable(row["topic"])]
     t.check("replay tool played the recording", replayer.sent == len(body),
             f"sent {replayer.sent} of {len(body)}, skipped {replayer.skipped}")
-    # The Twin logs a delay for every vision/ball and platform/state message it draws (not for the maze).
+    # The Twin logs the send time of every vision/ball and platform/state message it draws (not of the maze).
     expected = sum(row["topic"] in params["replay_rates_hz"] for row in body)
-    drawn = sum(len(line["delays_ms"]) for line in log
-                if "delays_ms" in line and start_s <= line["t_s"] <= end_s + params["tail_s"])
+    drawn = sum(len(line["sent_s"]) for line in log
+                if "sent_s" in line and start_s <= line["t_s"] <= end_s + params["tail_s"])
     fraction = drawn / expected
     t.check("Twin drew the replayed messages", fraction >= params["min_drawn_fraction"],
             f"{drawn} of {expected} ({fraction:.0%}), at least {params['min_drawn_fraction']:.0%}")
