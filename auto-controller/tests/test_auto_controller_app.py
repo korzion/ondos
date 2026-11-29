@@ -250,6 +250,11 @@ def test_variables_spec_clamping_and_deferred_model_version() -> None:
     assert app._pid.settings["pid_kd_deg_per_mm_s"] == 1.0
     assert app._pid.settings["pid_integral_limit_deg"] == 0.0
 
+    # Selecting "none" between games unloads the active AI model
+    bus.inject(T.cs_variables("ai"), {"model_version": "none"}, now[0])
+    assert app._ai_controller is None
+    assert app._ai_settings["model_version"] == "none"
+
 
 def test_status_transitions_and_vision_offline() -> None:
     now, bus, app = _setup_app(None)  # no AI model loaded
@@ -392,17 +397,20 @@ def test_d_t4_fixture_without_model_blocks_ai_and_reports_no_model() -> None:
     now, bus, app = _setup_app(None)
     bus.clear_published()
     d_t4_dir = MODULE_DIR / "fixtures/D-T4"
+    expected_data = json.loads((d_t4_dir / "expected.json").read_text(encoding="utf-8"))
     for line in (d_t4_dir / "input.jsonl").read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
         entry = json.loads(line)
         now[0] = 1000.0 + float(entry["t_s"])
         bus.inject(entry["topic"], entry["msg"], now[0])
+        if entry["topic"] == T.VISION_BALL:
+            app.tick()
 
     cmds = [(topic, msg["ball_seq"]) for topic, msg in bus.published if topic in (T.AI_TARGET_TILT, T.CONTROL_TARGET_TILT)]
-    statuses = [msg["status"] for topic, msg in bus.published if topic == T.AI_STATUS]
+    statuses = {msg["status"] for topic, msg in bus.published if topic == T.AI_STATUS}
     assert cmds == [(T.CONTROL_TARGET_TILT, 102), (T.CONTROL_TARGET_TILT, 115)]
-    assert "no_model" in statuses
+    assert set(expected_data["expected_statuses"]) | {"no_model"} <= statuses
 
 
 if __name__ == "__main__":

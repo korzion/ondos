@@ -19,9 +19,26 @@ if str(REPO_ROOT) not in sys.path:
 if str(MODULE_DIR) not in sys.path:
     sys.path.insert(0, str(MODULE_DIR))
 
+from ai.model_metadata import ModelLoadError  # noqa: E402
+from ai.model_versions import DEFAULT_MODELS_DIR, list_model_versions  # noqa: E402
 from output_shaper import OutputShaper  # noqa: E402
 from pid_controller import PIDController  # noqa: E402
 from shared import topics as T  # noqa: E402
+
+try:
+    from shared.bus import now_s as _default_clock_s  # noqa: E402
+except ImportError:
+    _default_clock_s = time.time
+
+try:
+    from ai.common.action_scaling import to_target_tilt_deg as _to_target_tilt_deg  # noqa: E402
+except ImportError:
+    _to_target_tilt_deg = None
+
+try:
+    from ai.ai_controller import AIController as _AIController  # noqa: E402
+except ImportError:
+    _AIController = None
 
 log = logging.getLogger("ondos.auto_controller")
 
@@ -59,14 +76,6 @@ PID_NUMERIC_BOUNDS: dict[str, tuple[float, float, float, str]] = {
 }
 
 
-def _default_clock_s() -> float:
-    try:
-        from shared.bus import now_s
-        return now_s()
-    except ImportError:
-        return time.time()
-
-
 def _is_finite_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
@@ -74,21 +83,10 @@ def _is_finite_number(value: Any) -> bool:
 def _scale_action(
     action: Sequence[float], max_tilt_deg: float, tilt_scale_pct: float
 ) -> tuple[float, float]:
-    try:
-        from ai.common.action_scaling import to_target_tilt_deg
-        return to_target_tilt_deg(action, max_tilt_deg, tilt_scale_pct)
-    except ImportError:
-        scale_deg = max_tilt_deg * tilt_scale_pct / PERCENT_SCALE
-        return float(action[0]) * scale_deg, float(action[1]) * scale_deg
-
-
-def _available_model_versions(models_dir: Path | None) -> list[str]:
-    try:
-        from ai.model_versions import DEFAULT_MODELS_DIR, list_model_versions
-        target_dir = DEFAULT_MODELS_DIR if models_dir is None else models_dir
-        return list_model_versions(target_dir)
-    except ImportError:
-        return []
+    if _to_target_tilt_deg is not None:
+        return _to_target_tilt_deg(action, max_tilt_deg, tilt_scale_pct)
+    scale_deg = max_tilt_deg * tilt_scale_pct / PERCENT_SCALE
+    return float(action[0]) * scale_deg, float(action[1]) * scale_deg
 
 
 def _extract_max_tilt_deg(spec_msg: Mapping[str, Any]) -> float | None:
@@ -325,7 +323,7 @@ class AutoControllerApp:
         """Evaluate current controller health/status and publish ai/status."""
         with self._lock:
             t_now = self._clock() if now_s is None else float(now_s)
-            status, active_controller, route_points = self._evaluate_status(t_now)
+            status, active_controller, route_points = self._evaluate_tick_status(t_now)
             if status != "active":
                 self._reset_controllers()
             return self._publish_status(status, active_controller, route_points)
@@ -354,26 +352,15 @@ class AutoControllerApp:
         self._previous_ball_ts = None
 
     def _load_ai_model(self, model_version: str | None) -> bool:
-        load_errors: tuple[type[BaseException], ...] = (OSError, RuntimeError, ValueError)
-        try:
-            from ai.model_metadata import ModelLoadError
-            load_errors = (ModelLoadError, OSError, RuntimeError, ValueError)
-        except ImportError:
-            pass
-
         candidate = self._ai_controller
         if candidate is None:
-            try:
-                from ai.ai_controller import AIController
-                from ai.model_versions import DEFAULT_MODELS_DIR
-            except ImportError:
+            if _AIController is None:
                 return False
             target_dir = DEFAULT_MODELS_DIR if self._models_dir is None else self._models_dir
-            candidate = AIController(target_dir)
-
+            candidate = _AIController(target_dir)
         try:
             candidate.load(model_version)
-        except load_errors:
+        except (ModelLoadError, OSError, RuntimeError, ValueError):
             return False
         self._ai_controller = candidate
         if getattr(candidate, "model_version", None):
@@ -382,6 +369,10 @@ class AutoControllerApp:
 
     def _apply_model_version(self, model_version: str) -> None:
         if model_version == NO_MODEL_CHOICE:
+            self._ai_controller = None
+            self._ai_settings["model_version"] = NO_MODEL_CHOICE
+            self._controller_fault = False
+            self._publish_ai_variables_spec()
             return
         if self._load_ai_model(model_version):
             self._controller_fault = False
@@ -476,28 +467,33 @@ class AutoControllerApp:
             return self._last_matched_ball, self._last_matched_route
         return ball_msg, self._latest_route
 
-    def _evaluate_status(
-        self,
-        now_s: float,
-        ball: dict[str, Any] | None = None,
-        route: dict[str, Any] | None = None,
-        ignore_controller_fault: bool = False,
+    def _evaluate_pair_status(
+        self, now_s: float, ball_msg: dict[str, Any], route_msg: dict[str, Any]
     ) -> tuple[str, str, list[list[float]]]:
         err, active_ctrl = self._check_game_and_platform(now_s)
         if err is not None:
             return err, active_ctrl, []
-        ball_msg = self._latest_ball if ball is None else ball
         err = self._check_vision_and_maps(now_s, ball_msg)
         if err is not None:
             return err, active_ctrl, []
-        assert ball_msg is not None
-        pair_ball, pair_route = (
-            self._resolve_tick_route_pair(ball_msg) if (ball is None and route is None) else (ball_msg, route)
-        )
+        err = self._check_route_and_model(now_s, active_ctrl, ball_msg, route_msg)
+        if err is not None:
+            return err, active_ctrl, []
+        return "active", active_ctrl, route_msg["target_points_mm"]
+
+    def _evaluate_tick_status(self, now_s: float) -> tuple[str, str, list[list[float]]]:
+        err, active_ctrl = self._check_game_and_platform(now_s)
+        if err is not None:
+            return err, active_ctrl, []
+        err = self._check_vision_and_maps(now_s, self._latest_ball)
+        if err is not None:
+            return err, active_ctrl, []
+        assert self._latest_ball is not None
+        pair_ball, pair_route = self._resolve_tick_route_pair(self._latest_ball)
         err = self._check_route_and_model(now_s, active_ctrl, pair_ball, pair_route)
         if err is not None:
             return err, active_ctrl, []
-        if not ignore_controller_fault and self._controller_fault:
+        if self._controller_fault:
             return "fault", active_ctrl, []
         assert pair_route is not None
         return "active", active_ctrl, pair_route["target_points_mm"]
@@ -542,9 +538,7 @@ class AutoControllerApp:
             return
         self._last_matched_ball = ball
         self._last_matched_route = route
-        status, active_controller, route_points = self._evaluate_status(
-            now_s, ball=ball, route=route, ignore_controller_fault=True
-        )
+        status, active_controller, route_points = self._evaluate_pair_status(now_s, ball, route)
         if status != "active":
             self._reset_controllers()
             self._publish_status_if_changed(status, active_controller, [])
@@ -641,7 +635,7 @@ class AutoControllerApp:
     def _publish_ai_variables_spec(self) -> None:
         if self._bus is None:
             return
-        versions = _available_model_versions(self._models_dir)
+        versions = list_model_versions(DEFAULT_MODELS_DIR if self._models_dir is None else self._models_dir)
         current = str(self._ai_settings["model_version"])
         if current not in versions and current != NO_MODEL_CHOICE:
             versions.append(current)
