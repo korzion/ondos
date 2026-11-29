@@ -45,6 +45,7 @@ class ImuFilter {
   GloveImuSample getSample() const;
   bool isCalibrating() const { return calibrating_; }
   bool isCalibrated() const { return sample_.is_calibrated; }
+  bool lastCalibrationSucceeded() const { return last_cal_succeeded_; }
   bool hasFault() const { return fault_; }
 
  private:
@@ -83,6 +84,7 @@ class ImuFilter {
 
   // Non-blocking calibration state
   bool calibrating_ = false;
+  bool last_cal_succeeded_ = false;
   uint32_t cal_start_ms_ = 0;
   uint16_t cal_target_samples_ = DEFAULT_CALIBRATE_SAMPLES;
   uint16_t cal_valid_samples_ = 0;
