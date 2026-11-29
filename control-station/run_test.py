@@ -16,6 +16,8 @@ import sys
 import tempfile
 import threading
 import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
 
@@ -820,7 +822,9 @@ def e_t9(t):
 
 GAME_WORLD_TOPICS = (T.VISION_BALL, T.VISION_MAZE, T.PLAN_DISTANCE_MAP, T.PLAN_ROUTE, T.VISION_EDIT_STATE,
                      T.PLATFORM_STATE, T.GLOVE_STATE)
-GAME_RETAINED_TOPICS = (T.GAME_STATE, T.VISION_MAZE, T.PLAN_DISTANCE_MAP, T.VISION_EDIT_STATE)
+# cs/variables/game is retained too: exit_hold_frames of an earlier E-T11 run would change the next game.
+GAME_RETAINED_TOPICS = (T.GAME_STATE, T.VISION_MAZE, T.PLAN_DISTANCE_MAP, T.VISION_EDIT_STATE,
+                        T.cs_variables("game"), T.variables_spec("game"))
 STATE_POLL_S = 0.02
 GAME_ID_RESOLUTION_S = 1.0
 COMMON_SCHEMA = SCHEMA_DIR / "common.schema.json"
@@ -828,10 +832,12 @@ E_T10_DEFAULT_DIR = MODULE_DIR / "fixtures" / "E-T10"
 
 
 class GameRun(NamedTuple):
-    """What an E-T10 step needs: the world GameManager sees, the app's bus and every game/state received."""
+    """What an E-T10 or E-T11 step needs: the world GameManager sees, the app's bus, every game/state received
+    and the latest game variable values from game/variables_spec."""
     world: GameWorld
     app: Bus
     states: list[dict]
+    variables: dict
     params: dict
 
 
@@ -846,11 +852,7 @@ def send_command(run: GameRun, cmd: str, mode: str | None = None) -> None:
     })
 
 
-def wait_for_state(states: list[dict], state: str, timeout_s: float, mode: str | None = None) -> bool:
-    """Wait until the latest game/state is the given state (and mode, if given)."""
-    def is_reached() -> bool:
-        return bool(states) and states[-1]["state"] == state and mode in (None, states[-1]["mode"])
-
+def wait_until(is_reached: Callable[[], bool], timeout_s: float) -> bool:
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         if is_reached():
@@ -859,9 +861,27 @@ def wait_for_state(states: list[dict], state: str, timeout_s: float, mode: str |
     return is_reached()
 
 
+def wait_for_state(states: list[dict], state: str, timeout_s: float, mode: str | None = None) -> bool:
+    """Wait until the latest game/state is the given state (and mode, if given)."""
+    def is_reached() -> bool:
+        return bool(states) and states[-1]["state"] == state and mode in (None, states[-1]["mode"])
+
+    return wait_until(is_reached, timeout_s)
+
+
 def reach_state(run: GameRun, state: str) -> bool:
-    """From any state: healthy world, E-stop and clear it (e_stop -> setup -> ready), set the mode, then follow
-    the path of params.json to the state."""
+    """From any state: a new game in ready (reach_ready), then follow the path of params.json to the state."""
+    if not reach_ready(run):
+        return False
+    for cmd, next_state in run.params["paths"][state]:
+        send_command(run, cmd)
+        if not wait_for_state(run.states, next_state, run.params["state_timeout_s"]):
+            return False
+    return True
+
+
+def reach_ready(run: GameRun) -> bool:
+    """From any state: healthy world, E-stop and clear it (e_stop -> setup -> ready), then set the mode."""
     timeout_s = run.params["state_timeout_s"]
     run.world.reset()
     time.sleep(run.params["settle_s"])
@@ -875,13 +895,7 @@ def reach_state(run: GameRun, state: str) -> bool:
     if not wait_for_state(run.states, "ready", timeout_s):
         return False
     send_command(run, "set_mode", run.params["mode"])
-    if not wait_for_state(run.states, "ready", timeout_s, run.params["mode"]):
-        return False
-    for cmd, next_state in run.params["paths"][state]:
-        send_command(run, cmd)
-        if not wait_for_state(run.states, next_state, timeout_s):
-            return False
-    return True
+    return wait_for_state(run.states, "ready", timeout_s, run.params["mode"])
 
 
 def perform(run: GameRun, step: dict) -> None:
@@ -975,32 +989,28 @@ def clear_game_topics(t) -> None:
         clear_retained(t, topic)
 
 
-@suite.test("E-T10", "Game states", requirement="E-R7")
-def e_t10(t):
-    params = t.load_json("params.json")
-    transitions = t.load_json("transitions.json")
-    # A shorter --input folder (the Dec 4 demo) has only some commands on purpose.
-    if t.fixture_dir == E_T10_DEFAULT_DIR.resolve():
-        check_table_covers_commands(t, transitions["commands"])
+@contextmanager
+def running_game_manager(t, params: dict) -> Iterator[GameRun | None]:
+    """GameManager started by the test in a healthy GameWorld; None if it never reaches ready."""
     t.require_broker()
     clear_game_topics(t)
     world = GameWorld(t.host, t.port, {topic: example_payload(topic) for topic in GAME_WORLD_TOPICS},
                       params["world_rate_hz"])
-    # Stands in for the Control Station app: sends the commands and reads game/state.
+    # Stands in for the Control Station app: sends the commands and reads game/state and the variables.
     app = Bus("cs_app", t.host, t.port)
     states: list[dict] = []
+    variables: dict = {}
     app.subscribe(T.GAME_STATE, lambda topic, msg, t_recv_s: states.append(msg))
+    app.subscribe(T.variables_spec("game"),
+                  lambda topic, msg, t_recv_s: variables.update({v["name"]: v["value"] for v in msg["variables"]}))
     world.start()
     app.connect()
     game_manager_output = tempfile.TemporaryFile(mode="w+", encoding="utf-8")
     process = start_game_manager(t, game_manager_output)
     try:
-        run = GameRun(world, app, states, params)
-        if not t.check("GameManager reaches ready with the maze",
-                       wait_for_state(states, "ready", NODE_STARTUP_TIMEOUT_S)):
-            return
-        check_command_table(t, transitions["commands"], run)
-        check_events(t, transitions["events"], run)
+        is_ready = t.check("GameManager reaches ready with the maze",
+                           wait_for_state(states, "ready", NODE_STARTUP_TIMEOUT_S))
+        yield GameRun(world, app, states, variables, params) if is_ready else None
     finally:
         stop_node_program(process)
         app.close()
@@ -1011,9 +1021,107 @@ def e_t10(t):
         game_manager_output.close()
 
 
+@suite.test("E-T10", "Game states", requirement="E-R7")
+def e_t10(t):
+    params = t.load_json("params.json")
+    transitions = t.load_json("transitions.json")
+    # A shorter --input folder (the Dec 4 demo) has only some commands on purpose.
+    if t.fixture_dir == E_T10_DEFAULT_DIR.resolve():
+        check_table_covers_commands(t, transitions["commands"])
+    with running_game_manager(t, params) as run:
+        if run is None:
+            return
+        check_command_table(t, transitions["commands"], run)
+        check_events(t, transitions["events"], run)
+
+
+FRAME_LABELS = {"on": True, "near": False}  # fixtures/E-T11/README.md: the is_on_exit value of each frame
+STREAM_STOP_FRAMES = 2  # a frame the GameWorld thread already took arrives before the test's own frames
+
+
+def frames_of(runs: list[list]) -> list[bool]:
+    """[["near", 20], ["on", 15]] -> one is_on_exit value per camera frame."""
+    frames = []
+    for label, count in runs:
+        if label not in FRAME_LABELS:
+            raise ValueError(f"unknown frame label {label!r}, use one of {sorted(FRAME_LABELS)}")
+        frames += [FRAME_LABELS[label]] * count
+    return frames
+
+
+def expected_finish_frame(frames: list[bool], hold_frames: int) -> int | None:
+    """Reference (IF-05 finish rule): the frame number at which hold_frames frames in a row are on the exit."""
+    on_exit_in_a_row = 0
+    for number, is_on_exit in enumerate(frames, start=1):
+        on_exit_in_a_row = on_exit_in_a_row + 1 if is_on_exit else 0
+        if on_exit_in_a_row == hold_frames:
+            return number
+    return None
+
+
+def set_exit_hold_frames(run: GameRun, hold_frames: int) -> bool:
+    """exit_hold_frames is fixed when a game starts (E.7), so it is set in ready. True once GameManager reports
+    the value back; a value outside its limits comes back clamped and gives False."""
+    run.app.publish(T.cs_variables("game"), {"exit_hold_frames": hold_frames})
+    return wait_until(lambda: run.variables.get("exit_hold_frames") == hold_frames, run.params["state_timeout_s"])
+
+
+def publish_frames(run: GameRun, frames: list[bool]) -> None:
+    period_s = 1.0 / run.params["world_rate_hz"]
+    for is_on_exit in frames:
+        run.world.publish_ball_frame(is_on_exit)
+        time.sleep(period_s)
+
+
+def start_game_with_frames(run: GameRun, game: dict, hold_frames: int) -> bool:
+    """A new game with its exit_hold_frames. From here on only the test sends vision/ball, beginning with the
+    game's ready_frames, which must not count because they come before start."""
+    if not reach_ready(run) or not set_exit_hold_frames(run, hold_frames):
+        return False
+    run.world.change({"is_ball_publishing": False})
+    time.sleep(STREAM_STOP_FRAMES / run.params["world_rate_hz"])
+    publish_frames(run, frames_of(game.get("ready_frames", [])))
+    send_command(run, "start")
+    return wait_for_state(run.states, "playing", run.params["state_timeout_s"])
+
+
+def state_text(run: GameRun) -> str:
+    latest = run.states[-1]
+    return f"state {latest['state']}, result {latest['result']}"
+
+
+def check_finish_game(t, run: GameRun, game: dict) -> None:
+    """No finish before the reference frame; finished with result completed on it (E-R8)."""
+    name = game["name"]
+    hold_frames = game.get("exit_hold_frames", run.params["exit_hold_frames"])
+    frames = frames_of(game["frames"])
+    finish_frame = expected_finish_frame(frames, hold_frames)
+    if not start_game_with_frames(run, game, hold_frames):
+        t.check(name, False, f"could not start the game with exit_hold_frames {hold_frames} ({state_text(run)})")
+        return
+    frames_before = frames if finish_frame is None else frames[:finish_frame - 1]
+    publish_frames(run, frames_before)
+    time.sleep(run.params["settle_s"])
+    if not t.check(f"{name}: still playing after {len(frames_before)} frames",
+                   run.states[-1]["state"] == "playing", state_text(run)):
+        return
+    if finish_frame is None:
+        return
+    run.world.publish_ball_frame(True)
+    is_finished = wait_for_state(run.states, "finished", run.params["state_timeout_s"])
+    t.check(f"{name}: finished at frame {finish_frame}",
+            is_finished and run.states[-1]["result"] == "completed", state_text(run))
+
+
 @suite.test("E-T11", "Finish", requirement="E-R8")
 def e_t11(t):
-    t.not_implemented()
+    params = t.load_json("params.json")
+    games = t.load_json("games.json")["games"]
+    with running_game_manager(t, params) as run:
+        if run is None:
+            return
+        for game in games:
+            check_finish_game(t, run, game)
 
 
 @suite.test("E-T12", "Heartbeat", requirement="E-R9")
