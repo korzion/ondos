@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {"play": "maze.jsonl"},
+    {"command": "start"},
+    {"command": "pause"},
+    {"set": {"plan/route": {"status": "no_path", "target_points_mm": [], "distance_to_exit_cells": null}}},
+    {"reset": "plan/route"},
+    {"command": "resume"},
+    {"command": "stop"},
+    {"command": "new_game"},
+    {"command": "start"},
+    {"command": "e_stop"},
+    {"set": {"platform/state": {"is_e_stop": true}}},
+    {"command": "clear_e_stop"},
+    {"reset": "platform/state"}
+  ]
+}

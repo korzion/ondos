@@ -286,7 +286,10 @@ function isMessage(msg: Payload): msg is Message {
 async function main(): Promise<void> {
   const recorder = new Recorder(parseArgs(process.argv.slice(2)));
   await recorder.start();
+  let is_shutting_down = false;
   const shutdown = () => {
+    if (is_shutting_down) return; // a repeated signal waits for the first shutdown to finish
+    is_shutting_down = true;
     void recorder.stop().then(() => {
       process.exit(0);
     }).catch((error: unknown) => {
@@ -294,9 +297,12 @@ async function main(): Promise<void> {
       process.exit(1);
     });
   };
-  process.once("SIGINT", shutdown);
-  process.once("SIGTERM", shutdown);
-  process.once("SIGBREAK", shutdown);
+  // process.on, not once: under npm run station the Recorder gets the stop signal twice (from the
+  // terminal and from concurrently), and a second one with no listener would end Node before the
+  // file is closed. shutdown() runs only once.
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
+  process.on("SIGBREAK", shutdown);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

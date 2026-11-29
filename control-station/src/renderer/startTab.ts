@@ -3,6 +3,7 @@ import { BusClient } from "./busClient";
 import { CS_COMMAND, GAME_STATE, State, Command, Mode, MODE_VALUES, ReplaySpeed, RouteStatus, PLAN_ROUTE, VISION_MAZE, Writer, VISION_EVENT, GAME_WARNING, WarningKind, WallSide } from "@shared/topics";
 import { Payload, Callback } from "@shared/bus/bus";
 import { StatusPanel } from "./statusPanel";
+import { log_buttons } from "./uiLog";
 
 type CommandArgs = { mode: Mode | null; file: string | null; speed: ReplaySpeed | null };
 
@@ -70,6 +71,8 @@ export class StartTab extends Tab {
     private maze_id: string | null = null;
     private route: { maze_id: string; status: RouteStatus } | null = null;
     readonly status_panel: StatusPanel;
+    // Filled by TopicHealthMonitor, which app.ts creates because it also drives the top bar.
+    readonly health_panel_root: HTMLDivElement = document.createElement("div");
 
     private readonly game_state_callback: Callback = (_topic: string, msg: Payload) => this.update_buttons((msg as {state: State}).state);
 
@@ -99,6 +102,7 @@ export class StartTab extends Tab {
         const status_panel_root = document.createElement("div");
         this.root.appendChild(status_panel_root);
         this.status_panel = new StatusPanel(bus_client, status_panel_root);
+        this.root.appendChild(this.health_panel_root);
 
         this.log_list.className = "log-list";
         this.root.appendChild(this.log_list);
@@ -128,6 +132,12 @@ export class StartTab extends Tab {
         }
 
         this.buttons.get("resume")!.disabled ||= !this.has_valid_route();
+        log_buttons("start_tab", this.enabled_commands());
+    }
+
+    // The commands whose button is enabled right now, read from the buttons themselves (test E-T2).
+    private enabled_commands(): Command[] {
+        return [...this.buttons].filter(([, button]) => !button.disabled).map(([command]) => command);
     }
 
     // Called by ReplayController (#84). file is a name inside the replay tool's recordings folder.

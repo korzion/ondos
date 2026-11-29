@@ -13,6 +13,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -24,7 +25,7 @@ TEST = re.compile(r"^Test\s+(?=[A-E]-T\d+)")
 QUERY = """
 query($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
-    issues(first: 100, after: $after, states: [OPEN, CLOSED]) {
+    issues(first: 50, after: $after, states: [OPEN, CLOSED]) {
       pageInfo { hasNextPage endCursor }
       nodes {
         number title state closedAt
@@ -38,6 +39,22 @@ query($owner: String!, $name: String!, $after: String) {
   }
 }
 """
+# GitHub answers 502/503/504 when a GraphQL query runs past its ~10 s limit or
+# the service is busy. Such an error passes, so the request is sent again.
+RETRY_STATUS = {502, 503, 504}
+RETRY_WAIT_S = (5, 15, 30)
+
+
+def post_with_retry(req):
+    for wait in RETRY_WAIT_S + (None,):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.loads(r.read().decode())
+        except urllib.error.HTTPError as e:
+            if e.code not in RETRY_STATUS or wait is None:
+                raise
+            print(f"GitHub answered {e.code}, trying again in {wait} s", file=sys.stderr)
+            time.sleep(wait)
 
 
 def graphql(token, query, variables):
@@ -47,8 +64,7 @@ def graphql(token, query, variables):
         "Content-Type": "application/json",
         "User-Agent": "ondos-issue-plan",
     })
-    with urllib.request.urlopen(req, timeout=30) as r:
-        out = json.loads(r.read().decode())
+    out = post_with_retry(req)
     if out.get("errors"):
         raise RuntimeError(f"GraphQL errors: {out['errors']}")
     return out["data"]

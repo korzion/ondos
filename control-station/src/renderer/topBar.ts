@@ -3,6 +3,7 @@ import {
     CS_COMMAND, GAME_STATE, VISION_BALL, VISION_EDIT_STATE, PLATFORM_STATE,
     EditState, EditReason, Writer, Mode, State,
 } from "@shared/topics";
+import { log_buttons } from "./uiLog";
 
 // E-R2, E.8: an E-stop that platform/state has not confirmed after this long is warned about.
 const E_STOP_CONFIRM_TIMEOUT_MS = 1000;
@@ -28,7 +29,7 @@ type BallMessage = { is_visible: boolean };
 type EditStateMessage = { state: EditState; reason: EditReason | null };
 type PlatformStateMessage = { is_e_stop: boolean; writer: Writer };
 
-function format_elapsed(elapsed_s: number): string {
+export function format_elapsed(elapsed_s: number): string {
     const whole_s = Math.floor(elapsed_s);
     const minutes = String(Math.floor(whole_s / 60)).padStart(2, "0");
     const seconds = String(whole_s % 60).padStart(2, "0");
@@ -74,6 +75,7 @@ export class TopBar {
         if (kind === "bus_not_connected") {
             // E-R2: the E-stop is enabled whenever the bus is connected, in every game state.
             this.e_stop_button.disabled = is_on;
+            log_buttons("top_bar", this.e_stop_button.disabled ? [] : ["e_stop"]);
         }
     }
 
