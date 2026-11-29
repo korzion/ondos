@@ -76,6 +76,7 @@ constexpr uint8_t MSG_GLOVE_DATA = 1;
 constexpr uint8_t MSG_GLOVE_STATUS = 2;
 constexpr uint8_t MSG_GAME_INFO = 10;
 constexpr uint8_t MSG_HAPTIC = 11;
+constexpr uint8_t MSG_ECHO = 12;
 
 // glove -> platform, 50 Hz
 struct __attribute__((packed)) GloveData {
@@ -120,6 +121,13 @@ struct __attribute__((packed)) Haptic {
   uint16_t duration_ms;
 };
 static_assert(sizeof(Haptic) == 5, "Haptic size");
+
+// platform -> glove, every 10th GloveData
+struct __attribute__((packed)) Echo {
+  uint8_t msg_type = MSG_ECHO;
+  uint16_t seq;
+};
+static_assert(sizeof(Echo) == 3, "Echo size");
 
 }  // namespace espnow
 

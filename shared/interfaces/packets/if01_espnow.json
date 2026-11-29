@@ -18,6 +18,8 @@
        ["is_vibration_enabled", "bool"], ["vibration_intensity_pct", "u8"],
        ["calibrate_request", "u8"]]},
     {"name": "Haptic", "msg_type": 11, "msg_type_from_doc": true, "direction": "platform -> glove", "rate": "on event",
-     "fields": [["pattern_id", "u8"], ["intensity_pct", "u8"], ["duration_ms", "u16"]]}
+     "fields": [["pattern_id", "u8"], ["intensity_pct", "u8"], ["duration_ms", "u16"]]},
+    {"name": "Echo", "msg_type": 12, "msg_type_from_doc": false, "direction": "platform -> glove", "rate": "every 10th GloveData",
+     "fields": [["seq", "u16"]]}
   ]
 }
