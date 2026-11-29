@@ -398,7 +398,7 @@ def play_lines(t, lines: list[dict]) -> tuple[float, float]:
 
 
 def read_test_log(path: Path, env_name: str) -> list[dict]:
-    """A JSONL log the app writes for a test (E-T1 draw log, E-T6 health log, E-T14 twin log)."""
+    """A JSONL log the app writes for a test (E-T1 draw log, E-T6 health log, E-T9 camera log, E-T14 twin log)."""
     if not path.exists():
         raise FileNotFoundError(f"log {path} not found: was the app started with {env_name}?")
     lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -1174,9 +1174,110 @@ def e_t8(t):
             report_log_on_failure(t, RECORDER_PROGRAM, stop_node_program(process))
 
 
+E_T9_GAME_ID_FORMAT = "%Y%m%d-%H%M%S"  # IF-09 game_id: time the game entered ready (D4)
+E_T9_RECORDING_MODE = "glove"  # any IF-09 mode; the Twin does not use it
+
+
+def e_t9_image_lines(t, params: dict) -> list[dict]:
+    """The test JPEGs in turn on vision/image at image_rate_hz. The paths are absolute, so the playback tool finds the
+    files from the temporary fixture file."""
+    files = [str(t.path(name)) for name in params["image_files"]]
+    rate_hz = params["image_rate_hz"]
+    count = int(params["image_duration_s"] * rate_hz)
+    return [{"t_s": i / rate_hz, "topic": T.VISION_IMAGE, "msg": files[i % len(files)]} for i in range(count)]
+
+
+def check_camera_images(t, log: list[dict], sent: int, start_s: float, end_s: float, params: dict) -> None:
+    """The camera part of E-R6: the Camera tab shows the images as fast as they are published."""
+    # An image published just before end_s is shown a moment later, so the count takes tail_s more.
+    shown_s = [line["t_s"] for line in log if start_s <= line["t_s"] <= end_s + params["tail_s"]]
+    if not t.check("Camera tab showed images", len(shown_s) >= 2, f"{len(shown_s)} images"):
+        return
+    fraction = len(shown_s) / sent
+    t.check("images shown of those published", fraction >= params["min_shown_fraction"],
+            f"{len(shown_s)} of {sent} ({fraction:.0%}), at least {params['min_shown_fraction']:.0%}")
+    # N images leave N - 1 intervals between the first and the last one.
+    rate_hz = (len(shown_s) - 1) / (shown_s[-1] - shown_s[0])
+    t.check("mean image rate", rate_hz >= params["min_image_rate_hz"],
+            f"{rate_hz:.1f} Hz, at least {params['min_image_rate_hz']}")
+    gap_ms = max(b - a for a, b in zip(shown_s, shown_s[1:])) * MS_PER_S
+    t.check("longest gap between images", gap_ms <= params["max_image_gap_ms"],
+            f"{gap_ms:.0f} ms, at most {params['max_image_gap_ms']}")
+
+
+def e_t9_recording(params: dict) -> list[dict]:
+    """A recording (IF-09) of a short game: the E-T14 fixture (example maze, moving ball and tilt) with envelopes."""
+    lines = e_t14_fixture_lines({"play_duration_s": params["replay_duration_s"],
+                                 "publish_rates_hz": params["replay_rates_hz"],
+                                 "circle_radius": params["circle_radius"]})
+    # A recording is in time order and the replay tool plays it line by line; the fixture lines come topic by topic.
+    # sorted() keeps the maze (t_s 0) first.
+    lines = sorted(lines, key=lambda line: line["t_s"])
+    start_s = time.time()
+    header = {"type": "header", "format_version": 1,
+              "game_id": time.strftime(E_T9_GAME_ID_FORMAT, time.localtime(start_s)),
+              "maze_id": lines[0]["msg"]["maze_id"], "mode": E_T9_RECORDING_MODE,
+              "start_time_s": start_s, "git_commit": None}
+    seq_by_topic: dict[str, int] = {}
+    rows = [header]
+    for line in lines:
+        topic = line["topic"]
+        seq_by_topic[topic] = seq_by_topic.get(topic, 0) + 1
+        info = T.topic_info(topic)
+        envelope = {"timestamp_s": start_s + line["t_s"], "seq": seq_by_topic[topic],
+                    "version": info["version"], "writer": info["writer"]}
+        rows.append({"t_recv_s": start_s + line["t_s"], "topic": topic, "msg": {**envelope, **line["msg"]}})
+    return rows
+
+
+def replay_recording(t, rows: list[dict]) -> tuple[float, float, Replayer]:
+    """Replay the rows with the shared replay tool (writer = replay), as E-T8 does. Returns the wall-clock start and
+    end (epoch s) and the replayer, which counts what it sent."""
+    t.require_broker()
+    with tempfile.TemporaryDirectory(prefix="ondos-e-t9-") as folder:
+        path = Path(folder) / f"{rows[0]['game_id']}.jsonl"
+        path.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
+        replayer = Replayer(path, 1, t.host, t.port)
+        start_s = time.time()
+        replayer.run()
+    return start_s, time.time(), replayer
+
+
+def check_twin_replay(t, log: list[dict], rows: list[dict], start_s: float, end_s: float, replayer: Replayer,
+                      params: dict) -> None:
+    """The 3D part of E-R6 during a replay: the replay tool sent the game and the Twin drew its messages."""
+    body = [row for row in rows[1:] if Replayer.is_replayable(row["topic"])]
+    t.check("replay tool played the recording", replayer.sent == len(body),
+            f"sent {replayer.sent} of {len(body)}, skipped {replayer.skipped}")
+    # The Twin logs a delay for every vision/ball and platform/state message it draws (not for the maze).
+    expected = sum(row["topic"] in params["replay_rates_hz"] for row in body)
+    drawn = sum(len(line["delays_ms"]) for line in log
+                if "delays_ms" in line and start_s <= line["t_s"] <= end_s + params["tail_s"])
+    fraction = drawn / expected
+    t.check("Twin drew the replayed messages", fraction >= params["min_drawn_fraction"],
+            f"{drawn} of {expected} ({fraction:.0%}), at least {params['min_drawn_fraction']:.0%}")
+
+
 @suite.test("E-T9", "Camera and 3D", requirement="E-R6")
 def e_t9(t):
-    t.not_implemented()
+    params = t.load_json("params.json")
+    camera_log_path = MODULE_DIR / params["camera_log_path"]
+    twin_log_path = MODULE_DIR / params["twin_log_path"]
+    t.checklist([f"App started with ONDOS_CAMERA_LOG={camera_log_path} and ONDOS_TWIN_LOG={twin_log_path}, "
+                 "the Camera tab is open, window visible"])
+    if not all(c.ok for c in t.checks):
+        return
+    image_lines = e_t9_image_lines(t, params)
+    start_s, end_s = play_lines(t, image_lines)
+    check_camera_images(t, read_test_log(camera_log_path, "ONDOS_CAMERA_LOG"), len(image_lines), start_s, end_s,
+                        params)
+    t.checklist(["Open the 3D Twin tab now and keep the window visible (answer y when it is open)"])
+    if not t.checks[-1].ok:
+        return
+    rows = e_t9_recording(params)
+    start_s, end_s, replayer = replay_recording(t, rows)
+    check_twin_replay(t, read_test_log(twin_log_path, "ONDOS_TWIN_LOG"), rows, start_s, end_s, replayer, params)
+    t.checklist(["The Twin showed the replayed game: the maze, the ball circling in its start cell, the plate tilting"])
 
 
 GAME_WORLD_TOPICS = (T.VISION_BALL, T.VISION_MAZE, T.PLAN_DISTANCE_MAP, T.PLAN_ROUTE, T.VISION_EDIT_STATE,
