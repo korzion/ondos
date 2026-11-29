@@ -770,7 +770,9 @@ class PretendGameManager:
 
 
 class CommandListener:
-    """Records every cs/command and when it arrived (wall clock), in place of mosquitto_sub."""
+    """Records every cs/command and when it arrived (wall clock), in place of mosquitto_sub.
+    ASSUMPTION: the E-T3 method compares click times with mosquitto_sub output; the test reads cs/command itself, so
+    it can time each command against its click (rule 9, recorded in #90)."""
 
     def __init__(self, t):
         import paho.mqtt.client as mqtt  # needs paho, so not imported for `--list`
