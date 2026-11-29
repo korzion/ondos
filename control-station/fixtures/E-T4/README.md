@@ -70,11 +70,29 @@ With the venv active, in `control-station/`:
 python run_test.py E-T4
 ```
 
-The test starts the broker and the app with the UI log on (`ONDOS_UI_LOG` = `out/e-t4-ui-log.jsonl`) if they are
-not running, and stops only what it started, as in E-T2 and E-T3. Press E-STOP each time the test asks
-(`>>> 2/5: press E-STOP`), once; it moves on by itself. A press between two prompts is not counted against the
-app: the test waits until its warning is due, resets again and then goes on. GameManager, the fixture publisher and the other modules' programs
-must not run; the test checks their `sys/online` flags.
+The test starts what it needs and is not running yet, and stops only what it started:
+
+- the MQTT broker (`mosquitto -c shared/bus/mosquitto.conf`; on Windows also found in `C:\Program Files\mosquitto`);
+- the app, with the UI log on (`ONDOS_UI_LOG` = `out/e-t4-ui-log.jsonl`). It takes 5 to 90 s to build and connect; its output goes to
+  `out/test-app-output.txt`.
+
+An app that is already running is used as it is, if it writes this test's UI log. Start it, in `control-station/`,
+with:
+
+```
+$env:ONDOS_UI_LOG = "out/e-t4-ui-log.jsonl"; npm run dev      # PowerShell
+ONDOS_UI_LOG=out/e-t4-ui-log.jsonl npm run dev               # Linux / WSL
+```
+
+If it does not write this log (started without the variable, or for the other test), the test fails with "the app
+writes its UI log": close the app and run the test again.
+
+GameManager, the fixture publisher and the other modules' programs must not run; the test checks their
+`sys/online` flags and names any that are running. The test plays the platform itself.
+
+Press E-STOP once each time the test asks (`>>> 2/5: press E-STOP`); keep the terminal next to the app window. The
+test prints `OK, got E-STOP` and moves on by itself. A press between two prompts is not counted against the app:
+the test waits until its warning is due, resets again and then goes on.
 
 Each change of a banner adds a line to the UI log: `t_s` (wall clock), `kind` (`banner`), `banner` (e.g.
 `e_stop_not_confirmed`) and `is_on`.

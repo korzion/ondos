@@ -72,7 +72,7 @@ export class TopBar {
 
     set_banner(kind: BannerKind, is_on: boolean): void {
         this.banners.get(kind)!.hidden = !is_on;
-        log_banner(kind, !this.banners.get(kind)!.hidden); // test E-T4: what the screen shows
+        log_banner(kind, is_on); // test E-T4
         if (kind === "bus_not_connected") {
             // E-R2: the E-stop is enabled whenever the bus is connected, in every game state.
             this.e_stop_button.disabled = is_on;

@@ -938,6 +938,7 @@ def run_e_t3(t, params: dict, log_path: Path, presses: list[dict], lines: list[d
 E_STOP_BANNER = "e_stop_not_confirmed"
 LIVE_WRITER, REPLAY_WRITER = "bridge", "replay"
 E_STOP_COMMAND_WAIT_S = 1.0  # the e_stop command must be on the bus within this long after the click
+RESET_PHASES = 2  # reset_ms is split into confirmed and released
 
 
 class PretendPlatform:
@@ -1009,11 +1010,13 @@ def case_label(i: int, case: dict) -> str:
 
 
 def reset_platform(platform: PretendPlatform, reset_ms: float) -> None:
-    """A live confirmation clears the warning of the last case; then the platform is back to is_e_stop = false."""
+    """A live confirmation clears the warning of the last case; then the platform is back to is_e_stop = false.
+    The reset is two equal halves: confirmed, then released."""
+    half_s = reset_ms / RESET_PHASES / MS_PER_S
     platform.confirm(LIVE_WRITER)
-    time.sleep(reset_ms / 2 / MS_PER_S)
+    time.sleep(half_s)
     platform.release()
-    time.sleep(reset_ms / 2 / MS_PER_S)
+    time.sleep(half_s)
 
 
 def answer_case(platform: PretendPlatform, case: dict, click_s: float, watch_end_s: float) -> float | None:
