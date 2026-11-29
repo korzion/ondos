@@ -10,6 +10,7 @@
   },
   "twin_log_path": "out/e-t14-twin-log.jsonl",
   "settle_s": 1,
+  "tail_s": 0.5,
   "min_fps": 58,
   "delay_percentile": 99,
   "max_delay_ms": 20

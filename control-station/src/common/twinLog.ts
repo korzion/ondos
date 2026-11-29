@@ -1,6 +1,6 @@
 // Frame log of the 3D Twin (test E-T14): what the renderer and the main process agree on (main side: testLogFile.ts).
-// One line per frame the Twin draws, with the message-to-screen delays of the messages it drew, and a line with
-// the refresh rate of the screen the window is on, written by the main process.
+// One line per frame the Twin draws, with the send times of the messages it drew first, and a line with the
+// refresh rate of the screen the window is on, written by the main process. The test computes the delays itself.
 
 // Environment variable that turns the log on: the path of the file the main process writes.
 export const TWIN_LOG_ENV = "ONDOS_TWIN_LOG";
@@ -14,7 +14,8 @@ export const TWIN_LOG_PREFIX = "twin_log ";
 // One frame line of the log file, written by the renderer.
 export interface TwinLogLine {
   t_s: number; // wall-clock time at the end of the frame (epoch seconds)
-  delays_ms: number[]; // delay of each message this frame drew first; empty when no new message came
+  drawn_s: number; // bus time (nowS) at the end of the frame, on the clock of the envelope timestamp_s
+  sent_s: number[]; // envelope timestamp_s of each message this frame drew first; empty when no new message came
 }
 
 // The screen line of the log file, written by the main process when the window is shown and after it moved.

@@ -1387,18 +1387,37 @@ def e_t13(t):
     t.not_implemented()
 
 
+# E-T14: the two fields of each topic the Twin draws from, moved on a circle by the fixture.
+E_T14_MOVING_FIELDS = {
+    T.VISION_BALL: ("x_mm", "y_mm"),
+    T.PLATFORM_STATE: ("tilt_x_deg", "tilt_y_deg"),
+}
+
+
 def e_t14_fixture_lines(params: dict) -> list[dict]:
-    """The example maze first, so the Twin can draw the ball, then vision/ball and platform/state on slow circles.
-    The ball circles around the centre of the maze's start cell, so it does not run through a wall."""
+    """The example maze first, so the Twin can draw the ball, then vision/ball and platform/state on slow circles of
+    circle_radius. The ball circles around the centre of the maze's start cell, so it does not run through a wall;
+    the plate tilts around level."""
     maze = example_payload(T.VISION_MAZE)
-    centre_x_mm = maze["origin_x_mm"] + (maze["start_cell"]["col"] + 0.5) * maze["cell_size_mm"]
-    centre_y_mm = maze["origin_y_mm"] + (maze["start_cell"]["row"] + 0.5) * maze["cell_size_mm"]
-    lines = e_t1_fixture_lines(params, params["circle_radius"])
-    for line in lines:
-        if line["topic"] == T.VISION_BALL:
-            line["msg"]["x_mm"] += centre_x_mm
-            line["msg"]["y_mm"] += centre_y_mm
-    return [{"t_s": 0.0, "topic": T.VISION_MAZE, "msg": maze}, *lines]
+    centres = {
+        T.VISION_BALL: (maze["origin_x_mm"] + (maze["start_cell"]["col"] + 0.5) * maze["cell_size_mm"],
+                        maze["origin_y_mm"] + (maze["start_cell"]["row"] + 0.5) * maze["cell_size_mm"]),
+        T.PLATFORM_STATE: (0.0, 0.0),
+    }
+    lines = [{"t_s": 0.0, "topic": T.VISION_MAZE, "msg": maze}]
+    for topic, rate_hz in params["publish_rates_hz"].items():
+        x_field, y_field = E_T14_MOVING_FIELDS[topic]
+        centre_x, centre_y = centres[topic]
+        radius = params["circle_radius"][topic]
+        payload = example_payload(topic)
+        for i in range(int(params["play_duration_s"] * rate_hz)):
+            t_s = i / rate_hz  # one message every 1 / rate_hz seconds
+            # x follows sin and y follows cos of the same phase, so the point runs on a circle. One turn takes
+            # FIXTURE_PERIOD_S.
+            phase = 2 * math.pi * t_s / FIXTURE_PERIOD_S
+            msg = {**payload, x_field: centre_x + radius * math.sin(phase), y_field: centre_y + radius * math.cos(phase)}
+            lines.append({"t_s": t_s, "topic": topic, "msg": msg})
+    return lines
 
 
 def nearest_rank_percentile(values: list[float], percent: float) -> float:
@@ -1408,14 +1427,21 @@ def nearest_rank_percentile(values: list[float], percent: float) -> float:
     return ordered[rank - 1]
 
 
+def frame_delays_ms(frame: dict) -> list[float]:
+    """The message-to-screen delay of each message a frame drew first: its end (drawn_s) minus the message's
+    envelope timestamp_s (sent_s). Both are on the bus clock, as ageS uses it."""
+    return [(frame["drawn_s"] - sent_s) * MS_PER_S for sent_s in frame["sent_s"]]
+
+
 def worst_delay_per_second(frames: list[dict], start_s: float) -> list[float]:
     """The largest delay of each whole second of the run, as the Twin shows it in its corner."""
     worst: dict[int, float] = {}
     for frame in frames:
-        if not frame["delays_ms"]:
+        delays_ms = frame_delays_ms(frame)
+        if not delays_ms:
             continue
         second = int(frame["t_s"] - start_s)
-        worst[second] = max(worst.get(second, 0.0), *frame["delays_ms"])
+        worst[second] = max(worst.get(second, 0.0), *delays_ms)
     return list(worst.values())
 
 
@@ -1433,7 +1459,7 @@ def check_twin_frames(t, frames: list[dict], start_s: float, end_s: float, param
     # Over the whole measured time, so a pause in the drawing (another tab, a hidden window) lowers the rate.
     fps = len(frames) / (end_s - start_s - params["settle_s"])
     t.check("mean frame rate", fps >= params["min_fps"], f"{fps:.1f} FPS, at least {params['min_fps']}")
-    delays_ms = [delay_ms for frame in frames for delay_ms in frame["delays_ms"]]
+    delays_ms = [delay_ms for frame in frames for delay_ms in frame_delays_ms(frame)]
     if not t.check("frames drew new messages", bool(delays_ms), f"{len(delays_ms)} delays measured"):
         return
     percent = params["delay_percentile"]
@@ -1452,11 +1478,18 @@ def e_t14(t):
     t.checklist([f"App started with ONDOS_TWIN_LOG={log_path} and the Twin tab is open, window visible"])
     if not all(c.ok for c in t.checks):
         return
-    start_s, end_s = play_lines(t, e_t14_fixture_lines(params))
+    lines = e_t14_fixture_lines(params)
+    start_s, end_s = play_lines(t, lines)
+    time.sleep(params["tail_s"])  # the last messages are drawn a moment after they were played
     log = read_test_log(log_path, "ONDOS_TWIN_LOG")
     print_display_hz(log)
+    all_frames = [line for line in log if "sent_s" in line and start_s <= line["t_s"] <= end_s + params["tail_s"]]
+    # The maze is not a Twin message with a delay; every other fixture line is one.
+    played = sum(1 for line in lines if line["topic"] != T.VISION_MAZE)
+    drawn = sum(len(frame["sent_s"]) for frame in all_frames)
+    t.check("every played message was drawn", drawn >= played, f"{drawn} of {played} drawn")
     # The first settle_s are left out: the maze is built and the first messages arrive (see README).
-    frames = [line for line in log if "delays_ms" in line and start_s + params["settle_s"] <= line["t_s"] <= end_s]
+    frames = [frame for frame in all_frames if start_s + params["settle_s"] <= frame["t_s"] <= end_s]
     check_twin_frames(t, frames, start_s, end_s, params)
 
 

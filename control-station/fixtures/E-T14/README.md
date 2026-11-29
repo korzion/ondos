@@ -18,9 +18,12 @@ through a wall) and plays it with the playback tool in fixture mode.
 | `play_duration_s`, `publish_rates_hz` | Length of the fixture and the publish rate of each topic. |
 | `circle_radius` | Size of the circle each topic moves on: mm for `vision/ball` (at most 12 mm, so the ball stays inside the 40 mm start cell), deg for `platform/state`. |
 | `twin_log_path` | Twin frame log file, relative to `control-station/`. |
-| `settle_s` | Left out at the start: the maze is built and the first messages arrive. |
+| `settle_s` | Left out at the start of the frame rate and delay checks: the maze is built and the first messages arrive. |
+| `tail_s` | Time the test waits after the fixture, so the frames that draw the last messages are in the log. |
 | `min_fps` | Lowest allowed mean frame rate over the measured time. |
 | `delay_percentile`, `max_delay_ms` | This percentile of all message-to-screen delays must be at most `max_delay_ms`. |
+
+The test also checks that the Twin drew every `vision/ball` and `platform/state` message it played.
 
 Agreed in #101 (marked ASSUMPTION in the code, as the design document does not say it):
 
@@ -53,9 +56,10 @@ Agreed in #101 (marked ASSUMPTION in the code, as the design document does not s
    manual check. The test plays the fixture for about 30 s, reads the twin log and prints PASS or FAIL.
 
 Each line of the twin log is either one frame the Twin drew, written by the app page: `t_s` (wall clock, end of the
-frame) and `delays_ms`, the delay of each message the frame drew first (empty when no new message came); or the
-screen line, written by the app's main process when the window is shown and after it was moved: `t_s` and
-`display_hz`. Keep the window on one screen during the test.
+frame), `drawn_s` (the same moment on the bus clock of the envelopes) and `sent_s`, the envelope `timestamp_s` of
+each message the frame drew first (empty when no new message came); the test computes each delay as
+`drawn_s - sent_s`. Or the screen line, written by the app's main process when the window is shown and after
+it was moved: `t_s` and `display_hz`. Keep the window on one screen during the test.
 
 ## Broken version (end of the demo)
 

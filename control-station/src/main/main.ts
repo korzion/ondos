@@ -17,12 +17,13 @@ const MS_PER_S = 1000;
 
 // E-T1: the plots log their draw times. E-T6: the topic-health monitor logs its missing-data warnings.
 // E-T2: the Start tab and the top bar log which buttons are enabled.
-// E-T14: the 3D Twin logs its frames and message-to-screen delays.
+// E-T14: the 3D Twin logs its frames and the send times of the messages each frame drew.
+const TWIN_LOG: TestLog = { env: TWIN_LOG_ENV, query_flag: TWIN_LOG_QUERY_FLAG, prefix: TWIN_LOG_PREFIX };
 const TEST_LOGS: readonly TestLog[] = [
   { env: DRAW_LOG_ENV, query_flag: DRAW_LOG_QUERY_FLAG, prefix: DRAW_LOG_PREFIX },
   { env: HEALTH_LOG_ENV, query_flag: HEALTH_LOG_QUERY_FLAG, prefix: HEALTH_LOG_PREFIX },
   { env: UI_LOG_ENV, query_flag: UI_LOG_QUERY_FLAG, prefix: UI_LOG_PREFIX },
-  { env: TWIN_LOG_ENV, query_flag: TWIN_LOG_QUERY_FLAG, prefix: TWIN_LOG_PREFIX },
+  TWIN_LOG,
 ];
 
 // Starts every test log whose environment variable is set; returns the URL flags that turn them on in the renderer.
@@ -40,7 +41,7 @@ function start_test_logs(window: BrowserWindow): Record<string, string> {
 // E-T14 prints the refresh rate of the screen the window is on. Electron knows it and the renderer does not, so
 // the main process adds it to the twin log when the window is shown and after the window was moved.
 function log_display_frequency(window: BrowserWindow): void {
-  const log_path = process.env[TWIN_LOG_ENV];
+  const log_path = test_log_path(TWIN_LOG);
   if (!log_path) return;
   const write_line = (): void => {
     const display = screen.getDisplayMatching(window.getBounds());

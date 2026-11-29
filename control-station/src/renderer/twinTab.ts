@@ -93,7 +93,9 @@ export class TwinTab extends Tab {
 
     private receive(msg: unknown, t_recv_s: number): LatestMessage {
         const message = msg as Message;
-        this.undrawn_sent_s.push(message.timestamp_s as number);
+        // A message without a valid timestamp_s is still drawn, but it has no delay (it would show NaN).
+        const sent_s = message.timestamp_s;
+        if (typeof sent_s === "number" && Number.isFinite(sent_s)) this.undrawn_sent_s.push(sent_s);
         return { msg: message, t_recv_s };
     }
 
@@ -108,7 +110,7 @@ export class TwinTab extends Tab {
         this.viewport.set_stale(stale_topics.length > 0);
         const frame = this.build_frame(now_s, stale_topics);
         this.viewport.update(frame);
-        log_twin_frame(this.measure_delays(nowS()));
+        this.end_frame(nowS());
         this.count_frame(now_s);
         this.show_status(stale_topics, frame.ball_look);
     };
@@ -155,12 +157,13 @@ export class TwinTab extends Tab {
     // ASSUMPTION (agreed in #101): E-R6 "from message to screen" is the time from a message's envelope
     // timestamp_s (as ageS does, so the broker hop is included) to the end of the frame that first draws it,
     // right after render(). Every message counts, not only the latest one per frame. Called right after the
-    // frame is drawn; returns the delays of the messages it drew.
-    private measure_delays(drawn_s: number): number[] {
-        const delays_ms = this.undrawn_sent_s.map((sent_s) => (drawn_s - sent_s) * MS_PER_S);
+    // frame is drawn: the corner shows the largest delay, and the E-T14 log gets the send times, so the test
+    // computes the delays itself.
+    private end_frame(drawn_s: number): void {
+        const sent_s = this.undrawn_sent_s;
         this.undrawn_sent_s = [];
-        this.largest_delay_ms = Math.max(this.largest_delay_ms, ...delays_ms);
-        return delays_ms;
+        for (const s of sent_s) this.largest_delay_ms = Math.max(this.largest_delay_ms, (drawn_s - s) * MS_PER_S);
+        log_twin_frame(drawn_s, sent_s);
     }
 
     private count_frame(now_s: number): void {
