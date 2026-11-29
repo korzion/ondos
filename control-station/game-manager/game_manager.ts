@@ -372,6 +372,8 @@ export class GameManager {
     if (next === this.state) return;
     console.info(`game_manager: ${this.state} -> ${next}`);
     this.state = next;
+    // ASSUMPTION (#98): the exit count starts again on every state change, so on-exit frames before a pause do
+    // not count after resume. Section 5 and IF-05 only say the frames are counted in playing.
     this.exit_frames = 0;
     this.publish_state(now_s);
   }
