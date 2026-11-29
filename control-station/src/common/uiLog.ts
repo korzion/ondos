@@ -22,6 +22,8 @@ export interface ButtonsLogLine {
 }
 
 // A press of a button (E-T3), logged before its command is sent.
+// ASSUMPTION: not in the design document (rule 9, recorded in #90): the test needs the click time to measure E-R2's
+// 100 ms, and only the app knows it.
 export interface ClickLogLine {
   t_s: number; // wall-clock time of the click (epoch seconds)
   kind: "click";

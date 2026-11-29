@@ -292,7 +292,9 @@ def start_own_process_group(command: list[str], cwd: Path, output, env: dict | N
 def app_session(t, log_env: str, log_path: Path):
     """The broker and the app for a test that reads the app's log: whatever is not running yet is started here,
     and only that is stopped again at the end. Programs of other modules must not run. Yields whether the test
-    can go on."""
+    can go on.
+    ASSUMPTION: not in the design document (rule 9, recorded in #90): the tests start these themselves, so they
+    run with one command."""
     broker = start_broker_if_needed(t)
     app = None
     try:
@@ -548,7 +550,7 @@ def e_t2_timeline(t, streams: dict[str, dict], steps: list[dict], step_s: float)
             lines += run_step(t, steps[i - 1], start_s, streams, current, running)
         lines += stream_lines(streams, current, running, start_s, end_s)
         # ASSUMPTION: the design document gives the app no age limit for plan/route (only GameManager's 300 ms,
-        # IF-04), so Resume follows only the status of the last route the app got, also when the route stream
+        # section 5.3), so Resume follows only the status of the last route the app got, also when the route stream
         # stops (rule 9, recorded in #89).
         is_route_valid = current.get(T.PLAN_ROUTE, {}).get("status") == "valid"
         intervals.append({"start_s": start_s, "end_s": end_s, "is_route_valid": is_route_valid})
@@ -568,7 +570,7 @@ def invalid_fixture_messages(lines: list[dict]) -> list[str]:
             validate(line["topic"], {**envelope, **line["msg"]})
         except ValidationError as error:
             problems.append(str(error))
-    return problems
+    return list(dict.fromkeys(problems))  # one mistake in a template is repeated in many messages: report it once
 
 
 def play_and_watch(t, lines: list[dict], duration_s: float, patterns: list[str]) -> tuple[float, list]:
@@ -727,6 +729,8 @@ def run_e_t2(t, params: dict, log_path: Path, steps: list[dict], lines: list[dic
 
 
 # E-T3: the button text the person is asked to press, for each command (src/renderer/startTab.ts, topBar.ts).
+# ASSUMPTION: the replay buttons are not part of E-T3 (rule 9, recorded in #90): they need the replay tool and a
+# recording, and the app also sends replay_stop without a click.
 BUTTON_LABELS = {
     "set_mode": "Set mode", "start": "Start", "pause": "Pause", "resume": "Resume", "stop": "Stop",
     "new_game": "New game", "clear_e_stop": "Clear E-stop", "read_maze": "Read maze",
@@ -737,7 +741,9 @@ PROMPT_SEPARATOR = "  " + "-" * 60  # printed before every prompt, so the person
 
 
 class PretendGameManager:
-    """Publishes game/state at a steady rate in place of GameManager, in whatever state the test sets."""
+    """Publishes game/state at a steady rate in place of GameManager, in whatever state the test sets.
+    ASSUMPTION: E-T3 runs without the real GameManager (rule 9, recorded in #90). A press then changes nothing, so
+    every press can set its own state; E-R2 is about what the app sends, and GameManager with the app is E-T2."""
 
     def __init__(self, t, msg: dict, rate_hz: float):
         self._msg = dict(msg)
@@ -831,7 +837,8 @@ def ask_for_press(i: int, count: int, press: dict) -> None:
 
 def wait_for_press(log_path: Path, after_s: float, timeout_s: float, command: str) -> dict | None:
     """The first click on the button of command after after_s, or None if it was not pressed within timeout_s.
-    A click on another button is reported and skipped, so a slip of the person does not fail the app's test."""
+    A click on another button is reported and skipped, so a slip of the person does not fail the app's test.
+    ASSUMPTION: not in the design document (rule 9, recorded in #90)."""
     deadline_s = time.time() + timeout_s
     reported = 0
     while time.time() < deadline_s:
