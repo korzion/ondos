@@ -839,16 +839,6 @@ def e_t3_inputs(t) -> tuple[list[dict], dict]:
     return lines, game_state
 
 
-def play_lines(t, lines: list[dict]) -> None:
-    """Play fixture lines once through the playback tool and wait until it is done."""
-    from shared.tools.replay import play_fixture  # needs paho, so not imported for `--list`
-
-    with tempfile.TemporaryDirectory() as folder:
-        path = Path(folder) / "input.jsonl"
-        path.write_text("\n".join(json.dumps(line) for line in lines), encoding="utf-8")
-        play_fixture(path, t.host, t.port)
-
-
 def button_label(command: str) -> str:
     return BUTTON_LABELS.get(command, command)
 
