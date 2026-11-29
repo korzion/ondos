@@ -9,6 +9,7 @@ import numpy as np
 from shared.ball_filter import BallFilter
 from vision.ball_state import BallState
 from vision.board_calibrator import BoardCalibrator
+from vision.hsv_range import in_hsv_range
 from vision.vision_variables import VisionVariables
 
 LOWEST_COLOUR_VARIABLES = ("ball_h_min", "ball_s_min", "ball_v_min")
@@ -92,6 +93,6 @@ class BallTracker:
         """Outlines of the image regions whose colour is inside the ball colour thresholds (C.7)."""
         lowest_hsv = np.array([self._variables.get(name) for name in LOWEST_COLOUR_VARIABLES], dtype=np.uint8)
         highest_hsv = np.array([self._variables.get(name) for name in HIGHEST_COLOUR_VARIABLES], dtype=np.uint8)
-        mask = cv2.inRange(cv2.cvtColor(frame, cv2.COLOR_BGR2HSV), lowest_hsv, highest_hsv)
+        mask = in_hsv_range(cv2.cvtColor(frame, cv2.COLOR_BGR2HSV), lowest_hsv, highest_hsv)
         contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         return contours

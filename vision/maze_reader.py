@@ -16,6 +16,7 @@ import numpy as np
 from shared.mazes import MazeGrid
 from shared.mazes.maze_grid import WALL_E, WALL_N, WALL_S, WALL_W
 from vision.board_calibrator import BoardCalibrator
+from vision.hsv_range import in_hsv_range
 from vision.vision_config import MazeGridConfig
 from vision.vision_variables import VisionVariables
 
@@ -28,7 +29,6 @@ SCAN_PX_PER_MM = 2.0  # resolution of the rectified image: a 2 mm wall is about 
 HALF = 0.5
 PIXEL_CENTRE_OFFSET = 0.5  # the rectify() layout counts pixel areas, OpenCV pixel centres
 MAX_GREY_LEVEL = 255
-MAX_HUE = 179  # OpenCV hue runs 0-179; red lies on both ends
 
 # STARTING VALUES, to be tuned on the real plate and camera (C-T3).
 # ASSUMPTION (#48): the exit marker counts as hidden (ball or hand on it) when less than this part of its area is seen.
@@ -248,19 +248,11 @@ def _border_flags(row: int, col: int, grid: MazeGridConfig) -> int:
 
 def _colour_mask(hsv: np.ndarray, variables: VisionVariables,
                  names: tuple[tuple[str, ...], tuple[str, ...]]) -> np.ndarray:
-    """Pixels inside the HSV range of the control variables `names` (lowest names, highest names), C.7.
-
-    ASSUMPTION (#48): a lowest hue above the highest hue is a range that wraps through 179 to 0, as red does."""
+    """Pixels inside the HSV range of the control variables `names` (lowest names, highest names), C.7."""
     lowest_names, highest_names = names
     lowest = np.array([variables.get(name) for name in lowest_names], dtype=np.uint8)
     highest = np.array([variables.get(name) for name in highest_names], dtype=np.uint8)
-    if lowest[0] <= highest[0]:
-        return cv2.inRange(hsv, lowest, highest)
-    up_to_top_hue = highest.copy()
-    up_to_top_hue[0] = MAX_HUE
-    from_zero_hue = lowest.copy()
-    from_zero_hue[0] = 0
-    return cv2.inRange(hsv, lowest, up_to_top_hue) | cv2.inRange(hsv, from_zero_hue, highest)
+    return in_hsv_range(hsv, lowest, highest)
 
 
 def _clipped(point_px: tuple[float, float], layout: _RectifiedLayout) -> tuple[int, int]:
