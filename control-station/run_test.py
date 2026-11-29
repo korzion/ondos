@@ -6,11 +6,14 @@
 Inputs are in fixtures/<TEST-ID>/. Each test prints PASS or FAIL for every check;
 see shared/testing/runner.py for the helpers (check, load_json, play_fixture, observe, checklist).
 """
+import contextlib
 import dataclasses
 import json
 import math
 import os
+import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -44,6 +47,16 @@ MOVING_FIELDS = {
 FIXTURE_AMPLITUDE = 20.0
 FIXTURE_PERIOD_S = 8.0
 NODE_STARTUP_TIMEOUT_S = 15  # tsx compiles the .ts program on first start, slow on a cold machine
+
+# Tests that read the app's log start the broker and the app themselves when they are not running (app_session).
+MOSQUITTO_CONF = MODULE_DIR.parent / "shared" / "bus" / "mosquitto.conf"
+MOSQUITTO_WINDOWS_PATH = Path(r"C:\Program Files\mosquitto\mosquitto.exe")  # the Windows installer's default folder
+LOCAL_HOSTS = ("127.0.0.1", "localhost")  # a broker is started only on this computer
+BROKER_STARTUP_TIMEOUT_S = 5
+APP_STARTUP_TIMEOUT_S = 90  # electron-vite builds the app before its window opens, slow on a cold machine
+APP_LOG_PROBE_S = 3  # how long a running app has to show that it writes the test's log
+RETAINED_WAIT_S = 0.5  # time for the broker to deliver the retained sys/online flags
+PROGRAMS_NOT_ALLOWED = ("game_manager", "bridge", "vision", "auto_controller")  # GameManager, fixture publisher
 
 
 def clear_retained(t, topic: str) -> None:
@@ -157,6 +170,144 @@ def stop_node_program(process: subprocess.Popen) -> str:
         kill_process_tree(process)
         output, _ = process.communicate(timeout=3)
     return output
+
+
+def is_broker_running(t) -> bool:
+    try:
+        socket.create_connection((t.host, t.port), timeout=1).close()
+        return True
+    except OSError:
+        return False
+
+
+def mosquitto_path() -> str | None:
+    """mosquitto on the PATH, else the Windows installer's default folder."""
+    return shutil.which("mosquitto") or (str(MOSQUITTO_WINDOWS_PATH) if MOSQUITTO_WINDOWS_PATH.exists() else None)
+
+
+def start_broker_if_needed(t) -> subprocess.Popen | None:
+    """Start the local broker with the project's config unless one is running. Returns it if this test started it."""
+    if is_broker_running(t):
+        return None
+    executable = mosquitto_path()
+    # The project's config listens on the default port of this computer only.
+    if t.host not in LOCAL_HOSTS or t.port != T.BROKER_TCP_PORT or executable is None:
+        raise AssertionError(f"no MQTT broker at {t.host}:{t.port}, and the test cannot start one there "
+                             f"(mosquitto not found, or not the default broker of this computer)")
+    process = start_own_process_group([executable, "-c", str(MOSQUITTO_CONF)], MODULE_DIR.parent, subprocess.DEVNULL)
+    deadline_s = time.time() + BROKER_STARTUP_TIMEOUT_S
+    while not is_broker_running(t):
+        if time.time() > deadline_s or process.poll() is not None:
+            kill_process_tree(process)
+            raise AssertionError(f"started mosquitto, but no broker came up at {t.host}:{t.port}")
+        time.sleep(LOG_POLL_INTERVAL_S)
+    print("  (started the MQTT broker; it stops again after the test)", flush=True)
+    return process
+
+
+def is_app_running() -> bool:
+    """True if this checkout's Control Station app runs. Its sys/online/cs_app flag cannot tell: a test that plays
+    cs_app (E-T2's commands) sets it to false when it disconnects, although the app still runs."""
+    if os.name == "nt":
+        query = "Get-CimInstance Win32_Process -Filter \"Name='electron.exe'\" | ForEach-Object CommandLine"
+        command_lines = subprocess.run(["powershell", "-NoProfile", "-Command", query],
+                                       capture_output=True, text=True, check=False).stdout
+    else:
+        command_lines = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True, check=False).stdout
+    return str(MODULE_DIR / "node_modules" / "electron").lower() in command_lines.lower()
+
+
+def start_app_if_needed(t, log_env: str, log_path: Path) -> subprocess.Popen | None:
+    """Start the app with its test log on unless it already runs. Returns it if this test started it.
+    An app that already runs is used as it is; app_writes_log() later checks that it writes log_path."""
+    if is_app_running():
+        return None
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    started_s = time.time()
+    command = ["node", str(MODULE_DIR / "node_modules" / "electron-vite" / "bin" / "electron-vite.js"), "dev"]
+    # The app gets its own handle to the output file, so the test's handle is closed right after the start.
+    with (MODULE_DIR / "out" / "test-app-output.txt").open("w", encoding="utf-8") as output:
+        process = start_own_process_group(command, MODULE_DIR, output, env={**os.environ, log_env: str(log_path)})
+    print("  (starting the app; it closes again after the test)", flush=True)
+    if not wait_for_app_connected(log_path, started_s, process):
+        kill_process_tree(process)
+        raise AssertionError(f"the app did not connect to the bus within {APP_STARTUP_TIMEOUT_S} s; "
+                             f"its output is in out/test-app-output.txt")
+    return process
+
+
+def wait_for_app_connected(log_path: Path, after_s: float, process: subprocess.Popen) -> bool:
+    """True once the app logs its E-stop enabled, which it does when its bus connects (TopBar)."""
+    deadline_s = time.time() + APP_STARTUP_TIMEOUT_S
+    while time.time() < deadline_s and process.poll() is None:
+        if log_path.exists() and any(line.get("panel") == "top_bar" and line.get("enabled") == ["e_stop"]
+                                     and line["t_s"] >= after_s for line in read_test_log(log_path, "")):
+            return True
+        time.sleep(LOG_POLL_INTERVAL_S)
+    return False
+
+
+def app_writes_log(log_path: Path, after_s: float) -> bool:
+    """True if the app wrote a UI log line after after_s; called once the test has changed the game state, which
+    changes the buttons. False when a running app was started without this log, or with another path."""
+    deadline_s = time.time() + APP_LOG_PROBE_S
+    while time.time() < deadline_s:
+        if log_path.exists() and any(line["t_s"] > after_s for line in read_test_log(log_path, UI_LOG_ENV)):
+            return True
+        time.sleep(LOG_POLL_INTERVAL_S)
+    return False
+
+
+def programs_online(t, programs: tuple[str, ...]) -> list[str]:
+    """Which of programs report sys/online = true (retained), e.g. a GameManager the test must not run beside."""
+    import paho.mqtt.client as mqtt  # needs paho, so not imported for `--list`
+    online = set()
+
+    def on_message(client, userdata, message):
+        program = message.topic.rsplit("/", 1)[1]
+        if message.payload == b"true":
+            online.add(program)
+        else:
+            online.discard(program)
+
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"ondos-test-online-{id(t):x}")
+    client.on_connect = lambda c, *args: c.subscribe([(T.sys_online(program), 1) for program in programs])
+    client.on_message = on_message
+    client.connect(t.host, t.port)
+    client.loop_start()
+    time.sleep(RETAINED_WAIT_S)
+    client.loop_stop()
+    client.disconnect()
+    return [program for program in programs if program in online]
+
+
+def start_own_process_group(command: list[str], cwd: Path, output, env: dict | None = None) -> subprocess.Popen:
+    """Start a program in its own process group, so kill_process_tree() also ends the children it starts."""
+    return subprocess.Popen(command, cwd=cwd, stdout=output, stderr=subprocess.STDOUT, env=env,
+                            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
+                            start_new_session=os.name != "nt")
+
+
+@contextlib.contextmanager
+def app_session(t, log_env: str, log_path: Path):
+    """The broker and the app for a test that reads the app's log: whatever is not running yet is started here,
+    and only that is stopped again at the end. Programs of other modules must not run. Yields whether the test
+    can go on."""
+    broker = start_broker_if_needed(t)
+    app = None
+    try:
+        # Checked before the app starts, which takes a while.
+        running = programs_online(t, PROGRAMS_NOT_ALLOWED)
+        if not t.check("no GameManager, fixture publisher or other module program is running", not running,
+                       f"stop first: {', '.join(running)}" if running else ""):
+            yield False
+            return
+        app = start_app_if_needed(t, log_env, log_path)
+        yield True
+    finally:
+        for process in (app, broker):  # the app first, so it does not keep reconnecting to a stopped broker
+            if process is not None:
+                kill_process_tree(process)
 
 
 def wait_for_file(path: Path, timeout_s: float = 3) -> bool:
@@ -512,14 +663,17 @@ def check_no_game_manager(t, log_path: Path, wait_s: float) -> None:
     check_buttons(t, "no GameManager: buttons", NO_GAME_MANAGER_ENABLED, enabled)
 
 
+def check_app_writes_log(t, log_path: Path, after_s: float) -> bool:
+    writes = app_writes_log(log_path, after_s)
+    return t.check("the app writes its UI log", writes,
+                   "" if writes else f"the running app does not write {log_path}: close it, and the test starts "
+                                     f"it with that log")
+
+
 @suite.test("E-T2", "Button states", requirement="E-R2")
 def e_t2(t):
     params = t.load_json("params.json")
     log_path = MODULE_DIR / params["ui_log_path"]
-    t.checklist([f"App started with {UI_LOG_ENV}={log_path}; GameManager and the fixture publisher are not running"])
-    if not all(c.ok for c in t.checks):
-        return
-    t.require_broker()
     steps = t.load_json("steps.json")["steps"]
     try:
         lines, intervals = e_t2_timeline(t, e_t2_streams(t), steps, params["step_s"])
@@ -530,12 +684,22 @@ def e_t2(t):
     problems = invalid_fixture_messages(lines)
     if not t.check("every fixture message matches its topic schema", not problems, "; ".join(problems)):
         return
+    with app_session(t, UI_LOG_ENV, log_path) as ready:
+        if ready:
+            run_e_t2(t, params, log_path, steps, lines, intervals)
+
+
+def run_e_t2(t, params: dict, log_path: Path, steps: list[dict], lines: list[dict], intervals: list[dict]) -> None:
     # A retained game/state would make GameManager restore an old game (section 5.4); an old maze would skip setup.
     for topic in (T.GAME_STATE, T.VISION_MAZE, T.PLAN_DISTANCE_MAP):
         clear_retained(t, topic)
+    before_s = time.time()
     process = start_game_manager(t)
     output = ""
     try:
+        # GameManager's first game/state changes the app's buttons, so the app logs a line if it logs at all.
+        if not check_app_writes_log(t, log_path, before_s):
+            return
         start_s, received = play_and_watch(t, lines, intervals[-1]["end_s"], [T.GAME_STATE])
         states = [(received_s, msg["state"]) for _, msg, received_s in received if isinstance(msg, dict)]
         log = read_test_log(log_path, UI_LOG_ENV)
@@ -562,9 +726,201 @@ def e_t2(t):
             clear_retained(t, topic)
 
 
+# E-T3: the button text the person is asked to press, for each command (src/renderer/startTab.ts, topBar.ts).
+BUTTON_LABELS = {
+    "set_mode": "Set mode", "start": "Start", "pause": "Pause", "resume": "Resume", "stop": "Stop",
+    "new_game": "New game", "clear_e_stop": "Clear E-stop", "read_maze": "Read maze",
+    "calibrate_camera": "Calibrate camera", "calibrate_glove": "Calibrate glove", "e_stop": "E-STOP",
+}
+COMMAND_WAIT_S = 1.0  # after a click, commands are collected this long, so a late one is reported with its delay
+PROMPT_SEPARATOR = "  " + "-" * 60  # printed before every prompt, so the person sees where a new press starts
+
+
+class PretendGameManager:
+    """Publishes game/state at a steady rate in place of GameManager, in whatever state the test sets."""
+
+    def __init__(self, t, msg: dict, rate_hz: float):
+        self._msg = dict(msg)
+        self._period_s = 1 / rate_hz
+        self._bus = Bus("game_manager", t.host, t.port)
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._publish_until_stopped, daemon=True)
+
+    def start(self) -> None:
+        self._bus.connect()
+        self._thread.start()
+
+    def set_state(self, state: str) -> None:
+        self._msg = {**self._msg, "state": state}  # a new dict, so the publishing thread never sees half a change
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._thread.join()
+        self._bus.close()
+
+    def _publish_until_stopped(self) -> None:
+        while not self._stop.wait(self._period_s):
+            self._bus.publish_raw(T.GAME_STATE, {**self._bus.envelope(T.GAME_STATE), **self._msg})
+
+
+class CommandListener:
+    """Records every cs/command and when it arrived (wall clock), in place of mosquitto_sub."""
+
+    def __init__(self, t):
+        import paho.mqtt.client as mqtt  # needs paho, so not imported for `--list`
+        self._received: list[tuple[float, dict]] = []
+        self._lock = threading.Lock()
+        self._client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"ondos-test-e-t3-{id(self):x}")
+        self._client.on_connect = lambda client, *args: client.subscribe(T.CS_COMMAND, qos=1)
+        self._client.on_message = self._on_message
+        self._host, self._port = t.host, t.port
+
+    def start(self) -> None:
+        self._client.connect(self._host, self._port)
+        self._client.loop_start()
+
+    def stop(self) -> None:
+        self._client.loop_stop()
+        self._client.disconnect()
+
+    def between(self, start_s: float, end_s: float) -> list[tuple[float, dict]]:
+        with self._lock:
+            return [(received_s, msg) for received_s, msg in self._received if start_s <= received_s <= end_s]
+
+    def _on_message(self, client, userdata, message) -> None:
+        received_s = time.time()
+        with self._lock:
+            self._received.append((received_s, json.loads(message.payload)))
+
+
+def presses_not_allowed(presses: list[dict]) -> list[str]:
+    """Presses whose button the IF-07 table greys out in their state, so the person could not press them."""
+    return [f"press {i} {press['press']} in {press['state']}"
+            for i, press in enumerate(presses, 1) if press["state"] not in IF07_ALLOWED_IN.get(press["press"], ())]
+
+
+def e_t3_inputs(t) -> tuple[list[dict], dict]:
+    """The lines of maze.jsonl and the game/state template, with maze_id taken from the maze."""
+    lines = t.load_jsonl("maze.jsonl")
+    maze_id = next(line["msg"]["maze_id"] for line in lines if line["topic"] == T.VISION_MAZE)
+    lines = [{**line, "msg": {**line["msg"], "maze_id": maze_id}} for line in lines]
+    game_state = t.load_json("game_state.json")
+    game_state["msg"] = {**game_state["msg"], "maze_id": maze_id}
+    return lines, game_state
+
+
+def play_lines(t, lines: list[dict]) -> None:
+    """Play fixture lines once through the playback tool and wait until it is done."""
+    from shared.tools.replay import play_fixture  # needs paho, so not imported for `--list`
+
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "input.jsonl"
+        path.write_text("\n".join(json.dumps(line) for line in lines), encoding="utf-8")
+        play_fixture(path, t.host, t.port)
+
+
+def button_label(command: str) -> str:
+    return BUTTON_LABELS.get(command, command)
+
+
+def ask_for_press(i: int, count: int, press: dict) -> None:
+    first = f"select \"{press['mode']}\" in the mode list, then " if press.get("mode") else ""
+    print(PROMPT_SEPARATOR, flush=True)
+    print(f"  >>> {i}/{count}: {first}press {button_label(press['press'])}", flush=True)
+
+
+def wait_for_press(log_path: Path, after_s: float, timeout_s: float, command: str) -> dict | None:
+    """The first click on the button of command after after_s, or None if it was not pressed within timeout_s.
+    A click on another button is reported and skipped, so a slip of the person does not fail the app's test."""
+    deadline_s = time.time() + timeout_s
+    reported = 0
+    while time.time() < deadline_s:
+        clicks = [line for line in read_test_log(log_path, UI_LOG_ENV)
+                  if line.get("kind") == "click" and line["t_s"] > after_s]
+        for click in clicks[reported:]:
+            if click["command"] == command:
+                print(f"      OK, got {button_label(command)}", flush=True)
+                return click
+            print(f"      that was {button_label(click['command'])}, still waiting for {button_label(command)}",
+                  flush=True)
+        reported = len(clicks)
+        time.sleep(LOG_POLL_INTERVAL_S)
+    print(f"      {button_label(command)} was not pressed within {timeout_s} s, going on", flush=True)
+    return None
+
+
+def expected_command(press: dict) -> dict:
+    """The cs/command fields a press must send (IF-07): mode only for set_mode, file and speed only for replay."""
+    return {"cmd": press["press"], "mode": press.get("mode"), "file": None, "speed": None, "writer": "cs_app"}
+
+
+def check_press(t, label: str, press: dict, click: dict | None, listener: CommandListener,
+                log_path: Path, max_delay_ms: float, timeout_s: float) -> None:
+    """E-R2 for one press: one correct command for every click, each within max_delay_ms of its click."""
+    if not t.check(f"{label}: button pressed", click is not None, "" if click else f"not pressed within {timeout_s} s"):
+        return
+    time.sleep(COMMAND_WAIT_S)
+    window_end_s = click["t_s"] + COMMAND_WAIT_S
+    clicks = [line for line in read_test_log(log_path, UI_LOG_ENV)
+              if line.get("kind") == "click" and click["t_s"] <= line["t_s"] <= window_end_s]
+    commands = listener.between(click["t_s"], window_end_s)
+    t.check(f"{label}: one command per click", len(commands) == len(clicks),
+            f"{len(clicks)} click(s), {len(commands)} command(s): {[msg['cmd'] for _, msg in commands]}")
+    if not commands:
+        return
+    received_s, msg = commands[0]
+    expected = expected_command(press)
+    wrong = {field: msg.get(field) for field, value in expected.items() if msg.get(field) != value}
+    t.check(f"{label}: correct command", not wrong, f"wrong fields {wrong}, expected {expected}" if wrong else msg["cmd"])
+    delay_ms = (received_s - click["t_s"]) * MS_PER_S
+    t.check(f"{label}: on the bus within {max_delay_ms} ms", delay_ms <= max_delay_ms, f"{delay_ms:.1f} ms")
+
+
 @suite.test("E-T3", "Commands", requirement="E-R2")
 def e_t3(t):
-    t.not_implemented()
+    params = t.load_json("params.json")
+    log_path = MODULE_DIR / params["ui_log_path"]
+    presses = t.load_json("presses.json")["presses"]
+    wrong = presses_not_allowed(presses)
+    if not t.check("every press is allowed in its state by IF-07", not wrong, "; ".join(wrong)):
+        return
+    lines, game_state = e_t3_inputs(t)
+    state_lines = [{"topic": T.GAME_STATE, "msg": {**game_state["msg"], "state": press["state"]}} for press in presses]
+    problems = invalid_fixture_messages(lines + state_lines)
+    if not t.check("every fixture message matches its topic schema", not problems, "; ".join(problems)):
+        return
+    with app_session(t, UI_LOG_ENV, log_path) as ready:
+        if ready:
+            run_e_t3(t, params, log_path, presses, lines, game_state)
+
+
+def run_e_t3(t, params: dict, log_path: Path, presses: list[dict], lines: list[dict], game_state: dict) -> None:
+    for topic in (T.GAME_STATE, T.VISION_MAZE, T.PLAN_DISTANCE_MAP):
+        clear_retained(t, topic)
+    referee = PretendGameManager(t, game_state["msg"], game_state["rate_hz"])
+    listener = CommandListener(t)
+    before_s = time.time()
+    referee.start()
+    listener.start()
+    try:
+        # The pretend game/state changes the app's buttons, so the app logs a line if it logs at all.
+        if not check_app_writes_log(t, log_path, before_s):
+            return
+        play_lines(t, lines)
+        for i, press in enumerate(presses, 1):
+            referee.set_state(press["state"])
+            time.sleep(params["state_settle_ms"] / MS_PER_S)
+            asked_s = time.time()
+            ask_for_press(i, len(presses), press)
+            click = wait_for_press(log_path, asked_s, params["press_timeout_s"], press["press"])
+            check_press(t, f"press {i} {press['press']} in {press['state']}", press, click, listener, log_path,
+                        params["max_delay_ms"], params["press_timeout_s"])
+    finally:
+        listener.stop()
+        referee.stop()
+        # The next app that starts would show this run's game and maze as if they were live.
+        for topic in (T.GAME_STATE, T.VISION_MAZE, T.PLAN_DISTANCE_MAP):
+            clear_retained(t, topic)
 
 
 @suite.test("E-T4", "E-stop not confirmed", requirement="E-R2")
