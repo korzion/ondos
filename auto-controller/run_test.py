@@ -42,6 +42,8 @@ def d_t3(t):
 
 
 _D_T4_OBSERVE_TAIL_S = 0.6
+_D_T4_CASE_PRE_WINDOW_S = 0.03
+_D_T4_CASE_POST_WINDOW_S = 0.17
 _MODE_TO_TARGET_TOPIC = {
     "ai": T.AI_TARGET_TILT,
     "simple": T.CONTROL_TARGET_TILT,
@@ -52,7 +54,7 @@ def _is_finite_number(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def _load_d_t4_expected(t) -> tuple[dict[int, tuple[str, str, float]], set[int], set[str]]:
+def _load_d_t4_expected(t) -> tuple[dict[int, tuple[str, str, float]], set[int], set[str], list[dict]]:
     data = t.load_json("expected.json")
     max_tilt_deg = float(data["max_tilt_deg"])
     expected = {
@@ -61,7 +63,8 @@ def _load_d_t4_expected(t) -> tuple[dict[int, tuple[str, str, float]], set[int],
     }
     blocked = {int(seq) for seq in data["blocked_ball_seqs"]}
     statuses = set(data.get("expected_statuses", []))
-    return expected, blocked, statuses
+    case_statuses = list(data.get("expected_case_statuses", []))
+    return expected, blocked, statuses, case_statuses
 
 
 def _validate_d_t4_fixture(lines: list[dict]) -> tuple[bool, str]:
@@ -139,6 +142,71 @@ def _find_d_t4_fixture_path(t) -> Path:
     return candidates[0]
 
 
+def _check_d_t4_case_statuses(
+    observed: list[tuple[str, object, float]],
+    case_statuses: list[dict],
+    has_model: bool,
+) -> list[str]:
+    ball_times: dict[int, float] = {}
+    route_times: dict[int, float] = {}
+    status_events: list[tuple[float, str | None]] = []
+    for topic, msg, t_recv_s in observed:
+        if not isinstance(msg, dict) or msg.get("writer") == "replay":
+            continue
+        if topic == T.VISION_BALL and "seq" in msg:
+            ball_times[int(msg["seq"])] = t_recv_s
+        elif topic == T.PLAN_ROUTE and "ball_seq" in msg:
+            route_times[int(msg["ball_seq"])] = t_recv_s
+        elif topic == T.AI_STATUS:
+            status_events.append((t_recv_s, msg.get("status")))
+
+    errors: list[str] = []
+    for case in case_statuses:
+        seq = int(case["ball_seq"])
+        want = "no_model" if (not has_model and case.get("mode") == "ai" and case["status"] == "active") else case["status"]
+        times = [t_s for t_s in (ball_times.get(seq), route_times.get(seq)) if t_s is not None]
+        if not times:
+            errors.append(f"seq {seq}: missing input arrival timing")
+            continue
+        t_anchor = max(times)
+        seen = [
+            st for t_s, st in status_events
+            if t_anchor - _D_T4_CASE_PRE_WINDOW_S <= t_s <= t_anchor + _D_T4_CASE_POST_WINDOW_S
+        ]
+        if want not in seen:
+            errors.append(f"seq {seq}: expected {want!r}, got {seen}")
+    return errors
+
+
+def _verify_d_t4_results(
+    t,
+    observed: list[tuple[str, object, float]],
+    expected: dict[int, tuple[str, str, float]],
+    expected_statuses: set[str],
+    case_statuses: list[dict],
+) -> None:
+    status_msgs = [msg for topic, msg, _ in observed if topic == T.AI_STATUS and isinstance(msg, dict)]
+    t.check("auto_controller runtime published ai/status", len(status_msgs) > 0, f"{len(status_msgs)} status msgs")
+
+    has_model = _has_loaded_ai_model(observed)
+    active_expected = expected if has_model else {seq: val for seq, val in expected.items() if val[0] != T.AI_TARGET_TILT}
+    cmd_msgs = [(topic, msg) for topic, msg, _ in observed if topic in (T.AI_TARGET_TILT, T.CONTROL_TARGET_TILT)]
+    schema_err, bound_err, forbidden_hits, wrong_topic, answered = _inspect_d_t4_commands(cmd_msgs, active_expected)
+
+    t.check("published commands pass IF-06 schemas", not schema_err, str(schema_err[:3]))
+    t.check("published tilts finite and within +/-max_tilt_deg", not bound_err, str(bound_err[:3]))
+    t.check("zero commands on blocked/stale/invalid/wrong-mode cases", not forbidden_hits and not wrong_topic,
+            f"forbidden={forbidden_hits[:3]}, wrong_topic={wrong_topic[:3]}")
+    missing = sorted(set(active_expected) - set(answered))
+    t.check("all valid samples answered on the selected mode topic", not missing, f"missing={missing}, model_loaded={has_model}")
+    required_statuses = expected_statuses | (set() if has_model else {"no_model"})
+    seen_statuses = {msg.get("status") for msg in status_msgs}
+    missing_statuses = sorted(required_statuses - seen_statuses)
+    t.check("ai/status reported every expected reason", not missing_statuses, f"missing={missing_statuses}, seen={sorted(seen_statuses)}")
+    case_errors = _check_d_t4_case_statuses(observed, case_statuses, has_model)
+    t.check("each D-T4 case reported its expected ai/status", not case_errors, str(case_errors[:3]))
+
+
 @suite.test("D-T4", "Only valid commands", requirement="D-R4")
 def d_t4(t):
     fixture_path = _find_d_t4_fixture_path(t)
@@ -148,36 +216,18 @@ def d_t4(t):
     if not lines or not schema_ok:
         return
 
-    expected, blocked, expected_statuses = _load_d_t4_expected(t)
+    expected, blocked, expected_statuses, case_statuses = _load_d_t4_expected(t)
     t.check("fixture covers valid and blocked cases", bool(expected) and bool(blocked),
             f"{len(expected)} expected, {len(blocked)} blocked")
 
     t.require_broker()
     duration_s = max(float(entry["t_s"]) for entry in lines) + _D_T4_OBSERVE_TAIL_S
     observed = t.observe(
-        [T.AI_TARGET_TILT, T.CONTROL_TARGET_TILT, T.AI_STATUS, T.variables_spec("ai")],
+        [T.AI_TARGET_TILT, T.CONTROL_TARGET_TILT, T.AI_STATUS, T.variables_spec("ai"), T.VISION_BALL, T.PLAN_ROUTE],
         duration_s,
         start=lambda: t.play_fixture(fixture_path.name),
     )
-
-    status_msgs = [msg for topic, msg, _ in observed if topic == T.AI_STATUS and isinstance(msg, dict)]
-    t.check("auto_controller runtime published ai/status", len(status_msgs) > 0, f"{len(status_msgs)} status msgs")
-
-    has_model = _has_loaded_ai_model(observed)
-    active_expected = expected if has_model else {seq: val for seq, val in expected.items() if val[0] != T.AI_TARGET_TILT}
-    cmd_msgs = [(topic, msg) for topic, msg, _ in observed if topic in (T.AI_TARGET_TILT, T.CONTROL_TARGET_TILT)]
-    schema_errors, bound_errors, forbidden_hits, wrong_topic_hits, answered = _inspect_d_t4_commands(cmd_msgs, active_expected)
-
-    t.check("published commands pass IF-06 schemas", not schema_errors, str(schema_errors[:3]))
-    t.check("published tilts finite and within +/-max_tilt_deg", not bound_errors, str(bound_errors[:3]))
-    t.check("zero commands on blocked/stale/invalid/wrong-mode cases", not forbidden_hits and not wrong_topic_hits,
-            f"forbidden={forbidden_hits[:3]}, wrong_topic={wrong_topic_hits[:3]}")
-    missing = sorted(set(active_expected) - set(answered))
-    t.check("all valid samples answered on the selected mode topic", not missing, f"missing={missing}, model_loaded={has_model}")
-    required_statuses = expected_statuses | (set() if has_model else {"no_model"})
-    seen_statuses = {msg.get("status") for msg in status_msgs}
-    missing_statuses = sorted(required_statuses - seen_statuses)
-    t.check("ai/status reported every expected reason", not missing_statuses, f"missing={missing_statuses}, seen={sorted(seen_statuses)}")
+    _verify_d_t4_results(t, observed, expected, expected_statuses, case_statuses)
 
 
 # ---------------------------------------------------------------- D-T5

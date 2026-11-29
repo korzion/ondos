@@ -6,7 +6,7 @@
     {"ball_seq": 114, "mode": "ai", "maze_id": "demo"},
     {"ball_seq": 115, "mode": "simple", "maze_id": "demo"}
   ],
-  "blocked_ball_seqs": [99, 100, 1001, 1002, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 116, 117, 118, 119, 120, 121],
+  "blocked_ball_seqs": [99, 100, 1001, 1002, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 116, 117, 118, 119, 120, 121, 122, 123],
   "expected_statuses": [
     "active",
     "ball_lost",
@@ -17,5 +17,33 @@
     "no_path",
     "stale_game",
     "stale_platform"
+  ],
+  "expected_case_statuses": [
+    {"ball_seq": 99, "mode": "simple", "status": "stale_platform"},
+    {"ball_seq": 100, "mode": "simple", "status": "idle"},
+    {"ball_seq": 1001, "mode": "simple", "status": "idle"},
+    {"ball_seq": 1002, "mode": "simple", "status": "idle"},
+    {"ball_seq": 101, "mode": "ai", "status": "active"},
+    {"ball_seq": 102, "mode": "simple", "status": "active"},
+    {"ball_seq": 103, "mode": "simple", "status": "idle"},
+    {"ball_seq": 104, "mode": "simple", "status": "idle"},
+    {"ball_seq": 105, "mode": "simple", "status": "e_stop"},
+    {"ball_seq": 106, "mode": "simple", "status": "ball_lost"},
+    {"ball_seq": 107, "mode": "simple", "status": "no_path"},
+    {"ball_seq": 108, "mode": "simple", "status": "no_path"},
+    {"ball_seq": 109, "mode": "simple", "status": "fault"},
+    {"ball_seq": 110, "mode": "simple", "status": "e_stop"},
+    {"ball_seq": 111, "mode": "simple", "status": "stale_platform"},
+    {"ball_seq": 112, "mode": "simple", "status": "stale_game"},
+    {"ball_seq": 116, "mode": "simple", "status": "no_maze"},
+    {"ball_seq": 117, "mode": "simple", "status": "no_maze"},
+    {"ball_seq": 118, "mode": "simple", "status": "ball_lost"},
+    {"ball_seq": 119, "mode": "simple", "status": "no_path"},
+    {"ball_seq": 120, "mode": "simple", "status": "ball_lost"},
+    {"ball_seq": 121, "mode": "simple", "status": "no_path"},
+    {"ball_seq": 122, "mode": "simple", "status": "no_path"},
+    {"ball_seq": 123, "mode": "simple", "status": "no_path"},
+    {"ball_seq": 114, "mode": "ai", "status": "active"},
+    {"ball_seq": 115, "mode": "simple", "status": "active"}
   ]
 }

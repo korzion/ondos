@@ -8,7 +8,7 @@ Requirement: D-R4
 
 ## Inputs
 
-- `input.jsonl`: IF-09 fixture-mode timeline (`{"t_s", "topic", "msg"}`) played through `shared.tools.replay` covering 25 gating cases. Negative cases use `mode="simple"` so every gate is verified even when `auto-controller/ai/models/` has no trained `.zip` model:
+- `input.jsonl`: IF-09 fixture-mode timeline (`{"t_s", "topic", "msg"}`) played through `shared.tools.replay` covering 27 gating cases. Negative cases use `mode="simple"` so every gate is verified even when `auto-controller/ai/models/` has no trained `.zip` model:
   1. `ball_seq=99` (`t=0.07s`): `playing` + `simple`, missing `platform/variables_spec` -> **blocked** (`stale_platform`)
   2. `ball_seq=100` (`t=0.32s`): `setup` + `simple` -> **blocked** (`idle`)
   3. `ball_seq=1001` (`t=0.52s`): `ready` + `simple` -> **blocked** (`idle`)
@@ -27,14 +27,16 @@ Requirement: D-R4
   16. `ball_seq=112` (`t=3.95s`): `playing` + `simple`, `game/state` stale (`410 ms > 300 ms`) -> **blocked** (`stale_game`)
   17. `ball_seq=113` (`t=4.22s`): fresh `playing` + `simple`, `writer="replay"` ball & route -> **blocked** (replay filter)
   18. `ball_seq=116` (`t=4.48s`): `playing` + `simple`, `vision/maze` `maze_id="other-maze"` -> **blocked** (`no_maze`)
-  19. `ball_seq=117` (`t=4.68s`): `playing` + `simple`, `plan/distance_map` `maze_id="other-maze"` -> **blocked** (`no_maze`)
-  20. `ball_seq=118` (`t=4.88s`): `playing` + `simple`, `sys/online/vision=false` -> **blocked** (`ball_lost`)
-  21. `ball_seq=119` (`t=5.17s`): `playing` + `simple`, missing `plan/route` -> **blocked** (`no_path`)
-  22. `ball_seq=120` (`t=5.56s`): `playing` + `simple`, `vision/ball` stale (`160 ms > 100 ms`) -> **blocked** (`ball_lost`)
-  23. `ball_seq=121` (`t=5.96s`): `playing` + `simple`, `plan/route` stale (`160 ms > 100 ms`) -> **blocked** (`no_path`)
-  24. `ball_seq=114` (`t=6.22s`): recovery `playing` + `ai` -> **allowed (`ai/target_tilt`)** with model, else **blocked** (`no_model`)
-  25. `ball_seq=115` (`t=6.47s`): recovery `playing` + `simple` -> **allowed (`control/target_tilt`)** (`active`)
-- `expected.json`: hand-checkable reference listing `max_tilt_deg`, `expected_commands` (`ball_seq`, `mode`, `maze_id`), `blocked_ball_seqs`, and `expected_statuses`.
+  19. `ball_seq=117` (`t=4.74s`): `playing` + `simple`, `plan/distance_map` `maze_id="other-maze"` -> **blocked** (`no_maze`)
+  20. `ball_seq=118` (`t=4.99s`): `playing` + `simple`, `sys/online/vision=false` -> **blocked** (`ball_lost`)
+  21. `ball_seq=119` (`t=5.27s`): `playing` + `simple`, missing `plan/route` -> **blocked** (`no_path`)
+  22. `ball_seq=120` (`t=5.66s`): `playing` + `simple`, `vision/ball` stale (`160 ms > 100 ms`) -> **blocked** (`ball_lost`)
+  23. `ball_seq=121` (`t=6.06s`): `playing` + `simple`, `plan/route` stale (`160 ms > 100 ms`) -> **blocked** (`no_path`)
+  24. `ball_seq=122` (`t=6.33s`): `playing` + `simple`, route `status="valid"` with empty `target_points_mm=[]` -> **blocked** (`no_path`, isolates empty points check)
+  25. `ball_seq=123` (`t=6.58s`): `playing` + `simple`, route `status="no_path"` with non-empty `target_points_mm` -> **blocked** (`no_path`, isolates `status != "valid"` check)
+  26. `ball_seq=114` (`t=6.83s`): recovery `playing` + `ai` -> **allowed (`ai/target_tilt`)** with model, else **blocked** (`no_model`)
+  27. `ball_seq=115` (`t=7.08s`): recovery `playing` + `simple` -> **allowed (`control/target_tilt`)** (`active`)
+- `expected.json`: hand-checkable reference listing `max_tilt_deg`, `expected_commands` (`ball_seq`, `mode`, `maze_id`), `blocked_ball_seqs`, `expected_statuses`, and per-case `expected_case_statuses`.
 
 ### What can be edited
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import sys
 from collections import defaultdict
@@ -327,6 +328,20 @@ def test_pid_resets_on_pause_and_previous_action_resets_in_ai() -> None:
     assert app._previous_action == (0.0, 0.0)
 
 
+def _attach_warning_capture():
+    records: list[logging.LogRecord] = []
+
+    class _Capture(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            if record.levelno >= logging.WARNING:
+                records.append(record)
+
+    handler = _Capture()
+    logger = logging.getLogger("ondos.auto_controller")
+    logger.addHandler(handler)
+    return logger, handler, records
+
+
 def test_non_finite_ball_or_ai_action_never_crashes_or_publishes() -> None:
     ai = FakeAIController(action=(math.nan, 0.0))
     now, bus, app = _setup_app(ai)
@@ -337,33 +352,35 @@ def test_non_finite_ball_or_ai_action_never_crashes_or_publishes() -> None:
     bus.inject(T.PLATFORM_STATE, _base_platform(), now[0])
     bus.clear_published()
 
-    # Non-finite AI action publishes fault once on transition (not per failed cycle)
-    bus.inject(T.VISION_BALL, _base_ball(seq=1), now[0])
-    bus.inject(T.PLAN_ROUTE, _base_route(ball_seq=1), now[0])
-    now[0] += 0.02
-    bus.inject(T.VISION_BALL, _base_ball(seq=2), now[0])
-    bus.inject(T.PLAN_ROUTE, _base_route(ball_seq=2), now[0])
-    fault_msgs = [m for t, m in bus.published if t == T.AI_STATUS]
-    assert len(fault_msgs) == 1 and fault_msgs[0]["status"] == "fault"
-    assert not [p for p in bus.published if p[0] in (T.AI_TARGET_TILT, T.CONTROL_TARGET_TILT)]
-    assert app.tick()["status"] == "fault"
+    logger, handler, warnings = _attach_warning_capture()
+    try:
+        bus.inject(T.VISION_BALL, _base_ball(seq=1), now[0])
+        bus.inject(T.PLAN_ROUTE, _base_route(ball_seq=1), now[0])
+        now[0] += 0.02
+        bus.inject(T.VISION_BALL, _base_ball(seq=2), now[0])
+        bus.inject(T.PLAN_ROUTE, _base_route(ball_seq=2), now[0])
+        fault_msgs = [m for t, m in bus.published if t == T.AI_STATUS]
+        assert len(fault_msgs) == 1 and fault_msgs[0]["status"] == "fault"
+        assert len(warnings) == 1
+        assert not [p for p in bus.published if p[0] in (T.AI_TARGET_TILT, T.CONTROL_TARGET_TILT)]
+        assert app.tick()["status"] == "fault"
 
-    # Recovers to active once valid action resumes
-    ai.action = (0.2, -0.2)
-    now[0] += 0.02
-    bus.inject(T.VISION_BALL, _base_ball(seq=3), now[0])
-    bus.inject(T.PLAN_ROUTE, _base_route(ball_seq=3), now[0])
-    assert app.tick()["status"] == "active"
+        ai.action = (0.2, -0.2)
+        now[0] += 0.02
+        bus.inject(T.VISION_BALL, _base_ball(seq=3), now[0])
+        bus.inject(T.PLAN_ROUTE, _base_route(ball_seq=3), now[0])
+        assert app.tick()["status"] == "active"
 
-    # Non-finite ball velocity in PID mode is caught cleanly and reports fault
-    bus.clear_published()
-    bus.inject(T.GAME_STATE, _base_game(state="playing", mode="simple"), now[0])
-    bad_ball = _base_ball(seq=4)
-    bad_ball["vx_mm_s"] = math.nan
-    bus.subs[T.VISION_BALL][0][0](T.VISION_BALL, {**bad_ball, "timestamp_s": now[0], "version": 1, "writer": "vision"}, now[0])
-    bus.inject(T.PLAN_ROUTE, _base_route(ball_seq=4), now[0])
-    assert not [p for p in bus.published if p[0] in (T.AI_TARGET_TILT, T.CONTROL_TARGET_TILT)]
-    assert app.tick()["status"] == "fault"
+        bus.clear_published()
+        bus.inject(T.GAME_STATE, _base_game(state="playing", mode="simple"), now[0])
+        bad_ball = _base_ball(seq=4)
+        bad_ball["vx_mm_s"] = math.nan
+        bus.subs[T.VISION_BALL][0][0](T.VISION_BALL, {**bad_ball, "timestamp_s": now[0], "version": 1, "writer": "vision"}, now[0])
+        bus.inject(T.PLAN_ROUTE, _base_route(ball_seq=4), now[0])
+        assert not [p for p in bus.published if p[0] in (T.AI_TARGET_TILT, T.CONTROL_TARGET_TILT)]
+        assert app.tick()["status"] == "fault"
+    finally:
+        logger.removeHandler(handler)
 
 
 def test_tick_between_ball_and_route_preserves_pid_integral() -> None:
@@ -403,31 +420,48 @@ def test_d_t4_fixture_without_model_blocks_ai_and_reports_no_model() -> None:
     bus.clear_published()
     d_t4_dir = MODULE_DIR / "fixtures/D-T4"
     expected_data = json.loads((d_t4_dir / "expected.json").read_text(encoding="utf-8"))
+    case_ticks: dict[int, str] = {}
     for line in (d_t4_dir / "input.jsonl").read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
         entry = json.loads(line)
         now[0] = 1000.0 + float(entry["t_s"])
         bus.inject(entry["topic"], entry["msg"], now[0])
-        if entry["topic"] == T.VISION_BALL:
-            app.tick()
+        if entry["topic"] in (T.VISION_BALL, T.PLAN_ROUTE) and entry["msg"].get("writer") != "replay":
+            seq = int(entry["msg"]["seq"] if entry["topic"] == T.VISION_BALL else entry["msg"]["ball_seq"])
+            case_ticks[seq] = app.tick()["status"]
 
     cmds = [(topic, msg["ball_seq"]) for topic, msg in bus.published if topic in (T.AI_TARGET_TILT, T.CONTROL_TARGET_TILT)]
     statuses = {msg["status"] for topic, msg in bus.published if topic == T.AI_STATUS}
     assert cmds == [(T.CONTROL_TARGET_TILT, 102), (T.CONTROL_TARGET_TILT, 115)]
     assert set(expected_data["expected_statuses"]) | {"no_model"} <= statuses
+    for case in expected_data["expected_case_statuses"]:
+        want = "no_model" if case["mode"] == "ai" and case["status"] == "active" else case["status"]
+        assert case_ticks.get(int(case["ball_seq"])) == want, (case, case_ticks.get(int(case["ball_seq"])))
 
 
 def test_direct_replay_guard_ignores_replay_messages() -> None:
     now, bus, app = _setup_app(FakeAIController())
     bus.clear_published()
-    app.on_game_state(T.GAME_STATE, {**_base_game(state="playing", mode="simple"), "writer": "replay"}, now[0])
-    app.on_ball(T.VISION_BALL, {**_base_ball(seq=1), "writer": "replay"}, now[0])
-    app.on_route(T.PLAN_ROUTE, {**_base_route(ball_seq=1), "writer": "replay"}, now[0])
-    assert app._game_state is None
-    assert app._latest_ball is None
-    assert app._latest_route is None
-    assert not [p for p in bus.published if p[0] in (T.AI_TARGET_TILT, T.CONTROL_TARGET_TILT)]
+    spec_var = {"variables": [{"name": "max_tilt_deg", "value": 8.0}]}
+    calls = (
+        (app.on_game_state, T.GAME_STATE, _base_game(state="playing", mode="simple")),
+        (app.on_ball, T.VISION_BALL, _base_ball(seq=1)),
+        (app.on_route, T.PLAN_ROUTE, _base_route(ball_seq=1)),
+        (app.on_maze, T.VISION_MAZE, _base_maze()),
+        (app.on_distance_map, T.PLAN_DISTANCE_MAP, _base_dmap()),
+        (app.on_platform_state, T.PLATFORM_STATE, _base_platform()),
+        (app.on_platform_variables_spec, T.variables_spec("platform"), spec_var),
+        (app.on_ai_variables, T.cs_variables("ai"), {"tilt_scale_pct": 50.0, "model_version": "none"}),
+        (app.on_pid_variables, T.cs_variables("pid"), {"pid_kp_deg_per_mm": 0.5}),
+    )
+    for fn, topic, msg in calls:
+        fn(topic, {**msg, "writer": "replay"}, now[0])
+    assert app._game_state is None and app._platform_state is None
+    assert app._maze is None and app._distance_map is None and app._max_tilt_deg is None
+    assert app._latest_ball is None and app._latest_route is None
+    assert app._ai_settings["tilt_scale_pct"] == 100.0 and app._pid_settings["pid_kp_deg_per_mm"] == 0.05
+    assert bus.published == []
 
 
 if __name__ == "__main__":
