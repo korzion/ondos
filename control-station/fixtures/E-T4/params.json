@@ -1,0 +1,9 @@
+{
+  "ui_log_path": "out/e-t4-ui-log.jsonl",
+  "confirm_timeout_ms": 1000,
+  "early_tolerance_ms": 50,
+  "late_tolerance_ms": 200,
+  "watch_s": 4,
+  "reset_ms": 500,
+  "press_timeout_s": 30
+}

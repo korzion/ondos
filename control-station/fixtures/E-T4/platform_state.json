@@ -1,0 +1,6 @@
+{
+  "rate_hz": 50,
+  "msg": {"tilt_x_deg": 0.0, "tilt_y_deg": 0.0, "applied_tilt_x_deg": 0.0, "applied_tilt_y_deg": 0.0,
+          "source": "glove", "mode": "glove", "mode_button_presses": 0, "is_e_stop": false,
+          "is_laptop_connected": true, "is_glove_connected": true, "fault": "none"}
+}

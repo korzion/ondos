@@ -930,9 +930,233 @@ def run_e_t3(t, params: dict, log_path: Path, presses: list[dict], lines: list[d
             clear_retained(t, topic)
 
 
+# E-T4: the TopBar banner of the warning (src/renderer/topBar.ts, E.8).
+E_STOP_BANNER = "e_stop_not_confirmed"
+LIVE_WRITER, REPLAY_WRITER = "bridge", "replay"
+E_STOP_COMMAND_WAIT_S = 1.0  # the e_stop command must be on the bus within this long after the click
+
+
+class PretendPlatform:
+    """Publishes platform/state at a steady rate in place of the platform bridge, with the is_e_stop the test sets.
+    A replayed confirmation is sent next to the live messages, as the replay tool would, with writer = replay.
+    ASSUMPTION: E-T4 plays the platform itself instead of the fixture publisher (rule 9, recorded in #91), so it
+    decides per case when the E-stop is confirmed."""
+
+    def __init__(self, t, msg: dict, rate_hz: float):
+        self._msg = dict(msg)
+        self._is_e_stop = False
+        self._is_replaying_e_stop = False
+        self._period_s = 1 / rate_hz
+        self._bus = Bus(LIVE_WRITER, t.host, t.port)
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._publish_until_stopped, daemon=True)
+
+    def start(self) -> None:
+        self._bus.connect()
+        self._thread.start()
+
+    def confirm(self, writer: str) -> None:
+        """From now on the platform (or, for writer = replay, a replay of it) says is_e_stop = true."""
+        if writer == REPLAY_WRITER:
+            self._is_replaying_e_stop = True
+        else:
+            self._is_e_stop = True
+
+    def release(self) -> None:
+        self._is_e_stop = self._is_replaying_e_stop = False
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._thread.join()
+        self._bus.close()
+
+    def _publish_until_stopped(self) -> None:
+        while not self._stop.wait(self._period_s):
+            envelope = self._bus.envelope(T.PLATFORM_STATE)
+            self._bus.publish_raw(T.PLATFORM_STATE, {**envelope, **self._msg, "is_e_stop": self._is_e_stop})
+            if self._is_replaying_e_stop:
+                self._bus.publish_raw(T.PLATFORM_STATE,
+                                      {**envelope, **self._msg, "is_e_stop": True, "writer": REPLAY_WRITER})
+
+
+def e_t4_case_problems(cases: list[dict], params: dict) -> list[str]:
+    """Edits of cases.json the test cannot run, named before anyone is asked to press."""
+    problems = []
+    for i, case in enumerate(cases, 1):
+        answer_ms = case.get("answer_after_ms", "missing")
+        if answer_ms is not None and (not isinstance(answer_ms, (int, float)) or answer_ms < 0):
+            problems.append(f"case {i}: answer_after_ms must be null or a time in ms, got {answer_ms}")
+        elif answer_ms is not None and answer_ms >= params["watch_s"] * MS_PER_S:
+            problems.append(f"case {i}: answer_after_ms {answer_ms} is not inside watch_s {params['watch_s']} s")
+        if case.get("writer", LIVE_WRITER) not in (LIVE_WRITER, REPLAY_WRITER):
+            problems.append(f"case {i}: writer must be {LIVE_WRITER} or {REPLAY_WRITER}, got {case.get('writer')}")
+    latest_warning_s = (params["confirm_timeout_ms"] + params["late_tolerance_ms"]) / MS_PER_S
+    if params["watch_s"] <= latest_warning_s:
+        problems.append(f"watch_s {params['watch_s']} s must be longer than the latest warning at {latest_warning_s} s")
+    return problems
+
+
+def case_label(i: int, case: dict) -> str:
+    answer_ms = case["answer_after_ms"]
+    if answer_ms is None:
+        return f"case {i} (no answer)"
+    replayed = "replayed " if case.get("writer") == REPLAY_WRITER else ""
+    return f"case {i} ({replayed}answer at {answer_ms} ms)"
+
+
+def reset_platform(platform: PretendPlatform, reset_ms: float) -> None:
+    """A live confirmation clears the warning of the last case; then the platform is back to is_e_stop = false."""
+    platform.confirm(LIVE_WRITER)
+    time.sleep(reset_ms / 2 / MS_PER_S)
+    platform.release()
+    time.sleep(reset_ms / 2 / MS_PER_S)
+
+
+def answer_case(platform: PretendPlatform, case: dict, click_s: float, watch_end_s: float) -> float | None:
+    """Confirms the E-stop as the case says, then waits until watch_end_s. Returns when it answered (wall clock)."""
+    answered_s = None
+    if case["answer_after_ms"] is not None:
+        time.sleep(max(0.0, click_s + case["answer_after_ms"] / MS_PER_S - time.time()))
+        platform.confirm(case.get("writer", LIVE_WRITER))
+        answered_s = time.time()
+    time.sleep(max(0.0, watch_end_s - time.time()))
+    return answered_s
+
+
+def e_stop_clicks(log_path: Path, after_s: float, until_s: float) -> list[float]:
+    """Times of the E-STOP clicks after after_s and up to until_s, from the UI log."""
+    return [line["t_s"] for line in read_test_log(log_path, UI_LOG_ENV)
+            if line.get("kind") == "click" and line.get("command") == "e_stop" and after_s < line["t_s"] <= until_s]
+
+
+def wait_out_unasked_presses(platform: PretendPlatform, log_path: Path, after_s: float, params: dict) -> float:
+    """An E-STOP press the test did not ask for (after after_s) starts the app's timer again, and its warning would
+    be blamed on the next case. Waits until that warning is due, then resets again; repeats while more such presses
+    come. Returns the time up to which the clicks are checked."""
+    warning_due_s = (params["confirm_timeout_ms"] + params["late_tolerance_ms"]) / MS_PER_S
+    checked_s = after_s
+    while True:
+        now_s = time.time()
+        clicks = e_stop_clicks(log_path, checked_s, now_s)
+        if not clicks:
+            return now_s
+        print("      E-STOP was pressed without being asked: waiting for its warning, then resetting", flush=True)
+        checked_s = now_s
+        time.sleep(max(0.0, clicks[-1] + warning_due_s - time.time()))
+        reset_platform(platform, params["reset_ms"])
+
+
+def warning_changes(log_path: Path, start_s: float, end_s: float) -> list[tuple[float, bool]]:
+    """(time, is_on) of every change of the E-stop warning between start_s and end_s, from the UI log."""
+    return [(line["t_s"], line["is_on"]) for line in read_test_log(log_path, UI_LOG_ENV)
+            if line.get("kind") == "banner" and line.get("banner") == E_STOP_BANNER and start_s <= line["t_s"] <= end_s]
+
+
+def is_warning_on(log_path: Path, at_s: float) -> bool:
+    """Whether the E-stop warning was on at at_s: its last change before then, off if it never changed."""
+    changes = warning_changes(log_path, 0.0, at_s)
+    return bool(changes) and changes[-1][1]
+
+
+def check_case(t, label: str, case: dict, click_s: float, answered_s: float | None,
+               changes: list[tuple[float, bool]], params: dict) -> None:
+    """E-R2 for one press: the warning after confirm_timeout_ms unless a live confirmation came first."""
+    timeout_ms = params["confirm_timeout_ms"]
+    is_live_answer = answered_s is not None and case.get("writer", LIVE_WRITER) == LIVE_WRITER
+    answer_ms = (answered_s - click_s) * MS_PER_S if answered_s is not None else None
+    turned_on = [(changed_s - click_s) * MS_PER_S for changed_s, is_on in changes if is_on]
+    if is_live_answer and answer_ms < timeout_ms:
+        t.check(f"{label}: no warning after a confirmation in time", not turned_on,
+                f"warning at {turned_on[0]:.0f} ms" if turned_on else f"confirmed at {answer_ms:.0f} ms")
+        return
+    earliest_ms, latest_ms = timeout_ms - params["early_tolerance_ms"], timeout_ms + params["late_tolerance_ms"]
+    on_ms = turned_on[0] if turned_on else None
+    t.check(f"{label}: warning after {timeout_ms} ms", on_ms is not None and earliest_ms <= on_ms <= latest_ms,
+            f"{on_ms:.0f} ms, allowed {earliest_ms}..{latest_ms}" if on_ms is not None else "no warning")
+    if on_ms is not None:
+        check_warning_stays_on(t, label, click_s, answered_s if is_live_answer else None, changes)
+    if is_live_answer and on_ms is not None:  # a warning that never came cannot be cleared
+        turned_off = [changed_s for changed_s, is_on in changes if not is_on and changed_s >= answered_s]
+        off_ms = (turned_off[0] - answered_s) * MS_PER_S if turned_off else None
+        t.check(f"{label}: warning cleared by the late confirmation",
+                off_ms is not None and off_ms <= params["late_tolerance_ms"],
+                f"{off_ms:.0f} ms after it" if off_ms is not None else "still on")
+
+
+def check_warning_stays_on(t, label: str, click_s: float, live_answer_s: float | None,
+                           changes: list[tuple[float, bool]]) -> None:
+    """Once on, the warning stays on until the live confirmation, or to the end of the watch if none comes:
+    a replayed confirmation must not clear it either."""
+    on_s = next(changed_s for changed_s, is_on in changes if is_on)
+    end_s = live_answer_s if live_answer_s is not None else math.inf
+    early_off = [changed_s for changed_s, is_on in changes if not is_on and on_s < changed_s < end_s]
+    until = "the live confirmation" if live_answer_s is not None else "the end of the watch"
+    t.check(f"{label}: warning stays on until {until}", not early_off,
+            f"off at {(early_off[0] - click_s) * MS_PER_S:.0f} ms" if early_off else "")
+
+
 @suite.test("E-T4", "E-stop not confirmed", requirement="E-R2")
 def e_t4(t):
-    t.not_implemented()
+    params = t.load_json("params.json")
+    log_path = MODULE_DIR / params["ui_log_path"]
+    cases = t.load_json("cases.json")["cases"]
+    platform_state = t.load_json("platform_state.json")
+    problems = e_t4_case_problems(cases, params)
+    if not t.check("the cases can be used", not problems, "; ".join(problems)):
+        return
+    messages = [{"topic": T.PLATFORM_STATE, "msg": {**platform_state["msg"], "is_e_stop": False}},
+                {"topic": T.PLATFORM_STATE, "msg": {**platform_state["msg"], "is_e_stop": True}}]
+    problems = invalid_fixture_messages(messages)
+    if not t.check("every fixture message matches its topic schema", not problems, "; ".join(problems)):
+        return
+    with app_session(t, UI_LOG_ENV, log_path) as ready:
+        if ready:
+            run_e_t4(t, params, log_path, cases, platform_state)
+
+
+def run_e_t4(t, params: dict, log_path: Path, cases: list[dict], platform_state: dict) -> None:
+    platform = PretendPlatform(t, platform_state["msg"], platform_state["rate_hz"])
+    listener = CommandListener(t)
+    before_s = time.time()
+    platform.start()
+    listener.start()
+    try:
+        # The first platform/state turns the app's "Platform not connected" banner off, so the app logs a line.
+        if not check_app_writes_log(t, log_path, before_s):
+            return
+        checked_s = before_s  # E-STOP clicks up to here are accounted for
+        for i, case in enumerate(cases, 1):
+            label = case_label(i, case)
+            reset_platform(platform, params["reset_ms"])
+            checked_s = wait_out_unasked_presses(platform, log_path, checked_s, params)
+            # A warning left on would hide this case's own warning, which the log shows only as a change.
+            is_left_on = is_warning_on(log_path, checked_s)
+            if not t.check(f"{label}: warning off before the press", not is_left_on,
+                           "still on: the live confirmation of the reset did not clear it" if is_left_on else ""):
+                continue
+            asked_s = time.time()
+            ask_for_press(i, len(cases), {"press": "e_stop"})
+            click = wait_for_press(log_path, asked_s, params["press_timeout_s"], "e_stop")
+            if not t.check(f"{label}: E-STOP pressed", click is not None,
+                           "" if click else f"not pressed within {params['press_timeout_s']} s"):
+                continue
+            watch_end_s = click["t_s"] + params["watch_s"]
+            answered_s = answer_case(platform, case, click["t_s"], watch_end_s)
+            # A second press starts the app's timer again, so this case's warning times would mean nothing.
+            extra = [s for s in e_stop_clicks(log_path, checked_s, watch_end_s) if s != click["t_s"]]
+            checked_s = watch_end_s
+            if not t.check(f"{label}: E-STOP pressed only once", not extra,
+                           f"pressed again at {(extra[0] - click['t_s']) * MS_PER_S:.0f} ms: press once per prompt, "
+                           f"and run the test again" if extra else ""):
+                continue
+            sent = [msg for _, msg in listener.between(click["t_s"], click["t_s"] + E_STOP_COMMAND_WAIT_S)
+                    if msg.get("cmd") == "e_stop"]
+            t.check(f"{label}: e_stop command sent", bool(sent))
+            changes = warning_changes(log_path, click["t_s"], click["t_s"] + params["watch_s"])
+            check_case(t, label, case, click["t_s"], answered_s, changes, params)
+    finally:
+        listener.stop()
+        platform.stop()
 
 
 @suite.test("E-T5", "Variables", requirement="E-R3")

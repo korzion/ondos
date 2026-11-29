@@ -8,4 +8,80 @@ Requirement: E-R2
 
 ## Inputs
 
-_To be added by the module team: the input files of this test and what the instructor can edit in them._
+A person presses E-STOP once for every case; the test plays the platform and decides, per case, whether and when
+it confirms the E-stop. The app must show "E-stop not confirmed: use the E-stop button" 1 s after the click unless a
+live confirmation came first (design document E.8). The files say only how the platform answers. Whether the
+warning must appear, and when, is worked out by the test (see "What the test checks").
+
+| File | What it holds |
+| --- | --- |
+| `cases.json` | `cases`: one per press, in order. `answer_after_ms` is when the platform confirms after the click (`platform/state` with `is_e_stop` = true), or `null` for never. `writer` is optional: `"replay"` sends the confirmation as a replayed message, which must not count. |
+| `platform_state.json` | The `platform/state` the test publishes in place of the platform bridge, at `rate_hz`, with `is_e_stop` = false. The test changes only `is_e_stop`. |
+| `params.json` | The 1 s rule, tolerances, timings and the UI log path (below). |
+
+`msg` holds only the topic's own fields; the test adds `timestamp_s`, `seq`, `version` and `writer` (`bridge`, or
+`replay` for a replayed confirmation).
+
+A real platform keeps `is_e_stop` = true until `clear_e_stop`. Between two cases the test therefore resets: it
+sends one live confirmation, so the warning of the last case is cleared, and then `is_e_stop` = false again.
+
+### `params.json`
+
+| Key | Meaning |
+| --- | --- |
+| `ui_log_path` | UI log file, relative to `control-station/`. |
+| `confirm_timeout_ms` | Time without a live confirmation after which the warning must appear (E-R2: 1 s). |
+| `early_tolerance_ms`, `late_tolerance_ms` | How much earlier or later than `confirm_timeout_ms` the warning may appear. |
+| `watch_s` | How long after each click the test watches the warning. Must be longer than the latest `answer_after_ms` and `confirm_timeout_ms`. |
+| `reset_ms` | Time the reset between two cases takes. |
+| `press_timeout_s` | How long the test waits for the person to press E-STOP before that case fails. |
+
+The design document gives no tolerances; the values above are our choice.
+
+### What the instructor can edit
+
+- The cases: more of them, other answer times, `null`, or `"writer": "replay"`.
+- `confirm_timeout_ms`, the tolerances and the timings. `watch_s` must stay longer than every answer time.
+- The values in `platform_state.json`, as long as the message stays valid for its topic and `is_e_stop` is false.
+
+## What the test checks
+
+For every case:
+
+- E-STOP was pressed once: a second press starts the app's timer again, so the case cannot be judged and fails
+  (run the test again);
+- the `e_stop` command reached the bus after the click, so a missing warning cannot come from nothing being sent;
+- the warning is expected unless a live confirmation (`writer` not `replay`) comes before `confirm_timeout_ms`;
+- if it is expected, it turns on between `confirm_timeout_ms - early_tolerance_ms` and
+  `confirm_timeout_ms + late_tolerance_ms` after the click and stays on until a live confirmation (a replayed one
+  must not turn it off), or to the end of `watch_s` if none comes; if a live confirmation comes, it turns off within
+  `late_tolerance_ms` of it;
+- if it is not expected, it does not turn on during `watch_s`.
+
+The cases in the file therefore check: no answer (warning at 1 s), a quick answer (no warning), a late answer
+(warning at 1 s, gone at 1.5 s), a replayed answer (warning at 1 s, the replay does not count) and a late replayed
+answer (warning at 1 s, still on after the replay at 1.5 s).
+
+## How to run
+
+With the venv active, in `control-station/`:
+
+```
+python run_test.py E-T4
+```
+
+The test starts the broker and the app with the UI log on (`ONDOS_UI_LOG` = `out/e-t4-ui-log.jsonl`) if they are
+not running, and stops only what it started, as in E-T2 and E-T3. Press E-STOP each time the test asks
+(`>>> 2/5: press E-STOP`), once; it moves on by itself. A press between two prompts is not counted against the
+app: the test waits until its warning is due, resets again and then goes on. GameManager, the fixture publisher and the other modules' programs
+must not run; the test checks their `sys/online` flags.
+
+Each change of a banner adds a line to the UI log: `t_s` (wall clock), `kind` (`banner`), `banner` (e.g.
+`e_stop_not_confirmed`) and `is_on`.
+
+## Broken version (end of the demo)
+
+In `src/renderer/topBar.ts`, set `E_STOP_CONFIRM_TIMEOUT_MS` to `3000`. Restart the app and run the test again: the
+warning comes 2 s late without an answer and with the replayed ones, and not at all with the late answer (it
+cancels the timer first), so the test prints FAIL. `watch_s` is 4 s so that the warning at 3 s still falls inside
+the watch and the test prints its time. Set it back to `1000` afterwards.
