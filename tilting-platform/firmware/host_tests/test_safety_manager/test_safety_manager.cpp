@@ -30,9 +30,11 @@ constexpr uint8_t code(Enum value) {
   return static_cast<uint8_t>(value);
 }
 
-void start(uint32_t start_ms, bool was_reset_by_watchdog = false) {
+void start(uint32_t start_ms, bool was_reset_by_watchdog = false,
+           bool had_software_e_stop = false) {
   now_ms = start_ms;
-  safety.begin(now_ms, was_reset_by_watchdog);
+  safety.begin(now_ms, was_reset_by_watchdog, had_software_e_stop);
+  safety.setImuCalibrated(true);
   safety.setPlateTilt(0.0f, 0.0f, true);
   safety.setGloveConnected(true);
 }
@@ -148,6 +150,14 @@ void test_press_with_laptop_does_not_count_after_it_is_lost() {
   assertLevel(Reason::LaptopLost, offline(1000));
 }
 
+void test_press_in_the_loop_of_the_link_loss_counts() {
+  safety.onHostState(code(State::Ready), code(Mode::Glove), START_MS);
+  safety.update(START_MS);
+  now_ms = START_MS + ondos::HOST_STATE_TIMEOUT_MS;
+  safety.onShortPress(now_ms);
+  assertFollows(PlatformSource::Glove, safety.update(now_ms));
+}
+
 void test_glove_lost_levels() {
   assertFollows(PlatformSource::Glove, online(200, State::Playing, Mode::Glove));
   safety.setGloveConnected(false);
@@ -225,6 +235,59 @@ void test_level_means_both_axes_below_1_deg_and_valid() {
 
   safety.setPlateTilt(0.99f, -0.99f, true);
   assertLevel(Reason::WaitingForPress, offline(20));
+}
+
+void test_plate_not_level_after_clear_is_a_motor_fault_until_level() {
+  safety.setPlateTilt(TILTED_DEG, 0.0f, true);
+  safety.onCommand(code(SerialCommand::EStop));
+  const uint32_t long_e_stop_ms = SafetyManager::LEVEL_TIMEOUT_MS + 1000;
+  TEST_ASSERT_EQUAL(code(Fault::None),
+                    code(online(long_e_stop_ms, State::EStop, Mode::Ai).fault));
+
+  safety.onCommand(code(SerialCommand::ClearEStop));
+  const Output waiting =
+      online(SafetyManager::LEVEL_TIMEOUT_MS - LOOP_MS, State::Playing, Mode::Ai, true);
+  assertLevel(Reason::LevelAfterClear, waiting);
+  TEST_ASSERT_EQUAL(code(Fault::None), code(waiting.fault));
+
+  const Output late = online(2 * LOOP_MS, State::Playing, Mode::Ai, true);
+  assertLevel(Reason::Fault, late);
+  TEST_ASSERT_EQUAL(code(Fault::Motor), code(late.fault));
+
+  safety.setPlateTilt(0.0f, 0.0f, true);
+  assertFollows(PlatformSource::Ai, online(20, State::Playing, Mode::Ai, true));
+}
+
+void test_imu_fault_after_clear_is_not_reported_as_motor_fault() {
+  safety.setPlateTilt(0.0f, 0.0f, false);
+  safety.setImuFault(true);
+  safety.onCommand(code(SerialCommand::EStop));
+  safety.onCommand(code(SerialCommand::ClearEStop));
+  const Output output = offline(SafetyManager::LEVEL_TIMEOUT_MS + 1000);
+  TEST_ASSERT_EQUAL(code(Fault::Imu), code(output.fault));
+}
+
+void test_uncalibrated_angle_does_not_count_as_level() {
+  safety.setImuCalibrated(false);
+  safety.onCommand(code(SerialCommand::EStop));
+  safety.onCommand(code(SerialCommand::ClearEStop));
+  offline(100);
+
+  safety.setPlateTilt(TILTED_DEG, 0.0f, true);
+  safety.setImuCalibrated(true);
+  assertLevel(Reason::LevelAfterClear, offline(100));
+}
+
+void test_software_e_stop_survives_restart_until_clear() {
+  safety.onCommand(code(SerialCommand::EStop));
+  start(START_MS, true, safety.isSoftwareEStopActive());
+  offline(SafetyManager::WATCHDOG_FAULT_HOLD_MS + 100);
+  safety.onShortPress(now_ms);
+  assertLevel(Reason::EStop, offline(100));
+
+  TEST_ASSERT_TRUE(safety.onCommand(code(SerialCommand::ClearEStop)));
+  TEST_ASSERT_FALSE(safety.isSoftwareEStopActive());
+  assertLevel(Reason::WaitingForPress, offline(100));
 }
 
 void test_calibrate_glove_is_not_a_safety_command() {
@@ -328,6 +391,16 @@ void test_press_during_fault_does_not_count_after_it() {
   assertFollows(PlatformSource::Glove, offline(20));
 }
 
+void test_plate_stays_level_until_imu_is_calibrated() {
+  safety.setImuCalibrated(false);
+  const Output output = online(500, State::Playing, Mode::Ai, true);
+  assertLevel(Reason::Fault, output);
+  TEST_ASSERT_EQUAL(code(Fault::Calibration), code(output.fault));
+
+  safety.setImuCalibrated(true);
+  assertFollows(PlatformSource::Ai, online(20, State::Playing, Mode::Ai, true));
+}
+
 void test_motor_fault_is_reported_before_imu_fault() {
   safety.setImuFault(true);
   safety.setMotorFault(true);
@@ -376,6 +449,7 @@ int main() {
   RUN_TEST(test_laptop_lost_while_paused_levels);
   RUN_TEST(test_laptop_back_wins);
   RUN_TEST(test_press_with_laptop_does_not_count_after_it_is_lost);
+  RUN_TEST(test_press_in_the_loop_of_the_link_loss_counts);
   RUN_TEST(test_glove_lost_levels);
   RUN_TEST(test_command_timeout_is_200_ms);
   RUN_TEST(test_non_finite_target_does_not_restart_timeout);
@@ -384,6 +458,10 @@ int main() {
   RUN_TEST(test_software_e_stop_locks_until_clear);
   RUN_TEST(test_plate_must_be_level_after_clear);
   RUN_TEST(test_level_means_both_axes_below_1_deg_and_valid);
+  RUN_TEST(test_plate_not_level_after_clear_is_a_motor_fault_until_level);
+  RUN_TEST(test_imu_fault_after_clear_is_not_reported_as_motor_fault);
+  RUN_TEST(test_uncalibrated_angle_does_not_count_as_level);
+  RUN_TEST(test_software_e_stop_survives_restart_until_clear);
   RUN_TEST(test_calibrate_glove_is_not_a_safety_command);
   RUN_TEST(test_button_with_laptop_needs_release_and_clear);
   RUN_TEST(test_button_without_laptop_clears_on_release_and_needs_press);
@@ -393,6 +471,7 @@ int main() {
   RUN_TEST(test_imu_fault_levels_while_active);
   RUN_TEST(test_imu_fault_levels_without_laptop);
   RUN_TEST(test_press_during_fault_does_not_count_after_it);
+  RUN_TEST(test_plate_stays_level_until_imu_is_calibrated);
   RUN_TEST(test_motor_fault_is_reported_before_imu_fault);
   RUN_TEST(test_watchdog_reset_is_reported_for_hold_time);
   RUN_TEST(test_loop_stall_levels_for_hold_time);

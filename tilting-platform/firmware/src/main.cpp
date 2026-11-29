@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <esp_attr.h>
 #include <esp_system.h>
 #include <esp_task_wdt.h>
 #include <string.h>
@@ -22,9 +23,21 @@ constexpr uint32_t E_STOP_DEBOUNCE_MS = 20;
 
 // ASSUMPTION: not in the spec. The ESP32 restarts when loop() stops this long.
 constexpr uint32_t HW_WATCHDOG_TIMEOUT_MS = 1000;
+constexpr uint32_t WATCHED_IDLE_CORES = 1 << 0;  // same as the Arduino default
 
 constexpr uint32_t PLATFORM_STATE_PERIOD_MS = 20;  // 50 Hz (A-R4)
 constexpr uint32_t IMU_READ_PERIOD_MS = 20;        // IMUHandler's filter default
+
+// ASSUMPTION: not in the spec. The servos hold level this long before the IMU
+// is calibrated. 10 samples take about 60 ms, less than LOOP_STALL_MS.
+constexpr uint32_t LEVEL_SETTLE_MS = 1000;
+constexpr uint16_t IMU_CALIBRATION_SAMPLES = 10;
+
+constexpr uint32_t E_STOP_SAVED = 0x45535450;  // any value that is unlikely at power-on
+
+// Keeps the software E-stop over a watchdog restart: only clear_e_stop or a
+// power-on ends it. This memory is not initialized, so it is random at power-on.
+RTC_NOINIT_ATTR uint32_t savedEStop;
 
 }  // namespace
 
@@ -43,6 +56,9 @@ bool isEStopPressed = false;  // debounced
 bool lastEStopReading = false;
 uint32_t eStopReadingSinceMs = 0;
 
+bool isImuCalibrated = false;
+uint32_t levelHeldSinceMs = 0;
+
 bool wasResetByWatchdog() {
   switch (esp_reset_reason()) {
     case ESP_RST_TASK_WDT:
@@ -54,9 +70,14 @@ bool wasResetByWatchdog() {
   }
 }
 
+bool hadSoftwareEStop() {
+  return esp_reset_reason() != ESP_RST_POWERON && savedEStop == E_STOP_SAVED;
+}
+
 void startHardwareWatchdog() {
   esp_task_wdt_config_t config = {};
   config.timeout_ms = HW_WATCHDOG_TIMEOUT_MS;
+  config.idle_core_mask = WATCHED_IDLE_CORES;
   config.trigger_panic = true;
   // The Arduino core may have started the task watchdog already.
   if (esp_task_wdt_init(&config) == ESP_ERR_INVALID_STATE) {
@@ -97,6 +118,25 @@ void updateImu(uint32_t nowMs) {
   const ondos::PlateTilt tilt = imu.getTilt();
   safety.setImuFault(imu.hasFault());
   safety.setPlateTilt(tilt.tilt_x_deg, tilt.tilt_y_deg, isRead);
+}
+
+// Runs once after each start. Until it succeeds, fault = calibration holds the
+// plate level. With the E-stop pressed the servos have no power, so the plate
+// may hang at an angle.
+void calibrateImuWhenLevel(uint32_t nowMs) {
+  if (isImuCalibrated) {
+    return;
+  }
+  if (isEStopPressed || imu.hasFault() || motors.isStopped()) {
+    levelHeldSinceMs = nowMs;
+    return;
+  }
+  if (nowMs - levelHeldSinceMs < LEVEL_SETTLE_MS) {
+    return;
+  }
+  levelHeldSinceMs = nowMs;  // wait again before the next try
+  isImuCalibrated = imu.calibrate(IMU_CALIBRATION_SAMPLES);
+  safety.setImuCalibrated(isImuCalibrated);
 }
 
 void handleTargetTilt(const uint8_t* payload, uint32_t nowMs) {
@@ -200,8 +240,9 @@ void setup() {
   const uint32_t nowMs = millis();
   lastPlatformStateMs = nowMs;
   eStopReadingSinceMs = nowMs;
+  levelHeldSinceMs = nowMs;
   isEStopPressed = lastEStopReading = readEStopPin();  // may be pressed at power-on
-  safety.begin(nowMs, wasResetByWatchdog());
+  safety.begin(nowMs, wasResetByWatchdog(), hadSoftwareEStop());
   startHardwareWatchdog();
 }
 
@@ -210,10 +251,12 @@ void loop() {
   safety.checkWatchdog(millis());
 
   readSerialFrames();
+  savedEStop = safety.isSoftwareEStopActive() ? E_STOP_SAVED : 0;
   const uint32_t nowMs = millis();
   updateEStopButton(nowMs);
   updateModeButton(nowMs);
   updateImu(nowMs);
+  calibrateImuWhenLevel(nowMs);
   // TODO(GloveHandler): pass its data to platform.onGloveData() and
   // safety.setGloveConnected(); until then the glove is never followed.
 

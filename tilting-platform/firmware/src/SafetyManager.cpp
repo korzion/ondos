@@ -4,8 +4,10 @@
 
 namespace ondos {
 
-void SafetyManager::begin(uint32_t now_ms, bool was_reset_by_watchdog) {
+void SafetyManager::begin(uint32_t now_ms, bool was_reset_by_watchdog,
+                          bool had_software_e_stop) {
   *this = SafetyManager{};
+  is_software_e_stop_ = had_software_e_stop;
   has_watchdog_fault_ = was_reset_by_watchdog;
   watchdog_fault_since_ms_ = now_ms;
   last_loop_ms_ = now_ms;
@@ -69,9 +71,13 @@ void SafetyManager::setMotorFault(bool is_active) { has_motor_fault_ = is_active
 
 void SafetyManager::setImuFault(bool is_active) { has_imu_fault_ = is_active; }
 
+void SafetyManager::setImuCalibrated(bool is_calibrated) { is_imu_calibrated_ = is_calibrated; }
+
 void SafetyManager::onShortPress(uint32_t now_ms) {
+  // First, so that a link loss found later in this loop does not forget the press.
+  updateLaptopLink(now_ms);
   // With the laptop a press is only a mode request; GameManager decides.
-  if (isLaptopConnected(now_ms)) {
+  if (is_laptop_connected_) {
     return;
   }
   // The glove must not start by itself when the E-stop or the fault ends.
@@ -121,6 +127,7 @@ SafetyManager::Output SafetyManager::update(uint32_t now_ms) {
   updateLaptopLink(now_ms);
   releaseButtonLatchOffline();
   expireWatchdogFault(now_ms);
+  updateLevelAfterClear(now_ms);
 
   Output output = decide(now_ms);
   output.state = getState();
@@ -160,6 +167,18 @@ void SafetyManager::expireWatchdogFault(uint32_t now_ms) {
   }
 }
 
+void SafetyManager::updateLevelAfterClear(uint32_t now_ms) {
+  // Without a trusted angle the plate can be neither level nor a motor fault.
+  const bool can_check_level = !isEStopActive() && !has_imu_fault_ && is_imu_calibrated_;
+  if (can_check_level && is_plate_level_) {
+    must_level_first_ = false;
+  }
+  if (!must_level_first_ || !can_check_level) {
+    level_wait_since_ms_ = now_ms;
+  }
+  has_level_fault_ = now_ms - level_wait_since_ms_ >= LEVEL_TIMEOUT_MS;
+}
+
 void SafetyManager::forgetStandaloneGlove() {
   keeps_glove_after_loss_ = false;
   was_pressed_offline_ = false;
@@ -172,10 +191,9 @@ SafetyManager::Output SafetyManager::decide(uint32_t now_ms) {
   if (getFault() != Fault::None) {
     return enterSafeState(SafeReason::Fault);
   }
-  if (must_level_first_ && !is_plate_level_) {
+  if (must_level_first_) {
     return enterSafeState(SafeReason::LevelAfterClear);
   }
-  must_level_first_ = false;
   return is_laptop_connected_ ? decideWithLaptop(now_ms) : decideWithoutLaptop();
 }
 
@@ -231,13 +249,16 @@ State SafetyManager::getState() const {
 
 // Highest first, in the order of the IF-02 fault list.
 Fault SafetyManager::getFault() const {
-  if (has_motor_fault_) {
+  if (has_motor_fault_ || has_level_fault_) {
     return Fault::Motor;
   }
   if (has_imu_fault_) {
     return Fault::Imu;
   }
-  return has_watchdog_fault_ ? Fault::Watchdog : Fault::None;
+  if (has_watchdog_fault_) {
+    return Fault::Watchdog;
+  }
+  return is_imu_calibrated_ ? Fault::None : Fault::Calibration;
 }
 
 }  // namespace ondos

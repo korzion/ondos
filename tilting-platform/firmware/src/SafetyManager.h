@@ -48,8 +48,13 @@ class SafetyManager {
   // "Level" in A-R5: both axes below this angle.
   static constexpr float LEVEL_TILT_DEG = 1.0f;
 
+  // ASSUMPTION: not in the spec. Twice the 1 s of A-R5. A plate that is still
+  // not level this long after an E-stop was cleared is a motor fault (A.8).
+  static constexpr uint32_t LEVEL_TIMEOUT_MS = 2000;
+
   // Call at the end of setup(): the loop-stall check starts here.
-  void begin(uint32_t now_ms, bool was_reset_by_watchdog);
+  // had_software_e_stop: it was active before the restart, so it stays active.
+  void begin(uint32_t now_ms, bool was_reset_by_watchdog, bool had_software_e_stop = false);
 
   // --- Inputs from SerialHandler (IF-02) ---
 
@@ -73,6 +78,8 @@ class SafetyManager {
   void setPlateTilt(float tilt_x_deg, float tilt_y_deg, bool is_valid);
   void setMotorFault(bool is_active);
   void setImuFault(bool is_active);
+  // Until then fault = calibration: the measured angle cannot be trusted.
+  void setImuCalibrated(bool is_calibrated);
 
   // One short press of the mode button. Ignored during an E-stop or a fault.
   void onShortPress(uint32_t now_ms);
@@ -93,11 +100,13 @@ class SafetyManager {
 
   bool isLaptopConnected(uint32_t now_ms) const;
   bool isEStopActive() const { return is_button_latched_ || is_software_e_stop_; }
+  bool isSoftwareEStopActive() const { return is_software_e_stop_; }
 
  private:
   void updateLaptopLink(uint32_t now_ms);
   void releaseButtonLatchOffline();
   void expireWatchdogFault(uint32_t now_ms);
+  void updateLevelAfterClear(uint32_t now_ms);
   void forgetStandaloneGlove();
   bool clearEStop();
 
@@ -133,13 +142,16 @@ class SafetyManager {
   bool is_button_latched_ = false;
   bool is_software_e_stop_ = false;
   bool must_level_first_ = false;
+  uint32_t level_wait_since_ms_ = 0;
 
   bool is_glove_connected_ = false;
   bool is_plate_level_ = false;
 
   // Faults
   bool has_motor_fault_ = false;
+  bool has_level_fault_ = false;  // reported as a motor fault
   bool has_imu_fault_ = false;
+  bool is_imu_calibrated_ = false;
   bool has_watchdog_fault_ = false;
   uint32_t watchdog_fault_since_ms_ = 0;
   uint32_t last_loop_ms_ = 0;

@@ -121,6 +121,7 @@ void setUp() {
   motors.begin(MotorController::DEFAULT_SERVO_X_PIN, MotorController::DEFAULT_SERVO_Y_PIN,
                ignorePwm);
   safety.begin(now_ms, false);
+  safety.setImuCalibrated(true);
   safety.setPlateTilt(0.0f, 0.0f, true);
   safety.setGloveConnected(true);
 }
@@ -160,6 +161,22 @@ void test_settings_are_limited_to_hardware_bounds() {
                           platform.getSettings().max_tilt_deg);
   TEST_ASSERT_EQUAL_FLOAT(PlatformController::HW_MAX_TILT_SPEED_DEG_S,
                           platform.getSettings().max_tilt_speed_deg_s);
+}
+
+void test_slowest_speed_levels_within_1_s() {
+  platform.onSettings(makeSettings(90.0f, 1.0f));
+  TEST_ASSERT_EQUAL_FLOAT(PlatformController::MIN_TILT_SPEED_DEG_S,
+                          platform.getSettings().max_tilt_speed_deg_s);
+
+  for (int i = 0; i < 100; ++i) {
+    sendTarget(90.0f, -90.0f);
+    online(LOOP_MS, State::Playing, Mode::Ai);
+  }
+  assertTilt(PlatformController::HW_MAX_TILT_DEG, -PlatformController::HW_MAX_TILT_DEG);
+
+  online(ondos::COMMAND_TIMEOUT_MS + 1000, State::Playing, Mode::Ai);
+  TEST_ASSERT_TRUE(std::fabs(platform.getAppliedTiltX()) < SafetyManager::LEVEL_TILT_DEG);
+  TEST_ASSERT_TRUE(std::fabs(platform.getAppliedTiltY()) < SafetyManager::LEVEL_TILT_DEG);
 }
 
 void test_target_is_limited_to_max_tilt() {
@@ -269,6 +286,7 @@ int main() {
   RUN_TEST(test_calls_in_the_same_ms_do_not_move_the_plate);
   RUN_TEST(test_non_finite_target_keeps_the_last_one);
   RUN_TEST(test_settings_are_limited_to_hardware_bounds);
+  RUN_TEST(test_slowest_speed_levels_within_1_s);
   RUN_TEST(test_target_is_limited_to_max_tilt);
   RUN_TEST(test_glove_uses_deadzone);
   RUN_TEST(test_command_timeout_levels_within_1_s);

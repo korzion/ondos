@@ -25,6 +25,9 @@ class PlatformController {
   // ASSUMPTION (IF-02): Hardware upper bounds are not fixed in the spec yet.
   static constexpr float HW_MAX_TILT_DEG = 15.0f;
   static constexpr float HW_MAX_TILT_SPEED_DEG_S = 120.0f;
+  // ASSUMPTION: not in the spec. From HW_MAX_TILT_DEG to below 1 degree takes 0.7 s,
+  // which leaves 0.3 s of the 1 s in A-R5 for the servos.
+  static constexpr float MIN_TILT_SPEED_DEG_S = 20.0f;
 
   // Left-header pins: GPIO 6 = Mode Button (INPUT_PULLUP), GPIO 7 = Mode LED
   void begin(int mode_button_pin = MODE_BUTTON_PIN, int mode_led_pin = MODE_LED_PIN);

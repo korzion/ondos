@@ -41,9 +41,8 @@ void PlatformController::onSettings(const serial::Settings& settings) {
         (settings.max_tilt_deg > HW_MAX_TILT_DEG) ? HW_MAX_TILT_DEG : settings.max_tilt_deg;
   }
   if (std::isfinite(settings.max_tilt_speed_deg_s) && settings.max_tilt_speed_deg_s > 0.0f) {
-    settings_.max_tilt_speed_deg_s = (settings.max_tilt_speed_deg_s > HW_MAX_TILT_SPEED_DEG_S)
-                                         ? HW_MAX_TILT_SPEED_DEG_S
-                                         : settings.max_tilt_speed_deg_s;
+    settings_.max_tilt_speed_deg_s = std::fmin(
+        HW_MAX_TILT_SPEED_DEG_S, std::fmax(MIN_TILT_SPEED_DEG_S, settings.max_tilt_speed_deg_s));
   }
   if (std::isfinite(settings.glove_gain) && settings.glove_gain >= 0.0f) {
     settings_.glove_gain = settings.glove_gain;
