@@ -51,6 +51,11 @@ class BoardCalibrator:
         self._markers_found = 0
         self._reprojection_error_mm = 0.0
         self._camera_height_mm: float | None = None
+        # The last frame with all markers: its marker corners, for plate_tilt_deg.
+        self._last_image_points: np.ndarray | None = None
+        self._last_board_points: np.ndarray | None = None
+        self._last_frame_shape: tuple | None = None
+        self._flat_plate_normal: np.ndarray | None = None  # plate normal (camera frame) at calibrate(): plate flat
 
     @property
     def is_calibrated(self) -> bool:
@@ -73,6 +78,25 @@ class BoardCalibrator:
         return self._camera_height_mm
 
     @property
+    def plate_tilt_deg(self) -> float | None:
+        """Angle between the plate now and the plate at the last calibrate() (which needs the plate flat), in degrees.
+
+        The level check of the maze scan uses it (5.5: "the plate is level, below 1 degree from the markers").
+        None before calibrate(), and while the homography is not valid (markers lost for too long).
+
+        ASSUMPTION (#117): not in the C.5 table. The plate normal comes from the homography through the 4 marker
+        centres and the nominal field of view (like camera_height_mm). solvePnP on the 16 corners was not used: a
+        flat target has two possible poses and the choice flips for a symmetric view. Only the change of the plate normal is used, so it does not depend on how the camera is mounted, and a
+        rotation of the plate around the vertical axis is not a tilt."""
+        if not self.is_calibrated or self._flat_plate_normal is None or self._last_image_points is None:
+            return None
+        normal = _plate_normal(self._last_frame_shape, self._last_image_points, self._last_board_points)
+        if normal is None:
+            return None
+        cosine = float(np.dot(normal, self._flat_plate_normal))
+        return math.degrees(math.acos(min(1.0, max(-1.0, cosine))))
+
+    @property
     def plate_size_mm(self) -> tuple[float, float]:
         """(width, height) of the whole plate; rectify() returns exactly this area (board frame, centre at the origin)."""
         return self._plate_size_mm
@@ -84,7 +108,7 @@ class BoardCalibrator:
 
     def update(self, frame: np.ndarray) -> bool:
         """Look for the markers in this frame and refresh the homography; True if it is valid."""
-        self._register_markers(self._detect_markers(frame))
+        self._register_markers(self._detect_markers(frame), frame.shape)
         return self.is_calibrated
 
     def to_board_mm(self, u_px: float, v_px: float) -> tuple[float, float]:
@@ -123,18 +147,25 @@ class BoardCalibrator:
         detected = self._detect_markers(frame)
         if len(detected) != MARKER_COUNT:
             raise NotCalibratedError(f"calibrate_camera needs {MARKER_COUNT} markers, {len(detected)} seen")
-        self._register_markers(detected)
+        self._register_markers(detected, frame.shape)
         image_points, board_points = self._matching_points(detected)
         self._reprojection_error_mm = _reprojection_error_mm(self._homography, image_points, board_points)
-        self._camera_height_mm = _camera_height_mm(frame.shape, image_points, board_points)
+        poses = _plate_poses(frame.shape, image_points, board_points)
+        if not poses:
+            raise NotCalibratedError("the camera height could not be estimated from the markers")
+        best_rotation, best_translation = poses[0]
+        self._camera_height_mm = _camera_height_mm(best_rotation, best_translation)
+        self._flat_plate_normal = _plate_normal(frame.shape, image_points, board_points)
         return self._reprojection_error_mm, self._camera_height_mm
 
-    def _register_markers(self, detected: dict[int, np.ndarray]) -> None:
+    def _register_markers(self, detected: dict[int, np.ndarray], frame_shape: tuple) -> None:
         self._markers_found = len(detected)
         if len(detected) == MARKER_COUNT:
             image_points, board_points = self._matching_points(detected)
             self._homography, _ = cv2.findHomography(image_points, board_points)
             self._frames_without_all_markers = 0
+            self._last_image_points, self._last_board_points, self._last_frame_shape = (
+                image_points, board_points, frame_shape)
         else:
             self._frames_without_all_markers += 1
 
@@ -181,16 +212,48 @@ def _reprojection_error_mm(homography: np.ndarray, image_points: np.ndarray, boa
     return float(math.sqrt(np.mean(distances_mm ** 2)))
 
 
-def _camera_height_mm(frame_shape: tuple, image_points: np.ndarray, board_points: np.ndarray) -> float:
-    """Distance of the camera from the plate, for the parallax correction (needs NOMINAL_HORIZONTAL_FOV_DEG)."""
+def _plate_poses(frame_shape: tuple, image_points: np.ndarray, board_points: np.ndarray
+                 ) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Possible poses (rotation matrix, translation in mm) of the plate in the camera frame, best first.
+
+    The markers lie in one plane, so the pose has two solutions; both are returned (the camera height needs the
+    nominal field of view, NOMINAL_HORIZONTAL_FOV_DEG)."""
     height_px, width_px = frame_shape[:2]
     focal_px = (width_px * HALF) / math.tan(math.radians(NOMINAL_HORIZONTAL_FOV_DEG) * HALF)
     camera_matrix = np.array([[focal_px, 0.0, width_px * HALF], [0.0, focal_px, height_px * HALF], [0.0, 0.0, 1.0]])
     plate_points = np.hstack([board_points, np.zeros((len(board_points), 1))])
-    is_solved, rotation_vector, translation_vector = cv2.solvePnP(
+    solution_count, rotation_vectors, translation_vectors, _ = cv2.solvePnPGeneric(
         plate_points, image_points, camera_matrix, None, flags=cv2.SOLVEPNP_IPPE)
-    if not is_solved:
-        raise NotCalibratedError("the camera height could not be estimated from the markers")
-    rotation_matrix, _ = cv2.Rodrigues(rotation_vector)
-    camera_position_mm = -rotation_matrix.T @ translation_vector
-    return abs(float(camera_position_mm[2, 0]))
+    if solution_count == 0:
+        return []
+    return [(cv2.Rodrigues(rotation_vector)[0], translation_vector.reshape(3))
+            for rotation_vector, translation_vector in zip(rotation_vectors, translation_vectors)]
+
+
+def _plate_normal(frame_shape: tuple, image_points: np.ndarray, board_points: np.ndarray) -> np.ndarray | None:
+    """The normal of the plate (board +z) in the camera frame, from the homography of the marker centres.
+
+    Each marker has 4 corners in a row of the points; the centre of the corners is used, which averages out the
+    corner noise. Returns None when the homography cannot be estimated."""
+    image_centres = image_points.reshape(-1, POINTS_PER_MARKER, 2).mean(axis=1)
+    board_centres = board_points.reshape(-1, POINTS_PER_MARKER, 2).mean(axis=1)
+    homography, _ = cv2.findHomography(board_centres, image_centres)
+    if homography is None:
+        return None
+    height_px, width_px = frame_shape[:2]
+    focal_px = (width_px * HALF) / math.tan(math.radians(NOMINAL_HORIZONTAL_FOV_DEG) * HALF)
+    camera_matrix = np.array([[focal_px, 0.0, width_px * HALF], [0.0, focal_px, height_px * HALF], [0.0, 0.0, 1.0]])
+    columns = np.linalg.inv(camera_matrix) @ homography
+    scale = 2.0 / (np.linalg.norm(columns[:, 0]) + np.linalg.norm(columns[:, 1]))
+    x_axis, y_axis = scale * columns[:, 0], scale * columns[:, 1]
+    u, _, vt = np.linalg.svd(np.column_stack([x_axis, y_axis, np.cross(x_axis, y_axis)]))
+    rotation = u @ vt
+    if np.linalg.det(rotation) < 0.0:
+        rotation[:, 2] *= -1.0
+    return rotation[:, 2]
+
+
+def _camera_height_mm(rotation: np.ndarray, translation: np.ndarray) -> float:
+    """Distance of the camera from the plate, for the parallax correction."""
+    camera_position_mm = -rotation.T @ translation
+    return abs(float(camera_position_mm[2]))
