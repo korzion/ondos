@@ -1,0 +1,16 @@
+{
+  "play_duration_s": 30,
+  "publish_rates_hz": {
+    "vision/ball": 50,
+    "platform/state": 50
+  },
+  "circle_radius": {
+    "vision/ball": 8,
+    "platform/state": 2
+  },
+  "twin_log_path": "out/e-t14-twin-log.jsonl",
+  "settle_s": 1,
+  "min_fps": 58,
+  "delay_percentile": 99,
+  "max_delay_ms": 20
+}

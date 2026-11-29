@@ -381,19 +381,24 @@ def e_t1_fixture_lines(params: dict) -> list[dict]:
 
 def play_e_t1_fixture(t, params: dict) -> tuple[float, float]:
     """Play the generated game on the broker. Returns the wall-clock start and end (epoch s)."""
+    return play_lines(t, e_t1_fixture_lines(params))
+
+
+def play_lines(t, lines: list[dict]) -> tuple[float, float]:
+    """Play generated fixture lines on the broker. Returns the wall-clock start and end (epoch s)."""
     from shared.tools.replay import play_fixture  # needs paho, so not imported for `--list`
 
     t.require_broker()
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "input.jsonl"
-        path.write_text("\n".join(json.dumps(line) for line in e_t1_fixture_lines(params)), encoding="utf-8")
+        path.write_text("\n".join(json.dumps(line) for line in lines), encoding="utf-8")
         start_s = time.time()
         play_fixture(path, t.host, t.port)
     return start_s, time.time()
 
 
 def read_test_log(path: Path, env_name: str) -> list[dict]:
-    """A JSONL log the app writes for a test (E-T1 draw log, E-T6 health log)."""
+    """A JSONL log the app writes for a test (E-T1 draw log, E-T6 health log, E-T14 twin log)."""
     if not path.exists():
         raise FileNotFoundError(f"log {path} not found: was the app started with {env_name}?")
     lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -1392,9 +1397,77 @@ def e_t13(t):
     t.not_implemented()
 
 
+def e_t14_fixture_lines(params: dict) -> list[dict]:
+    """The example maze first, so the Twin can draw the ball, then vision/ball and platform/state on slow circles.
+    The ball circles around the centre of the maze's start cell, so it does not run through a wall."""
+    maze = example_payload(T.VISION_MAZE)
+    centre_x_mm = maze["origin_x_mm"] + (maze["start_cell"]["col"] + 0.5) * maze["cell_size_mm"]
+    centre_y_mm = maze["origin_y_mm"] + (maze["start_cell"]["row"] + 0.5) * maze["cell_size_mm"]
+    lines = e_t1_fixture_lines(params, params["circle_radius"])
+    for line in lines:
+        if line["topic"] == T.VISION_BALL:
+            line["msg"]["x_mm"] += centre_x_mm
+            line["msg"]["y_mm"] += centre_y_mm
+    return [{"t_s": 0.0, "topic": T.VISION_MAZE, "msg": maze}, *lines]
+
+
+def nearest_rank_percentile(values: list[float], percent: float) -> float:
+    """The smallest value that at least `percent` % of the values are not above (nearest-rank method)."""
+    ordered = sorted(values)
+    rank = max(math.ceil(percent / 100 * len(ordered)), 1)
+    return ordered[rank - 1]
+
+
+def worst_delay_per_second(frames: list[dict], start_s: float) -> list[float]:
+    """The largest delay of each whole second of the run, as the Twin shows it in its corner."""
+    worst: dict[int, float] = {}
+    for frame in frames:
+        if not frame["delays_ms"]:
+            continue
+        second = int(frame["t_s"] - start_s)
+        worst[second] = max(worst.get(second, 0.0), *frame["delays_ms"])
+    return list(worst.values())
+
+
+def print_display_hz(log: list[dict]) -> None:
+    """The refresh rate of the screen the window was on last (written by the main process): it limits the frame rate."""
+    rates_hz = [line["display_hz"] for line in log if "display_hz" in line]
+    known = bool(rates_hz) and rates_hz[-1] > 0
+    print(f"  INFO  screen refresh rate {rates_hz[-1]:g} Hz" if known else "  INFO  screen refresh rate unknown")
+
+
+def check_twin_frames(t, frames: list[dict], start_s: float, end_s: float, params: dict) -> None:
+    """The E-R6 checks of the Twin: frame rate and message-to-screen delay."""
+    if not t.check("Twin drew frames while the fixture played", bool(frames), f"{len(frames)} frames"):
+        return
+    # Over the whole measured time, so a pause in the drawing (another tab, a hidden window) lowers the rate.
+    fps = len(frames) / (end_s - start_s - params["settle_s"])
+    t.check("mean frame rate", fps >= params["min_fps"], f"{fps:.1f} FPS, at least {params['min_fps']}")
+    delays_ms = [delay_ms for frame in frames for delay_ms in frame["delays_ms"]]
+    if not t.check("frames drew new messages", bool(delays_ms), f"{len(delays_ms)} delays measured"):
+        return
+    percent = params["delay_percentile"]
+    delay_ms = nearest_rank_percentile(delays_ms, percent)
+    worst_ms = worst_delay_per_second(frames, start_s)
+    # ASSUMPTION (agreed in #101): "<= 20 ms" of E-R6 is checked on this percentile of all delays, not the worst one.
+    t.check(f"message-to-screen delay, {percent}th percentile", delay_ms <= params["max_delay_ms"],
+            f"{delay_ms:.1f} ms, at most {params['max_delay_ms']}; worst per second "
+            f"{min(worst_ms):.0f}-{max(worst_ms):.0f} ms, {len(delays_ms)} delays")
+
+
 @suite.test("E-T14", "3D Twin", requirement="E-R6")
 def e_t14(t):
-    t.not_implemented()
+    params = t.load_json("params.json")
+    log_path = MODULE_DIR / params["twin_log_path"]
+    t.checklist([f"App started with ONDOS_TWIN_LOG={log_path} and the Twin tab is open, window visible"])
+    if not all(c.ok for c in t.checks):
+        return
+    start_s, end_s = play_lines(t, e_t14_fixture_lines(params))
+    log = read_test_log(log_path, "ONDOS_TWIN_LOG")
+    print_display_hz(log)
+    # The first settle_s are left out: the maze is built and the first messages arrive (see README).
+    frames = [line for line in log if "delays_ms" in line and start_s + params["settle_s"] <= line["t_s"] <= end_s]
+    check_twin_frames(t, frames, start_s, end_s, params)
 
 
 @suite.test("E-T15", "Safe replay", requirement="E-R11")
