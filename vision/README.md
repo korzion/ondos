@@ -31,10 +31,33 @@ python -m pytest vision/tests          # unit tests of Vision's own code
 
 | File | What |
 | --- | --- |
-| `config/vision_config.json` | Plate size, ArUco markers (dictionary, size, IDs and centre positions), camera_index, resolution, fps. **Starting values**, to be measured on the real plate and camera |
+| `config/vision_config.json` | Plate size, ArUco markers (dictionary, size, IDs and centre positions), camera_index, resolution, fps, and `maze_grid` (the grid of every maze plate). **Starting values**, to be measured on the real plate and camera |
 | `config/variables.json` | The C.7 control variables published as `vision/variables_spec`: default, range, live or not, description. Defaults are starting values, tuned in tests |
 
 A clip folder (record mode, `--clip`) holds `video.avi` and `arrival_times.csv` (`frame_index,t_arrival_s`); playback keeps the recorded gaps between frames. Videos are not committed (`.gitignore`): share them on the team Drive.
+
+## Maze scan
+
+`MazeReader` reads one maze from the top-down image of `BoardCalibrator.rectify()`. `MazeScanPath` is the one scan path of `read_maze` and of the automatic rescan (section 5.5).
+
+**The plate:** 8 × 8 cells of 25 mm, white 2 mm inner walls, a black floor and a black perimeter, and a green 15 × 15 mm exit square (`maze_grid` in `config/vision_config.json`).
+
+**Steps of the scan path:**
+1. Level check.
+2. A scan on two consecutive frames.
+3. The two scans must agree, else `scan_differs`.
+4. Match with the maze files in `shared/mazes/`. A matched file gives the `maze_id`, `start_cell` and `source = file_checked`. An unchanged layout keeps its `maze_id`; a changed one gets a new `scan-YYYYMMDD-HHMMSS` id and `source = scan`.
+
+**What a scan reads:**
+- **Inner walls only:** the black perimeter cannot be seen and is always closed.
+- **Wall pixels:** bright pixels of the floor-and-wall image. The pixels in the ball and exit colours (C.7) are left out, so **the ball must not be white, green or black**. The ball is red: a `ball_h_min` above `ball_h_max` is a hue range that wraps through 179 to 0.
+- **Wall tops:** the band read around each edge is widened by the parallax of the wall tops (camera height from `calibrate_camera`).
+- **Exit:** the green blob of the `exit_*` colour. It counts as hidden (`exit_hidden`) when less than 80 % of the square is seen, for example with the ball on it.
+- **Start cell:** there is no start marker, so `start_cell` only comes from a matched file.
+
+**Not done yet:** the 1° level check waits for `plate_tilt_deg` in `BoardCalibrator`; until then it is not checked (logged once). Publishing `vision/maze` and `plan/distance_map` comes with the VisionNode wiring.
+
+The decisions the design document leaves open are marked `ASSUMPTION (#48)` in the code and listed in #48.
 
 ## Tests and Dec 4 demo
 
