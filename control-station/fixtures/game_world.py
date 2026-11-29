@@ -2,7 +2,7 @@
 
 GameWorld publishes what GameManager reads, at fixed rates, from valid example messages: the maze and its
 distance map, ball and route, edit state, platform and glove state. A test changes one field at a time
-(a hand in the playfield, a new maze, an E-stop) and watches what GameManager does.
+(a hand in the playfield, a new maze, an E-stop, a stream that stops) and watches what GameManager does.
 """
 import threading
 import time
@@ -16,6 +16,8 @@ VALID_ROUTE = "valid"
 HEALTHY_WORLD = {
     "maze_id": "demo",
     "edit_state": "clear",
+    "is_edit_state_publishing": True,
+    "is_ball_publishing": True,
     "is_ball_visible": True,
     "route_status": VALID_ROUTE,
     "is_glove_connected": True,
@@ -62,7 +64,7 @@ class GameWorld:
             self._fields.update(changes)
         if is_new_maze:
             self.publish_scan()
-        if "edit_state" in changes:
+        if "edit_state" in changes or "is_edit_state_publishing" in changes:
             self._publish_edit_state()
 
     def reset(self) -> None:
@@ -82,15 +84,21 @@ class GameWorld:
     def _run(self) -> None:
         while not self._stop.wait(self._period_s):
             self._publish_frame()
-            if time.monotonic() - self._last_edit_state_s >= EDIT_STATE_PERIOD_S:
+            if self._is_edit_state_due():
                 self._publish_edit_state()
+
+    def _is_edit_state_due(self) -> bool:
+        with self._lock:
+            return time.monotonic() - self._last_edit_state_s >= EDIT_STATE_PERIOD_S
 
     def _publish_frame(self) -> None:
         with self._lock:
             fields = dict(self._fields)
-        ball = self._vision.publish(T.VISION_BALL, {**self._examples[T.VISION_BALL],
-                                                    "is_visible": fields["is_ball_visible"]})
-        self._vision.publish(T.PLAN_ROUTE, self._route(fields, ball["seq"]))
+        if fields["is_ball_publishing"]:
+            # Vision sends plan/route for each vision/ball, so both stop together.
+            ball = self._vision.publish(T.VISION_BALL, {**self._examples[T.VISION_BALL],
+                                                        "is_visible": fields["is_ball_visible"]})
+            self._vision.publish(T.PLAN_ROUTE, self._route(fields, ball["seq"]))
         self._bridge.publish(T.GLOVE_STATE, {**self._examples[T.GLOVE_STATE],
                                              "is_connected": fields["is_glove_connected"]})
         if fields["is_platform_publishing"]:
@@ -107,7 +115,9 @@ class GameWorld:
 
     def _publish_edit_state(self) -> None:
         with self._lock:
+            if not self._fields["is_edit_state_publishing"]:
+                return
             state, maze_id = self._fields["edit_state"], self._fields["maze_id"]
+            self._last_edit_state_s = time.monotonic()
         self._vision.publish(T.VISION_EDIT_STATE, {**self._examples[T.VISION_EDIT_STATE],
                                                    "state": state, "maze_id": maze_id})
-        self._last_edit_state_s = time.monotonic()

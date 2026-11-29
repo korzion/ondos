@@ -14,11 +14,14 @@ change). The test does not read GameManager's code to decide what is right.
 - `commands`: for each of the six states, every `cs/command` (IF-07) and the states game/state goes through after it.
   `[]` means the state stays. An object adds checks on the game/state after the command: `result`, `mode`, and
   `game_id` (`"same"` or `"new"`). Commands that other programs act on (calibrate, replay) change nothing here.
+  The test first checks that every state lists every value of the `command` enum in
+  `shared/interfaces/schemas/common.schema.json`, so a command added later cannot be left out.
 - `events`: cases that come from what Vision and the platform report, not from a command: a hand in the playfield,
-  the automatic rescan with a new maze, the manual read_maze path, no path after a rescan, ball, glove and platform
-  data lost, a platform fault and a platform E-stop. Each case starts in a state (`from`) and has steps: a
-  `command`, or a `world` change (the fields of `HEALTHY_WORLD` in `../../game_world.py`), each with its `expect`
-  as above and an optional `wait_s`.
+  an occluded view, vision/edit_state that stops coming, the automatic rescan with a new maze, the manual read_maze
+  path, no path after a rescan, ball (not visible, or no vision/ball at all), glove and platform data lost, a
+  platform fault and a platform E-stop. Each case starts in a state (`from`) and has steps: a `command`, or a
+  `world` change (the fields of `HEALTHY_WORLD` in `../game_world.py`), each with its `expect` as above and an
+  optional `wait_s`.
 
 `params.json`:
 
@@ -34,7 +37,7 @@ change). The test does not read GameManager's code to decide what is right.
 
 `settle_s`, `state_timeout_s` and the `wait_s` of the events are our choice; the design document gives no timing
 for these transitions. The lost-data cases wait longer than the defaults of `ball_lost_pause_s` (2 s),
-`glove_lost_pause_s` (1 s) and the 200 ms platform/state limit.
+`glove_lost_pause_s` (1 s), the 200 ms platform/state limit and the 2 s age limit of vision/edit_state (5.3).
 
 ### What can be edited
 
@@ -46,7 +49,7 @@ steps of an event or new events, and the values in `params.json`. Another folder
 The test starts GameManager itself (`game-manager/main.ts` through tsx, as E-T7 starts Recorder) and stands in for
 the other programs:
 
-- `GameWorld` (`control-station/game_world.py`) publishes as Vision and the bridge: the demo maze and its distance
+- `GameWorld` (`control-station/fixtures/game_world.py`) publishes as Vision and the bridge: the demo maze and its distance
   map, ball and route, edit state, platform and glove state, from the valid examples in
   `shared/interfaces/examples/messages.json`, and sys/online/vision = true.
 - A `cs_app` client sends the commands and reads game/state.

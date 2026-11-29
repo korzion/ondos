@@ -60,6 +60,20 @@
       ]
     },
     {
+      "name": "view occluded",
+      "from": "playing",
+      "steps": [
+        {"world": {"edit_state": "occluded"}, "expect": ["paused"]}
+      ]
+    },
+    {
+      "name": "vision/edit_state stops coming",
+      "from": "playing",
+      "steps": [
+        {"world": {"is_edit_state_publishing": false}, "wait_s": 3.0, "expect": ["paused"]}
+      ]
+    },
+    {
       "name": "resume refused while the hand is in the playfield",
       "from": "paused",
       "steps": [
@@ -140,6 +154,13 @@
       "from": "playing",
       "steps": [
         {"world": {"is_ball_visible": false}, "wait_s": 3.0, "expect": ["paused"]}
+      ]
+    },
+    {
+      "name": "vision/ball stops coming for ball_lost_pause_s",
+      "from": "playing",
+      "steps": [
+        {"world": {"is_ball_publishing": false}, "wait_s": 3.0, "expect": ["paused"]}
       ]
     },
     {

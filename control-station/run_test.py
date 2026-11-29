@@ -22,11 +22,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root, for `
 
 from shared import topics as T  # noqa: E402
 from shared.bus import Bus  # noqa: E402
-from shared.interfaces import ValidationError, validate, validate_file  # noqa: E402
+from shared.interfaces import SCHEMA_DIR, ValidationError, validate, validate_file  # noqa: E402
 from shared.testing import TestSuite  # noqa: E402
 from shared.tools.replay import Replayer  # noqa: E402
 
-from game_world import GameWorld  # noqa: E402
+from fixtures.game_world import GameWorld  # noqa: E402
 
 suite = TestSuite(__file__)
 
@@ -532,6 +532,7 @@ GAME_WORLD_TOPICS = (T.VISION_BALL, T.VISION_MAZE, T.PLAN_DISTANCE_MAP, T.PLAN_R
 GAME_RETAINED_TOPICS = (T.GAME_STATE, T.VISION_MAZE, T.PLAN_DISTANCE_MAP, T.VISION_EDIT_STATE)
 STATE_POLL_S = 0.02
 GAME_ID_RESOLUTION_S = 1.0
+COMMON_SCHEMA = SCHEMA_DIR / "common.schema.json"
 
 
 class GameRun(NamedTuple):
@@ -637,6 +638,23 @@ def check_step(t, name: str, run: GameRun, step: dict) -> bool:
     return t.check(name, not problems, "; ".join(problems))
 
 
+def command_enum() -> set[str]:
+    """Every cs/command value of IF-07, from the shared schema."""
+    schema = json.loads(COMMON_SCHEMA.read_text(encoding="utf-8"))
+    return set(schema["$defs"]["command"]["enum"])
+
+
+def check_table_covers_commands(t, table: dict) -> None:
+    """A command added to IF-07 later must also get a row in transitions.json."""
+    commands = command_enum()
+    gaps = {}
+    for state, row in table.items():
+        missing = commands - set(row)
+        if missing:
+            gaps[state] = sorted(missing)
+    t.check("transitions.json has every IF-07 command in every state", not gaps, f"missing: {gaps}")
+
+
 def check_command_table(t, table: dict, run: GameRun) -> None:
     """Every command in every state (E-R7)."""
     for state, commands in table.items():
@@ -669,6 +687,7 @@ def clear_game_topics(t) -> None:
 def e_t10(t):
     params = t.load_json("params.json")
     transitions = t.load_json("transitions.json")
+    check_table_covers_commands(t, transitions["commands"])
     t.require_broker()
     clear_game_topics(t)
     world = GameWorld(t.host, t.port, {topic: example_payload(topic) for topic in GAME_WORLD_TOPICS},
