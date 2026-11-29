@@ -1,4 +1,4 @@
-// Main side of the test logs (E-T1 draw log, E-T6 health log): copies the renderer's log lines into a file.
+// Main side of the test logs (E-T1 draw log, E-T2 UI log, E-T6 health log): copies the renderer's log lines into a file.
 // The renderer writes each line to the console with a prefix; this works without a preload script and the
 // renderer stays sandboxed. A log is off unless its environment variable names the file.
 import type { BrowserWindow } from "electron";
