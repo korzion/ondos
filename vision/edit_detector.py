@@ -15,6 +15,7 @@ ASSUMPTIONS (the design document is frozen; see #50):
 - A hand is a large bright blob; the black floor and thin white walls are not. A black glove is not seen.
 - set_maze(maze) builds a static mask (exit marker and walls) from a MazeGrid; the ball comes to update() as
   ball_xy_mm (optional, an addition to the C.5 signature). The masked areas are ignored.
+- The ball size comes from the maze after set_maze() and from the ball_diameter_mm variable before it.
 - MAX_TILT_DEG is a named starting value in this file (Vision does not subscribe to platform/variables_spec);
   it widens the wall mask by the shift of a wall top when the plate is tilted. Moving it to the Vision
   configuration is open (#50).
@@ -53,8 +54,7 @@ MOTION_LEVEL = 25  # grey-level change between two checks that counts as movemen
 FLOOR_MAX_LEVEL = 80  # brighter than the black floor: skin, a white sleeve, paper (a black glove is not seen)
 STILL_MAX_AREA_MM2 = 20.0  # less moving area than this counts as still
 HAND_EXIT_CHECKS = 2  # checks in a row without a hand before hand_present ends
-MAX_TILT_DEG = 5.0  # plate tilt limit (platform max_tilt_deg), only used to widen the wall mask
-BALL_DIAMETER_MM = 14.0  # used until a maze says otherwise (mechanical design v4: 14 mm, maybe 12.7 mm)
+MAX_TILT_DEG = 10.0  # plate tilt limit (platform max_tilt_deg; A.7 example and the 10 deg wedge of C-T1), only widens the wall mask
 BALL_MASK_FACTOR = 1.0  # the ignored circle around the ball has this many ball diameters as radius (shadow, blur)
 WALL_SIDES = ((WALL_N, (0, 1, 1, 1)), (WALL_E, (1, 0, 1, 1)), (WALL_S, (0, 0, 1, 0)), (WALL_W, (0, 0, 0, 1)))
 # each side as (x0, y0, x1, y1) in cell units from the cell's origin corner: N is the top edge, E the right edge, ...
@@ -175,7 +175,7 @@ class EditDetector:
         """Pixels to ignore: the static mask of the maze (exit, walls) and a circle around the ball."""
         mask = self._static_mask(shape).copy()
         if ball_xy_mm is not None:
-            diameter_mm = self._maze.ball_diameter_mm if self._maze else BALL_DIAMETER_MM
+            diameter_mm = self._maze.ball_diameter_mm if self._maze else self._variables.get("ball_diameter_mm")
             self._fill_circle(mask, ball_xy_mm, diameter_mm * BALL_MASK_FACTOR)
         return mask
 

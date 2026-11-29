@@ -8,6 +8,7 @@ import pytest
 from dataclasses import replace
 from pathlib import Path
 
+from shared import topics as T
 from shared.mazes import MazeGrid
 from vision.edit_detector import (
     HAND_EXIT_CHECKS,
@@ -74,6 +75,11 @@ def feed(detector: EditDetector, frame: np.ndarray, times: int = 1, markers_foun
     for _ in range(times):
         observation = detector.update(frame, markers_found)
     return observation
+
+
+def test_the_states_and_reasons_are_the_ones_of_the_interface():
+    assert {STATE_CLEAR, STATE_HAND_PRESENT, STATE_OCCLUDED} <= set(T.EDIT_STATE_VALUES)
+    assert {REASON_HAND, REASON_MARKERS_HIDDEN} <= set(T.EDIT_REASON_VALUES)
 
 
 def test_a_still_empty_playfield_is_clear(detector):
@@ -237,6 +243,19 @@ def test_a_blob_on_the_ball_is_ignored_when_the_ball_position_is_given(detector)
     for _ in range(5):
         observation = other.update(blob, MARKER_COUNT, ball_xy_mm=(0.0, 0.0))
     assert observation.state == STATE_CLEAR
+
+
+def test_without_a_maze_the_ball_mask_uses_the_ball_diameter_mm_variable(variables):
+    blob = with_blob(maze_frame(), (0.0, 0.0), 20)  # 40 x 40 px = about 3300 mm2: only a very wide ball circle covers it
+    results = {}
+    for diameter_mm in (12.0, 40.0):
+        variables.apply({"ball_diameter_mm": diameter_mm})
+        detector = EditDetector(variables, PLATE_SIZE_MM, FakeClock())
+        feed(detector, maze_frame())
+        for _ in range(5):
+            observation = detector.update(blob, MARKER_COUNT, ball_xy_mm=(0.0, 0.0))
+        results[diameter_mm] = observation.state
+    assert results == {12.0: STATE_HAND_PRESENT, 40.0: STATE_CLEAR}
 
 
 def test_a_bright_exit_marker_is_ignored_after_set_maze(detector):
