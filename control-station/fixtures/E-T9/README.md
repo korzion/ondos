@@ -22,7 +22,9 @@ Requirement: E-R6
 ASSUMPTIONs: the design document gives no numbers for "keeps up" and "shows the replayed game"; the values above are
 our choice. `vision/image` has no envelope and no `timestamp_s` (IF-04), so the camera part measures how many images
 are shown and how evenly, not a delay. The test starts the replay itself with the shared replay tool, as E-T8 does
-(the messages get `writer = replay`), so it needs no other program and no recording file in `recordings/`.
+(the messages get `writer = replay`), so it needs no other program and no recording file in `recordings/`. A line
+of the camera log is written when the Camera tab sets the new image (`img.src`), not when the screen has painted it:
+the camera part checks that the tab keeps up with the images, not how long they take to appear.
 
 ## How to run
 
@@ -35,6 +37,9 @@ are shown and how evenly, not a delay. The test starts the replay itself with th
 
    Open the **Camera** tab and keep the window visible. No Vision, fixture publisher or replay tool may run: the
    replay tool skips topics whose real writer is online.
+   Only this test may use the broker while it runs. A second publisher on `vision/ball` or `platform/state` changes
+   the Twin's count, and a `sys/online/vision` or `sys/online/platform` still `true` from an earlier program makes
+   the replay tool skip that topic: then stop that program, or restart the broker.
 3. In another terminal (venv active, in `control-station/`): `python run_test.py E-T9`.
    - Answer `y` to the first manual check. The test publishes the JPEGs for about 20 s: the Camera tab switches
      between image A and image B.
