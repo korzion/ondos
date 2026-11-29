@@ -533,6 +533,7 @@ GAME_RETAINED_TOPICS = (T.GAME_STATE, T.VISION_MAZE, T.PLAN_DISTANCE_MAP, T.VISI
 STATE_POLL_S = 0.02
 GAME_ID_RESOLUTION_S = 1.0
 COMMON_SCHEMA = SCHEMA_DIR / "common.schema.json"
+E_T10_DEFAULT_DIR = MODULE_DIR / "fixtures" / "E-T10"
 
 
 class GameRun(NamedTuple):
@@ -687,7 +688,9 @@ def clear_game_topics(t) -> None:
 def e_t10(t):
     params = t.load_json("params.json")
     transitions = t.load_json("transitions.json")
-    check_table_covers_commands(t, transitions["commands"])
+    # A shorter --input folder (the Dec 4 demo) has only some commands on purpose.
+    if t.fixture_dir == E_T10_DEFAULT_DIR.resolve():
+        check_table_covers_commands(t, transitions["commands"])
     t.require_broker()
     clear_game_topics(t)
     world = GameWorld(t.host, t.port, {topic: example_payload(topic) for topic in GAME_WORLD_TOPICS},
