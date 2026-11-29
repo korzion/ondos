@@ -7,6 +7,7 @@ import { AI_STATUS, PLATFORM_STATE, VISION_BALL, VISION_MAZE } from "@shared/top
 import { BusClient } from "./busClient";
 import { Tab } from "./tab";
 import { BallLook, ThreeTwinViewport, TwinFrame } from "./threeTwinViewport";
+import { log_twin_frame } from "./twinLog";
 
 // How long each message may be missing before the twin reacts (reader tables for the 3D Twin).
 const BALL_MAX_AGE_MS = 200; // IF-04 vision/ball: freeze the view
@@ -39,10 +40,9 @@ export class TwinTab extends Tab {
     private platform: LatestMessage | null = null;
     private ai_status: LatestMessage | null = null;
     private frame_request: number | null = null;
-    // For the FPS and delay shown in the corner (E-R6, used by E-T14). The oldest message not yet
-    // drawn, and the oldest one in the frame drawn last (on the screen when the next frame starts).
-    private oldest_undrawn_s: number | null = null;
-    private oldest_in_last_frame_s: number | null = null;
+    // For the FPS and delay shown in the corner and in the E-T14 log (E-R6): the send times (timestamp_s) of
+    // the messages that came since the last frame.
+    private undrawn_sent_s: number[] = [];
     private frames_in_period = 0;
     private largest_delay_ms = 0;
     private period_start_s = 0;
@@ -74,8 +74,7 @@ export class TwinTab extends Tab {
     on_open(): void {
         super.on_open();
         for (const [topic, callback] of this.subscriptions) this.bus_client.subscribe(topic, callback);
-        this.oldest_undrawn_s = null;
-        this.oldest_in_last_frame_s = null;
+        this.undrawn_sent_s = [];
         this.start_stats_period(nowS());
         this.frame_request = requestAnimationFrame(this.draw_frame);
     }
@@ -93,8 +92,11 @@ export class TwinTab extends Tab {
     }
 
     private receive(msg: unknown, t_recv_s: number): LatestMessage {
-        if (this.oldest_undrawn_s === null) this.oldest_undrawn_s = t_recv_s;
-        return { msg: msg as Message, t_recv_s };
+        const message = msg as Message;
+        // A message without a valid timestamp_s is still drawn, but it has no delay (it would show NaN).
+        const sent_s = message.timestamp_s;
+        if (typeof sent_s === "number" && Number.isFinite(sent_s)) this.undrawn_sent_s.push(sent_s);
+        return { msg: message, t_recv_s };
     }
 
     // ------------------------------------------------------------------ one frame
@@ -104,11 +106,11 @@ export class TwinTab extends Tab {
         // The next frame is asked for first, so an error in this one does not stop the drawing.
         this.frame_request = requestAnimationFrame(this.draw_frame);
         const now_s = nowS();
-        this.measure_delay(now_s);
         const stale_topics = this.stale_topics(now_s);
         this.viewport.set_stale(stale_topics.length > 0);
         const frame = this.build_frame(now_s, stale_topics);
         this.viewport.update(frame);
+        this.end_frame(nowS());
         this.count_frame(now_s);
         this.show_status(stale_topics, frame.ball_look);
     };
@@ -152,15 +154,16 @@ export class TwinTab extends Tab {
         set_text(this.status_text, lines.join("\n"));
     }
 
-    // E-R6 "from message to screen": a frame drawn in one screen refresh is on the screen when the
-    // next one starts, so a message's delay is taken then, not when its frame was drawn.
-    private measure_delay(now_s: number): void {
-        if (this.oldest_in_last_frame_s !== null) {
-            const delay_ms = (now_s - this.oldest_in_last_frame_s) * MS_PER_S;
-            this.largest_delay_ms = Math.max(this.largest_delay_ms, delay_ms);
-        }
-        this.oldest_in_last_frame_s = this.oldest_undrawn_s;
-        this.oldest_undrawn_s = null;
+    // ASSUMPTION (agreed in #101): E-R6 "from message to screen" is the time from a message's envelope
+    // timestamp_s (as ageS does, so the broker hop is included) to the end of the frame that first draws it,
+    // right after render(). Every message counts, not only the latest one per frame. Called right after the
+    // frame is drawn: the corner shows the largest delay, and the E-T14 log gets the send times, so the test
+    // computes the delays itself.
+    private end_frame(drawn_s: number): void {
+        const sent_s = this.undrawn_sent_s;
+        this.undrawn_sent_s = [];
+        for (const s of sent_s) this.largest_delay_ms = Math.max(this.largest_delay_ms, (drawn_s - s) * MS_PER_S);
+        log_twin_frame(drawn_s, sent_s);
     }
 
     private count_frame(now_s: number): void {
