@@ -1,0 +1,8 @@
+{
+  "maze_file": "maze.json",
+  "tilt_deg": 3.0,
+  "duration_s": 1.0,
+  "min_move_mm": 5.0,
+  "seed": 7,
+  "randomize": false
+}

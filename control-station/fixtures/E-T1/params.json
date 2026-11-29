@@ -4,13 +4,24 @@
     "vision/ball": 30,
     "platform/state": 50,
     "glove/state": 50,
-    "control/target_tilt": 30
+    "control/target_tilt": 30,
+    "vision/status": 1
   },
+  "plots": [
+    {"name": "vision/ball (mm)", "topic": "vision/ball", "fields": ["x_mm", "y_mm"],
+     "draw_rate_hz": 20, "rate_tolerance_hz": 1, "max_draw_gap_ms": 120, "min_data_span_s": 29},
+    {"name": "vision/ball (mm/s)", "topic": "vision/ball", "fields": ["vx_mm_s", "vy_mm_s"],
+     "draw_rate_hz": 20, "rate_tolerance_hz": 1, "max_draw_gap_ms": 120, "min_data_span_s": 29},
+    {"name": "platform/state (deg)", "topic": "platform/state", "fields": ["tilt_x_deg", "tilt_y_deg"],
+     "draw_rate_hz": 20, "rate_tolerance_hz": 1, "max_draw_gap_ms": 120, "min_data_span_s": 29},
+    {"name": "glove/state (deg)", "topic": "glove/state", "fields": ["hand_tilt_x_deg", "hand_tilt_y_deg"],
+     "draw_rate_hz": 20, "rate_tolerance_hz": 1, "max_draw_gap_ms": 120, "min_data_span_s": 29},
+    {"name": "control/target_tilt (deg)", "topic": "control/target_tilt", "fields": ["target_tilt_x_deg", "target_tilt_y_deg"],
+     "draw_rate_hz": 20, "rate_tolerance_hz": 1, "max_draw_gap_ms": 120, "min_data_span_s": 29},
+    {"name": "vision/status (Hz)", "topic": "vision/status", "fields": ["fps_hz"],
+     "draw_rate_hz": 1, "rate_tolerance_hz": 0.1, "max_draw_gap_ms": 1120, "min_data_span_s": 28}
+  ],
   "draw_log_path": "out/e-t1-draw-log.jsonl",
-  "expected_plot_rate_hz": 20,
-  "plot_rate_tolerance_hz": 1,
-  "max_draw_gap_ms": 120,
   "plot_window_s": 30,
-  "plot_window_tolerance_s": 0.1,
-  "min_data_span_s": 29
+  "plot_window_tolerance_s": 0.1
 }

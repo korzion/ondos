@@ -1,5 +1,5 @@
 {
-  "$comment": "Vision configuration (C.5). STARTING VALUES: to be measured on the real maze plate and camera. Board frame (D4): origin at the centre of the playing area, +x to the right edge, +y to the far edge. Markers (4x4 dictionary, IDs 0-3) on the plate corners: 0 front-left, 1 front-right, 2 back-right, 3 back-left; positions are the marker centres.",
+  "$comment": "Vision configuration (C.5). STARTING VALUES: to be measured on the real maze plate and camera. Board frame (D4): origin at the centre of the playing area, +x to the right edge, +y to the far edge. Markers (4x4 dictionary, IDs 0-3) on the plate corners: 0 front-left, 1 front-right, 2 back-right, 3 back-left; positions are the marker centres. maze_grid: the grid of every maze plate (8 x 8 cells of 25 mm, white 2 mm inner walls, black floor and perimeter, a green 15 mm square exit marker); wall_height_mm is a starting value.",
   "plate_width_mm": 300.0,
   "plate_height_mm": 300.0,
   "marker_dictionary": "DICT_4X4_50",
@@ -13,5 +13,15 @@
   "camera_index": 0,
   "frame_width_px": 640,
   "frame_height_px": 480,
-  "camera_fps_hz": 30.0
+  "camera_fps_hz": 30.0,
+  "maze_grid": {
+    "rows": 8,
+    "cols": 8,
+    "cell_size_mm": 25.0,
+    "origin_x_mm": -100.0,
+    "origin_y_mm": -100.0,
+    "wall_thickness_mm": 2.0,
+    "wall_height_mm": 10.0,
+    "exit_marker_side_mm": 15.0
+  }
 }

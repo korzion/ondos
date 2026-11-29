@@ -25,10 +25,11 @@ from pathlib import Path
 
 from shared import topics as T
 from shared.bus import Bus, now_s
-from shared.interfaces import validate_file
+from shared.interfaces import ValidationError, validate, validate_file
 
 NEVER_REPLAYED_PREFIXES = ("cs/variables/", "sys/online/")
 NEVER_REPLAYED = {T.GAME_STATE, T.CS_COMMAND, T.VISION_IMAGE}
+RECORDING_EXTENSION = ".jsonl"  # IF-09: <game_id>.jsonl
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -185,6 +186,25 @@ class Replayer:
             self.bus.close()
 
 
+def recording_path(recordings: Path, name: object) -> Path | None:
+    """The file in the recordings folder that cs/command replay names, or None if the name is not a
+    plain recording file name: no folder part, not hidden, ends with .jsonl, like the Control
+    Station's file list. One difference: "/", "\\" and ":" (a Windows drive) are refused on every
+    OS, so a name is checked the same way on Windows and Linux; on Linux the Control Station's list
+    still shows a file such as "a:b.jsonl", and this function refuses it."""
+    if not isinstance(name, str) or any(c in name for c in "/\\:"):
+        return None
+    if Path(name).name != name or name.startswith(".") or not name.endswith(RECORDING_EXTENSION):
+        return None
+    return recordings / name
+
+
+def _say(text: str) -> None:
+    """Print one line. Non-ASCII characters are written as escapes: a piped stdout on Windows uses
+    the locale encoding (cp1254, for example), and a character it cannot encode must not end listen."""
+    print(text.encode("ascii", "backslashreplace").decode("ascii"), flush=True)
+
+
 def listen(recordings: Path, host: str, port: int) -> None:
     """Wait for cs/command replay from the Control Station and play the file."""
     import paho.mqtt.client as mqtt
@@ -194,14 +214,20 @@ def listen(recordings: Path, host: str, port: int) -> None:
     def on_message(client, userdata, m):
         try:
             msg = json.loads(m.payload)
-        except ValueError:
+            validate(T.CS_COMMAND, msg)
+        except (ValueError, ValidationError) as e:
+            _say(f"refused cs/command: {e}")
             return
-        if msg.get("writer") != "cs_app" or msg.get("cmd") != "replay":
+        if msg["writer"] != "cs_app" or msg["cmd"] != "replay":
             return
         current = state["replayer"]
         if current is not None and not current.is_finished():
             return  # one replay at a time
-        r = Replayer(recordings / msg["file"], msg["speed"], host, port)
+        path = recording_path(recordings, msg["file"])
+        if path is None:
+            _say(f"refused cs/command replay: not a recording file name: {msg['file']!r}")
+            return
+        r = Replayer(path, msg["speed"], host, port)
         state["replayer"] = r
         threading.Thread(target=r.run, daemon=True).start()
 
@@ -209,7 +235,7 @@ def listen(recordings: Path, host: str, port: int) -> None:
     client.on_message = on_message
     client.on_connect = lambda c, *a: c.subscribe(T.CS_COMMAND, qos=1)
     client.connect(host, port)
-    print(f"waiting for cs/command replay (recordings: {recordings})")
+    _say(f"waiting for cs/command replay (recordings: {recordings})")
     client.loop_forever()
 
 

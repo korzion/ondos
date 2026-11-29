@@ -6,11 +6,14 @@
 Inputs are in fixtures/<TEST-ID>/. Each test prints PASS or FAIL for every check;
 see shared/testing/runner.py for the helpers (check, load_json, play_fixture, observe, checklist).
 """
+import contextlib
 import dataclasses
 import json
 import math
 import os
+import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -39,18 +42,22 @@ EXAMPLE_MESSAGES = MODULE_DIR.parent / "shared" / "interfaces" / "examples" / "m
 ENVELOPE_FIELDS = ("timestamp_s", "seq", "version", "writer")  # filled in by the playback tool
 MS_PER_S = 1000
 
-# E-T1: the two fields of each plotted topic that the fixture moves (the ones PlotsTab draws).
-MOVING_FIELDS = {
-    T.VISION_BALL: ("x_mm", "y_mm"),
-    T.PLATFORM_STATE: ("tilt_x_deg", "tilt_y_deg"),
-    T.GLOVE_STATE: ("hand_tilt_x_deg", "hand_tilt_y_deg"),
-    T.CONTROL_TARGET_TILT: ("target_tilt_x_deg", "target_tilt_y_deg"),
-}
+# E-T1: the fields the fixture moves (the plotted ones, from params.json) swing this far around the example value.
 FIXTURE_AMPLITUDE = 20.0
 FIXTURE_PERIOD_S = 8.0
 NODE_STARTUP_TIMEOUT_S = 15  # tsx compiles the .ts program on first start, slow on a cold machine
 RECORDER_PROGRAM = "recorder"  # program ids, as in sys/online/<program> (IF-03)
 GAME_MANAGER_PROGRAM = "game_manager"
+
+# Tests that read the app's log start the broker and the app themselves when they are not running (app_session).
+MOSQUITTO_CONF = MODULE_DIR.parent / "shared" / "bus" / "mosquitto.conf"
+MOSQUITTO_WINDOWS_PATH = Path(r"C:\Program Files\mosquitto\mosquitto.exe")  # the Windows installer's default folder
+LOCAL_HOSTS = ("127.0.0.1", "localhost")  # a broker is started only on this computer
+BROKER_STARTUP_TIMEOUT_S = 5
+APP_STARTUP_TIMEOUT_S = 90  # electron-vite builds the app before its window opens, slow on a cold machine
+APP_LOG_PROBE_S = 3  # how long a running app has to show that it writes the test's log
+RETAINED_WAIT_S = 0.5  # time for the broker to deliver the retained sys/online flags
+PROGRAMS_NOT_ALLOWED = ("game_manager", "bridge", "vision", "auto_controller")  # GameManager, fixture publisher
 
 
 def clear_retained(t, topic: str) -> None:
@@ -177,6 +184,146 @@ def report_log_on_failure(t, program: str, output: str) -> None:
     print(f"{program} log: {log_path}")
 
 
+def is_broker_running(t) -> bool:
+    try:
+        socket.create_connection((t.host, t.port), timeout=1).close()
+        return True
+    except OSError:
+        return False
+
+
+def mosquitto_path() -> str | None:
+    """mosquitto on the PATH, else the Windows installer's default folder."""
+    return shutil.which("mosquitto") or (str(MOSQUITTO_WINDOWS_PATH) if MOSQUITTO_WINDOWS_PATH.exists() else None)
+
+
+def start_broker_if_needed(t) -> subprocess.Popen | None:
+    """Start the local broker with the project's config unless one is running. Returns it if this test started it."""
+    if is_broker_running(t):
+        return None
+    executable = mosquitto_path()
+    # The project's config listens on the default port of this computer only.
+    if t.host not in LOCAL_HOSTS or t.port != T.BROKER_TCP_PORT or executable is None:
+        raise AssertionError(f"no MQTT broker at {t.host}:{t.port}, and the test cannot start one there "
+                             f"(mosquitto not found, or not the default broker of this computer)")
+    process = start_own_process_group([executable, "-c", str(MOSQUITTO_CONF)], MODULE_DIR.parent, subprocess.DEVNULL)
+    deadline_s = time.time() + BROKER_STARTUP_TIMEOUT_S
+    while not is_broker_running(t):
+        if time.time() > deadline_s or process.poll() is not None:
+            kill_process_tree(process)
+            raise AssertionError(f"started mosquitto, but no broker came up at {t.host}:{t.port}")
+        time.sleep(LOG_POLL_INTERVAL_S)
+    print("  (started the MQTT broker; it stops again after the test)", flush=True)
+    return process
+
+
+def is_app_running() -> bool:
+    """True if this checkout's Control Station app runs. Its sys/online/cs_app flag cannot tell: a test that plays
+    cs_app (E-T2's commands) sets it to false when it disconnects, although the app still runs."""
+    if os.name == "nt":
+        query = "Get-CimInstance Win32_Process -Filter \"Name='electron.exe'\" | ForEach-Object CommandLine"
+        command_lines = subprocess.run(["powershell", "-NoProfile", "-Command", query],
+                                       capture_output=True, text=True, check=False).stdout
+    else:
+        command_lines = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True, check=False).stdout
+    return str(MODULE_DIR / "node_modules" / "electron").lower() in command_lines.lower()
+
+
+def start_app_if_needed(t, log_env: str, log_path: Path) -> subprocess.Popen | None:
+    """Start the app with its test log on unless it already runs. Returns it if this test started it.
+    An app that already runs is used as it is; app_writes_log() later checks that it writes log_path."""
+    if is_app_running():
+        return None
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    started_s = time.time()
+    command = ["node", str(MODULE_DIR / "node_modules" / "electron-vite" / "bin" / "electron-vite.js"), "dev"]
+    # The app gets its own handle to the output file, so the test's handle is closed right after the start.
+    with (MODULE_DIR / "out" / "test-app-output.txt").open("w", encoding="utf-8") as output:
+        process = start_own_process_group(command, MODULE_DIR, output, env={**os.environ, log_env: str(log_path)})
+    print("  (starting the app; it closes again after the test)", flush=True)
+    if not wait_for_app_connected(log_path, started_s, process):
+        kill_process_tree(process)
+        raise AssertionError(f"the app did not connect to the bus within {APP_STARTUP_TIMEOUT_S} s; "
+                             f"its output is in out/test-app-output.txt")
+    return process
+
+
+def wait_for_app_connected(log_path: Path, after_s: float, process: subprocess.Popen) -> bool:
+    """True once the app logs its E-stop enabled, which it does when its bus connects (TopBar)."""
+    deadline_s = time.time() + APP_STARTUP_TIMEOUT_S
+    while time.time() < deadline_s and process.poll() is None:
+        if log_path.exists() and any(line.get("panel") == "top_bar" and line.get("enabled") == ["e_stop"]
+                                     and line["t_s"] >= after_s for line in read_test_log(log_path, "")):
+            return True
+        time.sleep(LOG_POLL_INTERVAL_S)
+    return False
+
+
+def app_writes_log(log_path: Path, after_s: float) -> bool:
+    """True if the app wrote a UI log line after after_s; called once the test has changed the game state, which
+    changes the buttons. False when a running app was started without this log, or with another path."""
+    deadline_s = time.time() + APP_LOG_PROBE_S
+    while time.time() < deadline_s:
+        if log_path.exists() and any(line["t_s"] > after_s for line in read_test_log(log_path, UI_LOG_ENV)):
+            return True
+        time.sleep(LOG_POLL_INTERVAL_S)
+    return False
+
+
+def programs_online(t, programs: tuple[str, ...]) -> list[str]:
+    """Which of programs report sys/online = true (retained), e.g. a GameManager the test must not run beside."""
+    import paho.mqtt.client as mqtt  # needs paho, so not imported for `--list`
+    online = set()
+
+    def on_message(client, userdata, message):
+        program = message.topic.rsplit("/", 1)[1]
+        if message.payload == b"true":
+            online.add(program)
+        else:
+            online.discard(program)
+
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"ondos-test-online-{id(t):x}")
+    client.on_connect = lambda c, *args: c.subscribe([(T.sys_online(program), 1) for program in programs])
+    client.on_message = on_message
+    client.connect(t.host, t.port)
+    client.loop_start()
+    time.sleep(RETAINED_WAIT_S)
+    client.loop_stop()
+    client.disconnect()
+    return [program for program in programs if program in online]
+
+
+def start_own_process_group(command: list[str], cwd: Path, output, env: dict | None = None) -> subprocess.Popen:
+    """Start a program in its own process group, so kill_process_tree() also ends the children it starts."""
+    return subprocess.Popen(command, cwd=cwd, stdout=output, stderr=subprocess.STDOUT, env=env,
+                            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
+                            start_new_session=os.name != "nt")
+
+
+@contextlib.contextmanager
+def app_session(t, log_env: str, log_path: Path):
+    """The broker and the app for a test that reads the app's log: whatever is not running yet is started here,
+    and only that is stopped again at the end. Programs of other modules must not run. Yields whether the test
+    can go on.
+    ASSUMPTION: not in the design document (rule 9, recorded in #90): the tests start these themselves, so they
+    run with one command."""
+    broker = start_broker_if_needed(t)
+    app = None
+    try:
+        # Checked before the app starts, which takes a while.
+        running = programs_online(t, PROGRAMS_NOT_ALLOWED)
+        if not t.check("no GameManager, fixture publisher or other module program is running", not running,
+                       f"stop first: {', '.join(running)}" if running else ""):
+            yield False
+            return
+        app = start_app_if_needed(t, log_env, log_path)
+        yield True
+    finally:
+        for process in (app, broker):  # the app first, so it does not keep reconnecting to a stopped broker
+            if process is not None:
+                kill_process_tree(process)
+
+
 def wait_for_file(path: Path, timeout_s: float = 3) -> bool:
     """Wait until Recorder has created a non-empty JSONL file."""
     deadline = time.monotonic() + timeout_s
@@ -211,37 +358,49 @@ def example_payload(topic: str) -> dict:
     return {k: v for k, v in msg.items() if k not in ENVELOPE_FIELDS}
 
 
+def plotted_fields(params: dict, topic: str) -> list[str]:
+    """Every field of a topic that one of the E-T1 plots shows."""
+    return [field for plot in params["plots"] if plot["topic"] == topic for field in plot["fields"]]
+
+
 def e_t1_fixture_lines(params: dict) -> list[dict]:
-    """Fixture lines for the playback tool: every plotted topic moves on a slow circle."""
+    """Fixture lines for the playback tool: every plotted field moves on a slow wave."""
     lines = []
     for topic, rate_hz in params["publish_rates_hz"].items():
-        x_field, y_field = MOVING_FIELDS[topic]
+        fields = plotted_fields(params, topic)
         payload = example_payload(topic)
         for i in range(int(params["play_duration_s"] * rate_hz)):
             t_s = i / rate_hz  # one message every 1 / rate_hz seconds
-            # x follows sin and y follows cos of the same phase, so the point runs on a circle and both
-            # plotted lines keep moving. One turn takes FIXTURE_PERIOD_S.
+            # Each field runs a quarter turn behind the one before (x on sin, y on cos), so a pair runs on a
+            # circle and every plotted line keeps moving. The wave swings around the example value, which
+            # keeps fps_hz positive as its schema wants. One turn takes FIXTURE_PERIOD_S.
             phase = 2 * math.pi * t_s / FIXTURE_PERIOD_S
-            msg = {**payload, x_field: FIXTURE_AMPLITUDE * math.sin(phase), y_field: FIXTURE_AMPLITUDE * math.cos(phase)}
-            lines.append({"t_s": t_s, "topic": topic, "msg": msg})
+            moved = {field: payload[field] + FIXTURE_AMPLITUDE * math.sin(phase + index * math.pi / 2)
+                     for index, field in enumerate(fields)}
+            lines.append({"t_s": t_s, "topic": topic, "msg": {**payload, **moved}})
     return lines
 
 
 def play_e_t1_fixture(t, params: dict) -> tuple[float, float]:
     """Play the generated game on the broker. Returns the wall-clock start and end (epoch s)."""
+    return play_lines(t, e_t1_fixture_lines(params))
+
+
+def play_lines(t, lines: list[dict]) -> tuple[float, float]:
+    """Play generated fixture lines on the broker. Returns the wall-clock start and end (epoch s)."""
     from shared.tools.replay import play_fixture  # needs paho, so not imported for `--list`
 
     t.require_broker()
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "input.jsonl"
-        path.write_text("\n".join(json.dumps(line) for line in e_t1_fixture_lines(params)), encoding="utf-8")
+        path.write_text("\n".join(json.dumps(line) for line in lines), encoding="utf-8")
         start_s = time.time()
         play_fixture(path, t.host, t.port)
     return start_s, time.time()
 
 
 def read_test_log(path: Path, env_name: str) -> list[dict]:
-    """A JSONL log the app writes for a test (E-T1 draw log, E-T6 health log)."""
+    """A JSONL log the app writes for a test (E-T1 draw log, E-T6 health log, E-T9 camera log, E-T14 twin log)."""
     if not path.exists():
         raise FileNotFoundError(f"log {path} not found: was the app started with {env_name}?")
     lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -256,31 +415,32 @@ def read_test_log(path: Path, env_name: str) -> list[dict]:
     return log
 
 
-def check_plot_draws(t, topic: str, draws: list[dict], start_s: float, params: dict) -> None:
+def check_plot_draws(t, plot: dict, draws: list[dict], start_s: float, params: dict) -> None:
     """The E-R1 checks of one plot: draw rate, longest gap, axis width and data span."""
-    if not t.check(f"{topic}: plot was redrawn", len(draws) >= 2, f"{len(draws)} draws"):
+    name = plot["name"]
+    if not t.check(f"{name}: plot was redrawn", len(draws) >= 2, f"{len(draws)} draws"):
         return
     times_s = [d["t_s"] for d in draws]
     # N draws leave N - 1 intervals between the first and the last one.
     rate_hz = (len(draws) - 1) / (times_s[-1] - times_s[0])
     # zip(times_s, times_s[1:]) pairs every draw with the next one, so b - a is one gap.
     gap_ms = max(b - a for a, b in zip(times_s, times_s[1:])) * MS_PER_S
-    wanted_hz = params["expected_plot_rate_hz"]
-    t.check(f"{topic}: mean draw rate", abs(rate_hz - wanted_hz) <= params["plot_rate_tolerance_hz"],
-            f"{rate_hz:.1f} Hz, wanted {wanted_hz} ± {params['plot_rate_tolerance_hz']}")
-    t.check(f"{topic}: longest gap between draws", gap_ms <= params["max_draw_gap_ms"],
-            f"{gap_ms:.0f} ms, at most {params['max_draw_gap_ms']}")
+    wanted_hz = plot["draw_rate_hz"]
+    t.check(f"{name}: mean draw rate", abs(rate_hz - wanted_hz) <= plot["rate_tolerance_hz"],
+            f"{rate_hz:.2f} Hz, wanted {wanted_hz} ± {plot['rate_tolerance_hz']}")
+    t.check(f"{name}: longest gap between draws", gap_ms <= plot["max_draw_gap_ms"],
+            f"{gap_ms:.0f} ms, at most {plot['max_draw_gap_ms']}")
 
     # The window is full only after plot_window_s of the game; before that it holds less data than the axis shows.
     settled = [d for d in draws if d["t_s"] >= start_s + params["plot_window_s"]]
-    if not t.check(f"{topic}: plot still drawn after the first {params['plot_window_s']} s", bool(settled)):
+    if not t.check(f"{name}: plot still drawn after the first {params['plot_window_s']} s", bool(settled)):
         return
     width_error_s = max(abs(d["x_max_s"] - d["x_min_s"] - params["plot_window_s"]) for d in settled)
     span_s = min(d["x_max_s"] - d["oldest_s"] for d in settled)
-    t.check(f"{topic}: time axis width", width_error_s <= params["plot_window_tolerance_s"],
+    t.check(f"{name}: time axis width", width_error_s <= params["plot_window_tolerance_s"],
             f"off by {width_error_s:.3f} s, allowed {params['plot_window_tolerance_s']}")
-    t.check(f"{topic}: data covers the window", span_s >= params["min_data_span_s"],
-            f"{span_s:.1f} s of data, at least {params['min_data_span_s']}")
+    t.check(f"{name}: data covers the window", span_s >= plot["min_data_span_s"],
+            f"{span_s:.1f} s of data, at least {plot['min_data_span_s']}")
 
 
 @suite.test("E-T1", "Plot rate", requirement="E-R1")
@@ -292,10 +452,10 @@ def e_t1(t):
         return
     start_s, end_s = play_e_t1_fixture(t, params)
     log = read_test_log(log_path, "ONDOS_DRAW_LOG")
-    for topic in params["publish_rates_hz"]:
+    for plot in params["plots"]:
         # Draws with no samples (the empty chart built when the tab opens) are not updates.
-        draws = [d for d in log if d["plot"] == topic and d["points"] > 0 and start_s <= d["t_s"] <= end_s]
-        check_plot_draws(t, topic, draws, start_s, params)
+        draws = [d for d in log if d["plot"] == plot["name"] and d["points"] > 0 and start_s <= d["t_s"] <= end_s]
+        check_plot_draws(t, plot, draws, start_s, params)
 
 
 # E-T2: the "Allowed in" column of the IF-07 cs/command table, for every command with a button on the Start tab or in
@@ -415,7 +575,7 @@ def e_t2_timeline(t, streams: dict[str, dict], steps: list[dict], step_s: float)
             lines += run_step(t, steps[i - 1], start_s, streams, current, running)
         lines += stream_lines(streams, current, running, start_s, end_s)
         # ASSUMPTION: the design document gives the app no age limit for plan/route (only GameManager's 300 ms,
-        # IF-04), so Resume follows only the status of the last route the app got, also when the route stream
+        # section 5.3), so Resume follows only the status of the last route the app got, also when the route stream
         # stops (rule 9, recorded in #89).
         is_route_valid = current.get(T.PLAN_ROUTE, {}).get("status") == "valid"
         intervals.append({"start_s": start_s, "end_s": end_s, "is_route_valid": is_route_valid})
@@ -435,7 +595,7 @@ def invalid_fixture_messages(lines: list[dict]) -> list[str]:
             validate(line["topic"], {**envelope, **line["msg"]})
         except ValidationError as error:
             problems.append(str(error))
-    return problems
+    return list(dict.fromkeys(problems))  # one mistake in a template is repeated in many messages: report it once
 
 
 def play_and_watch(t, lines: list[dict], duration_s: float, patterns: list[str]) -> tuple[float, list]:
@@ -530,14 +690,17 @@ def check_no_game_manager(t, log_path: Path, wait_s: float) -> None:
     check_buttons(t, "no GameManager: buttons", NO_GAME_MANAGER_ENABLED, enabled)
 
 
+def check_app_writes_log(t, log_path: Path, after_s: float) -> bool:
+    writes = app_writes_log(log_path, after_s)
+    return t.check("the app writes its UI log", writes,
+                   "" if writes else f"the running app does not write {log_path}: close it, and the test starts "
+                                     f"it with that log")
+
+
 @suite.test("E-T2", "Button states", requirement="E-R2")
 def e_t2(t):
     params = t.load_json("params.json")
     log_path = MODULE_DIR / params["ui_log_path"]
-    t.checklist([f"App started with {UI_LOG_ENV}={log_path}; GameManager and the fixture publisher are not running"])
-    if not all(c.ok for c in t.checks):
-        return
-    t.require_broker()
     steps = t.load_json("steps.json")["steps"]
     try:
         lines, intervals = e_t2_timeline(t, e_t2_streams(t), steps, params["step_s"])
@@ -548,12 +711,22 @@ def e_t2(t):
     problems = invalid_fixture_messages(lines)
     if not t.check("every fixture message matches its topic schema", not problems, "; ".join(problems)):
         return
+    with app_session(t, UI_LOG_ENV, log_path) as ready:
+        if ready:
+            run_e_t2(t, params, log_path, steps, lines, intervals)
+
+
+def run_e_t2(t, params: dict, log_path: Path, steps: list[dict], lines: list[dict], intervals: list[dict]) -> None:
     # A retained game/state would make GameManager restore an old game (section 5.4); an old maze would skip setup.
     for topic in (T.GAME_STATE, T.VISION_MAZE, T.PLAN_DISTANCE_MAP):
         clear_retained(t, topic)
+    before_s = time.time()
     process = start_game_manager(t)
     output = ""
     try:
+        # GameManager's first game/state changes the app's buttons, so the app logs a line if it logs at all.
+        if not check_app_writes_log(t, log_path, before_s):
+            return
         start_s, received = play_and_watch(t, lines, intervals[-1]["end_s"], [T.GAME_STATE])
         states = [(received_s, msg["state"]) for _, msg, received_s in received if isinstance(msg, dict)]
         log = read_test_log(log_path, UI_LOG_ENV)
@@ -573,16 +746,204 @@ def e_t2(t):
     finally:
         if process.poll() is None:
             output = stop_node_program(process)
-        if any(not check.ok for check in t.checks):
-            print(output, end="")
+        report_log_on_failure(t, GAME_MANAGER_PROGRAM, output)
         # The next app that starts would show this run's game and maze as if they were live.
         for topic in (T.GAME_STATE, T.VISION_MAZE, T.PLAN_DISTANCE_MAP):
             clear_retained(t, topic)
 
 
+# E-T3: the button text the person is asked to press, for each command (src/renderer/startTab.ts, topBar.ts).
+# ASSUMPTION: the replay buttons are not part of E-T3 (rule 9, recorded in #90): they need the replay tool and a
+# recording, and the app also sends replay_stop without a click.
+BUTTON_LABELS = {
+    "set_mode": "Set mode", "start": "Start", "pause": "Pause", "resume": "Resume", "stop": "Stop",
+    "new_game": "New game", "clear_e_stop": "Clear E-stop", "read_maze": "Read maze",
+    "calibrate_camera": "Calibrate camera", "calibrate_glove": "Calibrate glove", "e_stop": "E-STOP",
+}
+COMMAND_WAIT_S = 1.0  # after a click, commands are collected this long, so a late one is reported with its delay
+PROMPT_SEPARATOR = "  " + "-" * 60  # printed before every prompt, so the person sees where a new press starts
+
+
+class PretendGameManager:
+    """Publishes game/state at a steady rate in place of GameManager, in whatever state the test sets.
+    ASSUMPTION: E-T3 runs without the real GameManager (rule 9, recorded in #90). A press then changes nothing, so
+    every press can set its own state; E-R2 is about what the app sends, and GameManager with the app is E-T2."""
+
+    def __init__(self, t, msg: dict, rate_hz: float):
+        self._msg = dict(msg)
+        self._period_s = 1 / rate_hz
+        self._bus = Bus("game_manager", t.host, t.port)
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._publish_until_stopped, daemon=True)
+
+    def start(self) -> None:
+        self._bus.connect()
+        self._thread.start()
+
+    def set_state(self, state: str) -> None:
+        self._msg = {**self._msg, "state": state}  # a new dict, so the publishing thread never sees half a change
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._thread.join()
+        self._bus.close()
+
+    def _publish_until_stopped(self) -> None:
+        while not self._stop.wait(self._period_s):
+            self._bus.publish_raw(T.GAME_STATE, {**self._bus.envelope(T.GAME_STATE), **self._msg})
+
+
+class CommandListener:
+    """Records every cs/command and when it arrived (wall clock), in place of mosquitto_sub.
+    ASSUMPTION: the E-T3 method compares click times with mosquitto_sub output; the test reads cs/command itself, so
+    it can time each command against its click (rule 9, recorded in #90)."""
+
+    def __init__(self, t):
+        import paho.mqtt.client as mqtt  # needs paho, so not imported for `--list`
+        self._received: list[tuple[float, dict]] = []
+        self._lock = threading.Lock()
+        self._client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"ondos-test-e-t3-{id(self):x}")
+        self._client.on_connect = lambda client, *args: client.subscribe(T.CS_COMMAND, qos=1)
+        self._client.on_message = self._on_message
+        self._host, self._port = t.host, t.port
+
+    def start(self) -> None:
+        self._client.connect(self._host, self._port)
+        self._client.loop_start()
+
+    def stop(self) -> None:
+        self._client.loop_stop()
+        self._client.disconnect()
+
+    def between(self, start_s: float, end_s: float) -> list[tuple[float, dict]]:
+        with self._lock:
+            return [(received_s, msg) for received_s, msg in self._received if start_s <= received_s <= end_s]
+
+    def _on_message(self, client, userdata, message) -> None:
+        received_s = time.time()
+        with self._lock:
+            self._received.append((received_s, json.loads(message.payload)))
+
+
+def presses_not_allowed(presses: list[dict]) -> list[str]:
+    """Presses whose button the IF-07 table greys out in their state, so the person could not press them."""
+    return [f"press {i} {press['press']} in {press['state']}"
+            for i, press in enumerate(presses, 1) if press["state"] not in IF07_ALLOWED_IN.get(press["press"], ())]
+
+
+def e_t3_inputs(t) -> tuple[list[dict], dict]:
+    """The lines of maze.jsonl and the game/state template, with maze_id taken from the maze."""
+    lines = t.load_jsonl("maze.jsonl")
+    maze_id = next(line["msg"]["maze_id"] for line in lines if line["topic"] == T.VISION_MAZE)
+    lines = [{**line, "msg": {**line["msg"], "maze_id": maze_id}} for line in lines]
+    game_state = t.load_json("game_state.json")
+    game_state["msg"] = {**game_state["msg"], "maze_id": maze_id}
+    return lines, game_state
+
+
+def button_label(command: str) -> str:
+    return BUTTON_LABELS.get(command, command)
+
+
+def ask_for_press(i: int, count: int, press: dict) -> None:
+    first = f"select \"{press['mode']}\" in the mode list, then " if press.get("mode") else ""
+    print(PROMPT_SEPARATOR, flush=True)
+    print(f"  >>> {i}/{count}: {first}press {button_label(press['press'])}", flush=True)
+
+
+def wait_for_press(log_path: Path, after_s: float, timeout_s: float, command: str) -> dict | None:
+    """The first click on the button of command after after_s, or None if it was not pressed within timeout_s.
+    A click on another button is reported and skipped, so a slip of the person does not fail the app's test.
+    ASSUMPTION: not in the design document (rule 9, recorded in #90)."""
+    deadline_s = time.time() + timeout_s
+    reported = 0
+    while time.time() < deadline_s:
+        clicks = [line for line in read_test_log(log_path, UI_LOG_ENV)
+                  if line.get("kind") == "click" and line["t_s"] > after_s]
+        for click in clicks[reported:]:
+            if click["command"] == command:
+                print(f"      OK, got {button_label(command)}", flush=True)
+                return click
+            print(f"      that was {button_label(click['command'])}, still waiting for {button_label(command)}",
+                  flush=True)
+        reported = len(clicks)
+        time.sleep(LOG_POLL_INTERVAL_S)
+    print(f"      {button_label(command)} was not pressed within {timeout_s} s, going on", flush=True)
+    return None
+
+
+def expected_command(press: dict) -> dict:
+    """The cs/command fields a press must send (IF-07): mode only for set_mode, file and speed only for replay."""
+    return {"cmd": press["press"], "mode": press.get("mode"), "file": None, "speed": None, "writer": "cs_app"}
+
+
+def check_press(t, label: str, press: dict, click: dict | None, listener: CommandListener,
+                log_path: Path, max_delay_ms: float, timeout_s: float) -> None:
+    """E-R2 for one press: one correct command for every click, each within max_delay_ms of its click."""
+    if not t.check(f"{label}: button pressed", click is not None, "" if click else f"not pressed within {timeout_s} s"):
+        return
+    time.sleep(COMMAND_WAIT_S)
+    window_end_s = click["t_s"] + COMMAND_WAIT_S
+    clicks = [line for line in read_test_log(log_path, UI_LOG_ENV)
+              if line.get("kind") == "click" and click["t_s"] <= line["t_s"] <= window_end_s]
+    commands = listener.between(click["t_s"], window_end_s)
+    t.check(f"{label}: one command per click", len(commands) == len(clicks),
+            f"{len(clicks)} click(s), {len(commands)} command(s): {[msg['cmd'] for _, msg in commands]}")
+    if not commands:
+        return
+    received_s, msg = commands[0]
+    expected = expected_command(press)
+    wrong = {field: msg.get(field) for field, value in expected.items() if msg.get(field) != value}
+    t.check(f"{label}: correct command", not wrong, f"wrong fields {wrong}, expected {expected}" if wrong else msg["cmd"])
+    delay_ms = (received_s - click["t_s"]) * MS_PER_S
+    t.check(f"{label}: on the bus within {max_delay_ms} ms", delay_ms <= max_delay_ms, f"{delay_ms:.1f} ms")
+
+
 @suite.test("E-T3", "Commands", requirement="E-R2")
 def e_t3(t):
-    t.not_implemented()
+    params = t.load_json("params.json")
+    log_path = MODULE_DIR / params["ui_log_path"]
+    presses = t.load_json("presses.json")["presses"]
+    wrong = presses_not_allowed(presses)
+    if not t.check("every press is allowed in its state by IF-07", not wrong, "; ".join(wrong)):
+        return
+    lines, game_state = e_t3_inputs(t)
+    state_lines = [{"topic": T.GAME_STATE, "msg": {**game_state["msg"], "state": press["state"]}} for press in presses]
+    problems = invalid_fixture_messages(lines + state_lines)
+    if not t.check("every fixture message matches its topic schema", not problems, "; ".join(problems)):
+        return
+    with app_session(t, UI_LOG_ENV, log_path) as ready:
+        if ready:
+            run_e_t3(t, params, log_path, presses, lines, game_state)
+
+
+def run_e_t3(t, params: dict, log_path: Path, presses: list[dict], lines: list[dict], game_state: dict) -> None:
+    for topic in (T.GAME_STATE, T.VISION_MAZE, T.PLAN_DISTANCE_MAP):
+        clear_retained(t, topic)
+    referee = PretendGameManager(t, game_state["msg"], game_state["rate_hz"])
+    listener = CommandListener(t)
+    before_s = time.time()
+    referee.start()
+    listener.start()
+    try:
+        # The pretend game/state changes the app's buttons, so the app logs a line if it logs at all.
+        if not check_app_writes_log(t, log_path, before_s):
+            return
+        play_lines(t, lines)
+        for i, press in enumerate(presses, 1):
+            referee.set_state(press["state"])
+            time.sleep(params["state_settle_ms"] / MS_PER_S)
+            asked_s = time.time()
+            ask_for_press(i, len(presses), press)
+            click = wait_for_press(log_path, asked_s, params["press_timeout_s"], press["press"])
+            check_press(t, f"press {i} {press['press']} in {press['state']}", press, click, listener, log_path,
+                        params["max_delay_ms"], params["press_timeout_s"])
+    finally:
+        listener.stop()
+        referee.stop()
+        # The next app that starts would show this run's game and maze as if they were live.
+        for topic in (T.GAME_STATE, T.VISION_MAZE, T.PLAN_DISTANCE_MAP):
+            clear_retained(t, topic)
 
 
 @suite.test("E-T4", "E-stop not confirmed", requirement="E-R2")
@@ -815,9 +1176,110 @@ def e_t8(t):
             report_log_on_failure(t, RECORDER_PROGRAM, stop_node_program(process))
 
 
+E_T9_GAME_ID_FORMAT = "%Y%m%d-%H%M%S"  # IF-09 game_id: time the game entered ready (D4)
+E_T9_RECORDING_MODE = "glove"  # any IF-09 mode; the Twin does not use it
+
+
+def e_t9_image_lines(t, params: dict) -> list[dict]:
+    """The test JPEGs in turn on vision/image at image_rate_hz. The paths are absolute, so the playback tool finds the
+    files from the temporary fixture file."""
+    files = [str(t.path(name)) for name in params["image_files"]]
+    rate_hz = params["image_rate_hz"]
+    count = int(params["image_duration_s"] * rate_hz)
+    return [{"t_s": i / rate_hz, "topic": T.VISION_IMAGE, "msg": files[i % len(files)]} for i in range(count)]
+
+
+def check_camera_images(t, log: list[dict], sent: int, start_s: float, end_s: float, params: dict) -> None:
+    """The camera part of E-R6: the Camera tab shows the images as fast as they are published."""
+    # An image published just before end_s is shown a moment later, so the count takes tail_s more.
+    shown_s = [line["t_s"] for line in log if start_s <= line["t_s"] <= end_s + params["tail_s"]]
+    if not t.check("Camera tab showed images", len(shown_s) >= 2, f"{len(shown_s)} images"):
+        return
+    fraction = len(shown_s) / sent
+    t.check("images shown of those published", fraction >= params["min_shown_fraction"],
+            f"{len(shown_s)} of {sent} ({fraction:.0%}), at least {params['min_shown_fraction']:.0%}")
+    # N images leave N - 1 intervals between the first and the last one.
+    rate_hz = (len(shown_s) - 1) / (shown_s[-1] - shown_s[0])
+    t.check("mean image rate", rate_hz >= params["min_image_rate_hz"],
+            f"{rate_hz:.1f} Hz, at least {params['min_image_rate_hz']}")
+    gap_ms = max(b - a for a, b in zip(shown_s, shown_s[1:])) * MS_PER_S
+    t.check("longest gap between images", gap_ms <= params["max_image_gap_ms"],
+            f"{gap_ms:.0f} ms, at most {params['max_image_gap_ms']}")
+
+
+def e_t9_recording(params: dict) -> list[dict]:
+    """A recording (IF-09) of a short game: the E-T14 fixture (example maze, moving ball and tilt) with envelopes."""
+    lines = e_t14_fixture_lines({"play_duration_s": params["replay_duration_s"],
+                                 "publish_rates_hz": params["replay_rates_hz"],
+                                 "circle_radius": params["circle_radius"]})
+    # A recording is in time order and the replay tool plays it line by line; the fixture lines come topic by topic.
+    # sorted() keeps the maze (t_s 0) first.
+    lines = sorted(lines, key=lambda line: line["t_s"])
+    start_s = time.time()
+    header = {"type": "header", "format_version": 1,
+              "game_id": time.strftime(E_T9_GAME_ID_FORMAT, time.localtime(start_s)),
+              "maze_id": lines[0]["msg"]["maze_id"], "mode": E_T9_RECORDING_MODE,
+              "start_time_s": start_s, "git_commit": None}
+    seq_by_topic: dict[str, int] = {}
+    rows = [header]
+    for line in lines:
+        topic = line["topic"]
+        seq_by_topic[topic] = seq_by_topic.get(topic, 0) + 1
+        info = T.topic_info(topic)
+        envelope = {"timestamp_s": start_s + line["t_s"], "seq": seq_by_topic[topic],
+                    "version": info["version"], "writer": info["writer"]}
+        rows.append({"t_recv_s": start_s + line["t_s"], "topic": topic, "msg": {**envelope, **line["msg"]}})
+    return rows
+
+
+def replay_recording(t, rows: list[dict]) -> tuple[float, float, Replayer]:
+    """Replay the rows with the shared replay tool (writer = replay), as E-T8 does. Returns the wall-clock start and
+    end (epoch s) and the replayer, which counts what it sent."""
+    t.require_broker()
+    with tempfile.TemporaryDirectory(prefix="ondos-e-t9-") as folder:
+        path = Path(folder) / f"{rows[0]['game_id']}.jsonl"
+        path.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
+        replayer = Replayer(path, 1, t.host, t.port)
+        start_s = time.time()
+        replayer.run()
+    return start_s, time.time(), replayer
+
+
+def check_twin_replay(t, log: list[dict], rows: list[dict], start_s: float, end_s: float, replayer: Replayer,
+                      params: dict) -> None:
+    """The 3D part of E-R6 during a replay: the replay tool sent the game and the Twin drew its messages."""
+    body = [row for row in rows[1:] if Replayer.is_replayable(row["topic"])]
+    t.check("replay tool played the recording", replayer.sent == len(body),
+            f"sent {replayer.sent} of {len(body)}, skipped {replayer.skipped}")
+    # The Twin logs the send time of every vision/ball and platform/state message it draws (not of the maze).
+    expected = sum(row["topic"] in params["replay_rates_hz"] for row in body)
+    drawn = sum(len(line["sent_s"]) for line in log
+                if "sent_s" in line and start_s <= line["t_s"] <= end_s + params["tail_s"])
+    fraction = drawn / expected
+    t.check("Twin drew the replayed messages", fraction >= params["min_drawn_fraction"],
+            f"{drawn} of {expected} ({fraction:.0%}), at least {params['min_drawn_fraction']:.0%}")
+
+
 @suite.test("E-T9", "Camera and 3D", requirement="E-R6")
 def e_t9(t):
-    t.not_implemented()
+    params = t.load_json("params.json")
+    camera_log_path = MODULE_DIR / params["camera_log_path"]
+    twin_log_path = MODULE_DIR / params["twin_log_path"]
+    t.checklist([f"App started with ONDOS_CAMERA_LOG={camera_log_path} and ONDOS_TWIN_LOG={twin_log_path}, "
+                 "the Camera tab is open, window visible"])
+    if not all(c.ok for c in t.checks):
+        return
+    image_lines = e_t9_image_lines(t, params)
+    start_s, end_s = play_lines(t, image_lines)
+    check_camera_images(t, read_test_log(camera_log_path, "ONDOS_CAMERA_LOG"), len(image_lines), start_s, end_s,
+                        params)
+    t.checklist(["Open the 3D Twin tab now and keep the window visible (answer y when it is open)"])
+    if not t.checks[-1].ok:
+        return
+    rows = e_t9_recording(params)
+    start_s, end_s, replayer = replay_recording(t, rows)
+    check_twin_replay(t, read_test_log(twin_log_path, "ONDOS_TWIN_LOG"), rows, start_s, end_s, replayer, params)
+    t.checklist(["The Twin showed the replayed game: the maze, the ball circling in its start cell, the plate tilting"])
 
 
 GAME_WORLD_TOPICS = (T.VISION_BALL, T.VISION_MAZE, T.PLAN_DISTANCE_MAP, T.PLAN_ROUTE, T.VISION_EDIT_STATE,
@@ -1134,9 +1596,110 @@ def e_t13(t):
     t.not_implemented()
 
 
+# E-T14: the two fields of each topic the Twin draws from, moved on a circle by the fixture.
+E_T14_MOVING_FIELDS = {
+    T.VISION_BALL: ("x_mm", "y_mm"),
+    T.PLATFORM_STATE: ("tilt_x_deg", "tilt_y_deg"),
+}
+
+
+def e_t14_fixture_lines(params: dict) -> list[dict]:
+    """The example maze first, so the Twin can draw the ball, then vision/ball and platform/state on slow circles of
+    circle_radius. The ball circles around the centre of the maze's start cell, so it does not run through a wall;
+    the plate tilts around level."""
+    maze = example_payload(T.VISION_MAZE)
+    centres = {
+        T.VISION_BALL: (maze["origin_x_mm"] + (maze["start_cell"]["col"] + 0.5) * maze["cell_size_mm"],
+                        maze["origin_y_mm"] + (maze["start_cell"]["row"] + 0.5) * maze["cell_size_mm"]),
+        T.PLATFORM_STATE: (0.0, 0.0),
+    }
+    lines = [{"t_s": 0.0, "topic": T.VISION_MAZE, "msg": maze}]
+    for topic, rate_hz in params["publish_rates_hz"].items():
+        x_field, y_field = E_T14_MOVING_FIELDS[topic]
+        centre_x, centre_y = centres[topic]
+        radius = params["circle_radius"][topic]
+        payload = example_payload(topic)
+        for i in range(int(params["play_duration_s"] * rate_hz)):
+            t_s = i / rate_hz  # one message every 1 / rate_hz seconds
+            # x follows sin and y follows cos of the same phase, so the point runs on a circle. One turn takes
+            # FIXTURE_PERIOD_S.
+            phase = 2 * math.pi * t_s / FIXTURE_PERIOD_S
+            msg = {**payload, x_field: centre_x + radius * math.sin(phase), y_field: centre_y + radius * math.cos(phase)}
+            lines.append({"t_s": t_s, "topic": topic, "msg": msg})
+    return lines
+
+
+def nearest_rank_percentile(values: list[float], percent: float) -> float:
+    """The smallest value that at least `percent` % of the values are not above (nearest-rank method)."""
+    ordered = sorted(values)
+    rank = max(math.ceil(percent / 100 * len(ordered)), 1)
+    return ordered[rank - 1]
+
+
+def frame_delays_ms(frame: dict) -> list[float]:
+    """The message-to-screen delay of each message a frame drew first: its end (drawn_s) minus the message's
+    envelope timestamp_s (sent_s). Both are on the bus clock, as ageS uses it."""
+    return [(frame["drawn_s"] - sent_s) * MS_PER_S for sent_s in frame["sent_s"]]
+
+
+def worst_delay_per_second(frames: list[dict], start_s: float) -> list[float]:
+    """The largest delay of each whole second of the run, as the Twin shows it in its corner."""
+    worst: dict[int, float] = {}
+    for frame in frames:
+        delays_ms = frame_delays_ms(frame)
+        if not delays_ms:
+            continue
+        second = int(frame["t_s"] - start_s)
+        worst[second] = max(worst.get(second, 0.0), *delays_ms)
+    return list(worst.values())
+
+
+def print_display_hz(log: list[dict]) -> None:
+    """The refresh rate of the screen the window was on last (written by the main process): it limits the frame rate."""
+    rates_hz = [line["display_hz"] for line in log if "display_hz" in line]
+    known = bool(rates_hz) and rates_hz[-1] > 0
+    print(f"  INFO  screen refresh rate {rates_hz[-1]:g} Hz" if known else "  INFO  screen refresh rate unknown")
+
+
+def check_twin_frames(t, frames: list[dict], start_s: float, end_s: float, params: dict) -> None:
+    """The E-R6 checks of the Twin: frame rate and message-to-screen delay."""
+    if not t.check("Twin drew frames while the fixture played", bool(frames), f"{len(frames)} frames"):
+        return
+    # Over the whole measured time, so a pause in the drawing (another tab, a hidden window) lowers the rate.
+    fps = len(frames) / (end_s - start_s - params["settle_s"])
+    t.check("mean frame rate", fps >= params["min_fps"], f"{fps:.1f} FPS, at least {params['min_fps']}")
+    delays_ms = [delay_ms for frame in frames for delay_ms in frame_delays_ms(frame)]
+    if not t.check("frames drew new messages", bool(delays_ms), f"{len(delays_ms)} delays measured"):
+        return
+    percent = params["delay_percentile"]
+    delay_ms = nearest_rank_percentile(delays_ms, percent)
+    worst_ms = worst_delay_per_second(frames, start_s)
+    # ASSUMPTION (agreed in #101): "<= 20 ms" of E-R6 is checked on this percentile of all delays, not the worst one.
+    t.check(f"message-to-screen delay, {percent}th percentile", delay_ms <= params["max_delay_ms"],
+            f"{delay_ms:.1f} ms, at most {params['max_delay_ms']}; worst per second "
+            f"{min(worst_ms):.0f}-{max(worst_ms):.0f} ms, {len(delays_ms)} delays")
+
+
 @suite.test("E-T14", "3D Twin", requirement="E-R6")
 def e_t14(t):
-    t.not_implemented()
+    params = t.load_json("params.json")
+    log_path = MODULE_DIR / params["twin_log_path"]
+    t.checklist([f"App started with ONDOS_TWIN_LOG={log_path} and the Twin tab is open, window visible"])
+    if not all(c.ok for c in t.checks):
+        return
+    lines = e_t14_fixture_lines(params)
+    start_s, end_s = play_lines(t, lines)
+    time.sleep(params["tail_s"])  # the last messages are drawn a moment after they were played
+    log = read_test_log(log_path, "ONDOS_TWIN_LOG")
+    print_display_hz(log)
+    all_frames = [line for line in log if "sent_s" in line and start_s <= line["t_s"] <= end_s + params["tail_s"]]
+    # The maze is not a Twin message with a delay; every other fixture line is one.
+    played = sum(1 for line in lines if line["topic"] != T.VISION_MAZE)
+    drawn = sum(len(frame["sent_s"]) for frame in all_frames)
+    t.check("every played message was drawn", drawn >= played, f"{drawn} of {played} drawn")
+    # The first settle_s are left out: the maze is built and the first messages arrive (see README).
+    frames = [frame for frame in all_frames if start_s + params["settle_s"] <= frame["t_s"] <= end_s]
+    check_twin_frames(t, frames, start_s, end_s, params)
 
 
 @suite.test("E-T15", "Safe replay", requirement="E-R11")

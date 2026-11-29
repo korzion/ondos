@@ -1,4 +1,4 @@
-// Renderer side of the UI log (test E-T2). Does nothing unless the main process switched it on.
+// Renderer side of the UI log (tests E-T2 and E-T3). Does nothing unless the main process switched it on.
 import { UI_LOG_PREFIX, UI_LOG_QUERY_FLAG, type ButtonPanel, type UiLogLine } from "../common/uiLog";
 
 const MS_PER_S = 1000;
@@ -14,8 +14,21 @@ export function log_buttons(panel: ButtonPanel, enabled: string[]): void {
   const key = enabled.join(",");
   if (last_logged.get(panel) === key) return;
   last_logged.set(panel, key);
-  // Date.now() is on the same wall clock as Python's time.time() in the test.
-  const line: UiLogLine = { t_s: Date.now() / MS_PER_S, kind: "buttons", panel, enabled };
+  write_line({ t_s: now_s(), kind: "buttons", panel, enabled });
+}
+
+// Called in a button's click handler, before its command is sent. Every press counts, so nothing is skipped.
+export function log_click(command: string): void {
+  if (!is_ui_log_on) return;
+  write_line({ t_s: now_s(), kind: "click", command });
+}
+
+// Date.now() is on the same wall clock as Python's time.time() in the test.
+function now_s(): number {
+  return Date.now() / MS_PER_S;
+}
+
+function write_line(line: UiLogLine): void {
   // console.info is the channel to the main process, not a debug print.
   console.info(UI_LOG_PREFIX + JSON.stringify(line));
 }
