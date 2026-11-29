@@ -60,7 +60,10 @@ class ImuFilter {
   bool writeRegister(uint8_t reg, uint8_t value);
   bool readRegisters(uint8_t start_reg, uint8_t* buf, uint8_t len);
   bool readRawSample(RawSample& out);
+  void resetCalibrationSums();
   void stepCalibration(const RawSample& raw);
+  void applyBiasAndScale(const RawSample& raw);
+  void updateComplementaryFilter(const RawSample& raw, float dt_s);
   static float clampTiltDeg(float deg);
 
   uint8_t addr_ = DEFAULT_I2C_ADDR;
@@ -80,8 +83,12 @@ class ImuFilter {
 
   // Non-blocking calibration state
   bool calibrating_ = false;
+  uint32_t cal_start_ms_ = 0;
   uint16_t cal_target_samples_ = DEFAULT_CALIBRATE_SAMPLES;
   uint16_t cal_valid_samples_ = 0;
+  float cal_ref_gx_deg_s_ = 0.0f;
+  float cal_ref_gy_deg_s_ = 0.0f;
+  float cal_ref_gz_deg_s_ = 0.0f;
   double cal_sum_x_deg_ = 0.0;
   double cal_sum_y_deg_ = 0.0;
   double cal_sum_gx_deg_s_ = 0.0;
@@ -99,8 +106,9 @@ class ImuFilter {
   static constexpr float GRAVITY_M_S2 = 9.80665f;
   static constexpr uint8_t MAX_ERRORS = 5;
 
-  // Stillness gate for calibration (IF-01: wait until hand is still)
-  static constexpr float STILL_GYRO_MAX_DEG_S = 5.0f;
+  // Stillness gate (deviation from window start) and timeout for calibration
+  static constexpr float STILL_GYRO_DELTA_MAX_DEG_S = 5.0f;
+  static constexpr uint32_t CALIBRATION_TIMEOUT_MS = 5000;
 
   // MPU6050 / MPU6500 registers and configuration values
   static constexpr uint32_t I2C_CLOCK_HZ = 400000;
