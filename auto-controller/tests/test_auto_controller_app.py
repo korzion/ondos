@@ -337,26 +337,31 @@ def test_non_finite_ball_or_ai_action_never_crashes_or_publishes() -> None:
     bus.inject(T.PLATFORM_STATE, _base_platform(), now[0])
     bus.clear_published()
 
-    # Non-finite AI action is caught cleanly and reports fault in ai/status
+    # Non-finite AI action publishes fault once on transition (not per failed cycle)
     bus.inject(T.VISION_BALL, _base_ball(seq=1), now[0])
     bus.inject(T.PLAN_ROUTE, _base_route(ball_seq=1), now[0])
+    now[0] += 0.02
+    bus.inject(T.VISION_BALL, _base_ball(seq=2), now[0])
+    bus.inject(T.PLAN_ROUTE, _base_route(ball_seq=2), now[0])
+    fault_msgs = [m for t, m in bus.published if t == T.AI_STATUS]
+    assert len(fault_msgs) == 1 and fault_msgs[0]["status"] == "fault"
     assert not [p for p in bus.published if p[0] in (T.AI_TARGET_TILT, T.CONTROL_TARGET_TILT)]
     assert app.tick()["status"] == "fault"
 
     # Recovers to active once valid action resumes
     ai.action = (0.2, -0.2)
     now[0] += 0.02
-    bus.inject(T.VISION_BALL, _base_ball(seq=2), now[0])
-    bus.inject(T.PLAN_ROUTE, _base_route(ball_seq=2), now[0])
+    bus.inject(T.VISION_BALL, _base_ball(seq=3), now[0])
+    bus.inject(T.PLAN_ROUTE, _base_route(ball_seq=3), now[0])
     assert app.tick()["status"] == "active"
 
     # Non-finite ball velocity in PID mode is caught cleanly and reports fault
     bus.clear_published()
     bus.inject(T.GAME_STATE, _base_game(state="playing", mode="simple"), now[0])
-    bad_ball = _base_ball(seq=3)
+    bad_ball = _base_ball(seq=4)
     bad_ball["vx_mm_s"] = math.nan
     bus.subs[T.VISION_BALL][0][0](T.VISION_BALL, {**bad_ball, "timestamp_s": now[0], "version": 1, "writer": "vision"}, now[0])
-    bus.inject(T.PLAN_ROUTE, _base_route(ball_seq=3), now[0])
+    bus.inject(T.PLAN_ROUTE, _base_route(ball_seq=4), now[0])
     assert not [p for p in bus.published if p[0] in (T.AI_TARGET_TILT, T.CONTROL_TARGET_TILT)]
     assert app.tick()["status"] == "fault"
 
@@ -413,6 +418,18 @@ def test_d_t4_fixture_without_model_blocks_ai_and_reports_no_model() -> None:
     assert set(expected_data["expected_statuses"]) | {"no_model"} <= statuses
 
 
+def test_direct_replay_guard_ignores_replay_messages() -> None:
+    now, bus, app = _setup_app(FakeAIController())
+    bus.clear_published()
+    app.on_game_state(T.GAME_STATE, {**_base_game(state="playing", mode="simple"), "writer": "replay"}, now[0])
+    app.on_ball(T.VISION_BALL, {**_base_ball(seq=1), "writer": "replay"}, now[0])
+    app.on_route(T.PLAN_ROUTE, {**_base_route(ball_seq=1), "writer": "replay"}, now[0])
+    assert app._game_state is None
+    assert app._latest_ball is None
+    assert app._latest_route is None
+    assert not [p for p in bus.published if p[0] in (T.AI_TARGET_TILT, T.CONTROL_TARGET_TILT)]
+
+
 if __name__ == "__main__":
     tests = [
         test_d_t4_fixture_gating_end_to_end,
@@ -422,6 +439,7 @@ if __name__ == "__main__":
         test_non_finite_ball_or_ai_action_never_crashes_or_publishes,
         test_tick_between_ball_and_route_preserves_pid_integral,
         test_d_t4_fixture_without_model_blocks_ai_and_reports_no_model,
+        test_direct_replay_guard_ignores_replay_messages,
     ]
     for fn in tests:
         fn()

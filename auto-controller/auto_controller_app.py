@@ -567,7 +567,7 @@ class AutoControllerApp:
             log.warning("dropping invalid controller cycle for seq %s: %s", ball_seq, exc)
             self._controller_fault = True
             self._reset_controllers()
-            self._publish_status("fault", active_controller, [])
+            self._publish_status_if_changed("fault", active_controller, [])
 
     def _publish_ai_command(
         self,
