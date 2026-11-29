@@ -1498,27 +1498,48 @@ def e_t10(t):
 
 
 FRAME_LABELS = {"on": True, "near": False}  # fixtures/E-T11/README.md: the is_on_exit value of each frame
+COMMAND_STATES = {"pause": "paused", "resume": "playing"}  # fixtures/E-T11/README.md: commands between frames
 STREAM_STOP_FRAMES = 2  # a frame the GameWorld thread already took arrives before the test's own frames
 
 
-def frames_of(runs: list[list]) -> list[bool]:
-    """[["near", 20], ["on", 15]] -> one is_on_exit value per camera frame."""
-    frames = []
-    for label, count in runs:
-        if label not in FRAME_LABELS:
-            raise ValueError(f"unknown frame label {label!r}, use one of {sorted(FRAME_LABELS)}")
-        frames += [FRAME_LABELS[label]] * count
-    return frames
+def steps_of(runs: list[list]) -> list[bool | str]:
+    """[["near", 20], ["pause"], ["resume"], ["on", 15]] -> one is_on_exit value per camera frame, with the
+    commands in their place."""
+    steps: list[bool | str] = []
+    for label, *count in runs:
+        if label in COMMAND_STATES:
+            steps.append(label)
+        elif label in FRAME_LABELS:
+            steps += [FRAME_LABELS[label]] * count[0]
+        else:
+            raise ValueError(f"unknown label {label!r}, use one of {sorted(FRAME_LABELS) + sorted(COMMAND_STATES)}")
+    return steps
 
 
-def expected_finish_frame(frames: list[bool], hold_frames: int) -> int | None:
-    """Reference (IF-05 finish rule): the frame number at which hold_frames frames in a row are on the exit."""
+def frames_in(steps: list[bool | str]) -> list[bool]:
+    return [step for step in steps if step not in COMMAND_STATES]
+
+
+def expected_finish_step(steps: list[bool | str], hold_frames: int) -> int | None:
+    """Reference (IF-05 finish rule): the step at which hold_frames frames in a row are on the exit, counted only
+    in playing. ASSUMPTION (#98): pause and resume start the count again."""
     on_exit_in_a_row = 0
-    for number, is_on_exit in enumerate(frames, start=1):
-        on_exit_in_a_row = on_exit_in_a_row + 1 if is_on_exit else 0
-        if on_exit_in_a_row == hold_frames:
-            return number
+    is_playing = True
+    for number, step in enumerate(steps, start=1):
+        if step in COMMAND_STATES:
+            is_playing = step == "resume"
+            on_exit_in_a_row = 0
+        elif is_playing:
+            on_exit_in_a_row = on_exit_in_a_row + 1 if step else 0
+            if on_exit_in_a_row == hold_frames:
+                return number
     return None
+
+
+def state_after(steps: list[bool | str]) -> str:
+    """The state the game must be in after these steps if it has not finished: the state of the last command."""
+    commands = [step for step in steps if step in COMMAND_STATES]
+    return COMMAND_STATES[commands[-1]] if commands else "playing"
 
 
 def set_exit_hold_frames(run: GameRun, hold_frames: int) -> bool:
@@ -1528,11 +1549,18 @@ def set_exit_hold_frames(run: GameRun, hold_frames: int) -> bool:
     return wait_until(lambda: run.variables.get("exit_hold_frames") == hold_frames, run.params["state_timeout_s"])
 
 
-def publish_frames(run: GameRun, frames: list[bool]) -> None:
+def publish_steps(run: GameRun, steps: list[bool | str]) -> bool:
+    """Frames at world_rate_hz; a command waits for its state. False if GameManager does not follow a command."""
     period_s = 1.0 / run.params["world_rate_hz"]
-    for is_on_exit in frames:
-        run.world.publish_ball_frame(is_on_exit)
+    for step in steps:
+        if step in COMMAND_STATES:
+            send_command(run, step)
+            if not wait_for_state(run.states, COMMAND_STATES[step], run.params["state_timeout_s"]):
+                return False
+            continue
+        run.world.publish_ball_frame(step)
         time.sleep(period_s)
+    return True
 
 
 def start_game_with_frames(run: GameRun, game: dict, hold_frames: int) -> bool:
@@ -1542,7 +1570,7 @@ def start_game_with_frames(run: GameRun, game: dict, hold_frames: int) -> bool:
         return False
     run.world.change({"is_ball_publishing": False})
     time.sleep(STREAM_STOP_FRAMES / run.params["world_rate_hz"])
-    publish_frames(run, frames_of(game.get("ready_frames", [])))
+    publish_steps(run, frames_in(steps_of(game.get("ready_frames", []))))
     send_command(run, "start")
     return wait_for_state(run.states, "playing", run.params["state_timeout_s"])
 
@@ -1552,27 +1580,50 @@ def state_text(run: GameRun) -> str:
     return f"state {latest['state']}, result {latest['result']}"
 
 
+def is_finished_completed(run: GameRun) -> bool:
+    latest = run.states[-1]
+    return latest["state"] == "finished" and latest["result"] == "completed"
+
+
+def check_before_finish(t, run: GameRun, name: str, steps: list[bool | str]) -> bool:
+    """Every step before the reference finish frame: the game must not finish on any of them."""
+    if not publish_steps(run, steps):
+        return t.check(f"{name}: GameManager follows pause and resume", False, state_text(run))
+    time.sleep(run.params["settle_s"])
+    state = state_after(steps)
+    return t.check(f"{name}: still {state} after {len(frames_in(steps))} frames",
+                   run.states[-1]["state"] == state, state_text(run))
+
+
+def check_after_finish(t, run: GameRun, name: str, steps: list[bool | str]) -> None:
+    """The frames after the finish frame must not change the result. Commands there are not sent: the game is
+    over."""
+    frames = frames_in(steps)
+    if not frames:
+        return
+    publish_steps(run, frames)
+    time.sleep(run.params["settle_s"])
+    t.check(f"{name}: still finished with result completed after {len(frames)} more frames",
+            is_finished_completed(run), state_text(run))
+
+
 def check_finish_game(t, run: GameRun, game: dict) -> None:
-    """No finish before the reference frame; finished with result completed on it (E-R8)."""
+    """No finish before the reference frame; finished with result completed on it and after it (E-R8)."""
     name = game["name"]
     hold_frames = game.get("exit_hold_frames", run.params["exit_hold_frames"])
-    frames = frames_of(game["frames"])
-    finish_frame = expected_finish_frame(frames, hold_frames)
+    steps = steps_of(game["frames"])
+    finish_step = expected_finish_step(steps, hold_frames)
     if not start_game_with_frames(run, game, hold_frames):
         t.check(name, False, f"could not start the game with exit_hold_frames {hold_frames} ({state_text(run)})")
         return
-    frames_before = frames if finish_frame is None else frames[:finish_frame - 1]
-    publish_frames(run, frames_before)
-    time.sleep(run.params["settle_s"])
-    if not t.check(f"{name}: still playing after {len(frames_before)} frames",
-                   run.states[-1]["state"] == "playing", state_text(run)):
-        return
-    if finish_frame is None:
+    steps_before = steps if finish_step is None else steps[:finish_step - 1]
+    if not check_before_finish(t, run, name, steps_before) or finish_step is None:
         return
     run.world.publish_ball_frame(True)
-    is_finished = wait_for_state(run.states, "finished", run.params["state_timeout_s"])
-    t.check(f"{name}: finished at frame {finish_frame}",
-            is_finished and run.states[-1]["result"] == "completed", state_text(run))
+    wait_for_state(run.states, "finished", run.params["state_timeout_s"])
+    if t.check(f"{name}: finished at frame {len(frames_in(steps[:finish_step]))}",
+               is_finished_completed(run), state_text(run)):
+        check_after_finish(t, run, name, steps[finish_step:])
 
 
 @suite.test("E-T11", "Finish", requirement="E-R8")

@@ -25,6 +25,13 @@
      "frames": [["on", 29], ["near", 1], ["on", 29]]},
     {"name": "exit_hold_frames 30: held", "exit_hold_frames": 30, "frames": [["near", 5], ["on", 30]]},
     {"name": "exit_hold_frames 5: short hold", "exit_hold_frames": 5,
-     "frames": [["on", 4], ["near", 2], ["on", 4], ["near", 2], ["on", 5]]}
+     "frames": [["on", 4], ["near", 2], ["on", 4], ["near", 2], ["on", 5]]},
+    {"name": "exit_hold_frames 120: the upper limit", "exit_hold_frames": 120,
+     "frames": [["on", 119], ["near", 1], ["on", 120]]},
+    {"name": "pause and resume start the count again",
+     "frames": [["on", 10], ["pause"], ["near", 3], ["resume"], ["on", 14], ["near", 5]]},
+    {"name": "frames on the exit while paused do not count",
+     "frames": [["near", 5], ["pause"], ["on", 20], ["resume"], ["on", 14], ["near", 5]]},
+    {"name": "held after pause and resume", "frames": [["on", 10], ["pause"], ["on", 5], ["resume"], ["on", 15]]}
   ]
 }
