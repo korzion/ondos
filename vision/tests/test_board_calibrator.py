@@ -185,7 +185,7 @@ def test_main_builds_the_calibrator_from_the_config_argument(tmp_path, monkeypat
     created = []
 
     class FakeNode:
-        def __init__(self, variables, grabber, bus, calibrator, clip_dir=None):
+        def __init__(self, variables, grabber, bus, calibrator, clip_dir=None, maze_scan_path=None):
             created.append(calibrator)
 
         def run(self):

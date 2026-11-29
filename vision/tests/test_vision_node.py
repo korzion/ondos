@@ -1,6 +1,7 @@
 """VisionNode with a fake bus and a fake frame source (no broker, no camera)."""
 from __future__ import annotations
 
+import dataclasses
 import logging
 import threading
 import time
@@ -12,6 +13,7 @@ from shared import topics as T
 from shared.bus import now_s
 from shared.interfaces import validate
 from vision.board_calibrator import LAST_HOMOGRAPHY_HOLD_FRAMES, BoardCalibrator
+from vision.maze_scan_path import NO_MAZE_MATCH, SOURCE_FILE_CHECKED, SOURCE_SCAN, ScanOutcome
 from vision.path_planner import PathPlanner
 from vision.tests.message_helpers import with_envelope
 from vision.tests.test_ball_tracker import (
@@ -23,7 +25,7 @@ from vision.tests.test_ball_tracker import (
     rolling_ball,
     scene,
 )
-from vision.tests.test_path_planner import planner_with_example_maze
+from vision.tests.test_path_planner import example_maze, planner_with_example_maze
 from vision.vision_config import load_vision_config
 from vision.vision_node import CAMERA_LOST_TIMEOUT_S, CAMERA_RETRY_PERIOD_S, VisionNode
 from vision.vision_variables import CONFIG_KEY, VisionVariables
@@ -36,6 +38,12 @@ MAX_FRAME_AGE_MS = 100.0  # the range of frame_age_ms in vision/ball (IF-04)
 ARRIVAL_DELAY_S = 0.02  # the frames of play_clip() are this old when Vision gets them
 GREY = 128
 NORTH_OF_START_MM = (-20.0, 20.0)  # centre of cell {row 1, col 0} of the example maze, 2 steps from the exit
+READ_MAZE_FIELDS = {"cmd": "read_maze", "mode": None, "file": None, "speed": None}
+EXAMPLE_STEPS = [[3, 0], [2, 1]]  # the distance map of the example maze
+# The example maze with a wall between the exit cell {0, 1} and {1, 1}: no other cell reaches the exit.
+CLOSED_EXIT_WALLS = ((14, 15), (9, 7))
+CLOSED_EXIT_STEPS = [[-1, 0], [-1, -1]]
+STATUS_WAIT_FRAMES = 40  # more than STATUS_PERIOD_S of frames, so a vision/status follows the scan
 
 
 class FakeBus:
@@ -129,14 +137,38 @@ def game_state_fields(state: str) -> dict:
             "distance_to_exit_cells": None, "progress_pct": 0.0, "result": "none"}
 
 
+class FakeScanPath:
+    """A maze scan path that gives these outcomes, one for each frame it is fed (None = still running).
+
+    Once they are used up a started scan keeps running."""
+
+    def __init__(self, *outcomes: ScanOutcome | None) -> None:
+        self.start_count = 0
+        self.fed_frame_count = 0
+        self._outcomes = list(outcomes)
+        self._is_running = False
+
+    def start(self) -> None:
+        self.start_count += 1
+        self._is_running = True
+
+    def feed(self, frame: np.ndarray) -> ScanOutcome | None:
+        if not self._is_running:
+            return None
+        self.fed_frame_count += 1
+        outcome = self._outcomes.pop(0) if self._outcomes else None
+        self._is_running = outcome is None
+        return outcome
+
+
 @pytest.fixture
 def running_node():
     """Start a VisionNode in a thread; the test gets (node, bus, grabber) and the node is stopped afterwards."""
     started = []
 
-    def start(grabber: FakeGrabber):
+    def start(grabber: FakeGrabber, maze_scan_path: FakeScanPath | None = None):
         bus = FakeBus()
-        node = VisionNode(VisionVariables.load(), grabber, bus, make_calibrator())
+        node = VisionNode(VisionVariables.load(), grabber, bus, make_calibrator(), maze_scan_path=maze_scan_path)
         thread = threading.Thread(target=node.run, daemon=True)
         thread.start()
         started.append((node, thread))
@@ -185,21 +217,22 @@ def test_lost_camera_is_reported_and_retried(running_node):
 
 
 def test_read_maze_is_refused_while_playing(running_node, caplog):
-    _, bus = running_node(FakeGrabber())
+    scan_path = FakeScanPath()
+    _, bus = running_node(FakeGrabber(), scan_path)
     with caplog.at_level(logging.WARNING):
         bus.deliver(T.GAME_STATE, game_state_fields("playing"), writer="game_manager")
-        bus.deliver(T.CS_COMMAND, {"cmd": "read_maze", "mode": None, "file": None, "speed": None}, writer="cs_app")
+        bus.deliver(T.CS_COMMAND, READ_MAZE_FIELDS, writer="cs_app")
         time.sleep(0.2)
     assert "read_maze refused" in caplog.text
-    assert "not integrated" not in caplog.text
+    assert scan_path.start_count == 0
 
 
-def test_read_maze_is_accepted_without_game_state(running_node, caplog):
-    _, bus = running_node(FakeGrabber())
-    with caplog.at_level(logging.WARNING):
-        bus.deliver(T.CS_COMMAND, {"cmd": "read_maze", "mode": None, "file": None, "speed": None}, writer="cs_app")
-        time.sleep(0.2)
-    assert "read_maze accepted" in caplog.text
+def test_read_maze_is_accepted_without_game_state(running_node):
+    scan_path = FakeScanPath()
+    _, bus = running_node(FakeGrabber(), scan_path)
+    bus.deliver(T.CS_COMMAND, READ_MAZE_FIELDS, writer="cs_app")
+    time.sleep(0.2)
+    assert scan_path.start_count == 1 and scan_path.fed_frame_count > 0
 
 
 def test_node_stops_at_the_end_of_a_clip(tmp_path):
@@ -235,11 +268,38 @@ def test_status_shows_the_calibrator_values():
     assert latest["reprojection_error_mm"] == 0.4
 
 
-def play_clip(frames: list[np.ndarray], clip_dir, path_planner: PathPlanner | None = None) -> FakeBus:
+class ReadMazeGrabber(FakeGrabber):
+    """A clip during which read_maze arrives just before the frames with these indexes."""
+
+    def __init__(self, frames: list[np.ndarray], read_maze_before_frames: tuple[int, ...]) -> None:
+        super().__init__(clip_frames=frames, arrival_delay_s=ARRIVAL_DELAY_S)
+        self.node: VisionNode | None = None
+        self._read_maze_before_frames = read_maze_before_frames
+        self._next_frame_index = 0
+
+    def open_clip(self, clip_dir) -> bool:
+        self._send_read_maze_if_due()
+        return super().open_clip(clip_dir)
+
+    def read(self):
+        sample = super().read()
+        self._next_frame_index += 1
+        self._send_read_maze_if_due()  # the node runs the command before it reads the next frame
+        return sample
+
+    def _send_read_maze_if_due(self) -> None:
+        if self._next_frame_index in self._read_maze_before_frames:
+            self.node.on_command(with_envelope(T.CS_COMMAND, READ_MAZE_FIELDS, writer="cs_app"))
+
+
+def play_clip(frames: list[np.ndarray], clip_dir, path_planner: PathPlanner | None = None,
+              maze_scan_path: FakeScanPath | None = None, read_maze_before_frames: tuple[int, ...] = ()) -> FakeBus:
     """Run a VisionNode over these frames, as a clip, until the clip ends; the bus holds what it published."""
     bus = FakeBus()
-    grabber = FakeGrabber(clip_frames=frames, arrival_delay_s=ARRIVAL_DELAY_S)
-    node = VisionNode(ball_variables(), grabber, bus, make_calibrator(), clip_dir=clip_dir, path_planner=path_planner)
+    grabber = ReadMazeGrabber(frames, read_maze_before_frames)
+    node = VisionNode(ball_variables(), grabber, bus, make_calibrator(), clip_dir=clip_dir, path_planner=path_planner,
+                      maze_scan_path=maze_scan_path)
+    grabber.node = node
     node.run()
     return bus
 
@@ -351,3 +411,71 @@ def test_no_route_is_published_without_a_maze(tmp_path):
     bus = play_clip([scene(load_vision_config(), (*NORTH_OF_START_MM, BALL_DIAMETER_MM))] * 2, tmp_path)
     assert len(bus.messages(T.VISION_BALL)) == 2
     assert bus.messages(T.PLAN_ROUTE) == []
+
+
+# ------------------------------------------------------------ maze scan (#48)
+def valid_outcome(maze, source: str = SOURCE_FILE_CHECKED) -> ScanOutcome:
+    maze_match = maze.maze_id if source == SOURCE_FILE_CHECKED else NO_MAZE_MATCH
+    return ScanOutcome(maze=maze, source=source, maze_match=maze_match, reason=None)
+
+
+def failed_outcome(reason: str = "scan_differs") -> ScanOutcome:
+    return ScanOutcome(maze=None, source=None, maze_match=NO_MAZE_MATCH, reason=reason)
+
+
+def ball_frames(count: int) -> list[np.ndarray]:
+    return [scene(load_vision_config(), (*NORTH_OF_START_MM, BALL_DIAMETER_MM))] * count
+
+
+def test_a_valid_scan_publishes_the_maze_and_its_distance_map_with_the_same_maze_id(tmp_path):
+    """The scan takes two frames; from the second one on every route is planned on the new maze."""
+    scan_path = FakeScanPath(None, valid_outcome(example_maze()))
+    bus = play_clip(ball_frames(4), tmp_path, maze_scan_path=scan_path, read_maze_before_frames=(0,))
+    mazes, maps = bus.messages(T.VISION_MAZE), bus.messages(T.PLAN_DISTANCE_MAP)
+    assert [(maze["maze_id"], maze["source"]) for maze in mazes] == [("example-2x2", SOURCE_FILE_CHECKED)]
+    assert mazes[0]["start_cell"] == {"row": 0, "col": 0} and mazes[0]["walls"] == [[14, 14], [9, 3]]
+    assert [(m["maze_id"], m["rows"], m["cols"], m["steps"]) for m in maps] == [("example-2x2", 2, 2, EXAMPLE_STEPS)]
+    assert [route["maze_id"] for route in bus.messages(T.PLAN_ROUTE)] == ["example-2x2"] * 3
+    assert scan_path.start_count == 1 and scan_path.fed_frame_count == 2
+
+
+def test_status_shows_the_maze_match_of_the_last_scan(tmp_path):
+    scan_path = FakeScanPath(valid_outcome(example_maze()))
+    bus = play_clip(ball_frames(STATUS_WAIT_FRAMES), tmp_path, maze_scan_path=scan_path, read_maze_before_frames=(0,))
+    assert bus.messages(T.VISION_STATUS)[-1]["maze_match"] == "example-2x2"
+
+
+def test_a_changed_layout_gives_the_new_maze_id_on_both_topics_and_the_routes(tmp_path):
+    changed = dataclasses.replace(example_maze(), maze_id="scan-20261204-140500")
+    scan_path = FakeScanPath(valid_outcome(example_maze()), valid_outcome(changed, SOURCE_SCAN))
+    bus = play_clip(ball_frames(4), tmp_path, maze_scan_path=scan_path, read_maze_before_frames=(0, 2))
+    new_id = changed.maze_id
+    assert [maze["maze_id"] for maze in bus.messages(T.VISION_MAZE)] == ["example-2x2", new_id]
+    assert [m["maze_id"] for m in bus.messages(T.PLAN_DISTANCE_MAP)] == ["example-2x2", new_id]
+    assert [route["maze_id"] for route in bus.messages(T.PLAN_ROUTE)] == ["example-2x2"] * 2 + [new_id] * 2
+
+
+def test_a_failed_scan_publishes_no_maze_and_stops_the_routes_of_the_old_maze(tmp_path):
+    """C-R8: after a failed scan no route of the old maze_id is published."""
+    scan_path = FakeScanPath(None, failed_outcome())
+    bus = play_clip(ball_frames(4), tmp_path, planner_with_example_maze(), scan_path, read_maze_before_frames=(0,))
+    assert bus.messages(T.VISION_MAZE) == [] and bus.messages(T.PLAN_DISTANCE_MAP) == []
+    assert [route["ball_seq"] for route in bus.messages(T.PLAN_ROUTE)] == [0]
+    assert len(bus.messages(T.VISION_BALL)) == 4
+
+
+def test_a_maze_without_a_path_is_published_and_its_route_is_no_path(tmp_path):
+    closed = dataclasses.replace(example_maze(), maze_id="closed-exit", walls=CLOSED_EXIT_WALLS)
+    scan_path = FakeScanPath(valid_outcome(closed))
+    bus = play_clip(ball_frames(2), tmp_path, maze_scan_path=scan_path, read_maze_before_frames=(0,))
+    assert [maze["maze_id"] for maze in bus.messages(T.VISION_MAZE)] == ["closed-exit"]
+    assert [m["steps"] for m in bus.messages(T.PLAN_DISTANCE_MAP)] == [CLOSED_EXIT_STEPS]
+    assert [route["status"] for route in bus.messages(T.PLAN_ROUTE)] == ["no_path"] * 2
+
+
+def test_the_ball_diameter_of_a_new_maze_applies_from_the_frame_of_the_scan(tmp_path):
+    """C.7: ball_diameter_mm applies from the next read_maze; a ball 3 times smaller is then no ball."""
+    bigger_ball = dataclasses.replace(example_maze(), ball_diameter_mm=3 * BALL_DIAMETER_MM)
+    scan_path = FakeScanPath(valid_outcome(bigger_ball))
+    bus = play_clip(ball_frames(3), tmp_path, maze_scan_path=scan_path, read_maze_before_frames=(1,))
+    assert [ball["meas_x_mm"] is not None for ball in bus.messages(T.VISION_BALL)] == [True, False, False]

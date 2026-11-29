@@ -17,7 +17,7 @@ import numpy as np
 
 from shared import topics as T
 from shared.bus import Bus, now_s
-from shared.mazes import Route
+from shared.mazes import MazeGrid, Route
 from vision.ball_state import BallState
 from vision.ball_tracker import BallTracker
 from vision.board_calibrator import BoardCalibrator, NotCalibratedError
@@ -25,6 +25,7 @@ from vision.command_rules import is_command_allowed, is_vision_command
 from vision.cpu_meter import CpuMeter
 from vision.frame_grabber import FrameGrabber
 from vision.frame_stats import FrameStats, frame_age_ms
+from vision.maze_scan_path import NO_MAZE_MATCH, MazeScanPath, ScanOutcome
 from vision.path_planner import PathPlanner
 from vision.vision_variables import CONFIG_KEY, VisionVariables
 
@@ -40,7 +41,6 @@ LOST_CAMERA_BALL_PERIOD_S = 1.0 / 30.0
 NO_FRAME_AGE_MS = 0.0
 NO_FRAME_WAIT_S = 0.01       # short pause when no frame came, so a missing camera does not use a full CPU core
 ENVELOPE_FIELDS = frozenset({"timestamp_s", "seq", "version", "writer"})
-NO_MAZE_MATCH = "none"       # vision/status maze_match while no maze file matches
 CAMERA_SELECT_VARIABLES = frozenset({"camera_index"})
 EXPOSURE_VARIABLES = frozenset({"exposure", "gain"})
 
@@ -49,7 +49,8 @@ class VisionNode:
     """Main program of Vision: runs the frame loop, applies the game-state rules and publishes vision/*."""
 
     def __init__(self, variables: VisionVariables, grabber: FrameGrabber, bus: Bus, calibrator: BoardCalibrator,
-                 clip_dir: Path | None = None, path_planner: PathPlanner | None = None) -> None:
+                 clip_dir: Path | None = None, path_planner: PathPlanner | None = None,
+                 maze_scan_path: MazeScanPath | None = None) -> None:
         self._variables = variables
         self._grabber = grabber
         self._bus = bus
@@ -58,8 +59,10 @@ class VisionNode:
         self._cpu_meter = CpuMeter()
         self._calibrator = calibrator
         self._ball_tracker = BallTracker(variables, calibrator)
-        # The planner has no maze until MazeReader (#48) builds one; a planner with a maze can be given instead.
+        # The planner has no maze until a scan gives one; a planner with a maze can be given instead.
         self._path_planner = PathPlanner() if path_planner is None else path_planner
+        self._maze_scan_path = maze_scan_path  # None: read_maze cannot scan (tests of other parts)
+        self._maze_match = NO_MAZE_MATCH
         self._has_seen_markers = False
         self._last_ball: BallState | None = None
         self._next_lost_ball_s = 0.0
@@ -145,7 +148,6 @@ class VisionNode:
         self._bus.publish(T.VISION_STATUS, self._build_status(now))
 
     def _build_status(self, now: float) -> dict:
-        # maze_match comes from MazeReader (#48); until it is integrated nothing is matched.
         return {
             "fps_hz": self._frame_stats.fps_hz(now),
             "frame_age_ms": self._frame_stats.mean_frame_age_ms(now),
@@ -153,7 +155,7 @@ class VisionNode:
             "is_calibrated": self._calibrator.is_calibrated,
             "markers_found": self._calibrator.markers_found,
             "reprojection_error_mm": self._calibrator.reprojection_error_mm,
-            "maze_match": NO_MAZE_MATCH,
+            "maze_match": self._maze_match,
             "cpu_pct": self._cpu_meter.sample_pct(),
         }
 
@@ -211,7 +213,9 @@ class VisionNode:
         self._last_frame = frame
         self._calibrator.update(frame)
         # The per-frame parts plug in here, in the order of C.5: calibration, ball state, events,
-        # edit state, then the route for this ball sample.
+        # edit state, then the route for this ball sample. A running maze scan comes right after the
+        # calibration, so that a new maze and ball size already apply to the ball and route of this frame.
+        self._feed_maze_scan(frame)
         ball = self._ball_tracker.update(frame, t_arrival_s)
         self._publish_ball_sample(ball, frame_age_ms(t_arrival_s, now_s()))
         self._frame_stats.record_frame(t_arrival_s, now_s())
@@ -258,9 +262,40 @@ class VisionNode:
         route = self._path_planner.route(ball)
         self._bus.publish(T.PLAN_ROUTE, _route_fields(route, maze_id, ball_seq))
 
+    # ------------------------------------------------------------ maze scan
+    def _start_maze_scan(self) -> None:
+        """Begin the scan path of read_maze and of the automatic rescan (5.5); it runs on the next frames."""
+        if self._maze_scan_path is None:
+            log.warning("no maze scan path: the maze cannot be read")
+            return
+        self._maze_scan_path.start()
+
+    def _feed_maze_scan(self, frame: np.ndarray) -> ScanOutcome | None:
+        """Give a running scan this frame; once it has ended, use its outcome and return it, else None."""
+        if self._maze_scan_path is None:
+            return None
+        outcome = self._maze_scan_path.feed(frame)
+        if outcome is not None:
+            self._use_scan_outcome(outcome)
+        return outcome
+
+    def _use_scan_outcome(self, outcome: ScanOutcome) -> None:
+        """Publish the maze of a valid scan; after a failed one no route of the old maze is used (C-R8)."""
+        self._maze_match = outcome.maze_match
+        if outcome.maze is None:
+            self._path_planner.invalidate()
+            return
+        maze = outcome.maze
+        steps = self._path_planner.build(maze)
+        self._bus.publish(T.VISION_MAZE, _maze_fields(maze, outcome.source))
+        self._bus.publish(T.PLAN_DISTANCE_MAP, {"maze_id": maze.maze_id, "rows": maze.rows, "cols": maze.cols,
+                                                "steps": steps})
+        self._ball_tracker.set_ball_diameter_mm(maze.ball_diameter_mm)
+        log.info("maze %s published (source %s, maze_match %s)", maze.maze_id, outcome.source, outcome.maze_match)
+
     # ------------------------------------------------------------ commands
     def _handle_read_maze(self) -> None:
-        log.warning("read_maze accepted, but MazeReader (#48) is not integrated yet")
+        self._start_maze_scan()
 
     def _handle_calibrate_camera(self) -> None:
         if self._last_frame is None:
@@ -292,6 +327,32 @@ def _ball_fields(ball: BallState, age_ms: float) -> dict:
     }
 
 
+def _maze_fields(maze: MazeGrid, source: str) -> dict:
+    """Fields of vision/maze: the maze file fields and where the maze came from (IF-04)."""
+    return {
+        "maze_id": maze.maze_id,
+        "cell_size_mm": maze.cell_size_mm,
+        "rows": maze.rows,
+        "cols": maze.cols,
+        "origin_x_mm": maze.origin_x_mm,
+        "origin_y_mm": maze.origin_y_mm,
+        "walls": [list(row_flags) for row_flags in maze.walls],
+        "wall_thickness_mm": maze.wall_thickness_mm,
+        "wall_height_mm": maze.wall_height_mm,
+        "start_cell": _cell_fields(maze.start_cell),
+        "exit_cell": _cell_fields(maze.exit_cell),
+        "exit_x_mm": maze.exit_x_mm,
+        "exit_y_mm": maze.exit_y_mm,
+        "exit_radius_mm": maze.exit_radius_mm,
+        "ball_diameter_mm": maze.ball_diameter_mm,
+        "source": source,
+    }
+
+
+def _cell_fields(cell: tuple[int, int] | None) -> dict | None:
+    return None if cell is None else {"row": cell[0], "col": cell[1]}
+
+
 def _lost_ball(last_ball: BallState) -> BallState:
     """The ball while the camera is lost: not visible and at rest, at its last known position (IF-04)."""
     return dataclasses.replace(last_ball, vx_mm_s=0.0, vy_mm_s=0.0, is_visible=False, is_predicted=False,
@@ -304,7 +365,7 @@ def _route_fields(route: Route, maze_id: str, ball_seq: int) -> dict:
         "maze_id": maze_id,
         "ball_seq": ball_seq,
         "status": route.status,
-        "ball_cell": None if route.ball_cell is None else {"row": route.ball_cell[0], "col": route.ball_cell[1]},
+        "ball_cell": _cell_fields(route.ball_cell),
         "target_points_mm": [[x_mm, y_mm] for x_mm, y_mm in route.target_points_mm],
         "distance_to_exit_cells": route.distance_to_exit_cells,
     }

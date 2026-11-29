@@ -55,16 +55,23 @@ A clip folder (record mode, `--clip`) holds `video.avi` and `arrival_times.csv` 
 - **Exit:** the green blob of the `exit_*` colour. It counts as hidden (`exit_hidden`) when less than 80 % of the square is seen, for example with the ball on it.
 - **Start cell:** there is no start marker, so `start_cell` only comes from a matched file.
 
-**Not done yet:** the 1° level check waits for `plate_tilt_deg` in `BoardCalibrator`; until then it is not checked (logged once). Publishing `vision/maze` and `plan/distance_map` comes with the VisionNode wiring.
+**In VisionNode:**
+- `read_maze` starts the scan path. It runs on the next frames, right after the calibration.
+- **Valid scan:** VisionNode publishes `vision/maze` and `plan/distance_map` (both retained, with the same `maze_id`). PathPlanner and BallTracker then use the new maze and its `ball_diameter_mm`.
+- **Failed scan:** nothing is published and no route is given until the next valid scan.
+- `vision/status.maze_match` is the `maze_id` of the matched file, else `none`.
+- The automatic rescan and `vision/edit_state` (#50) use the same two methods: `_start_maze_scan()` and `_feed_maze_scan(frame)`, which returns the `ScanOutcome`.
+
+**Not done yet:** the 1° level check waits for `plate_tilt_deg` in `BoardCalibrator`; until then it is not checked (logged once). The maze files are not in `shared/mazes/` yet, so every scan is published with `source = scan`.
 
 The decisions the design document leaves open are marked `ASSUMPTION (#48)` in the code and listed in #48.
 
 ## Ball and route
 
-VisionNode publishes `vision/ball` for every frame once the 4 markers have been seen, and a `plan/route` for each of these messages while PathPlanner has a valid maze. The maze comes with MazeReader (#48); until then no route is published.
+VisionNode publishes `vision/ball` for every frame once the 4 markers have been seen, and a `plan/route` for each of these messages while PathPlanner has a valid maze. The maze comes from a valid `read_maze` scan; before it no route is published.
 
 - The ball colour thresholds (`ball_h_min` ... `ball_v_max`) start with the range of the red ball; tune them on the real camera. A `ball_h_min` above `ball_h_max` is a hue range that wraps through 179 to 0, as red does (`hsv_range.py`, used by BallTracker and MazeReader).
-- A blob is the ball when its diameter is within 50 % of `ball_diameter_mm`; of several such blobs the one nearest to the ball size is taken. `ball_diameter_mm` is read once, at the start: a new value needs a restart until MazeReader (#48) is connected.
+- A blob is the ball when its diameter is within 50 % of `ball_diameter_mm`; of several such blobs the one nearest to the ball size is taken. A new `ball_diameter_mm` applies from the next valid `read_maze` (C.7).
 - The parallax is corrected after `calibrate_camera` has run, because it measures the camera height. The camera is taken to be above the board centre.
 - The filter (`is_visible`, `is_predicted`, the speed) is `shared/ball_filter/`; its README has the rules.
 - `is_on_exit` is false until EventDetector is written.
