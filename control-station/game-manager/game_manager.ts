@@ -15,7 +15,7 @@ import {
   type State,
   type WarningKind,
 } from "../../shared/topics";
-import { make_game_id } from "./game_id";
+import { make_game_id, next_game_id_second } from "./game_id";
 import {
   BALL_MAX_AGE_MS,
   EDIT_STATE_MAX_AGE_MS,
@@ -68,6 +68,7 @@ export class GameManager {
   private state: State = "setup";
   private mode: Mode = MODE_VALUES[0];
   private game_id: string | null = null;
+  private game_id_second: number | null = null;
   private maze_id: string | null = null;
   private result: Result = "none";
 
@@ -290,7 +291,8 @@ export class GameManager {
   // ------------------------------------------------------------------ transitions
 
   private enter_ready(now_s: number): void {
-    this.game_id = make_game_id(now_s);
+    this.game_id_second = next_game_id_second(now_s, this.game_id_second);
+    this.game_id = make_game_id(this.game_id_second);
     this.result = "none";
     this.elapsed_before_s = 0;
     this.playing_since_s = null;
