@@ -18,7 +18,7 @@
     {"name": "exit_v_min", "default": 60, "min": 0, "max": 255, "step": 1, "choices": null, "is_live": true, "description": "Exit marker colour: lowest value (HSV)."},
     {"name": "exit_v_max", "default": 255, "min": 0, "max": 255, "step": 1, "choices": null, "is_live": true, "description": "Exit marker colour: highest value (HSV)."},
 
-    {"name": "ball_diameter_mm", "default": 12.0, "min": 5.0, "max": 40.0, "step": 0.5, "choices": null, "is_live": false,
+    {"name": "ball_diameter_mm", "default": 12.7, "min": 5.0, "max": 40.0, "step": 0.1, "choices": null, "is_live": false,
      "description": "Ball size used for detection and the parallax correction; used from the next read_maze."},
     {"name": "exposure", "default": -6, "min": -13, "max": 10000, "step": 1, "choices": null, "is_live": true,
      "description": "Locked camera exposure (raw OpenCV value, depends on the camera backend)."},
