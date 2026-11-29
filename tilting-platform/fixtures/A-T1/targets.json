@@ -8,14 +8,14 @@
   "max_tilt_speed_deg_s_fallback": 60.0,
   "speed_margin_deg_s": 5.0,
   "targets": [
-    {"name": "level_start", "target_tilt_x_deg": 0.0, "target_tilt_y_deg": 0.0, "hold_s": 1.0},
-    {"name": "plus_x", "target_tilt_x_deg": 8.0, "target_tilt_y_deg": 0.0, "hold_s": 1.2},
-    {"name": "minus_x", "target_tilt_x_deg": -8.0, "target_tilt_y_deg": 0.0, "hold_s": 1.2},
-    {"name": "plus_y", "target_tilt_x_deg": 0.0, "target_tilt_y_deg": 8.0, "hold_s": 1.2},
-    {"name": "minus_y", "target_tilt_x_deg": 0.0, "target_tilt_y_deg": -8.0, "hold_s": 1.2},
-    {"name": "diagonal_pos_neg", "target_tilt_x_deg": 6.0, "target_tilt_y_deg": -6.0, "hold_s": 1.2},
-    {"name": "diagonal_neg_pos", "target_tilt_x_deg": -6.0, "target_tilt_y_deg": 6.0, "hold_s": 1.2},
-    {"name": "over_limit_clamped", "target_tilt_x_deg": 20.0, "target_tilt_y_deg": -20.0, "hold_s": 1.2},
-    {"name": "level_end", "target_tilt_x_deg": 0.0, "target_tilt_y_deg": 0.0, "hold_s": 1.2}
+    {"name": "level_start", "target_tilt_x_deg": 0.0, "target_tilt_y_deg": 0.0, "hold_s": 1.3},
+    {"name": "plus_x", "target_tilt_x_deg": 8.0, "target_tilt_y_deg": 0.0, "hold_s": 1.4},
+    {"name": "minus_x", "target_tilt_x_deg": -8.0, "target_tilt_y_deg": 0.0, "hold_s": 1.4},
+    {"name": "plus_y", "target_tilt_x_deg": 0.0, "target_tilt_y_deg": 8.0, "hold_s": 1.4},
+    {"name": "minus_y", "target_tilt_x_deg": 0.0, "target_tilt_y_deg": -8.0, "hold_s": 1.4},
+    {"name": "diagonal_pos_neg", "target_tilt_x_deg": 6.0, "target_tilt_y_deg": -6.0, "hold_s": 1.4},
+    {"name": "diagonal_neg_pos", "target_tilt_x_deg": -6.0, "target_tilt_y_deg": 6.0, "hold_s": 1.4},
+    {"name": "over_limit_clamped", "target_tilt_x_deg": 20.0, "target_tilt_y_deg": -20.0, "hold_s": 1.4},
+    {"name": "level_end", "target_tilt_x_deg": 0.0, "target_tilt_y_deg": 0.0, "hold_s": 1.4}
   ]
 }

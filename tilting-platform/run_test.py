@@ -25,8 +25,28 @@ suite = TestSuite(__file__)
 
 _A_T1_OBSERVE_TAIL_S = 1.0
 _A_T1_GAME_ID = "20261204-140500"
-_ANGLE_EPS_DEG = 0.05
-_MIN_SPEED_DT_S = 0.005
+_AR1_MAX_TOLERANCE_DEG = 1.0
+_AR1_MAX_SETTLE_TIMEOUT_S = 1.0
+_MIN_POST_SETTLE_HOLD_S = 0.3
+_MIN_AXIS_EXCURSION_DEG = 1.0
+_MAX_COMMAND_PERIOD_S = (T.COMMAND_TIMEOUT_MS / 1000.0) / 2.0
+_APPLIED_BOUND_EPS_DEG = 0.05
+_IMU_BOUND_MARGIN_DEG = 1.0
+_APPLIED_SETTLE_TOL_DEG = 0.2
+_SPEED_WINDOW_S = 0.10
+_NOMINAL_SAMPLE_DT_S = 0.02
+_APPLIED_JUMP_MARGIN_DEG = 1.5
+_IMU_JUMP_MARGIN_DEG = 2.5
+_IMU_SMOOTH_WINDOW = 3
+_IMU_SPEED_MARGIN_DEG_S = 10.0
+_MAX_SAMPLE_GAP_S = 0.15
+_MIN_POST_SETTLE_SAMPLES = 3
+_STEP_END_GUARD_S = 0.03
+_ONLINE_PROBE_S = 0.4
+_BROKER_CONNECT_TIMEOUT_S = 3.0
+_BROKER_PUBLISH_WAIT_S = 2.0
+_THREAD_JOIN_TIMEOUT_S = 2.0
+_CONFLICTING_PROGRAMS = ("game_manager", "auto_controller")
 
 
 def _is_finite_number(value: object) -> bool:
@@ -37,52 +57,114 @@ def _clamp(value: float, limit: float) -> float:
     return max(-limit, min(limit, value))
 
 
-def _validate_a_t1_fixture(cfg: dict[str, Any]) -> tuple[bool, str]:
-    if not isinstance(cfg.get("maze_id"), str) or not cfg["maze_id"].strip():
-        return False, "invalid maze_id"
-    if cfg.get("mode") not in ("simple", "ai"):
-        return False, "mode must be 'simple' or 'ai'"
-    positive_keys = (
-        "tolerance_deg",
-        "settle_timeout_s",
-        "command_rate_hz",
-        "max_tilt_deg_fallback",
-        "max_tilt_speed_deg_s_fallback",
-    )
-    for key in positive_keys:
-        if not _is_finite_number(cfg.get(key)) or float(cfg[key]) <= 0.0:
-            return False, f"invalid positive number {key!r}"
-    if not _is_finite_number(cfg.get("speed_margin_deg_s")) or float(cfg["speed_margin_deg_s"]) < 0.0:
-        return False, "invalid speed_margin_deg_s"
-    targets = cfg.get("targets")
+def _validate_a_t1_targets(targets: object, min_hold_s: float) -> tuple[bool, str]:
     if not isinstance(targets, list) or not targets:
         return False, "targets must be a non-empty list"
+    moved_x = False
+    moved_y = False
     for idx, step in enumerate(targets, start=1):
         if (
             not isinstance(step, dict)
             or not _is_finite_number(step.get("target_tilt_x_deg"))
             or not _is_finite_number(step.get("target_tilt_y_deg"))
             or not _is_finite_number(step.get("hold_s"))
-            or float(step["hold_s"]) <= 0.0
+            or float(step["hold_s"]) < min_hold_s
         ):
-            return False, f"target step {idx} has invalid fields"
+            return False, f"target step {idx} has invalid fields or hold_s < {min_hold_s:.2f} s"
+        if abs(float(step["target_tilt_x_deg"])) >= _MIN_AXIS_EXCURSION_DEG:
+            moved_x = True
+        if abs(float(step["target_tilt_y_deg"])) >= _MIN_AXIS_EXCURSION_DEG:
+            moved_y = True
+    if not (moved_x and moved_y):
+        return False, "targets must command non-zero motion on both X and Y axes"
     return True, f"{len(targets)} target steps valid"
 
 
-def _extract_platform_limits(observed: list[tuple[str, Any, float]], cfg: dict[str, Any]) -> tuple[float, float]:
+def _validate_a_t1_fixture(cfg: dict[str, Any]) -> tuple[bool, str]:
+    if not isinstance(cfg.get("maze_id"), str) or not cfg["maze_id"].strip():
+        return False, "invalid maze_id"
+    if cfg.get("mode") != "simple":
+        return False, "mode must be 'simple'"
+    if not _is_finite_number(cfg.get("tolerance_deg")) or not (0.0 < float(cfg["tolerance_deg"]) <= _AR1_MAX_TOLERANCE_DEG):
+        return False, f"tolerance_deg must be in (0, {_AR1_MAX_TOLERANCE_DEG}]"
+    if not _is_finite_number(cfg.get("settle_timeout_s")) or not (0.0 < float(cfg["settle_timeout_s"]) <= _AR1_MAX_SETTLE_TIMEOUT_S):
+        return False, f"settle_timeout_s must be in (0, {_AR1_MAX_SETTLE_TIMEOUT_S}]"
+    rate_hz = cfg.get("command_rate_hz")
+    if not _is_finite_number(rate_hz) or float(rate_hz) <= 0.0 or (1.0 / float(rate_hz)) > _MAX_COMMAND_PERIOD_S:
+        return False, f"command_rate_hz must keep period <= {_MAX_COMMAND_PERIOD_S:.2f} s"
+    for key in ("max_tilt_deg_fallback", "max_tilt_speed_deg_s_fallback"):
+        if not _is_finite_number(cfg.get(key)) or float(cfg[key]) <= 0.0:
+            return False, f"invalid positive number {key!r}"
+    if not _is_finite_number(cfg.get("speed_margin_deg_s")) or float(cfg["speed_margin_deg_s"]) < 0.0:
+        return False, "invalid speed_margin_deg_s"
+    min_hold_s = float(cfg["settle_timeout_s"]) + _MIN_POST_SETTLE_HOLD_S
+    return _validate_a_t1_targets(cfg.get("targets"), min_hold_s)
+
+
+def _probe_online_programs(host: str, port: int) -> dict[str, bool]:
+    import paho.mqtt.client as mqtt
+
+    programs = (*_CONFLICTING_PROGRAMS, "bridge")
+    topic_to_prog = {T.sys_online(name): name for name in programs}
+    status = {name: False for name in programs}
+    ready = threading.Event()
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"ondos-at1-probe-{id(ready):x}")
+    client.on_connect = lambda c, *a: ([c.subscribe(t, qos=1) for t in topic_to_prog], ready.set())
+    client.on_message = lambda c, u, m: status.__setitem__(topic_to_prog[m.topic], m.payload == b"true") if m.topic in topic_to_prog else None
+    client.connect(host, port)
+    client.loop_start()
+    try:
+        if not ready.wait(_BROKER_CONNECT_TIMEOUT_S):
+            raise RuntimeError(f"failed to connect to MQTT broker at {host}:{port}")
+        time.sleep(_ONLINE_PROBE_S)
+        return status
+    finally:
+        client.loop_stop()
+        client.disconnect()
+
+
+def _clear_retained_game_state(host: str, port: int) -> None:
+    import paho.mqtt.client as mqtt
+
+    connected = threading.Event()
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"ondos-at1-clear-{id(connected):x}")
+    client.on_connect = lambda *args: connected.set()
+    client.connect(host, port)
+    client.loop_start()
+    try:
+        if connected.wait(_BROKER_CONNECT_TIMEOUT_S):
+            client.publish(T.GAME_STATE, b"", qos=1, retain=True).wait_for_publish(_BROKER_PUBLISH_WAIT_S)
+    finally:
+        client.loop_stop()
+        client.disconnect()
+
+
+def _extract_platform_limits(
+    observed: list[tuple[str, Any, float]], cfg: dict[str, Any]
+) -> tuple[float, float, list[str]]:
     max_tilt_deg = float(cfg["max_tilt_deg_fallback"])
     max_speed_deg_s = float(cfg["max_tilt_speed_deg_s_fallback"])
     spec_topic = T.variables_spec("platform")
+    errors: list[str] = []
+    first_pair: tuple[float, float] | None = None
     for topic, msg, _ in observed:
-        if topic != spec_topic or not isinstance(msg, dict):
+        if topic != spec_topic or not isinstance(msg, dict) or msg.get("writer") == "replay":
             continue
-        for var in msg.get("variables", []):
-            name, value = var.get("name"), var.get("value")
-            if name == "max_tilt_deg" and _is_finite_number(value) and float(value) > 0.0:
-                max_tilt_deg = float(value)
-            elif name == "max_tilt_speed_deg_s" and _is_finite_number(value) and float(value) > 0.0:
-                max_speed_deg_s = float(value)
-    return max_tilt_deg, max_speed_deg_s
+        try:
+            validate(spec_topic, msg)
+        except ValidationError as exc:
+            errors.append(f"invalid platform/variables_spec: {exc}")
+            continue
+        vals = {v.get("name"): v.get("value") for v in msg.get("variables", [])}
+        t_lim = float(vals["max_tilt_deg"]) if _is_finite_number(vals.get("max_tilt_deg")) and float(vals["max_tilt_deg"]) > 0.0 else max_tilt_deg
+        s_lim = float(vals["max_tilt_speed_deg_s"]) if _is_finite_number(vals.get("max_tilt_speed_deg_s")) and float(vals["max_tilt_speed_deg_s"]) > 0.0 else max_speed_deg_s
+        pair = (t_lim, s_lim)
+        if first_pair is None:
+            first_pair = pair
+            max_tilt_deg, max_speed_deg_s = pair
+        elif pair != first_pair:
+            errors.append(f"platform limits changed during test: {first_pair} -> {pair}")
+    return max_tilt_deg, max_speed_deg_s, errors
 
 
 def _stream_step(
@@ -142,74 +224,6 @@ def _stream_a_t1_commands(
         game_bus.close()
 
 
-def _check_a_t1_samples_safety(
-    samples: list[tuple[dict[str, Any], float]],
-    max_tilt_deg: float,
-    max_speed_deg_s: float,
-    cfg: dict[str, Any],
-) -> tuple[list[str], list[str], list[str], list[str]]:
-    tolerance_deg = float(cfg["tolerance_deg"])
-    speed_limit = max_speed_deg_s + float(cfg["speed_margin_deg_s"])
-    schema_errors: list[str] = []
-    fault_errors: list[str] = []
-    bound_errors: list[str] = []
-    speed_errors: list[str] = []
-    prev: tuple[float, float, float] | None = None
-
-    for idx, (msg, t_recv_s) in enumerate(samples):
-        try:
-            validate(T.PLATFORM_STATE, msg)
-        except ValidationError as exc:
-            schema_errors.append(f"sample {idx}: {exc}")
-            continue
-        if msg["is_e_stop"] or msg["fault"] != "none":
-            fault_errors.append(f"sample {idx}: is_e_stop={msg['is_e_stop']}, fault={msg['fault']}")
-        ax, ay = float(msg["applied_tilt_x_deg"]), float(msg["applied_tilt_y_deg"])
-        tx, ty = float(msg["tilt_x_deg"]), float(msg["tilt_y_deg"])
-        if max(abs(ax), abs(ay)) > max_tilt_deg + _ANGLE_EPS_DEG or max(abs(tx), abs(ty)) > max_tilt_deg + tolerance_deg:
-            bound_errors.append(f"sample {idx}: applied=({ax:.2f},{ay:.2f}) imu=({tx:.2f},{ty:.2f})")
-        ts = float(msg["timestamp_s"]) if _is_finite_number(msg.get("timestamp_s")) else t_recv_s
-        if prev is not None and (ts - prev[2]) >= _MIN_SPEED_DT_S:
-            dt_s = ts - prev[2]
-            rate = max(abs(ax - prev[0]), abs(ay - prev[1])) / dt_s
-            if rate > speed_limit:
-                speed_errors.append(f"sample {idx}: {rate:.1f} > {speed_limit:.1f} deg/s")
-        prev = (ax, ay, ts)
-    return schema_errors, fault_errors, bound_errors, speed_errors
-
-
-def _check_a_t1_step_tracking(
-    step_windows: list[tuple[dict[str, Any], float, float]],
-    samples: list[tuple[dict[str, Any], float]],
-    max_tilt_deg: float,
-    tolerance_deg: float,
-    settle_timeout_s: float,
-) -> list[str]:
-    failures: list[str] = []
-    for idx, (step, t_start_s, t_end_s) in enumerate(step_windows, start=1):
-        name = step.get("name", f"step_{idx}")
-        exp_x = _clamp(float(step["target_tilt_x_deg"]), max_tilt_deg)
-        exp_y = _clamp(float(step["target_tilt_y_deg"]), max_tilt_deg)
-        window = [(msg, t_s) for msg, t_s in samples if t_start_s <= t_s <= t_end_s]
-        if not window:
-            failures.append(f"{name}: no platform/state samples")
-            continue
-        settled = any(
-            t_s <= t_start_s + settle_timeout_s
-            and abs(float(msg["tilt_x_deg"]) - exp_x) <= tolerance_deg
-            and abs(float(msg["tilt_y_deg"]) - exp_y) <= tolerance_deg
-            for msg, t_s in window
-        )
-        last_msg = window[-1][0]
-        end_ok = (
-            abs(float(last_msg["tilt_x_deg"]) - exp_x) <= tolerance_deg
-            and abs(float(last_msg["tilt_y_deg"]) - exp_y) <= tolerance_deg
-        )
-        if not settled or not end_ok:
-            failures.append(f"{name}: expected=({exp_x:.1f},{exp_y:.1f}) last_imu=({last_msg['tilt_x_deg']:.2f},{last_msg['tilt_y_deg']:.2f})")
-    return failures
-
-
 def _live_platform_samples(
     observed: list[tuple[str, Any, float]], min_t_s: float | None
 ) -> list[tuple[dict[str, Any], float]]:
@@ -223,6 +237,162 @@ def _live_platform_samples(
     ]
 
 
+def _validate_platform_samples(
+    samples: list[tuple[dict[str, Any], float]]
+) -> tuple[list[tuple[dict[str, Any], float]], list[str]]:
+    valid_samples: list[tuple[dict[str, Any], float]] = []
+    schema_errors: list[str] = []
+    for idx, (msg, t_s) in enumerate(samples):
+        try:
+            validate(T.PLATFORM_STATE, msg)
+            valid_samples.append((msg, t_s))
+        except ValidationError as exc:
+            schema_errors.append(f"sample {idx}: {exc}")
+    return valid_samples, schema_errors
+
+
+def _check_a_t1_faults(valid_samples: list[tuple[dict[str, Any], float]]) -> list[str]:
+    return [
+        f"sample {idx}: is_e_stop={msg['is_e_stop']}, fault={msg['fault']}"
+        for idx, (msg, _) in enumerate(valid_samples)
+        if msg["is_e_stop"] or msg["fault"] != "none"
+    ]
+
+
+def _check_a_t1_angle_bounds(
+    valid_samples: list[tuple[dict[str, Any], float]], max_tilt_deg: float
+) -> list[str]:
+    bound_errors: list[str] = []
+    imu_limit_deg = max_tilt_deg + _IMU_BOUND_MARGIN_DEG
+    for idx, (msg, _) in enumerate(valid_samples):
+        applied_x_deg, applied_y_deg = float(msg["applied_tilt_x_deg"]), float(msg["applied_tilt_y_deg"])
+        imu_x_deg, imu_y_deg = float(msg["tilt_x_deg"]), float(msg["tilt_y_deg"])
+        if max(abs(applied_x_deg), abs(applied_y_deg)) > max_tilt_deg + _APPLIED_BOUND_EPS_DEG or max(abs(imu_x_deg), abs(imu_y_deg)) > imu_limit_deg:
+            bound_errors.append(
+                f"sample {idx}: applied=({applied_x_deg:.2f},{applied_y_deg:.2f}) imu=({imu_x_deg:.2f},{imu_y_deg:.2f})"
+            )
+    return bound_errors
+
+
+def _sample_timestamp_s(msg: dict[str, Any], t_recv_s: float) -> float:
+    ts = msg.get("timestamp_s")
+    return float(ts) if _is_finite_number(ts) else t_recv_s
+
+
+def _smooth_imu_angles(valid_samples: list[tuple[dict[str, Any], float]]) -> list[tuple[float, float]]:
+    raw = [(float(msg["tilt_x_deg"]), float(msg["tilt_y_deg"])) for msg, _ in valid_samples]
+    smoothed: list[tuple[float, float]] = []
+    for idx in range(len(raw)):
+        lo = max(0, idx - _IMU_SMOOTH_WINDOW + 1)
+        win = raw[lo:idx + 1]
+        smoothed.append((sum(p[0] for p in win) / len(win), sum(p[1] for p in win) / len(win)))
+    return smoothed
+
+
+def _check_a_t1_speed_limits(
+    valid_samples: list[tuple[dict[str, Any], float]],
+    max_speed_deg_s: float,
+    applied_margin_deg_s: float,
+) -> list[str]:
+    ts_list = [_sample_timestamp_s(msg, t_s) for msg, t_s in valid_samples]
+    applied = [(float(msg["applied_tilt_x_deg"]), float(msg["applied_tilt_y_deg"])) for msg, _ in valid_samples]
+    raw_imu = [(float(msg["tilt_x_deg"]), float(msg["tilt_y_deg"])) for msg, _ in valid_samples]
+    smooth_imu = _smooth_imu_angles(valid_samples)
+    applied_limit_deg_s = max_speed_deg_s + applied_margin_deg_s
+    imu_limit_deg_s = max_speed_deg_s + _IMU_SPEED_MARGIN_DEG_S
+    errors: list[str] = []
+    left = 0
+    for idx in range(1, len(valid_samples)):
+        dt_step_s = max(0.0, ts_list[idx] - ts_list[idx - 1])
+        eff_dt_s = max(dt_step_s, _NOMINAL_SAMPLE_DT_S)
+        applied_jump_deg = max(abs(applied[idx][0] - applied[idx - 1][0]), abs(applied[idx][1] - applied[idx - 1][1]))
+        imu_jump_deg = max(abs(raw_imu[idx][0] - raw_imu[idx - 1][0]), abs(raw_imu[idx][1] - raw_imu[idx - 1][1]))
+        if applied_jump_deg > max_speed_deg_s * eff_dt_s + _APPLIED_JUMP_MARGIN_DEG:
+            errors.append(f"sample {idx}: applied jump {applied_jump_deg:.2f} deg in {dt_step_s * 1000:.1f} ms")
+        if imu_jump_deg > max_speed_deg_s * eff_dt_s + _IMU_JUMP_MARGIN_DEG:
+            errors.append(f"sample {idx}: imu jump {imu_jump_deg:.2f} deg in {dt_step_s * 1000:.1f} ms")
+        while left + 1 < idx and ts_list[idx] - ts_list[left + 1] >= _SPEED_WINDOW_S:
+            left += 1
+        win_dt_s = ts_list[idx] - ts_list[left]
+        if win_dt_s >= _SPEED_WINDOW_S:
+            applied_rate_deg_s = max(abs(applied[idx][0] - applied[left][0]), abs(applied[idx][1] - applied[left][1])) / win_dt_s
+            imu_rate_deg_s = max(abs(smooth_imu[idx][0] - smooth_imu[left][0]), abs(smooth_imu[idx][1] - smooth_imu[left][1])) / win_dt_s
+            if applied_rate_deg_s > applied_limit_deg_s:
+                errors.append(f"sample {idx}: applied {applied_rate_deg_s:.1f} > {applied_limit_deg_s:.1f} deg/s")
+            if imu_rate_deg_s > imu_limit_deg_s:
+                errors.append(f"sample {idx}: imu {imu_rate_deg_s:.1f} > {imu_limit_deg_s:.1f} deg/s")
+    return errors
+
+
+def _check_step_continuity(window: list[tuple[dict[str, Any], float]], t_start_s: float, t_end_s: float) -> str | None:
+    if len(window) < _MIN_POST_SETTLE_SAMPLES:
+        return f"only {len(window)} samples"
+    times = [t_s for _, t_s in window]
+    gaps = [times[0] - t_start_s, *(times[i] - times[i - 1] for i in range(1, len(times))), t_end_s - times[-1]]
+    worst_gap_s = max(gaps)
+    if worst_gap_s > _MAX_SAMPLE_GAP_S:
+        return f"sample gap {worst_gap_s:.3f} s > {_MAX_SAMPLE_GAP_S:.2f} s"
+    return None
+
+
+def _check_a_t1_step_tracking(
+    step_windows: list[tuple[dict[str, Any], float, float]],
+    valid_samples: list[tuple[dict[str, Any], float]],
+    max_tilt_deg: float,
+    cfg: dict[str, Any],
+) -> list[str]:
+    tolerance_deg = float(cfg["tolerance_deg"])
+    settle_timeout_s = float(cfg["settle_timeout_s"])
+    expected_mode = str(cfg["mode"])
+    failures: list[str] = []
+    for idx, (step, t_start_s, t_end_s) in enumerate(step_windows, start=1):
+        name = step.get("name", f"step_{idx}")
+        exp_x_deg = _clamp(float(step["target_tilt_x_deg"]), max_tilt_deg)
+        exp_y_deg = _clamp(float(step["target_tilt_y_deg"]), max_tilt_deg)
+        eff_end_s = max(t_start_s, t_end_s - _STEP_END_GUARD_S)
+        window = [(msg, t_s) for msg, t_s in valid_samples if t_start_s <= t_s <= eff_end_s]
+        gap_err = _check_step_continuity(window, t_start_s, eff_end_s)
+        if gap_err:
+            failures.append(f"{name}: {gap_err}")
+            continue
+        post_settle = [(msg, t_s) for msg, t_s in window if t_s >= t_start_s + settle_timeout_s]
+        if len(post_settle) < _MIN_POST_SETTLE_SAMPLES:
+            failures.append(f"{name}: only {len(post_settle)} post-settle samples")
+            continue
+        bad = [
+            msg for msg, _ in post_settle
+            if abs(float(msg["tilt_x_deg"]) - exp_x_deg) > tolerance_deg
+            or abs(float(msg["tilt_y_deg"]) - exp_y_deg) > tolerance_deg
+            or abs(float(msg["applied_tilt_x_deg"]) - exp_x_deg) > _APPLIED_SETTLE_TOL_DEG
+            or abs(float(msg["applied_tilt_y_deg"]) - exp_y_deg) > _APPLIED_SETTLE_TOL_DEG
+            or msg["source"] != expected_mode or msg["mode"] != expected_mode or not msg["is_laptop_connected"]
+        ]
+        if bad:
+            m = bad[0]
+            failures.append(f"{name}: exp=({exp_x_deg:.1f},{exp_y_deg:.1f}) got imu=({m['tilt_x_deg']:.2f},{m['tilt_y_deg']:.2f}) app=({m['applied_tilt_x_deg']:.2f},{m['applied_tilt_y_deg']:.2f}) src={m['source']}")
+    return failures
+
+
+def _run_a_t1_checks(t, cfg: dict[str, Any], observed: list[tuple[str, Any, float]], step_windows: list[tuple[dict[str, Any], float, float]], stream_errors: list[str]) -> None:
+    min_t_s = step_windows[0][1] if step_windows else None
+    raw_samples = _live_platform_samples(observed, min_t_s)
+    t.check("received platform/state samples", not stream_errors and len(raw_samples) > 0, f"errors={stream_errors}, {len(raw_samples)} msgs")
+    if not raw_samples:
+        return
+    valid_samples, schema_err = _validate_platform_samples(raw_samples)
+    max_tilt_deg, max_speed_deg_s, spec_err = _extract_platform_limits(observed, cfg)
+    t.check("platform/state messages pass IF-02 schema", not schema_err and bool(valid_samples), str(schema_err[:2]))
+    t.check("platform/variables_spec valid and constant", not spec_err, str(spec_err[:2]))
+    t.check("zero e_stop or fault during test", bool(valid_samples) and not _check_a_t1_faults(valid_samples), str(_check_a_t1_faults(valid_samples)[:2]))
+    bound_err = _check_a_t1_angle_bounds(valid_samples, max_tilt_deg)
+    speed_err = _check_a_t1_speed_limits(valid_samples, max_speed_deg_s, float(cfg["speed_margin_deg_s"]))
+    track_err = _check_a_t1_step_tracking(step_windows, valid_samples, max_tilt_deg, cfg)
+    t.check(f"tilts remain within +/-{max_tilt_deg:.1f} deg", bool(valid_samples) and not bound_err, str(bound_err[:2]))
+    t.check(f"slew rate remains within {max_speed_deg_s:.1f} deg/s", len(valid_samples) >= _MIN_POST_SETTLE_SAMPLES and not speed_err, str(speed_err[:2]))
+    t.check("all steps settled and tracked with applied commands", len(step_windows) == len(cfg["targets"]) and not track_err, str(track_err[:2]))
+    t.checklist(["Platform physically tilted in commanded +X/-X and +Y/-Y directions matching the measured angles"])
+
+
 @suite.test("A-T1", "Two-axis tilt", requirement="A-R1")
 def a_t1(t):
     cfg = t.load_json("targets.json")
@@ -230,40 +400,23 @@ def a_t1(t):
     t.check("targets.json fixture is valid", cfg_ok, cfg_detail)
     if not cfg_ok:
         return
-
     t.require_broker()
+    online = _probe_online_programs(t.host, t.port)
+    conflicts = [p for p in _CONFLICTING_PROGRAMS if online.get(p)]
+    if not t.check("no conflicting game_manager or auto_controller online", not conflicts, str(conflicts)):
+        return
+    if not t.check("platform bridge is online", online.get("bridge", False), "sys/online/bridge"):
+        return
     step_windows: list[tuple[dict[str, Any], float, float]] = []
     stream_errors: list[str] = []
     total_duration_s = sum(float(s["hold_s"]) for s in cfg["targets"]) + _A_T1_OBSERVE_TAIL_S
-    stream_thread = threading.Thread(
-        target=_stream_a_t1_commands,
-        args=(cfg, t.host, t.port, step_windows, stream_errors),
-        daemon=True,
-    )
-    observed = t.observe(
-        [T.PLATFORM_STATE, T.variables_spec("platform")],
-        total_duration_s,
-        start=stream_thread.start,
-    )
-    stream_thread.join(timeout=2.0)
-
-    min_t_s = step_windows[0][1] if step_windows else None
-    samples = _live_platform_samples(observed, min_t_s)
-    t.check("received platform/state samples", not stream_errors and len(samples) > 0, f"errors={stream_errors}, {len(samples)} msgs")
-    if not samples:
-        return
-
-    max_tilt_deg, max_speed_deg_s = _extract_platform_limits(observed, cfg)
-    schema_err, fault_err, bound_err, speed_err = _check_a_t1_samples_safety(samples, max_tilt_deg, max_speed_deg_s, cfg)
-    track_err = _check_a_t1_step_tracking(
-        step_windows, samples, max_tilt_deg, float(cfg["tolerance_deg"]), float(cfg["settle_timeout_s"])
-    )
-
-    t.check("platform/state messages pass IF-02 schema", not schema_err, str(schema_err[:2]))
-    t.check("zero e_stop or fault during test", not fault_err, str(fault_err[:2]))
-    t.check(f"tilts remain within +/-{max_tilt_deg:.1f} deg", not bound_err, str(bound_err[:2]))
-    t.check(f"slew rate remains within {max_speed_deg_s:.1f} deg/s", not speed_err, str(speed_err[:2]))
-    t.check("all target angles reached within settle timeout", len(step_windows) == len(cfg["targets"]) and not track_err, str(track_err[:2]))
+    stream_thread = threading.Thread(target=_stream_a_t1_commands, args=(cfg, t.host, t.port, step_windows, stream_errors), daemon=True)
+    try:
+        observed = t.observe([T.PLATFORM_STATE, T.variables_spec("platform")], total_duration_s, start=stream_thread.start)
+        stream_thread.join(timeout=_THREAD_JOIN_TIMEOUT_S)
+    finally:
+        _clear_retained_game_state(t.host, t.port)
+    _run_a_t1_checks(t, cfg, observed, step_windows, stream_errors)
 
 
 @suite.test("A-T2", "Glove control", requirement="A-R2")
