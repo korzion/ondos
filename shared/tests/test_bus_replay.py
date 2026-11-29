@@ -1,9 +1,13 @@
 """Bus helper and playback tool against a real Mosquitto (skipped when mosquitto is not installed)."""
 import json
+import os
 import shutil
 import socket
 import subprocess
+import sys
+import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -12,6 +16,7 @@ from shared.bus import Bus
 from shared.tools.replay import Replayer, play_fixture
 
 pytestmark = pytest.mark.skipif(shutil.which("mosquitto") is None, reason="needs mosquitto")
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture()
@@ -167,6 +172,59 @@ def test_replayer_is_finished_when_the_file_is_not_a_recording(tmp_path):
     with pytest.raises(ValueError):
         r.run()
     assert r.is_finished()
+
+
+def _start_listen(port: int, recordings: Path) -> tuple[subprocess.Popen, list[str]]:
+    # Piped output in cp1254 (a Turkish Windows locale), like npm run station: a refusal line with a
+    # character this encoding does not have must not end the tool.
+    env = {**os.environ, "PYTHONIOENCODING": "cp1254"}
+    p = subprocess.Popen([sys.executable, "-m", "shared.tools.replay", "--port", str(port), "listen",
+                          "--recordings", str(recordings)], cwd=REPO_ROOT, env=env,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    out: list[str] = []
+
+    def read_lines():
+        for line in p.stdout:
+            out.append(line.decode("cp1254").rstrip())
+
+    threading.Thread(target=read_lines, daemon=True).start()
+    return p, out
+
+
+def test_listen_refuses_bad_commands_and_plays_a_good_one(broker, tmp_path):
+    t0 = 1764849600.0
+    rows = [{"type": "header", "format_version": 1, "game_id": "20261204-140500", "maze_id": "demo", "mode": "ai",
+             "start_time_s": t0, "git_commit": None},
+            {"t_recv_s": t0, "topic": "vision/ball",
+             "msg": {"timestamp_s": t0, "seq": 0, "version": 1, "writer": "vision", **BALL}}]
+    (tmp_path / "20261204-140500.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
+    obs, got = collect(broker, ["vision/ball"])
+    p, out = _start_listen(broker, tmp_path)
+    cs = Bus("cs_app", port=broker, validate_messages=False)
+    cs.connect()
+    replay = lambda **fields: {**cs.envelope(T.CS_COMMAND), "cmd": "replay", "mode": None,
+                               "file": "20261204-140500.jsonl", "speed": 1, **fields}
+    def refuses_bad_name() -> bool:
+        # Sent until the refusal line shows that listen has subscribed.
+        cs.publish_raw(T.CS_COMMAND, replay(file="../日本.jsonl"))
+        return any("not a recording file name" in l for l in out)
+
+    try:
+        assert _wait_until(refuses_bad_name), out
+        bad = [replay(file=None), replay(speed=3), replay(speed=None), [], None]
+        missing_speed = replay()
+        del missing_speed["speed"]
+        for msg in [*bad, missing_speed]:
+            cs.publish_raw(T.CS_COMMAND, msg)
+        cs.publish_raw(T.CS_COMMAND, replay(speed=2))
+        assert _wait_until(lambda: any(m["writer"] == "replay" for t, m in got)), out
+        assert p.poll() is None, out
+        assert sum(l.startswith("refused cs/command:") for l in out) == len(bad) + 1, out
+    finally:
+        cs.close()
+        obs.close()
+        p.terminate()
+        p.wait()
 
 
 def test_unsubscribe_counts_and_stops_delivery(broker):
