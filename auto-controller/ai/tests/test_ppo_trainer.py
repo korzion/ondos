@@ -1,6 +1,8 @@
 import dataclasses
 import datetime
+import logging
 import multiprocessing
+from types import SimpleNamespace
 
 import pytest
 from stable_baselines3 import PPO
@@ -9,7 +11,7 @@ from ai.ai_controller import AIController
 from ai.common.observation_scales import ObservationScales
 from ai.model_metadata import ModelLoadError, load_model_metadata
 from ai.model_versions import metadata_file, model_file
-from ai.ppo_trainer import START_LOG_STD, STEPS_PER_ENV, PPOTrainer
+from ai.ppo_trainer import START_LOG_STD, STEPS_PER_ENV, PPOTrainer, _curve_point
 from ai.tests.model_helpers import save_model
 from ai.tests.test_train_env import CORRIDOR, ROOM
 from ai.train_env_config import load_train_env_config
@@ -73,22 +75,38 @@ def test_training_starts_from_the_start_model_and_keeps_its_policy_during_the_wa
     save_model(models_dir, START_MODEL)
     trainer = trainer_on(models_dir, warmup_steps=ONE_ROLLOUT)
     trainer.train(total_steps=ONE_ROLLOUT)
-    warmed_up_only = trainer.save(models_dir)
+    warmed_up_only = trainer.save()  # into the folder of the start model
     assert action_of(models_dir, warmed_up_only) == action_of(models_dir, START_MODEL)
     # The action noise starts small: a step 1 model comes with the noise of an untrained network (log_std 0).
     log_std = PPO.load(model_file(models_dir, warmed_up_only), device="cpu").policy.log_std
     assert log_std.tolist() == [START_LOG_STD, START_LOG_STD]
 
 
-def test_policy_learns_in_the_rollouts_after_the_warmup(models_dir):
+def test_policy_learns_in_the_rollouts_after_the_warmup(models_dir, caplog):
     save_model(models_dir, START_MODEL)
     trainer = trainer_on(models_dir, warmup_steps=ONE_ROLLOUT)
-    trainer.train(total_steps=ONE_ROLLOUT + 1)
+    with caplog.at_level(logging.INFO, logger="ai.ppo_trainer"):
+        trainer.train(total_steps=ONE_ROLLOUT + 1)
     model_version = trainer.save(models_dir)
     training = load_model_metadata(metadata_file(models_dir, model_version), model_version).training
     assert [point["steps"] for point in training["curve"]] == [ONE_ROLLOUT, 2 * ONE_ROLLOUT]
+    # One progress line per rollout, so a long training shows that it is alive.
+    assert [str(point["steps"]) in message for point, message in zip(training["curve"], caplog.messages, strict=True)
+            ] == [True, True]
     assert training["warmup_steps"] == ONE_ROLLOUT
     assert action_of(models_dir, model_version) != action_of(models_dir, START_MODEL)
+
+
+def test_curve_point_has_the_means_of_the_last_episodes():
+    """Stable-Baselines3 keeps the reward r and the length l of each ended episode, with the monitored keys."""
+    episodes = [{"r": 1.0, "l": 10, "is_on_exit": True}, {"r": 3.0, "l": 30, "is_on_exit": False}]
+    point = _curve_point(SimpleNamespace(num_timesteps=5, ep_info_buffer=episodes))
+    assert point == {"steps": 5, "mean_reward": 2.0, "mean_episode_steps": 20.0, "exit_rate": 0.5}
+
+
+def test_curve_point_has_no_means_before_an_episode_has_ended():
+    point = _curve_point(SimpleNamespace(num_timesteps=5, ep_info_buffer=[]))
+    assert point == {"steps": 5, "mean_reward": None, "mean_episode_steps": None, "exit_rate": None}
 
 
 def test_missing_start_model_is_reported_before_training(models_dir):

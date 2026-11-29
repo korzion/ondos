@@ -59,7 +59,8 @@ class _ModelEnv(gymnasium.Env):
             is_episode_start = True
         if info["target_points_mm"]:
             self._last_observation = self._build_observation(state, info)
-        # Otherwise the episode ended while the ball was not visible: the last observation is given again.
+        # ASSUMPTION (#67): otherwise the episode ended while the ball was not visible, and no observation
+        # can be built without a route. The last observation is given again.
         info = _with_controller_inputs(info, state, is_episode_start)
         return self._last_observation, reward, terminated, truncated, info
 

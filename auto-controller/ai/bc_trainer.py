@@ -59,14 +59,36 @@ class BCTrainer:
             source: Mapping) -> None:
         """Train the model to give the action of each row for its observation.
 
-        source: where the rows come from (free-form); saved as training data in the model's JSON (D.5)."""
+        The rows are in the order they were recorded. source: where the rows come from (free-form); saved as
+        training data in the model's JSON (D.5). Another call trains the same model further, and the JSON
+        then describes that last call."""
         inputs, labels = _as_tensors(observations, actions)
-        generator = torch.Generator().manual_seed(self._seed)
-        row_order = torch.randperm(len(labels), generator=generator)
+        # ASSUMPTION (#67): D.5 does not say how the step 1 model is checked. The last rows are kept out of
+        # the training and the loss on them is saved with the model. A block at the end is taken, not random
+        # rows: frames next to each other are nearly the same, so random rows would also be in the training.
         validation_count = max(1, round(len(labels) * VALIDATION_FRACTION))
-        validation_rows, training_rows = row_order[:validation_count], row_order[validation_count:]
+        row_numbers = torch.arange(len(labels))
+        training_rows, validation_rows = row_numbers[:-validation_count], row_numbers[-validation_count:]
+        self._train(inputs, labels, training_rows)
+        with torch.no_grad():
+            validation_loss = float(self._loss(inputs, labels, validation_rows))
+        self._training = {
+            "method": METHOD, "source": dict(source), "rows": len(labels), "validation_rows": validation_count,
+            "validation_loss": validation_loss, "epochs": self._epochs, "batch_size": self._batch_size,
+            "learning_rate": self._learning_rate, "seed": self._seed, "net_arch": self._model.policy.net_arch,
+        }
+
+    def save(self, models_dir: Path = DEFAULT_MODELS_DIR) -> str:
+        """Write the model file and its JSON into models_dir; returns the new model_version."""
+        if self._training is None:
+            raise RuntimeError("call fit() before save()")
+        return save_model(self._model, METHOD, self._observation_scales, self._training, models_dir)
+
+    def _train(self, inputs: dict[str, torch.Tensor], labels: torch.Tensor, training_rows: torch.Tensor) -> None:
+        """Go through the training rows once per epoch, in a new random order each time."""
         policy = self._model.policy
         optimizer = torch.optim.Adam(policy.parameters(), lr=self._learning_rate)
+        generator = torch.Generator().manual_seed(self._seed)
         policy.set_training_mode(True)
         for _ in range(self._epochs):
             shuffled_rows = training_rows[torch.randperm(len(training_rows), generator=generator)]
@@ -76,23 +98,11 @@ class BCTrainer:
                 loss.backward()
                 optimizer.step()
         policy.set_training_mode(False)
-        with torch.no_grad():
-            validation_loss = float(self._loss(inputs, labels, validation_rows))
-        self._training = {
-            "method": METHOD, "source": dict(source), "rows": len(labels), "validation_rows": validation_count,
-            "validation_loss": validation_loss, "epochs": self._epochs, "batch_size": self._batch_size,
-            "learning_rate": self._learning_rate, "seed": self._seed, "net_arch": policy.net_arch,
-        }
-
-    def save(self, models_dir: Path = DEFAULT_MODELS_DIR) -> str:
-        """Write the model file and its JSON into models_dir; returns the new model_version."""
-        if self._training is None:
-            raise RuntimeError("call fit() before save()")
-        return save_model(self._model, METHOD, self._observation_scales, self._training, models_dir)
 
     def _loss(self, inputs: dict[str, torch.Tensor], labels: torch.Tensor, rows: torch.Tensor) -> torch.Tensor:
         """Mean squared error between the model's action and the action of the rows. The model's action is
         the mean of its action distribution, which is what the AI Controller uses (deterministic)."""
+        # ASSUMPTION (#67): D.5 names no loss for behaviour cloning; the mean squared error is the usual one.
         row_inputs = {key: values[rows] for key, values in inputs.items()}
         model_actions = self._model.policy.get_distribution(row_inputs).distribution.mean
         return torch.nn.functional.mse_loss(model_actions, labels[rows])

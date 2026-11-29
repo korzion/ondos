@@ -1,4 +1,5 @@
 import datetime
+import math
 
 import numpy as np
 import pytest
@@ -14,8 +15,11 @@ SOURCE = {"kind": "test rows"}
 ROWS = 2000
 NEW_ROWS = 200
 SMALL_ROWS = 100
+SMALL_VALIDATION_ROWS = 10  # a tenth of the rows is kept out of the training
 EPOCHS = 60  # enough for the small network to learn the simple rule of rows()
 CLOSE_ACTION_ERROR = 0.05  # mean error per axis; a model that has learned nothing is at about 0.5
+SMALL_BATCH = 10  # many updates per epoch also with SMALL_ROWS
+LARGE_LOSS = 0.25  # squared error of an action that is half the action range away
 
 
 def rows(count: int, seed: int = 0) -> tuple[list[dict], list[tuple[float, float]]]:
@@ -64,7 +68,7 @@ def test_save_names_the_model_by_method_date_and_number_and_writes_its_json(mode
     metadata = load_model_metadata(metadata_file(models_dir, f"bc-{today}-1"), f"bc-{today}-1")
     assert metadata.observation_scales == scales
     assert metadata.training["source"] == SOURCE
-    assert metadata.training["rows"] == SMALL_ROWS and metadata.training["validation_rows"] == SMALL_ROWS // 10
+    assert metadata.training["rows"] == SMALL_ROWS and metadata.training["validation_rows"] == SMALL_VALIDATION_ROWS
     assert metadata.training["seed"] == 3 and metadata.training["epochs"] == 1
     assert metadata.training["validation_loss"] > 0.0
     assert metadata.training["net_arch"]  # the network size is saved with the model (D.5)
@@ -80,6 +84,36 @@ def test_same_seed_and_rows_give_the_same_model(models_dir):
         controller.load(trainer.save(models_dir / str(number)))
         model_actions.append(controller.act(observations[0]))
     assert model_actions[0] == model_actions[1]
+
+
+def test_two_rows_are_enough_one_to_train_on_and_one_to_validate(models_dir):
+    observations, actions = rows(2)
+    trainer = BCTrainer(epochs=1)
+    trainer.fit(observations, actions, SOURCE)
+    model_version = trainer.save(models_dir)
+    training = load_model_metadata(metadata_file(models_dir, model_version), model_version).training
+    assert training["rows"] == 2 and training["validation_rows"] == 1
+    assert math.isfinite(training["validation_loss"])
+
+
+def test_validation_rows_are_the_last_rows_and_are_not_trained_on(models_dir):
+    """The last tenth gets the opposite action; a model trained on these rows would follow it."""
+    observations, actions = rows(SMALL_ROWS)
+    usual_action = np.array(actions[-1])
+    opposite_action = np.where(usual_action > 0.0, -1.0, 1.0)
+    for row in range(SMALL_ROWS - SMALL_VALIDATION_ROWS, SMALL_ROWS):
+        observations[row] = observations[-1]
+        actions[row] = tuple(opposite_action)
+    trainer = BCTrainer(seed=0, epochs=EPOCHS, batch_size=SMALL_BATCH)
+    trainer.fit(observations, actions, SOURCE)
+    model_version = trainer.save(models_dir)
+    controller = AIController(models_dir)
+    controller.load(model_version)
+    model_action = np.array(controller.act(observations[-1]))
+    assert np.abs(model_action - usual_action).sum() < np.abs(model_action - opposite_action).sum()
+    # The validation loss is measured on these rows, so it shows that the model does not follow them.
+    training = load_model_metadata(metadata_file(models_dir, model_version), model_version).training
+    assert training["validation_loss"] > LARGE_LOSS
 
 
 def test_fit_needs_one_action_for_each_observation_and_two_rows():

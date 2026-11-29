@@ -9,6 +9,7 @@ physics (IF-08), so the model does not fit one maze or one exact platform.
 from __future__ import annotations
 
 import functools
+import logging
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -27,8 +28,12 @@ from ai.train_env import TrainEnv
 from ai.train_env_config import TrainEnvConfig, load_train_env_config
 from shared.mazes import MazeGrid
 
+log = logging.getLogger(__name__)
+
 METHOD = "ppo"
-START_METHOD = "spawn"  # how the environment processes start; the only way on Windows, so used everywhere
+# ASSUMPTION (#67): the environment processes start with "spawn", the only way on Windows, so that training
+# runs the same on every laptop. A script that calls train() needs the usual `if __name__ == "__main__":`.
+START_METHOD = "spawn"
 EXIT_KEY = "is_on_exit"  # TrainEnv's step info (IF-08); true at the end of an episode that reached the exit
 # STARTING VALUES, to be tuned with the first trained models.
 DEFAULT_ENV_COUNT = 8
@@ -36,7 +41,9 @@ DEFAULT_WARMUP_STEPS = 100_000
 STEPS_PER_ENV = 1024    # steps of each environment in one rollout
 BATCH_SIZE = 2048
 LEARNING_RATE = 1e-4    # below the Stable-Baselines3 default, so the first updates keep what step 1 learned
-START_LOG_STD = -1.0    # action noise of 0.37 (of -1...1) at the start; a step 1 model has no trained noise
+# ASSUMPTION (#67): a step 1 model has no trained action noise (it comes with 1.0, the whole range), so
+# the noise starts at exp(-1.0) = 0.37 of -1...1 and PPO tunes it from there.
+START_LOG_STD = -1.0
 
 
 class PPOTrainer:
@@ -74,11 +81,13 @@ class PPOTrainer:
                 _set_policy_trainable(self._model, self._model.num_timesteps >= self._warmup_steps)
                 self._model.learn(rollout_steps, reset_num_timesteps=False)
                 self._curve.append(_curve_point(self._model))
+                log.info("PPO training: %s", self._curve[-1])
         finally:
             env.close()
 
-    def save(self, models_dir: Path = DEFAULT_MODELS_DIR) -> str:
-        """Write the model file and its JSON into models_dir; returns the new model_version."""
+    def save(self, models_dir: Path | None = None) -> str:
+        """Write the model file and its JSON into models_dir (the folder of the start model when it is not
+        given); returns the new model_version."""
         if self._model is None:
             raise RuntimeError("call train() before save()")
         training = {
@@ -89,7 +98,7 @@ class PPOTrainer:
             "learning_rate": LEARNING_RATE, "start_log_std": START_LOG_STD,
             "net_arch": self._model.policy.net_arch, "curve": self._curve,
         }
-        return save_model(self._model, METHOD, self._observation_scales, training, models_dir)
+        return save_model(self._model, METHOD, self._observation_scales, training, models_dir or self._models_dir)
 
     def _parallel_envs(self) -> VecEnv:
         make_env = functools.partial(_make_env, self._config, self._observation_scales, self._mazes)
