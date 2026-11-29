@@ -45,6 +45,9 @@ class SafetyManager {
   // platform/state: 200 ms) to see fault = watchdog and pause the game.
   static constexpr uint32_t WATCHDOG_FAULT_HOLD_MS = 2000;
 
+  // "Level" in A-R5: both axes below this angle.
+  static constexpr float LEVEL_TILT_DEG = 1.0f;
+
   // Call at the end of setup(): the loop-stall check starts here.
   void begin(uint32_t now_ms, bool was_reset_by_watchdog);
 
@@ -66,11 +69,12 @@ class SafetyManager {
 
   void setEStopButton(bool is_pressed);  // debounced
   void setGloveConnected(bool is_connected);
-  void setPlateLevel(bool is_level);
+  // Measured tilt (IMU). An invalid reading never counts as level.
+  void setPlateTilt(float tilt_x_deg, float tilt_y_deg, bool is_valid);
   void setMotorFault(bool is_active);
   void setImuFault(bool is_active);
 
-  // One short press of the mode button.
+  // One short press of the mode button. Ignored during an E-stop or a fault.
   void onShortPress(uint32_t now_ms);
 
   // --- Methods of the design document (A.5) ---

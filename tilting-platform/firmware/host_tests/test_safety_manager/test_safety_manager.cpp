@@ -20,6 +20,7 @@ namespace {
 constexpr uint32_t START_MS = 1000;
 constexpr uint32_t LOOP_MS = 10;
 constexpr uint32_t HOST_STATE_PERIOD_MS = 100;
+constexpr float TILTED_DEG = 5.0f;
 
 SafetyManager safety;
 uint32_t now_ms = 0;
@@ -32,7 +33,7 @@ constexpr uint8_t code(Enum value) {
 void start(uint32_t start_ms, bool was_reset_by_watchdog = false) {
   now_ms = start_ms;
   safety.begin(now_ms, was_reset_by_watchdog);
-  safety.setPlateLevel(true);
+  safety.setPlateTilt(0.0f, 0.0f, true);
   safety.setGloveConnected(true);
 }
 
@@ -199,14 +200,31 @@ void test_software_e_stop_locks_until_clear() {
 void test_plate_must_be_level_after_clear() {
   safety.onCommand(code(SerialCommand::EStop));
   online(100, State::Playing, Mode::Ai, true);
-  safety.setPlateLevel(false);
+  safety.setPlateTilt(TILTED_DEG, 0.0f, true);
   safety.onCommand(code(SerialCommand::ClearEStop));
   assertLevel(Reason::LevelAfterClear, online(500, State::Playing, Mode::Ai, true));
 
-  safety.setPlateLevel(true);
+  safety.setPlateTilt(0.0f, 0.0f, true);
   assertFollows(PlatformSource::Ai, online(20, State::Playing, Mode::Ai, true));
-  safety.setPlateLevel(false);  // needed only once
+  safety.setPlateTilt(TILTED_DEG, 0.0f, true);  // level is needed only once
   assertFollows(PlatformSource::Ai, online(20, State::Playing, Mode::Ai, true));
+}
+
+void test_level_means_both_axes_below_1_deg_and_valid() {
+  safety.onCommand(code(SerialCommand::EStop));
+  safety.onCommand(code(SerialCommand::ClearEStop));
+
+  safety.setPlateTilt(1.0f, 0.0f, true);
+  assertLevel(Reason::LevelAfterClear, offline(20));
+  safety.setPlateTilt(0.0f, -1.0f, true);
+  assertLevel(Reason::LevelAfterClear, offline(20));
+  safety.setPlateTilt(NAN, 0.0f, true);
+  assertLevel(Reason::LevelAfterClear, offline(20));
+  safety.setPlateTilt(0.0f, 0.0f, false);
+  assertLevel(Reason::LevelAfterClear, offline(20));
+
+  safety.setPlateTilt(0.99f, -0.99f, true);
+  assertLevel(Reason::WaitingForPress, offline(20));
 }
 
 void test_calibrate_glove_is_not_a_safety_command() {
@@ -299,6 +317,17 @@ void test_imu_fault_levels_without_laptop() {
   assertLevel(Reason::Fault, offline(100));
 }
 
+void test_press_during_fault_does_not_count_after_it() {
+  safety.setImuFault(true);
+  safety.onShortPress(now_ms);
+  offline(100);
+  safety.setImuFault(false);
+  assertLevel(Reason::WaitingForPress, offline(100));
+
+  safety.onShortPress(now_ms);
+  assertFollows(PlatformSource::Glove, offline(20));
+}
+
 void test_motor_fault_is_reported_before_imu_fault() {
   safety.setImuFault(true);
   safety.setMotorFault(true);
@@ -314,7 +343,7 @@ void test_watchdog_reset_is_reported_for_hold_time() {
                     code(offline(SafetyManager::WATCHDOG_FAULT_HOLD_MS).fault));
 }
 
-void test_loop_stall_levels_until_cleared() {
+void test_loop_stall_levels_for_hold_time() {
   online(200, State::Playing, Mode::Ai, true);
   now_ms += SafetyManager::LOOP_STALL_MS + 1;
   TEST_ASSERT_FALSE(safety.checkWatchdog(now_ms));
@@ -322,8 +351,10 @@ void test_loop_stall_levels_until_cleared() {
   assertLevel(Reason::Fault, stalled);
   TEST_ASSERT_EQUAL(code(Fault::Watchdog), code(stalled.fault));
 
-  safety.onCommand(code(SerialCommand::ClearEStop));
-  assertFollows(PlatformSource::Ai, online(20, State::Playing, Mode::Ai, true));
+  safety.onCommand(code(SerialCommand::ClearEStop));  // does not end the fault
+  assertLevel(Reason::Fault, online(100, State::Playing, Mode::Ai, true));
+  assertFollows(PlatformSource::Ai, online(SafetyManager::WATCHDOG_FAULT_HOLD_MS,
+                                           State::Playing, Mode::Ai, true));
 }
 
 void test_millis_wraparound() {
@@ -352,6 +383,7 @@ int main() {
   RUN_TEST(test_ai_target_is_not_followed_in_simple_mode);
   RUN_TEST(test_software_e_stop_locks_until_clear);
   RUN_TEST(test_plate_must_be_level_after_clear);
+  RUN_TEST(test_level_means_both_axes_below_1_deg_and_valid);
   RUN_TEST(test_calibrate_glove_is_not_a_safety_command);
   RUN_TEST(test_button_with_laptop_needs_release_and_clear);
   RUN_TEST(test_button_without_laptop_clears_on_release_and_needs_press);
@@ -360,9 +392,10 @@ int main() {
   RUN_TEST(test_button_pressed_at_power_on);
   RUN_TEST(test_imu_fault_levels_while_active);
   RUN_TEST(test_imu_fault_levels_without_laptop);
+  RUN_TEST(test_press_during_fault_does_not_count_after_it);
   RUN_TEST(test_motor_fault_is_reported_before_imu_fault);
   RUN_TEST(test_watchdog_reset_is_reported_for_hold_time);
-  RUN_TEST(test_loop_stall_levels_until_cleared);
+  RUN_TEST(test_loop_stall_levels_for_hold_time);
   RUN_TEST(test_millis_wraparound);
   return UNITY_END();
 }

@@ -28,6 +28,8 @@ cd firmware
 pio test -e native
 ```
 
+MotorController's own tests are separate; the command is at the top of `firmware/test/test_motor_controller.cpp`.
+
 ## Tests and Dec 4 demo
 
 Every test has its inputs in `fixtures/<TEST-ID>/` (input files + a README saying what can be edited) and runs with

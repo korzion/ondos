@@ -60,7 +60,10 @@ void SafetyManager::setEStopButton(bool is_pressed) {
 
 void SafetyManager::setGloveConnected(bool is_connected) { is_glove_connected_ = is_connected; }
 
-void SafetyManager::setPlateLevel(bool is_level) { is_plate_level_ = is_level; }
+void SafetyManager::setPlateTilt(float tilt_x_deg, float tilt_y_deg, bool is_valid) {
+  is_plate_level_ = is_valid && std::fabs(tilt_x_deg) < LEVEL_TILT_DEG &&
+                    std::fabs(tilt_y_deg) < LEVEL_TILT_DEG;
+}
 
 void SafetyManager::setMotorFault(bool is_active) { has_motor_fault_ = is_active; }
 
@@ -68,7 +71,11 @@ void SafetyManager::setImuFault(bool is_active) { has_imu_fault_ = is_active; }
 
 void SafetyManager::onShortPress(uint32_t now_ms) {
   // With the laptop a press is only a mode request; GameManager decides.
-  if (isLaptopConnected(now_ms) || isEStopActive()) {
+  if (isLaptopConnected(now_ms)) {
+    return;
+  }
+  // The glove must not start by itself when the E-stop or the fault ends.
+  if (isEStopActive() || getFault() != Fault::None) {
     return;
   }
   was_pressed_offline_ = true;
@@ -88,7 +95,6 @@ bool SafetyManager::clearEStop() {
   }
   is_button_latched_ = false;
   is_software_e_stop_ = false;
-  has_watchdog_fault_ = false;
   return true;
 }
 

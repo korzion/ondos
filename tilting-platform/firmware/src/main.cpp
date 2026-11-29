@@ -1,7 +1,6 @@
 #include <Arduino.h>
 #include <esp_system.h>
 #include <esp_task_wdt.h>
-#include <math.h>
 #include <string.h>
 
 #include "../../../shared/firmware/include/ondos_packets.h"
@@ -26,7 +25,6 @@ constexpr uint32_t HW_WATCHDOG_TIMEOUT_MS = 1000;
 
 constexpr uint32_t PLATFORM_STATE_PERIOD_MS = 20;  // 50 Hz (A-R4)
 constexpr uint32_t IMU_READ_PERIOD_MS = 20;        // IMUHandler's filter default
-constexpr float LEVEL_TILT_DEG = 1.0f;             // "level" in A-R5
 
 }  // namespace
 
@@ -69,43 +67,42 @@ void startHardwareWatchdog() {
 
 bool readEStopPin() { return digitalRead(E_STOP_PIN) == LOW; }
 
-void updateEStopButton(uint32_t now) {
+void updateEStopButton(uint32_t nowMs) {
   const bool reading = readEStopPin();
   if (reading != lastEStopReading) {
     lastEStopReading = reading;
-    eStopReadingSinceMs = now;
+    eStopReadingSinceMs = nowMs;
   }
-  if (now - eStopReadingSinceMs >= E_STOP_DEBOUNCE_MS) {
+  if (nowMs - eStopReadingSinceMs >= E_STOP_DEBOUNCE_MS) {
     isEStopPressed = reading;
   }
   safety.setEStopButton(isEStopPressed);
 }
 
-void updateModeButton(uint32_t now) {
+void updateModeButton(uint32_t nowMs) {
   const uint32_t pressesBefore = platform.getModeButtonPresses();
-  platform.updateMode(now);
+  platform.updateMode(nowMs);
   if (platform.getModeButtonPresses() != pressesBefore) {
-    safety.onShortPress(now);
+    safety.onShortPress(nowMs);
   }
 }
 
-void updateImu(uint32_t now) {
-  if (now - lastImuReadMs < IMU_READ_PERIOD_MS) {
+void updateImu(uint32_t nowMs) {
+  if (nowMs - lastImuReadMs < IMU_READ_PERIOD_MS) {
     return;
   }
-  lastImuReadMs = now;
+  lastImuReadMs = nowMs;
 
   const bool isRead = imu.readIMU();
   const ondos::PlateTilt tilt = imu.getTilt();
   safety.setImuFault(imu.hasFault());
-  safety.setPlateLevel(isRead && fabsf(tilt.tilt_x_deg) < LEVEL_TILT_DEG &&
-                       fabsf(tilt.tilt_y_deg) < LEVEL_TILT_DEG);
+  safety.setPlateTilt(tilt.tilt_x_deg, tilt.tilt_y_deg, isRead);
 }
 
-void handleTargetTilt(const uint8_t* payload, uint32_t now) {
+void handleTargetTilt(const uint8_t* payload, uint32_t nowMs) {
   ondos::serial::TargetTilt target;
   memcpy(&target, payload, sizeof(target));
-  if (safety.onTargetTilt(target.target_tilt_x_deg, target.target_tilt_y_deg, now)) {
+  if (safety.onTargetTilt(target.target_tilt_x_deg, target.target_tilt_y_deg, nowMs)) {
     platform.setTargetTilt(target.target_tilt_x_deg, target.target_tilt_y_deg);
   }
 }
@@ -120,16 +117,16 @@ void handleCommand(const uint8_t* payload) {
   safety.onCommand(command.cmd);
 }
 
-void handleIncomingPacket(const uint8_t* payload, uint32_t now) {
+void handleIncomingPacket(const uint8_t* payload, uint32_t nowMs) {
   switch (payload[0]) {
     case ondos::serial::MSG_HOST_STATE: {
       ondos::serial::HostState hostState;
       memcpy(&hostState, payload, sizeof(hostState));
-      safety.onHostState(hostState.state, hostState.mode, now);
+      safety.onHostState(hostState.state, hostState.mode, nowMs);
       break;
     }
     case ondos::serial::MSG_TARGET_TILT:
-      handleTargetTilt(payload, now);
+      handleTargetTilt(payload, nowMs);
       break;
     case ondos::serial::MSG_WARNING:
       memcpy(&warning, payload, sizeof(warning));
@@ -164,13 +161,13 @@ void readSerialFrames() {
   }
 }
 
-void sendPlatformState(const ondos::SafetyManager::Output& decision, uint32_t now) {
-  if (now - lastPlatformStateMs < PLATFORM_STATE_PERIOD_MS) {
+void sendPlatformState(const ondos::SafetyManager::Output& decision, uint32_t nowMs) {
+  if (nowMs - lastPlatformStateMs < PLATFORM_STATE_PERIOD_MS) {
     return;
   }
   lastPlatformStateMs += PLATFORM_STATE_PERIOD_MS;
-  if (now - lastPlatformStateMs >= PLATFORM_STATE_PERIOD_MS) {
-    lastPlatformStateMs = now;
+  if (nowMs - lastPlatformStateMs >= PLATFORM_STATE_PERIOD_MS) {
+    lastPlatformStateMs = nowMs;
   }
 
   const ondos::PlateTilt tilt = imu.getTilt();
@@ -200,11 +197,11 @@ void setup() {
   motors.begin();
   imu.begin();
 
-  const uint32_t now = millis();
-  lastPlatformStateMs = now;
-  eStopReadingSinceMs = now;
+  const uint32_t nowMs = millis();
+  lastPlatformStateMs = nowMs;
+  eStopReadingSinceMs = nowMs;
   isEStopPressed = lastEStopReading = readEStopPin();  // may be pressed at power-on
-  safety.begin(now, wasResetByWatchdog());
+  safety.begin(nowMs, wasResetByWatchdog());
   startHardwareWatchdog();
 }
 
@@ -213,17 +210,17 @@ void loop() {
   safety.checkWatchdog(millis());
 
   readSerialFrames();
-  const uint32_t now = millis();
-  updateEStopButton(now);
-  updateModeButton(now);
-  updateImu(now);
+  const uint32_t nowMs = millis();
+  updateEStopButton(nowMs);
+  updateModeButton(nowMs);
+  updateImu(nowMs);
   // TODO(GloveHandler): pass its data to platform.onGloveData() and
   // safety.setGloveConnected(); until then the glove is never followed.
 
-  const ondos::SafetyManager::Output decision = safety.update(now);
-  platform.update(decision, now);
+  const ondos::SafetyManager::Output decision = safety.update(nowMs);
+  platform.update(decision, nowMs);
   safety.setMotorFault(
       !motors.setMotorOutput(platform.getAppliedTiltX(), platform.getAppliedTiltY()));
 
-  sendPlatformState(decision, now);
+  sendPlatformState(decision, nowMs);
 }

@@ -121,7 +121,7 @@ void setUp() {
   motors.begin(MotorController::DEFAULT_SERVO_X_PIN, MotorController::DEFAULT_SERVO_Y_PIN,
                ignorePwm);
   safety.begin(now_ms, false);
-  safety.setPlateLevel(true);
+  safety.setPlateTilt(0.0f, 0.0f, true);
   safety.setGloveConnected(true);
 }
 
@@ -204,12 +204,12 @@ void test_after_clear_plate_levels_first_and_then_ramps() {
   online(500, State::Playing, Mode::Ai, true);
   safety.onCommand(code(SerialCommand::EStop));
   online(100, State::Playing, Mode::Ai, true);
-  safety.setPlateLevel(false);
+  safety.setPlateTilt(TARGET_DEG, 0.0f, true);
   safety.onCommand(code(SerialCommand::ClearEStop));
   online(500, State::Playing, Mode::Ai, true);
   assertTilt(0.0f, 0.0f);
 
-  safety.setPlateLevel(true);
+  safety.setPlateTilt(0.0f, 0.0f, true);
   online(10, State::Playing, Mode::Ai, true);
   TEST_ASSERT_FLOAT_WITHIN(TOLERANCE_DEG, MAX_STEP_DEG, platform.getAppliedTiltX());
 }
