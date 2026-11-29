@@ -1521,11 +1521,17 @@ def expected_finish_frame(frames: list[bool], hold_frames: int) -> int | None:
     return None
 
 
+def set_game_variables(run: GameRun, values: dict) -> bool:
+    """Send game variables on cs/variables/game. True once GameManager reports every value back; a value outside
+    its limits comes back clamped and gives False."""
+    run.app.publish(T.cs_variables("game"), values)
+    return wait_until(lambda: all(run.variables.get(name) == value for name, value in values.items()),
+                      run.params["state_timeout_s"])
+
+
 def set_exit_hold_frames(run: GameRun, hold_frames: int) -> bool:
-    """exit_hold_frames is fixed when a game starts (E.7), so it is set in ready. True once GameManager reports
-    the value back; a value outside its limits comes back clamped and gives False."""
-    run.app.publish(T.cs_variables("game"), {"exit_hold_frames": hold_frames})
-    return wait_until(lambda: run.variables.get("exit_hold_frames") == hold_frames, run.params["state_timeout_s"])
+    """exit_hold_frames is fixed when a game starts (E.7), so it is set in ready."""
+    return set_game_variables(run, {"exit_hold_frames": hold_frames})
 
 
 def publish_frames(run: GameRun, frames: list[bool]) -> None:
@@ -1591,9 +1597,219 @@ def e_t12(t):
     t.not_implemented()
 
 
+WARNING_MAX_DELAY_S = 0.5  # E-R10: a warning within 0.5 s of its threshold
+# The test sees a warning a few ms after GameManager sends it, so a repeat (previous warning + cooldown) can come
+# just before the test's own previous arrival + cooldown.
+WARNING_EARLY_S = 0.05
+# GameManager checks the warnings on every message and at 10 Hz: a threshold this close to the end of a hold may
+# or may not give a warning, so there the test accepts both.
+WARNING_EDGE_S = 0.15
+INTENSITY_START_PCT = 50  # IF-05: intensity_pct = 50 + 50 × min(1, time over the threshold / threshold time)
+INTENSITY_RAMP_PCT = 50
+
+
+class Frame(NamedTuple):
+    position_mm: tuple[float, float]
+    distance_to_exit_cells: int
+
+
+class WarningGamePlay(NamedTuple):
+    """What happened in one E-T13 game, in the test's clock (time.monotonic)."""
+    start_s: float  # start command sent
+    sent_s: list[float]  # each frame, just before it was sent
+    stop_s: float  # stop command sent
+    warnings: list[tuple[str, float, float]]  # (kind, intensity_pct, arrival)
+    state_changes: list[str]
+
+
+class WarningMatch(NamedTuple):
+    arrival_s: float
+    since_s: float  # start of the hold that gave this warning
+
+
+def step_frames(start_mm: tuple[float, float], end_mm: tuple[float, float], distance_to_exit_cells: int,
+                duration_s: float, rate_hz: float) -> list[Frame]:
+    """The ball moves on a straight line from start_mm to end_mm in duration_s (stays when they are equal)."""
+    count = max(1, round(duration_s * rate_hz))
+    frames = []
+    for number in range(1, count + 1):
+        fraction = number / count
+        position_mm = (start_mm[0] + (end_mm[0] - start_mm[0]) * fraction,
+                       start_mm[1] + (end_mm[1] - start_mm[1]) * fraction)
+        frames.append(Frame(position_mm, distance_to_exit_cells))
+    return frames
+
+
+def game_frames(game: dict, rate_hz: float) -> list[Frame]:
+    """The frames of a games.json game: each step moves to to_mm (or stays) with its distance (or the last one)."""
+    position_mm = tuple(game["start_mm"])
+    distance = game["start_distance"]
+    frames = []
+    for step in game["steps"]:
+        end_mm = tuple(step.get("to_mm", position_mm))
+        distance = step.get("distance", distance)
+        frames += step_frames(position_mm, end_mm, distance, step["s"], rate_hz)
+        position_mm = end_mm
+    return frames
+
+
+def publish_frame(run: GameRun, frame: Frame) -> None:
+    run.world.publish_ball_frame(position_mm=frame.position_mm, distance_to_exit_cells=frame.distance_to_exit_cells)
+    time.sleep(1.0 / run.params["world_rate_hz"])
+
+
+def play_warning_game(run: GameRun, game: dict, frames: list[Frame], warnings: list) -> WarningGamePlay | None:
+    """A new game: the start frame in ready for ready_s, start, the frames, stop. None if ready is not reached."""
+    if not reach_ready(run):
+        return None
+    rate_hz = run.params["world_rate_hz"]
+    run.world.change({"is_ball_publishing": False})
+    time.sleep(STREAM_STOP_FRAMES / rate_hz)
+    first_warning = len(warnings)
+    first_state = len(run.states)
+    start_frame = Frame(tuple(game["start_mm"]), game["start_distance"])
+    for _ in range(max(1, round(game.get("ready_s", 0) * rate_hz))):
+        publish_frame(run, start_frame)
+    start_s = time.monotonic()
+    send_command(run, "start")
+    sent_s = []
+    for frame in frames:
+        sent_s.append(time.monotonic())
+        publish_frame(run, frame)
+    stop_s = time.monotonic()
+    send_command(run, "stop")
+    wait_for_state(run.states, "finished", run.params["state_timeout_s"])
+    time.sleep(run.params["settle_s"])
+    return WarningGamePlay(start_s, sent_s, stop_s, warnings[first_warning:], state_changes(run.states, first_state))
+
+
+def still_holds(play: WarningGamePlay, frames: list[Frame], radius_mm: float) -> list[tuple[float, float]]:
+    """Reference (IF-05 not_moving): the (since, until) times the ball stays within radius_mm of the position at
+    the start of its window. A frame outside the radius starts a new window. GameManager opens the first window
+    on its first check in playing, which is normally the first frame after start."""
+    holds = []
+    since_s, anchor_mm = play.start_s, frames[0].position_mm
+    for frame, sent_s in zip(frames, play.sent_s):
+        if math.dist(frame.position_mm, anchor_mm) > radius_mm:
+            holds.append((since_s, sent_s))
+            since_s, anchor_mm = sent_s, frame.position_mm
+    holds.append((since_s, play.stop_s))
+    return holds
+
+
+def away_holds(play: WarningGamePlay, start_distance: int, frames: list[Frame]) -> list[tuple[float, float]]:
+    """Reference (IF-05 away_from_exit): the (since, until) times distance_to_exit_cells stays larger than the
+    best (smallest) distance of the game so far."""
+    holds = []
+    best = start_distance
+    since_s = None
+    for frame, sent_s in zip(frames, play.sent_s):
+        if frame.distance_to_exit_cells <= best:
+            best = frame.distance_to_exit_cells
+            if since_s is not None:
+                holds.append((since_s, sent_s))
+            since_s = None
+        elif since_s is None:
+            since_s = sent_s
+    if since_s is not None:
+        holds.append((since_s, play.stop_s))
+    return holds
+
+
+def take_arrival(arrivals: list[float], expected_s: float) -> float | None:
+    """The first unused warning in [expected - WARNING_EARLY_S, expected + WARNING_MAX_DELAY_S], removed."""
+    for arrival_s in arrivals:
+        if expected_s - WARNING_EARLY_S <= arrival_s <= expected_s + WARNING_MAX_DELAY_S:
+            arrivals.remove(arrival_s)
+            return arrival_s
+    return None
+
+
+def match_warnings(holds: list[tuple[float, float]], threshold_s: float, cooldown_s: float,
+                   arrivals: list[float], start_s: float) -> tuple[list[WarningMatch], list[str]]:
+    """Reference: a warning is due threshold_s into a hold, again every cooldown_s while it lasts (IF-05). Returns
+    the matched warnings and what is missing or unexpected, as times from the start command."""
+    unused = sorted(arrivals)
+    matches, problems = [], []
+    last_s = None
+    for since_s, until_s in holds:
+        while True:
+            expected_s = since_s + threshold_s if last_s is None else max(since_s + threshold_s, last_s + cooldown_s)
+            if expected_s >= until_s + WARNING_EARLY_S:
+                break
+            arrival_s = take_arrival(unused, expected_s)
+            if arrival_s is not None:
+                matches.append(WarningMatch(arrival_s, since_s))
+                last_s = arrival_s
+                continue
+            if expected_s >= until_s - WARNING_EDGE_S:
+                break
+            problems.append(f"none within {WARNING_MAX_DELAY_S} s of {expected_s - start_s:.2f} s")
+            last_s = expected_s
+    problems += [f"unexpected at {arrival_s - start_s:.2f} s" for arrival_s in unused]
+    return matches, problems
+
+
+def intensity_problems(matches: list[WarningMatch], intensities: dict[float, float], threshold_s: float) -> list[str]:
+    """IF-05 intensity_pct from the hold time at arrival. GameManager computes it up to WARNING_MAX_DELAY_S
+    earlier, so the same 0.5 s is allowed here."""
+    tolerance_pct = INTENSITY_RAMP_PCT * WARNING_MAX_DELAY_S / threshold_s
+    problems = []
+    for match in matches:
+        time_over_s = max(0.0, match.arrival_s - match.since_s - threshold_s)
+        expected_pct = INTENSITY_START_PCT + INTENSITY_RAMP_PCT * min(1.0, time_over_s / threshold_s)
+        actual_pct = intensities[match.arrival_s]
+        if abs(actual_pct - expected_pct) > tolerance_pct:
+            problems.append(f"{actual_pct:.0f} %, expected {expected_pct:.0f} % ± {tolerance_pct:.0f}")
+    return problems
+
+
+def check_warning_kind(t, name: str, kind: str, play: WarningGamePlay, holds: list[tuple[float, float]],
+                       threshold_s: float, cooldown_s: float) -> None:
+    received = [(arrival_s, intensity) for got_kind, intensity, arrival_s in play.warnings if got_kind == kind]
+    intensities = dict(received)
+    matches, problems = match_warnings(holds, threshold_s, cooldown_s, list(intensities), play.start_s)
+    delays = ", ".join(f"{m.arrival_s - play.start_s:.2f} s" for m in matches) or "none"
+    t.check(f"{name}: {kind} ({len(matches)} on time)", not problems, f"at {delays}; " + "; ".join(problems))
+    if matches:
+        problems = intensity_problems(matches, intensities, threshold_s)
+        t.check(f"{name}: {kind} intensity_pct", not problems, "; ".join(problems))
+
+
+def check_warning_game(t, run: GameRun, game: dict, warnings: list) -> None:
+    """Every warning within 0.5 s of its threshold, and no other warning (E-R10)."""
+    name = game["name"]
+    variables = run.params["variables"]
+    frames = game_frames(game, run.params["world_rate_hz"])
+    play = play_warning_game(run, game, frames, warnings)
+    if play is None:
+        t.check(name, False, "could not bring the game to ready")
+        return
+    if not t.check(f"{name}: playing until stop", play.state_changes == ["playing", "finished"],
+                   f"states {play.state_changes}"):
+        return
+    still = still_holds(play, frames, variables["not_moving_radius_mm"])
+    away = away_holds(play, game["start_distance"], frames)
+    cooldown_s = variables["warning_cooldown_s"]
+    check_warning_kind(t, name, "not_moving", play, still, variables["not_moving_time_s"], cooldown_s)
+    check_warning_kind(t, name, "away_from_exit", play, away, variables["away_hold_time_s"], cooldown_s)
+
+
 @suite.test("E-T13", "Warnings", requirement="E-R10")
 def e_t13(t):
-    t.not_implemented()
+    params = t.load_json("params.json")
+    games = t.load_json("games.json")["games"]
+    with running_game_manager(t, params) as run:
+        if run is None:
+            return
+        warnings: list[tuple[str, float, float]] = []
+        run.app.subscribe(T.GAME_WARNING, lambda topic, msg, t_recv_s:
+                          warnings.append((msg["kind"], msg["intensity_pct"], time.monotonic())))
+        if not t.check("GameManager takes the warning variables", set_game_variables(run, params["variables"]),
+                       f"reported {run.variables}"):
+            return
+        for game in games:
+            check_warning_game(t, run, game, warnings)
 
 
 # E-T14: the two fields of each topic the Twin draws from, moved on a circle by the fixture.

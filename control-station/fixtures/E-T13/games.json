@@ -1,0 +1,32 @@
+{
+  "games": [
+    {"name": "rolls, then stops", "start_mm": [-60, 0], "start_distance": 8,
+     "steps": [{"to_mm": [60, 0], "s": 2}, {"s": 5}]},
+    {"name": "still for 8 s, warned again after the cooldown", "start_mm": [0, 0], "start_distance": 8,
+     "steps": [{"s": 8}]},
+    {"name": "small wobble inside the radius", "start_mm": [0, 0], "start_distance": 8,
+     "steps": [{"to_mm": [4, 0], "s": 0.5}, {"to_mm": [0, 0], "s": 0.5},
+               {"to_mm": [4, 0], "s": 0.5}, {"to_mm": [0, 0], "s": 0.5},
+               {"to_mm": [4, 0], "s": 0.5}, {"to_mm": [0, 0], "s": 0.5},
+               {"to_mm": [4, 0], "s": 0.5}, {"to_mm": [0, 0], "s": 0.5},
+               {"to_mm": [4, 0], "s": 0.5}, {"to_mm": [0, 0], "s": 0.5}]},
+    {"name": "keeps rolling", "start_mm": [-60, 0], "start_distance": 8,
+     "steps": [{"to_mm": [60, 0], "s": 2}, {"to_mm": [-60, 0], "s": 2},
+               {"to_mm": [60, 0], "s": 2}, {"to_mm": [-60, 0], "s": 2}]},
+    {"name": "stops twice, each time too short", "start_mm": [-60, 0], "start_distance": 8,
+     "steps": [{"to_mm": [0, 0], "s": 1}, {"s": 2.5}, {"to_mm": [60, 0], "s": 1}, {"s": 2.5}]},
+    {"name": "still before start does not count", "start_mm": [0, 0], "start_distance": 8, "ready_s": 4,
+     "steps": [{"s": 2.5}]},
+    {"name": "rolls away from the exit", "start_mm": [-60, 0], "start_distance": 8,
+     "steps": [{"to_mm": [60, 0], "s": 1}, {"to_mm": [-60, 0], "s": 2, "distance": 9},
+               {"to_mm": [60, 0], "s": 2}]},
+    {"name": "comes back before the hold time", "start_mm": [-60, 0], "start_distance": 8,
+     "steps": [{"to_mm": [60, 0], "s": 1}, {"to_mm": [-60, 0], "s": 1, "distance": 9},
+               {"to_mm": [60, 0], "s": 2, "distance": 8}]},
+    {"name": "new best, then away again", "start_mm": [-60, 0], "start_distance": 8,
+     "steps": [{"to_mm": [60, 0], "s": 1}, {"to_mm": [-60, 0], "s": 1, "distance": 6},
+               {"to_mm": [60, 0], "s": 2.5, "distance": 7}, {"to_mm": [-60, 0], "s": 2.5}]},
+    {"name": "stuck away from the exit: both warnings", "start_mm": [0, 0], "start_distance": 8,
+     "steps": [{"s": 1}, {"s": 4, "distance": 9}]}
+  ]
+}
