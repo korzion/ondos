@@ -1,0 +1,15 @@
+{
+  "presses": [
+    {"state": "setup",    "press": "set_mode", "mode": "ai"},
+    {"state": "setup",    "press": "read_maze"},
+    {"state": "setup",    "press": "calibrate_camera"},
+    {"state": "setup",    "press": "calibrate_glove"},
+    {"state": "ready",    "press": "start"},
+    {"state": "playing",  "press": "pause"},
+    {"state": "paused",   "press": "resume"},
+    {"state": "paused",   "press": "stop"},
+    {"state": "finished", "press": "new_game"},
+    {"state": "playing",  "press": "e_stop"},
+    {"state": "e_stop",   "press": "clear_e_stop"}
+  ]
+}
