@@ -3,7 +3,7 @@ import {
     CS_COMMAND, GAME_STATE, VISION_BALL, VISION_EDIT_STATE, PLATFORM_STATE,
     EditState, EditReason, Writer, Mode, State,
 } from "@shared/topics";
-import { log_buttons } from "./uiLog";
+import { log_buttons, log_click } from "./uiLog";
 
 // E-R2, E.8: an E-stop that platform/state has not confirmed after this long is warned about.
 const E_STOP_CONFIRM_TIMEOUT_MS = 1000;
@@ -127,7 +127,10 @@ export class TopBar {
         button.className = "e-stop-button";
         button.textContent = "E-STOP";
         button.disabled = true; // enabled once the bus connects (set_banner)
-        button.addEventListener("click", () => this.send_e_stop());
+        button.addEventListener("click", () => {
+            log_click("e_stop"); // test E-T3: the click time, before the command is sent
+            this.send_e_stop();
+        });
         this.root.appendChild(button);
         return button;
     }

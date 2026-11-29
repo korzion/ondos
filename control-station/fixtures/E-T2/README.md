@@ -88,17 +88,36 @@ reached, so an edited step list that skips a state fails.
 
 ## How to run
 
-1. Start a local broker: `mosquitto -c shared/bus/mosquitto.conf`.
-   On Windows, if `mosquitto` is not on the PATH:
-   `& "C:\Program Files\mosquitto\mosquitto.exe" -c shared/bus/mosquitto.conf -v`
-2. Start the app with the UI log on (PowerShell, in `control-station/`):
-   `$env:ONDOS_UI_LOG = "out/e-t2-ui-log.jsonl"; npm run dev`
-   Do not start GameManager or the fixture publisher: the test starts GameManager itself.
-3. In another terminal (venv active): `python run_test.py E-T2` and answer `y` to the one manual check.
-   The test clears the retained `game/state`, `vision/maze` and `plan/distance_map`, starts GameManager, plays the
-   steps (about 21 s), stops GameManager and prints PASS or FAIL for each step. Afterwards it clears the three
-   retained topics again. The commands are sent on a connection of their own as `cs_app`, so when it closes the
-   health panel may show `cs_app` offline although the app is still running; restart the app before the next demo.
+With the venv active, in `control-station/`:
+
+```
+python run_test.py E-T2
+```
+
+The test starts what it needs and is not running yet, and stops only what it started:
+
+- the MQTT broker (`mosquitto -c shared/bus/mosquitto.conf`; on Windows also found in `C:\Program Files\mosquitto`);
+- the app, with the UI log on (`ONDOS_UI_LOG` = `out/e-t2-ui-log.jsonl`). It takes 5 to 90 s to build and connect; its output goes to
+  `out/test-app-output.txt`.
+
+An app that is already running is used as it is, if it writes this test's UI log. Start it, in `control-station/`,
+with:
+
+```
+$env:ONDOS_UI_LOG = "out/e-t2-ui-log.jsonl"; npm run dev      # PowerShell
+ONDOS_UI_LOG=out/e-t2-ui-log.jsonl npm run dev               # Linux / WSL
+```
+
+If it does not write this log (started without the variable, or for the other test), the test fails with "the app
+writes its UI log": close the app and run the test again.
+
+GameManager, the fixture publisher and the other modules' programs must not run; the test checks their
+`sys/online` flags and names any that are running. The test starts its own GameManager.
+
+The test clears the retained `game/state`, `vision/maze` and `plan/distance_map`, starts GameManager, plays the
+steps (about 21 s), stops GameManager and prints PASS or FAIL for each step. Afterwards it clears the three
+retained topics again. The commands are sent on a connection of their own as `cs_app`, so when it closes the health
+panel may show `cs_app` offline although the app is still running.
 
 The app window does not need to be visible: the app keeps its timers at full speed while it is covered or
 minimized (`backgroundThrottling: false` in `src/main/main.ts`; tested minimized for 7+ minutes).
