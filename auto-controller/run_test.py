@@ -216,11 +216,27 @@ def _check_d_t6_raw_alignment(t, rows, sorted_entries):
             continue
         tg, g, tm, m = g_snap[0], g_snap[1], m_snap[0], m_snap[1]
         tdm, dm, trt, rt, tp, p = dm_snap[0], dm_snap[1], rt_snap[0], rt_snap[1], p_snap[0], p_snap[1]
-        if (tg, tm, tdm, trt, tp) != (r.t_game_state_s, r.t_maze_s, r.t_distance_map_s, r.t_route_s, r.t_platform_state_s):
+        if (
+            (tg, tm, tdm, trt, tp)
+            != (r.t_game_state_s, r.t_maze_s, r.t_distance_map_s, r.t_route_s, r.t_platform_state_s)
+        ):
             maze_mix_errors.append(f"seq {r.ball_seq}: joined timestamp mismatch")
-        if r.route_ball_seq != r.ball_seq or g["state"] != "playing" or rt["status"] != "valid" or len({r.maze_id, g["maze_id"], m["maze_id"], dm["maze_id"], rt["maze_id"]}) != 1:
+        if (
+            r.route_ball_seq != r.ball_seq
+            or g["state"] != "playing"
+            or rt["status"] != "valid"
+            or len({r.maze_id, g["maze_id"], m["maze_id"], dm["maze_id"], rt["maze_id"]}) != 1
+        ):
             maze_mix_errors.append(f"seq {r.ball_seq}: maze/route/state mismatch")
-        if r.platform_age_ms > T.CONTROLLER_INPUT_MAX_AGE_MS or r.route_age_ms > T.CONTROLLER_INPUT_MAX_AGE_MS or abs(trt - r.t_recv_s) * _D_T6_MS_PER_S > T.CONTROLLER_INPUT_MAX_AGE_MS or r.game_state_age_ms > T.GAME_STATE_MAX_AGE_MS or r.applied_tilt_x_deg != float(p["applied_tilt_x_deg"]) or r.applied_tilt_y_deg != float(p["applied_tilt_y_deg"]) or r.mode != g["mode"]:
+        if (
+            r.platform_age_ms > T.CONTROLLER_INPUT_MAX_AGE_MS
+            or r.route_age_ms > T.CONTROLLER_INPUT_MAX_AGE_MS
+            or abs(trt - r.t_recv_s) * _D_T6_MS_PER_S > T.CONTROLLER_INPUT_MAX_AGE_MS
+            or r.game_state_age_ms > T.GAME_STATE_MAX_AGE_MS
+            or r.applied_tilt_x_deg != float(p["applied_tilt_x_deg"])
+            or r.applied_tilt_y_deg != float(p["applied_tilt_y_deg"])
+            or r.mode != g["mode"]
+        ):
             label_or_fresh_errors.append(f"seq {r.ball_seq}: freshness/label/mode mismatch")
     t.check("no cross-maze mixing and exact route ball_seq match", not maze_mix_errors, str(maze_mix_errors[:3]))
     t.check("fresh inputs, applied_tilt label, and game/state.mode", not label_or_fresh_errors, str(label_or_fresh_errors[:3]))
@@ -233,7 +249,12 @@ def _check_d_t6_stale_and_imitation(t, rows, all_rows, imit_rows):
     stale_detail = []
     for r in all_rows:
         if r.platform_age_ms > T.CONTROLLER_INPUT_MAX_AGE_MS:
-            if not r.is_platform_stale or r.is_usable_for_imitation or r.ball_seq in clean_seqs or r.ball_seq in imit_seqs:
+            if (
+                not r.is_platform_stale
+                or r.is_usable_for_imitation
+                or r.ball_seq in clean_seqs
+                or r.ball_seq in imit_seqs
+            ):
                 stale_ok = False
                 stale_detail.append(r.ball_seq)
     expected_imit_seqs = {r.ball_seq for r in rows if r.source in ("glove", "ai", "simple")}

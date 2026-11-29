@@ -19,7 +19,7 @@ Requirement: D-R6
     - `seq` 30: unmatched ball after switching to `maze-b` with `maze-a` in latest route (`maze_mismatch`), and `seq` 31: `status="no_path"` (`invalid_route`).
   - Covers `ready`, `paused`, and `finished` exclusions (`seq` 1, 20, 40), `writer: "replay"` (`seq` 12), `is_visible=false` (`seq` 13), unmatched `route_mismatch` (`seq` 16), and stale `platform/state` (`seq` 15 at 140 ms).
   - Includes `glove/state` whose `hand_tilt_*` differs from `platform/state.applied_tilt_*` (IF-09).
-  - Tracks `prev_command_x_deg` / `prev_command_y_deg` from `control/target_tilt` (`seq` 32→33→34) and resets `is_episode_start=true`, `prev_command=null` after the maze change (`seq` 32) and after a same-maze pause (`seq` 35).
+  - Tracks `prev_command_x_deg` / `prev_command_y_deg` from `control/target_tilt` with `cmd.ball_seq < row.ball_seq` (`seq` 32→33→34, including `ball_seq=34` command arriving 1 ms before `vision/ball` `seq=34` so its own label does not leak) and resets `is_episode_start=true`, `prev_command=null` after the maze change (`seq` 32) and after a same-maze pause (`seq` 35).
 - `expected.json`: Hand-checked expected `maze_ids`, `kept_rows` (including `is_episode_start` and `prev_command_*`), `stale_platform_ball_seqs`, and `excluded` counts.
 
 ### What can be edited

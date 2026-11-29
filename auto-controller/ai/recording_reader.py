@@ -5,6 +5,7 @@ import copy
 import itertools
 import json
 import math
+from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -130,13 +131,47 @@ class LoadedRecording:
     stats: RecordingStats
 
 
+_MAX_COMMAND_HISTORY = 64
+
+
+@dataclass(frozen=True)
+class _RecordedCommand:
+    maze_id: str
+    ball_seq: int
+    tilt_x_deg: float
+    tilt_y_deg: float
+
+
+@dataclass(frozen=True)
+class _PlanContext:
+    t_maze_s: float
+    maze_msg: dict[str, Any]
+    t_distance_map_s: float
+    t_route_s: float
+    route_msg: dict[str, Any]
+    route_age_ms: float
+
+
 @dataclass
 class _EpisodeTracker:
-    """Tracks episode discontinuities and the latest valid controller tilt command."""
+    """Tracks episode discontinuities and recent controller commands by ball_seq."""
 
     episode_broken: bool = True
     last_episode_key: tuple[str, str, str] | None = None
-    last_command: tuple[str, float, float] | None = None
+    command_history: deque[_RecordedCommand] = field(
+        default_factory=lambda: deque(maxlen=_MAX_COMMAND_HISTORY)
+    )
+
+    def reset_episode(self) -> None:
+        self.episode_broken = True
+        self.command_history.clear()
+
+    def previous_command(self, maze_id: str, ball_seq: int) -> tuple[float | None, float | None]:
+        # Require cmd.ball_seq < ball_seq so reordered fixture commands never leak the current label.
+        for cmd in reversed(self.command_history):
+            if cmd.maze_id == maze_id and cmd.ball_seq < ball_seq:
+                return cmd.tilt_x_deg, cmd.tilt_y_deg
+        return None, None
 
 
 class RecordingReader:
@@ -301,16 +336,13 @@ class RecordingReader:
             if topic == T.VISION_BALL or topic not in _SNAPSHOT_TOPICS or not isinstance(msg, dict):
                 continue
             if topic == T.GAME_STATE and msg.get("state") != "playing":
-                tracker.episode_broken = True
-                tracker.last_command = None
+                tracker.reset_episode()
             elif topic == T.PLATFORM_STATE and (msg.get("is_e_stop") or msg.get("fault") != "none"):
-                tracker.episode_broken = True
-                tracker.last_command = None
+                tracker.reset_episode()
             elif topic == T.VISION_MAZE:
                 prev_maze = snapshots.get(T.VISION_MAZE)
                 if prev_maze is not None and prev_maze[1].get("maze_id") != msg.get("maze_id"):
-                    tracker.episode_broken = True
-                    tracker.last_command = None
+                    tracker.reset_episode()
             snapshots[topic] = (t_now, copy.deepcopy(msg))
 
     @staticmethod
@@ -323,8 +355,17 @@ class RecordingReader:
             tilt_x = msg.get("target_tilt_x_deg")
             tilt_y = msg.get("target_tilt_y_deg")
             maze_id = msg.get("maze_id")
-            if _is_finite_number(tilt_x) and _is_finite_number(tilt_y) and isinstance(maze_id, str):
-                tracker.last_command = (maze_id, float(tilt_x), float(tilt_y))
+            ball_seq = msg.get("ball_seq")
+            if (
+                _is_finite_number(tilt_x)
+                and _is_finite_number(tilt_y)
+                and isinstance(maze_id, str)
+                and isinstance(ball_seq, int)
+                and not isinstance(ball_seq, bool)
+            ):
+                tracker.command_history.append(
+                    _RecordedCommand(maze_id, ball_seq, float(tilt_x), float(tilt_y))
+                )
 
     @staticmethod
     def _record_row(
@@ -432,10 +473,7 @@ class RecordingReader:
         active_maze_id: str,
         snapshots: dict[str, tuple[float, dict[str, Any]]],
         routes_by_ball_seq: dict[int, list[tuple[float, dict[str, Any]]]],
-    ) -> tuple[
-        tuple[float, dict[str, Any], float, dict[str, Any], float, dict[str, Any], float] | None,
-        str | None,
-    ]:
+    ) -> tuple[_PlanContext | None, str | None]:
         maze_snap = snapshots.get(T.VISION_MAZE)
         if maze_snap is None:
             return None, "missing_maze"
@@ -453,7 +491,7 @@ class RecordingReader:
             return None, reason
         assert route_pair is not None
         t_route, route_msg, route_age_ms = route_pair
-        return (t_maze, maze_msg, t_dmap, dmap_msg, t_route, route_msg, route_age_ms), None
+        return _PlanContext(t_maze, maze_msg, t_dmap, t_route, route_msg, route_age_ms), None
 
     @staticmethod
     def _select_route(
@@ -506,12 +544,11 @@ class RecordingReader:
         t_game: float,
         game_msg: dict[str, Any],
         game_state_age_ms: float,
-        plan_ctx: tuple[float, dict[str, Any], float, dict[str, Any], float, dict[str, Any], float],
+        plan: _PlanContext,
         plat_ctx: tuple[float, dict[str, Any], float],
         header: dict[str, Any],
         tracker: _EpisodeTracker,
     ) -> TrainingRow:
-        t_maze, maze_msg, t_dmap, _, t_route, route_msg, route_age_ms = plan_ctx
         t_platform, platform_msg, platform_age_ms = plat_ctx
         game_id = game_msg["game_id"] or header["game_id"]
         maze_id, mode = game_msg["maze_id"], game_msg["mode"]
@@ -519,33 +556,46 @@ class RecordingReader:
         is_episode_start = tracker.episode_broken or (
             tracker.last_episode_key is not None and episode_key != tracker.last_episode_key
         )
-        prev_cmd_x: float | None = None
-        prev_cmd_y: float | None = None
-        if not is_episode_start and tracker.last_command is not None and tracker.last_command[0] == maze_id:
-            prev_cmd_x, prev_cmd_y = tracker.last_command[1], tracker.last_command[2]
-
+        prev_cmd_x, prev_cmd_y = (
+            (None, None) if is_episode_start else tracker.previous_command(maze_id, int(ball_msg["seq"]))
+        )
         is_platform_stale = platform_age_ms > T.CONTROLLER_INPUT_MAX_AGE_MS
         source = platform_msg["source"]
         return TrainingRow(
-            game_id=game_id, maze_id=maze_id, mode=mode,
-            ball_seq=ball_msg["seq"], route_ball_seq=route_msg["ball_seq"],
-            t_recv_s=t_now, t_game_state_s=t_game, t_platform_state_s=t_platform,
-            t_maze_s=t_maze, t_distance_map_s=t_dmap, t_route_s=t_route,
-            x_mm=float(ball_msg["x_mm"]), y_mm=float(ball_msg["y_mm"]),
-            vx_mm_s=float(ball_msg["vx_mm_s"]), vy_mm_s=float(ball_msg["vy_mm_s"]),
-            is_predicted=bool(ball_msg["is_predicted"]), is_on_exit=bool(ball_msg["is_on_exit"]),
-            tilt_x_deg=float(platform_msg["tilt_x_deg"]), tilt_y_deg=float(platform_msg["tilt_y_deg"]),
-            target_points_mm=[[float(pt[0]), float(pt[1])] for pt in route_msg["target_points_mm"]],
-            distance_to_exit_cells=route_msg["distance_to_exit_cells"],
-            ball_cell=copy.deepcopy(route_msg["ball_cell"]),
-            maze_rows=int(maze_msg["rows"]), maze_cols=int(maze_msg["cols"]),
-            cell_size_mm=float(maze_msg["cell_size_mm"]),
+            game_id=game_id,
+            maze_id=maze_id,
+            mode=mode,
+            ball_seq=ball_msg["seq"],
+            route_ball_seq=plan.route_msg["ball_seq"],
+            t_recv_s=t_now,
+            t_game_state_s=t_game,
+            t_platform_state_s=t_platform,
+            t_maze_s=plan.t_maze_s,
+            t_distance_map_s=plan.t_distance_map_s,
+            t_route_s=plan.t_route_s,
+            x_mm=float(ball_msg["x_mm"]),
+            y_mm=float(ball_msg["y_mm"]),
+            vx_mm_s=float(ball_msg["vx_mm_s"]),
+            vy_mm_s=float(ball_msg["vy_mm_s"]),
+            is_predicted=bool(ball_msg["is_predicted"]),
+            is_on_exit=bool(ball_msg["is_on_exit"]),
+            tilt_x_deg=float(platform_msg["tilt_x_deg"]),
+            tilt_y_deg=float(platform_msg["tilt_y_deg"]),
+            target_points_mm=[[float(pt[0]), float(pt[1])] for pt in plan.route_msg["target_points_mm"]],
+            distance_to_exit_cells=plan.route_msg["distance_to_exit_cells"],
+            ball_cell=copy.deepcopy(plan.route_msg["ball_cell"]),
+            maze_rows=int(plan.maze_msg["rows"]),
+            maze_cols=int(plan.maze_msg["cols"]),
+            cell_size_mm=float(plan.maze_msg["cell_size_mm"]),
             applied_tilt_x_deg=float(platform_msg["applied_tilt_x_deg"]),
             applied_tilt_y_deg=float(platform_msg["applied_tilt_y_deg"]),
             source=source,
-            prev_command_x_deg=prev_cmd_x, prev_command_y_deg=prev_cmd_y,
+            prev_command_x_deg=prev_cmd_x,
+            prev_command_y_deg=prev_cmd_y,
             is_episode_start=is_episode_start,
-            platform_age_ms=platform_age_ms, game_state_age_ms=game_state_age_ms,
-            route_age_ms=route_age_ms, is_platform_stale=is_platform_stale,
+            platform_age_ms=platform_age_ms,
+            game_state_age_ms=game_state_age_ms,
+            route_age_ms=plan.route_age_ms,
+            is_platform_stale=is_platform_stale,
             is_usable_for_imitation=(not is_platform_stale) and (source in _IMITATION_SOURCES),
         )
