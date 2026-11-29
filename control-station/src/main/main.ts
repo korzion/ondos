@@ -47,6 +47,11 @@ function create_window(): void {
       nodeIntegration: false,
       sandbox: true,
       preload: join(__dirname, "../preload/preload.js"),
+      // Keep the renderer's timers at full speed while the window is covered or minimized. Chromium otherwise
+      // slows them, down to once a minute after 5 minutes: the MQTT keep-alive is then late, the broker drops the
+      // connection and E-stop greys out with "Bus not connected" (E-R2), and the E-stop confirm timer and the
+      // "No GameManager" check fire late (E.8).
+      backgroundThrottling: false,
     },
   });
 
