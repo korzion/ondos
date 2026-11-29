@@ -12,7 +12,7 @@ export const DRAW_LOG_QUERY_FLAG = "draw_log";
 export const DRAW_LOG_PREFIX = "draw_log ";
 
 export interface DrawLogEntry {
-  plot: string; // topic of the plot that was redrawn
+  plot: string; // chart that was redrawn, named by topic and unit, e.g. "vision/ball (mm/s)"
   x_min_s: number; // left edge of the time axis
   x_max_s: number; // right edge of the time axis
   oldest_s: number; // time of the oldest sample still stored
