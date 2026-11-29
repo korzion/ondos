@@ -53,7 +53,7 @@ status of the last route sent: a route stream that stops keeps its last status.
 | `ui_log_path` | UI log file, relative to `control-station/`. |
 | `step_s` | Time between two steps, so every state lasts at least this long. |
 | `ui_settle_ms` | How long the app may take to update its buttons after `game/state` changes. The buttons are compared with the table this long after each state change. |
-| `no_game_manager_wait_s` | After GameManager is stopped, the longest the test waits for the game buttons to go off (it passes as soon as they do). Must be longer than the 300 ms of E.8. The app notices the missing GameManager on a timer, which runs slower while the window is covered; how fast it notices is checked by E-T6, not here. |
+| `no_game_manager_wait_s` | After GameManager is stopped, the longest the test waits for the game buttons to go off (it passes as soon as they do). Must be longer than the 300 ms of E.8. How fast the app notices the missing GameManager is checked by E-T6, not here. |
 
 The design document gives no settle time; the values above are our choice.
 
@@ -100,8 +100,8 @@ reached, so an edited step list that skips a state fails.
    retained topics again. The commands are sent on a connection of their own as `cs_app`, so when it closes the
    health panel may show `cs_app` offline although the app is still running; restart the app before the next demo.
 
-Keep the app window visible while the test runs (as in E-T1): a hidden window slows the timer that notices a
-missing GameManager.
+The app window does not need to be visible: the app keeps its timers at full speed while it is covered or
+minimized (`backgroundThrottling: false` in `src/main/main.ts`; tested minimized for 7+ minutes).
 
 Each line of the UI log is one change of the enabled buttons of one panel: `t_s` (wall clock), `kind` (`buttons`),
 `panel` (`start_tab` for the game buttons, `top_bar` for E-stop) and `enabled` (the commands whose button is

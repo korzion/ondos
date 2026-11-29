@@ -396,7 +396,9 @@ def e_t2_timeline(t, streams: dict[str, dict], steps: list[dict], step_s: float)
         if i > 0:
             lines += run_step(t, steps[i - 1], start_s, streams, current, running)
         lines += stream_lines(streams, current, running, start_s, end_s)
-        # The app keeps the status of the last route it got, also when the route stream stops.
+        # ASSUMPTION: the design document gives the app no age limit for plan/route (only GameManager's 300 ms,
+        # IF-04), so Resume follows only the status of the last route the app got, also when the route stream
+        # stops (rule 9, recorded in #89).
         is_route_valid = current.get(T.PLAN_ROUTE, {}).get("status") == "valid"
         intervals.append({"start_s": start_s, "end_s": end_s, "is_route_valid": is_route_valid})
     return sorted(lines, key=lambda line: line["t_s"]), intervals
@@ -464,7 +466,7 @@ def enabled_at(log: list[dict], moment_s: float) -> set[str] | None:
 def expected_buttons(state: str, is_route_valid: bool) -> set[str]:
     enabled = {command for command, states in IF07_ALLOWED_IN.items() if state in states}
     if not is_route_valid:
-        enabled.discard("resume")  # section 5.3: resume needs a valid route
+        enabled.discard("resume")  # section 5.3: resume needs a valid route (see the ASSUMPTION in e_t2_timeline)
     return enabled
 
 
@@ -514,8 +516,7 @@ def check_no_game_manager(t, log_path: Path, wait_s: float) -> None:
 def e_t2(t):
     params = t.load_json("params.json")
     log_path = MODULE_DIR / params["ui_log_path"]
-    t.checklist([f"App started with {UI_LOG_ENV}={log_path}, window visible; GameManager and the fixture publisher "
-                 f"are not running"])
+    t.checklist([f"App started with {UI_LOG_ENV}={log_path}; GameManager and the fixture publisher are not running"])
     if not all(c.ok for c in t.checks):
         return
     t.require_broker()
