@@ -15,7 +15,9 @@ change). The test does not read GameManager's code to decide what is right.
   `[]` means the state stays. An object adds checks on the game/state after the command: `result`, `mode`, and
   `game_id` (`"same"` or `"new"`). Commands that other programs act on (calibrate, replay) change nothing here.
   The test first checks that every state lists every value of the `command` enum in
-  `shared/interfaces/schemas/common.schema.json`, so a command added later cannot be left out.
+  `shared/interfaces/schemas/common.schema.json`, so a command added later cannot be left out. This check runs
+  only for this folder; a shorter `--input` folder such as `demo/` (the Dec 4 short run, see `demo/README.md`)
+  may list only some commands.
 - `events`: cases that come from what Vision and the platform report, not from a command: a hand in the playfield,
   an occluded view, vision/edit_state that stops coming, the automatic rescan with a new maze, the manual read_maze
   path, no path after a rescan, ball (not visible, or no vision/ball at all), glove and platform data lost, a
@@ -68,4 +70,5 @@ Before each case the world is set back to healthy and the game is brought to its
 4. `python control-station/run_test.py E-T10` (about 2.5 minutes).
 
 At the end the test clears the retained game/state, vision/maze, plan/distance_map and vision/edit_state it left
-on the broker. On a failure it prints GameManager's log.
+on the broker. On a failure it saves GameManager's log in the temp folder and prints its path
+(`game_manager log: ...`).
