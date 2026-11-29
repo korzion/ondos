@@ -40,7 +40,7 @@ CI fails when a generated file is out of date (`gen.py --check`).
 | Item | Decision | Owner to confirm |
 | --- | --- | --- |
 | IF-01 / IF-02 byte layout | First byte msg_type, then the fields in the document's order, packed, little endian; bool = 1 byte; float = 4 bytes | B (IF-01), A (IF-02) |
-| Number codes | `packets/codes.json` (e.g. mode glove=0, ai=1, simple=2). Haptic pattern IDs 1–4 and IF-01 msg_type 1, 2, 10, 11 are from the document | A, B |
+| Number codes | `packets/codes.json` (e.g. mode glove=0, ai=1, simple=2). Haptic pattern IDs 1–4 and IF-01 msg_type 1, 2, 10, 11 are from the document; IF-01 msg_type 12 (Echo) is draft, test build only (B-T1) | A, B |
 | IF-02 message numbers | ESP32 → bridge 20–22, bridge → ESP32 30–34, InjectGloveData 40 (test build only, A-T2) | A |
 | IF-02 Settings | One packet with all platform and glove variables | A |
 | Ball and exit colour variables | `ball_h_min, ball_h_max, ball_s_min, ball_s_max, ball_v_min, ball_v_max` (and `exit_…`) for the document's "ball_h_min … ball_v_max" | C |

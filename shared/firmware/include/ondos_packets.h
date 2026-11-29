@@ -122,7 +122,7 @@ struct __attribute__((packed)) Haptic {
 };
 static_assert(sizeof(Haptic) == 5, "Haptic size");
 
-// platform -> glove, every 10th GloveData
+// platform -> glove, test build only (B-T1): the B test receiver sends it for every 10th GloveData
 struct __attribute__((packed)) Echo {
   uint8_t msg_type = MSG_ECHO;
   uint16_t seq;
