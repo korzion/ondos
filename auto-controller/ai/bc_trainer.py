@@ -10,8 +10,6 @@ start from its weights and the AI Controller loads it like every other model (ai
 """
 from __future__ import annotations
 
-import datetime
-import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -20,22 +18,19 @@ import numpy as np
 import torch
 from stable_baselines3 import PPO
 
+from ai._model_saving import MODEL_DEVICE, POLICY_CLASS, save_model
 from ai.common.action_scaling import ACTION_SPACE
 from ai.common.observation_builder import ObservationBuilder
 from ai.common.observation_scales import ObservationScales
-from ai.model_metadata import ModelMetadata
-from ai.model_versions import DEFAULT_MODELS_DIR, metadata_file, model_file, next_model_version, policy_of
+from ai.model_versions import DEFAULT_MODELS_DIR
 
 METHOD = "bc"
-POLICY_CLASS = "MultiInputPolicy"  # the observation is a dict (ai/README.md, Model files)
-MODEL_DEVICE = "cpu"  # a small MLP: it trains in seconds on the CPU
 # STARTING VALUES, to be tuned with the first trained models.
 DEFAULT_EPOCHS = 30
 DEFAULT_BATCH_SIZE = 256
 DEFAULT_LEARNING_RATE = 1e-3
 VALIDATION_FRACTION = 0.1  # rows kept out of the training, to measure the error on rows the model has not seen
 MIN_ROWS = 2  # one row to train on and one to validate
-JSON_INDENT = 2
 
 
 class _SpacesOnlyEnv(gymnasium.Env):
@@ -93,14 +88,7 @@ class BCTrainer:
         """Write the model file and its JSON into models_dir; returns the new model_version."""
         if self._training is None:
             raise RuntimeError("call fit() before save()")
-        models_dir = Path(models_dir)
-        models_dir.mkdir(parents=True, exist_ok=True)
-        model_version = next_model_version(METHOD, datetime.date.today(), models_dir)
-        self._model.save(model_file(models_dir, model_version))
-        metadata = ModelMetadata(model_version, policy_of(model_version), self._observation_scales, self._training)
-        metadata_text = json.dumps(metadata.to_dict(), indent=JSON_INDENT)
-        metadata_file(models_dir, model_version).write_text(metadata_text, encoding="utf-8")
-        return model_version
+        return save_model(self._model, METHOD, self._observation_scales, self._training, models_dir)
 
     def _loss(self, inputs: dict[str, torch.Tensor], labels: torch.Tensor, rows: torch.Tensor) -> torch.Tensor:
         """Mean squared error between the model's action and the action of the rows. The model's action is

@@ -47,7 +47,28 @@ The network outputs a normalized action in `ACTION_SPACE = Box(-1, 1, (2,), floa
 | Runtime | `AIController.act()` → `to_target_tilt_deg(action, max_tilt_deg, tilt_scale_pct)` → `OutputShaper.shape()` (final bounds, smoothing) |
 | Training | the model's action → `to_target_tilt_deg(action, max_tilt_deg, FULL_TILT_SCALE_PCT)` → `TrainEnv.step()` |
 
-`TrainEnv.step()` takes the action in **degrees**, ±max_tilt_deg, as IF-08 defines it. The small wrapper between the model and TrainEnv belongs to #65 / #67.
+`TrainEnv.step()` takes the action in **degrees**, ±max_tilt_deg, as IF-08 defines it. The trainers build the observation and scale the action in one internal helper (`_model_env.py`), with the two functions above.
+
+## Learning (`bc_trainer.py`, `ppo_trainer.py`)
+
+| Step (D.5) | Class | Use |
+| --- | --- | --- |
+| 1 Imitation | `BCTrainer(observation_scales, seed)` | `fit(observations, actions, source)`, then `save(models_dir)` gives `bc-<YYYYMMDD>-<n>` |
+| 2 PPO | `PPOTrainer(mazes, start_model_version, models_dir, env_count, seed)` | `train(total_steps)`, then `save(models_dir)` gives `ppo-<YYYYMMDD>-<n>` |
+
+**Rows of `fit`:** an observation as ObservationBuilder builds it, and the command given in that situation as a normalized action (-1...1).
+- PID demonstrations: the PID Controller plays episodes in TrainEnv and each of its samples is one row; the label is the PID command (`_pid_demonstrations.py`). The rows are used directly, they are not written to a recording file first. Only episodes that reach the exit are kept.
+- Recorded glove games (after integration) come from RecordingReader; the label is the applied tilt.
+- `source` says where the rows come from; it is saved in the model's JSON (`training.source`).
+
+**`train`:** copies of TrainEnv run in parallel processes; every episode has one of `mazes` and random physics.
+- The model starts with the weights and the observation scales of `start_model_version` (a step 1 model).
+- A step 1 model has no trained value network, so during the first `warmup_steps` only the value network learns.
+- After every rollout one point of the learning curve is kept (mean reward, mean episode length, share of episodes that reached the exit); the curve, the settings and TrainEnv's configuration are saved in the model's JSON (`training`).
+
+**Without a route** (ball not visible) the model is not asked: the plate is levelled until the route is back, and the previous command starts from (0, 0) again, as in AutoControllerApp.
+
+`save` writes the two files of the next section and returns the model_version; the number `n` is the next one of the day.
 
 ## Model files (`models/`)
 
