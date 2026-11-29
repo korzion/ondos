@@ -1,0 +1,179 @@
+{
+  "commands": {
+    "setup": {
+      "start": [], "pause": [], "resume": [], "stop": [], "new_game": [],
+      "set_mode": {"states": [], "mode": "simple"},
+      "e_stop": ["e_stop"], "clear_e_stop": [], "read_maze": [],
+      "calibrate_camera": [], "calibrate_glove": [],
+      "replay": [], "replay_pause": [], "replay_resume": [], "replay_stop": []
+    },
+    "ready": {
+      "start": ["playing"], "pause": [], "resume": [], "stop": [], "new_game": [],
+      "set_mode": {"states": [], "mode": "simple"},
+      "e_stop": ["e_stop"], "clear_e_stop": [], "read_maze": ["setup"],
+      "calibrate_camera": [], "calibrate_glove": [],
+      "replay": [], "replay_pause": [], "replay_resume": [], "replay_stop": []
+    },
+    "playing": {
+      "start": [], "pause": ["paused"], "resume": [],
+      "stop": {"states": ["finished"], "result": "stopped"},
+      "new_game": [],
+      "set_mode": {"states": [], "mode": "glove"},
+      "e_stop": {"states": ["e_stop"], "result": "aborted"},
+      "clear_e_stop": [], "read_maze": [],
+      "calibrate_camera": [], "calibrate_glove": [],
+      "replay": [], "replay_pause": [], "replay_resume": [], "replay_stop": []
+    },
+    "paused": {
+      "start": [], "pause": [],
+      "resume": {"states": ["playing"], "game_id": "same"},
+      "stop": {"states": ["finished"], "result": "stopped"},
+      "new_game": [],
+      "set_mode": {"states": [], "mode": "glove"},
+      "e_stop": {"states": ["e_stop"], "result": "aborted"},
+      "clear_e_stop": [], "read_maze": [],
+      "calibrate_camera": [], "calibrate_glove": [],
+      "replay": [], "replay_pause": [], "replay_resume": [], "replay_stop": []
+    },
+    "finished": {
+      "start": [], "pause": [], "resume": [], "stop": [],
+      "new_game": {"states": ["ready"], "game_id": "new"},
+      "set_mode": {"states": [], "mode": "glove"},
+      "e_stop": ["e_stop"], "clear_e_stop": [], "read_maze": [],
+      "calibrate_camera": [], "calibrate_glove": [],
+      "replay": [], "replay_pause": [], "replay_resume": [], "replay_stop": []
+    },
+    "e_stop": {
+      "start": [], "pause": [], "resume": [], "stop": [], "new_game": [],
+      "set_mode": {"states": [], "mode": "glove"},
+      "e_stop": [], "clear_e_stop": ["setup", "ready"], "read_maze": [],
+      "calibrate_camera": [], "calibrate_glove": [],
+      "replay": [], "replay_pause": [], "replay_resume": [], "replay_stop": []
+    }
+  },
+  "events": [
+    {
+      "name": "hand enters the playfield",
+      "from": "playing",
+      "steps": [
+        {"world": {"edit_state": "hand_present"}, "expect": ["paused"]}
+      ]
+    },
+    {
+      "name": "resume refused while the hand is in the playfield",
+      "from": "paused",
+      "steps": [
+        {"world": {"edit_state": "hand_present"}, "expect": []},
+        {"command": "resume", "expect": []}
+      ]
+    },
+    {
+      "name": "automatic rescan with a new maze, then resume",
+      "from": "playing",
+      "steps": [
+        {"world": {"edit_state": "hand_present"}, "expect": ["paused"]},
+        {"world": {"edit_state": "rescanning"}, "expect": []},
+        {"world": {"maze_id": "demo-changed", "edit_state": "clear"}, "expect": []},
+        {"command": "resume", "expect": {"states": ["playing"], "game_id": "same"}}
+      ]
+    },
+    {
+      "name": "manual path: read_maze in paused, new scan, then resume",
+      "from": "paused",
+      "steps": [
+        {"command": "read_maze", "expect": []},
+        {"world": {"maze_id": "demo-changed"}, "expect": []},
+        {"command": "resume", "expect": {"states": ["playing"], "game_id": "same"}}
+      ]
+    },
+    {
+      "name": "new maze in ready is handled like read_maze",
+      "from": "ready",
+      "steps": [
+        {"world": {"maze_id": "demo-changed"}, "expect": {"states": ["setup", "ready"], "game_id": "new"}}
+      ]
+    },
+    {
+      "name": "start refused while the hand is in the playfield",
+      "from": "ready",
+      "steps": [
+        {"world": {"edit_state": "hand_present"}, "expect": []},
+        {"command": "start", "expect": []}
+      ]
+    },
+    {
+      "name": "start refused in glove mode without the glove",
+      "from": "ready",
+      "steps": [
+        {"world": {"is_glove_connected": false}, "expect": []},
+        {"command": "start", "expect": []}
+      ]
+    },
+    {
+      "name": "start refused without a valid route",
+      "from": "ready",
+      "steps": [
+        {"world": {"route_status": "no_path"}, "expect": []},
+        {"command": "start", "expect": []}
+      ]
+    },
+    {
+      "name": "rescan gives no path: resume refused until a valid route",
+      "from": "paused",
+      "steps": [
+        {"world": {"route_status": "no_path"}, "expect": []},
+        {"command": "resume", "expect": []},
+        {"world": {"route_status": "valid"}, "expect": []},
+        {"command": "resume", "expect": {"states": ["playing"], "game_id": "same"}}
+      ]
+    },
+    {
+      "name": "short ball loss keeps the game running",
+      "from": "playing",
+      "steps": [
+        {"world": {"is_ball_visible": false}, "wait_s": 1.0, "expect": []},
+        {"world": {"is_ball_visible": true}, "expect": []}
+      ]
+    },
+    {
+      "name": "ball lost for ball_lost_pause_s",
+      "from": "playing",
+      "steps": [
+        {"world": {"is_ball_visible": false}, "wait_s": 3.0, "expect": ["paused"]}
+      ]
+    },
+    {
+      "name": "glove lost for glove_lost_pause_s in glove mode",
+      "from": "playing",
+      "steps": [
+        {"world": {"is_glove_connected": false}, "wait_s": 2.0, "expect": ["paused"]}
+      ]
+    },
+    {
+      "name": "platform/state lost",
+      "from": "playing",
+      "steps": [
+        {"world": {"is_platform_publishing": false}, "wait_s": 1.0, "expect": ["paused"]}
+      ]
+    },
+    {
+      "name": "platform fault, resume refused until it clears",
+      "from": "playing",
+      "steps": [
+        {"world": {"fault": "motor"}, "expect": ["paused"]},
+        {"command": "resume", "expect": []},
+        {"world": {"fault": "none"}, "expect": []},
+        {"command": "resume", "expect": {"states": ["playing"], "game_id": "same"}}
+      ]
+    },
+    {
+      "name": "platform E-stop while playing, cleared only after release",
+      "from": "playing",
+      "steps": [
+        {"world": {"is_e_stop": true}, "expect": {"states": ["e_stop"], "result": "aborted"}},
+        {"command": "clear_e_stop", "expect": []},
+        {"world": {"is_e_stop": false}, "expect": ["setup", "ready"]}
+      ]
+    }
+  ]
+}
