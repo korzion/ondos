@@ -1,0 +1,35 @@
+{
+  "streams": [
+    {
+      "topic": "vision/ball",
+      "rate_hz": 30,
+      "msg": {"x_mm": -20.0, "y_mm": -20.0, "vx_mm_s": 0.0, "vy_mm_s": 0.0, "is_visible": true, "is_predicted": false,
+              "is_on_exit": false, "frame_age_ms": 20.0, "meas_x_mm": -20.0, "meas_y_mm": -20.0}
+    },
+    {
+      "topic": "plan/route",
+      "rate_hz": 30,
+      "msg": {"maze_id": "demo", "ball_seq": 0, "status": "valid", "ball_cell": {"row": 0, "col": 0},
+              "target_points_mm": [[-20.0, 20.0], [20.0, 20.0], [20.0, -20.0]], "distance_to_exit_cells": 3}
+    },
+    {
+      "topic": "vision/edit_state",
+      "rate_hz": 1,
+      "msg": {"state": "clear", "maze_id": "demo", "game_id": null, "reason": null}
+    },
+    {
+      "topic": "platform/state",
+      "rate_hz": 50,
+      "msg": {"tilt_x_deg": 0.0, "tilt_y_deg": 0.0, "applied_tilt_x_deg": 0.0, "applied_tilt_y_deg": 0.0,
+              "source": "glove", "mode": "glove", "mode_button_presses": 0, "is_e_stop": false,
+              "is_laptop_connected": true, "is_glove_connected": true, "fault": "none"}
+    },
+    {
+      "topic": "glove/state",
+      "rate_hz": 50,
+      "msg": {"hand_tilt_x_deg": 0.0, "hand_tilt_y_deg": 0.0, "ax_m_s2": 0.0, "ay_m_s2": 0.0, "az_m_s2": 9.8,
+              "gx_deg_s": 0.0, "gy_deg_s": 0.0, "gz_deg_s": 0.0, "battery_pct": 80, "rssi_dbm": -55,
+              "is_calibrated": true, "is_connected": true, "firmware_version": 1}
+    }
+  ]
+}
