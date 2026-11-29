@@ -37,13 +37,7 @@ EXAMPLE_MESSAGES = MODULE_DIR.parent / "shared" / "interfaces" / "examples" / "m
 ENVELOPE_FIELDS = ("timestamp_s", "seq", "version", "writer")  # filled in by the playback tool
 MS_PER_S = 1000
 
-# E-T1: the two fields of each plotted topic that the fixture moves (the ones PlotsTab draws).
-MOVING_FIELDS = {
-    T.VISION_BALL: ("x_mm", "y_mm"),
-    T.PLATFORM_STATE: ("tilt_x_deg", "tilt_y_deg"),
-    T.GLOVE_STATE: ("hand_tilt_x_deg", "hand_tilt_y_deg"),
-    T.CONTROL_TARGET_TILT: ("target_tilt_x_deg", "target_tilt_y_deg"),
-}
+# E-T1: the fields the fixture moves (the plotted ones, from params.json) swing this far around the example value.
 FIXTURE_AMPLITUDE = 20.0
 FIXTURE_PERIOD_S = 8.0
 NODE_STARTUP_TIMEOUT_S = 15  # tsx compiles the .ts program on first start, slow on a cold machine
@@ -346,19 +340,26 @@ def example_payload(topic: str) -> dict:
     return {k: v for k, v in msg.items() if k not in ENVELOPE_FIELDS}
 
 
+def plotted_fields(params: dict, topic: str) -> list[str]:
+    """Every field of a topic that one of the E-T1 plots shows."""
+    return [field for plot in params["plots"] if plot["topic"] == topic for field in plot["fields"]]
+
+
 def e_t1_fixture_lines(params: dict) -> list[dict]:
-    """Fixture lines for the playback tool: every plotted topic moves on a slow circle."""
+    """Fixture lines for the playback tool: every plotted field moves on a slow wave."""
     lines = []
     for topic, rate_hz in params["publish_rates_hz"].items():
-        x_field, y_field = MOVING_FIELDS[topic]
+        fields = plotted_fields(params, topic)
         payload = example_payload(topic)
         for i in range(int(params["play_duration_s"] * rate_hz)):
             t_s = i / rate_hz  # one message every 1 / rate_hz seconds
-            # x follows sin and y follows cos of the same phase, so the point runs on a circle and both
-            # plotted lines keep moving. One turn takes FIXTURE_PERIOD_S.
+            # Each field runs a quarter turn behind the one before (x on sin, y on cos), so a pair runs on a
+            # circle and every plotted line keeps moving. The wave swings around the example value, which
+            # keeps fps_hz positive as its schema wants. One turn takes FIXTURE_PERIOD_S.
             phase = 2 * math.pi * t_s / FIXTURE_PERIOD_S
-            msg = {**payload, x_field: FIXTURE_AMPLITUDE * math.sin(phase), y_field: FIXTURE_AMPLITUDE * math.cos(phase)}
-            lines.append({"t_s": t_s, "topic": topic, "msg": msg})
+            moved = {field: payload[field] + FIXTURE_AMPLITUDE * math.sin(phase + index * math.pi / 2)
+                     for index, field in enumerate(fields)}
+            lines.append({"t_s": t_s, "topic": topic, "msg": {**payload, **moved}})
     return lines
 
 
@@ -391,31 +392,32 @@ def read_test_log(path: Path, env_name: str) -> list[dict]:
     return log
 
 
-def check_plot_draws(t, topic: str, draws: list[dict], start_s: float, params: dict) -> None:
+def check_plot_draws(t, plot: dict, draws: list[dict], start_s: float, params: dict) -> None:
     """The E-R1 checks of one plot: draw rate, longest gap, axis width and data span."""
-    if not t.check(f"{topic}: plot was redrawn", len(draws) >= 2, f"{len(draws)} draws"):
+    name = plot["name"]
+    if not t.check(f"{name}: plot was redrawn", len(draws) >= 2, f"{len(draws)} draws"):
         return
     times_s = [d["t_s"] for d in draws]
     # N draws leave N - 1 intervals between the first and the last one.
     rate_hz = (len(draws) - 1) / (times_s[-1] - times_s[0])
     # zip(times_s, times_s[1:]) pairs every draw with the next one, so b - a is one gap.
     gap_ms = max(b - a for a, b in zip(times_s, times_s[1:])) * MS_PER_S
-    wanted_hz = params["expected_plot_rate_hz"]
-    t.check(f"{topic}: mean draw rate", abs(rate_hz - wanted_hz) <= params["plot_rate_tolerance_hz"],
-            f"{rate_hz:.1f} Hz, wanted {wanted_hz} ± {params['plot_rate_tolerance_hz']}")
-    t.check(f"{topic}: longest gap between draws", gap_ms <= params["max_draw_gap_ms"],
-            f"{gap_ms:.0f} ms, at most {params['max_draw_gap_ms']}")
+    wanted_hz = plot["draw_rate_hz"]
+    t.check(f"{name}: mean draw rate", abs(rate_hz - wanted_hz) <= plot["rate_tolerance_hz"],
+            f"{rate_hz:.2f} Hz, wanted {wanted_hz} ± {plot['rate_tolerance_hz']}")
+    t.check(f"{name}: longest gap between draws", gap_ms <= plot["max_draw_gap_ms"],
+            f"{gap_ms:.0f} ms, at most {plot['max_draw_gap_ms']}")
 
     # The window is full only after plot_window_s of the game; before that it holds less data than the axis shows.
     settled = [d for d in draws if d["t_s"] >= start_s + params["plot_window_s"]]
-    if not t.check(f"{topic}: plot still drawn after the first {params['plot_window_s']} s", bool(settled)):
+    if not t.check(f"{name}: plot still drawn after the first {params['plot_window_s']} s", bool(settled)):
         return
     width_error_s = max(abs(d["x_max_s"] - d["x_min_s"] - params["plot_window_s"]) for d in settled)
     span_s = min(d["x_max_s"] - d["oldest_s"] for d in settled)
-    t.check(f"{topic}: time axis width", width_error_s <= params["plot_window_tolerance_s"],
+    t.check(f"{name}: time axis width", width_error_s <= params["plot_window_tolerance_s"],
             f"off by {width_error_s:.3f} s, allowed {params['plot_window_tolerance_s']}")
-    t.check(f"{topic}: data covers the window", span_s >= params["min_data_span_s"],
-            f"{span_s:.1f} s of data, at least {params['min_data_span_s']}")
+    t.check(f"{name}: data covers the window", span_s >= plot["min_data_span_s"],
+            f"{span_s:.1f} s of data, at least {plot['min_data_span_s']}")
 
 
 @suite.test("E-T1", "Plot rate", requirement="E-R1")
@@ -427,10 +429,10 @@ def e_t1(t):
         return
     start_s, end_s = play_e_t1_fixture(t, params)
     log = read_test_log(log_path, "ONDOS_DRAW_LOG")
-    for topic in params["publish_rates_hz"]:
+    for plot in params["plots"]:
         # Draws with no samples (the empty chart built when the tab opens) are not updates.
-        draws = [d for d in log if d["plot"] == topic and d["points"] > 0 and start_s <= d["t_s"] <= end_s]
-        check_plot_draws(t, topic, draws, start_s, params)
+        draws = [d for d in log if d["plot"] == plot["name"] and d["points"] > 0 and start_s <= d["t_s"] <= end_s]
+        check_plot_draws(t, plot, draws, start_s, params)
 
 
 # E-T2: the "Allowed in" column of the IF-07 cs/command table, for every command with a button on the Start tab or in
@@ -770,7 +772,9 @@ class PretendGameManager:
 
 
 class CommandListener:
-    """Records every cs/command and when it arrived (wall clock), in place of mosquitto_sub."""
+    """Records every cs/command and when it arrived (wall clock), in place of mosquitto_sub.
+    ASSUMPTION: the E-T3 method compares click times with mosquitto_sub output; the test reads cs/command itself, so
+    it can time each command against its click (rule 9, recorded in #90)."""
 
     def __init__(self, t):
         import paho.mqtt.client as mqtt  # needs paho, so not imported for `--list`

@@ -100,9 +100,16 @@ The test starts what it needs and is not running yet, and stops only what it sta
 - the app, with the UI log on (`ONDOS_UI_LOG` = `out/e-t2-ui-log.jsonl`). It takes 5 to 90 s to build and connect; its output goes to
   `out/test-app-output.txt`.
 
-An app that is already running is used as it is, if it writes this test's UI log: start it with
-`$env:ONDOS_UI_LOG = "out/e-t2-ui-log.jsonl"; npm run dev`. If it does not (started without the variable, or for the other test), the
-test fails with "the app writes its UI log": close the app and run the test again.
+An app that is already running is used as it is, if it writes this test's UI log. Start it, in `control-station/`,
+with:
+
+```
+$env:ONDOS_UI_LOG = "out/e-t2-ui-log.jsonl"; npm run dev      # PowerShell
+ONDOS_UI_LOG=out/e-t2-ui-log.jsonl npm run dev               # Linux / WSL
+```
+
+If it does not write this log (started without the variable, or for the other test), the test fails with "the app
+writes its UI log": close the app and run the test again.
 
 GameManager, the fixture publisher and the other modules' programs must not run; the test checks their
 `sys/online` flags and names any that are running. The test starts its own GameManager.

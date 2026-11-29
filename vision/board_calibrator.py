@@ -15,6 +15,7 @@ from vision.vision_config import MARKER_COUNT, MarkerConfig, VisionConfig
 
 HALF = 0.5
 POINTS_PER_MARKER = 4
+PIXEL_CENTRE_OFFSET = 0.5  # OpenCV pixel coordinates refer to pixel centres; the layout counts pixel areas
 
 # OpenCV returns the corners of a marker as top-left, top-right, bottom-right, bottom-left of the
 # printed marker. The markers are printed upright, so "up" is board +y and "right" is board +x.
@@ -44,6 +45,7 @@ class BoardCalibrator:
         self._board_corners_mm = {
             marker.marker_id: _board_corners_mm(marker, config.marker_size_mm) for marker in config.markers
         }
+        self._plate_size_mm = (config.plate_width_mm, config.plate_height_mm)
         self._homography: np.ndarray | None = None
         self._frames_without_all_markers = 0
         self._markers_found = 0
@@ -70,6 +72,16 @@ class BoardCalibrator:
         """Camera height from the last successful calibrate() (for the parallax correction); None before that."""
         return self._camera_height_mm
 
+    @property
+    def plate_size_mm(self) -> tuple[float, float]:
+        """(width, height) of the whole plate; rectify() returns exactly this area (board frame, centre at the origin)."""
+        return self._plate_size_mm
+
+    def rectified_px_per_mm(self, size_px: tuple[int, int]) -> tuple[float, float]:
+        """Scale of rectify(frame, size_px): (pixels per mm along x, pixels per mm along y). Constant over the image."""
+        width_mm, height_mm = self._plate_size_mm
+        return size_px[0] / width_mm, size_px[1] / height_mm
+
     def update(self, frame: np.ndarray) -> bool:
         """Look for the markers in this frame and refresh the homography; True if it is valid."""
         self._register_markers(self._detect_markers(frame))
@@ -82,6 +94,27 @@ class BoardCalibrator:
         pixel = np.array([[[u_px, v_px]]], dtype=np.float64)
         x_mm, y_mm = cv2.perspectiveTransform(pixel, self._homography)[0, 0]
         return float(x_mm), float(y_mm)
+
+    def rectify(self, frame: np.ndarray, size_px: tuple[int, int]) -> np.ndarray:
+        """The whole plate as a top-down image of size_px = (width, height), the one image EditDetector and MazeReader use.
+
+        Layout (fixed): the image covers the plate, x_mm in [-W/2, W/2] and y_mm in [-H/2, H/2] (board frame, D4).
+        The scale is constant, (sx, sy) = rectified_px_per_mm(size_px) pixels per mm. Pixel (column c, row r) covers
+        x_mm from -W/2 + c / sx and y_mm down from +H/2 - r / sy, one pixel wide. Column 0 is the left edge (-x),
+        row 0 is the far edge (+y). Inverse: x_mm = -W/2 + (c + 0.5) / sx, y_mm = H/2 - (r + 0.5) / sy for a pixel centre.
+
+        ASSUMPTION (#50): not in the C.5 table; added so that EditDetector and MazeReader share one image.
+        Raises NotCalibratedError without a valid homography."""
+        if not self.is_calibrated:
+            raise NotCalibratedError("the markers are not seen, so there is no pixel -> board mapping")
+        width_mm, height_mm = self._plate_size_mm
+        scale_x, scale_y = self.rectified_px_per_mm(size_px)
+        board_to_image = np.array([
+            [scale_x, 0.0, width_mm * HALF * scale_x - PIXEL_CENTRE_OFFSET],
+            [0.0, -scale_y, height_mm * HALF * scale_y - PIXEL_CENTRE_OFFSET],
+            [0.0, 0.0, 1.0],
+        ])
+        return cv2.warpPerspective(frame, board_to_image @ self._homography, size_px)
 
     def calibrate(self, frame: np.ndarray) -> tuple[float, float]:
         """calibrate_camera (plate flat): returns (reprojection_error_mm, camera_height_mm).

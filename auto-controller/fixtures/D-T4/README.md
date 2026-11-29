@@ -2,10 +2,51 @@
 
 Requirement: D-R4
 
-**Method:** Fixture sequences for every state, both modes, stale and missing inputs, wrong maze_id, no_path, fault.
+**Method:** Fixture sequences for every state, both modes, stale and missing inputs, wrong `maze_id`, `no_path`, fault.
 
 **Pass if:** Commands only when all conditions hold; otherwise none.
 
 ## Inputs
 
-_To be added by the module team: the input files of this test and what the instructor can edit in them._
+- `input.jsonl`: IF-09 fixture-mode timeline (`{"t_s", "topic", "msg"}`) played through `shared.tools.replay` covering 25 gating cases. Negative cases use `mode="simple"` so every gate is verified even when `auto-controller/ai/models/` has no trained `.zip` model:
+  1. `ball_seq=99` (`t=0.07s`): `playing` + `simple`, missing `platform/variables_spec` -> **blocked** (`stale_platform`)
+  2. `ball_seq=100` (`t=0.32s`): `setup` + `simple` -> **blocked** (`idle`)
+  3. `ball_seq=1001` (`t=0.52s`): `ready` + `simple` -> **blocked** (`idle`)
+  4. `ball_seq=1002` (`t=0.72s`): `playing` + `glove` -> **blocked** (`idle`)
+  5. `ball_seq=101` (`t=0.92s`): `playing` + `ai`, all inputs fresh & valid -> **allowed (`ai/target_tilt`)** with model, else **blocked** (`no_model`)
+  6. `ball_seq=102` (`t=1.17s`): `playing` + `simple`, all inputs fresh & valid -> **allowed (`control/target_tilt`)** (`active`)
+  7. `ball_seq=103` (`t=1.42s`): `paused` + `simple` -> **blocked** (`idle`)
+  8. `ball_seq=104` (`t=1.67s`): `finished` + `simple` -> **blocked** (`idle`)
+  9. `ball_seq=105` (`t=1.92s`): `e_stop` + `simple` -> **blocked** (`e_stop`)
+  10. `ball_seq=106` (`t=2.17s`): `playing` + `simple`, `is_visible=false` -> **blocked** (`ball_lost`)
+  11. `ball_seq=107` (`t=2.42s`): `playing` + `simple`, route `maze_id="other-maze"` mismatch -> **blocked** (`no_path`)
+  12. `ball_seq=108` (`t=2.67s`): `playing` + `simple`, route `status="no_path"` -> **blocked** (`no_path`)
+  13. `ball_seq=109` (`t=2.92s`): `playing` + `simple`, `platform/state.fault="motor"` -> **blocked** (`fault`)
+  14. `ball_seq=110` (`t=3.17s`): `playing` + `simple`, `platform/state.is_e_stop=true` -> **blocked** (`e_stop`)
+  15. `ball_seq=111` (`t=3.57s`): `playing` + `simple`, `platform/state` stale (`180 ms > 100 ms`) -> **blocked** (`stale_platform`)
+  16. `ball_seq=112` (`t=3.95s`): `playing` + `simple`, `game/state` stale (`410 ms > 300 ms`) -> **blocked** (`stale_game`)
+  17. `ball_seq=113` (`t=4.22s`): fresh `playing` + `simple`, `writer="replay"` ball & route -> **blocked** (replay filter)
+  18. `ball_seq=116` (`t=4.48s`): `playing` + `simple`, `vision/maze` `maze_id="other-maze"` -> **blocked** (`no_maze`)
+  19. `ball_seq=117` (`t=4.68s`): `playing` + `simple`, `plan/distance_map` `maze_id="other-maze"` -> **blocked** (`no_maze`)
+  20. `ball_seq=118` (`t=4.88s`): `playing` + `simple`, `sys/online/vision=false` -> **blocked** (`ball_lost`)
+  21. `ball_seq=119` (`t=5.17s`): `playing` + `simple`, missing `plan/route` -> **blocked** (`no_path`)
+  22. `ball_seq=120` (`t=5.56s`): `playing` + `simple`, `vision/ball` stale (`160 ms > 100 ms`) -> **blocked** (`ball_lost`)
+  23. `ball_seq=121` (`t=5.96s`): `playing` + `simple`, `plan/route` stale (`160 ms > 100 ms`) -> **blocked** (`no_path`)
+  24. `ball_seq=114` (`t=6.22s`): recovery `playing` + `ai` -> **allowed (`ai/target_tilt`)** with model, else **blocked** (`no_model`)
+  25. `ball_seq=115` (`t=6.47s`): recovery `playing` + `simple` -> **allowed (`control/target_tilt`)** (`active`)
+- `expected.json`: hand-checkable reference listing `max_tilt_deg`, `expected_commands` (`ball_seq`, `mode`, `maze_id`), `blocked_ball_seqs`, and `expected_statuses`.
+
+### What can be edited
+
+You may edit any `t_s`, `state`, `mode`, `maze_id`, `status`, `fault`, `is_e_stop`, `is_visible`, or `writer` field in `input.jsonl` (and update `expected.json` to match), or pass another folder with `--input DIR` containing both `input.jsonl` and `expected.json`.
+
+## Running
+
+Start a local MQTT broker and `auto_controller_app.py`, then run:
+
+```bash
+mosquitto -c shared/bus/mosquitto.conf
+python auto-controller/auto_controller_app.py
+python auto-controller/run_test.py D-T4
+python auto-controller/run_test.py D-T4 --input /path/to/custom/dir
+```
