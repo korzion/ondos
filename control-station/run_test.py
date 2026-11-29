@@ -1284,7 +1284,6 @@ GAME_WORLD_TOPICS = (T.VISION_BALL, T.VISION_MAZE, T.PLAN_DISTANCE_MAP, T.PLAN_R
                      T.PLATFORM_STATE, T.GLOVE_STATE)
 GAME_RETAINED_TOPICS = (T.GAME_STATE, T.VISION_MAZE, T.PLAN_DISTANCE_MAP, T.VISION_EDIT_STATE)
 STATE_POLL_S = 0.02
-GAME_ID_RESOLUTION_S = 1.0
 COMMON_SCHEMA = SCHEMA_DIR / "common.schema.json"
 E_T10_DEFAULT_DIR = MODULE_DIR / "fixtures" / "E-T10"
 
@@ -1381,9 +1380,6 @@ def check_transition_step(t, name: str, run: GameRun, step: dict) -> bool:
     """Do one command or world change, wait, and compare what game/state did with the step's expect."""
     expected = step["expect"]
     expected = {"states": expected} if isinstance(expected, list) else expected
-    if expected.get("game_id") == "new":
-        # IF-05: game_id is the second the game entered ready, so a new game in the same second keeps it.
-        time.sleep(GAME_ID_RESOLUTION_S)
     since = len(run.states)
     before = run.states[-1]
     perform(run, step)
