@@ -39,6 +39,9 @@ Agreed in #101 (marked ASSUMPTION in the code, as the design document does not s
   every screen refresh (requestAnimationFrame), so a 60 Hz screen gives just under 60.
 - The test also prints the refresh rate of the screen the window is on, as Electron reports it ("unknown" when
   Electron gives 0). The frame rate cannot go above it, so a result on one screen says little about another one.
+- The test needs a screen faster than 60 Hz. On a 60 Hz screen the wait for the next frame alone can be 16.7 ms,
+  so the 99th percentile sits at the 20 ms limit whatever else runs. E-T14 is shown on the demo laptop, whose
+  screen is faster than 60 Hz; on Windows it passed at 240 Hz (p99 about 10 ms).
 
 ## How to run
 
