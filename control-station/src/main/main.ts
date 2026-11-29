@@ -4,6 +4,7 @@
 import { app, BrowserWindow, Menu, screen } from "electron";
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
+import { CAMERA_LOG_ENV, CAMERA_LOG_PREFIX, CAMERA_LOG_QUERY_FLAG } from "../common/cameraLog";
 import { DRAW_LOG_ENV, DRAW_LOG_PREFIX, DRAW_LOG_QUERY_FLAG } from "../common/drawLog";
 import { HEALTH_LOG_ENV, HEALTH_LOG_PREFIX, HEALTH_LOG_QUERY_FLAG } from "../common/healthLog";
 import { TWIN_LOG_ENV, TWIN_LOG_PREFIX, TWIN_LOG_QUERY_FLAG, type TwinDisplayLine } from "../common/twinLog";
@@ -18,12 +19,14 @@ const MS_PER_S = 1000;
 // E-T1: the plots log their draw times. E-T6: the topic-health monitor logs its missing-data warnings.
 // E-T2: the Start tab and the top bar log which buttons are enabled.
 // E-T14: the 3D Twin logs its frames and the send times of the messages each frame drew.
+// E-T9: the Camera tab logs the images it shows.
 const TWIN_LOG: TestLog = { env: TWIN_LOG_ENV, query_flag: TWIN_LOG_QUERY_FLAG, prefix: TWIN_LOG_PREFIX };
 const TEST_LOGS: readonly TestLog[] = [
   { env: DRAW_LOG_ENV, query_flag: DRAW_LOG_QUERY_FLAG, prefix: DRAW_LOG_PREFIX },
   { env: HEALTH_LOG_ENV, query_flag: HEALTH_LOG_QUERY_FLAG, prefix: HEALTH_LOG_PREFIX },
   { env: UI_LOG_ENV, query_flag: UI_LOG_QUERY_FLAG, prefix: UI_LOG_PREFIX },
   TWIN_LOG,
+  { env: CAMERA_LOG_ENV, query_flag: CAMERA_LOG_QUERY_FLAG, prefix: CAMERA_LOG_PREFIX },
 ];
 
 // Starts every test log whose environment variable is set; returns the URL flags that turn them on in the renderer.
@@ -78,7 +81,7 @@ function create_window(): void {
 
   window.once("ready-to-show", () => window.show());
 
-  // Tests E-T1, E-T2, E-T6 and E-T14: the renderer logs only when the page URL carries the flag.
+  // Tests E-T1, E-T2, E-T6, E-T9 and E-T14: the renderer logs only when the page URL carries the flag.
   const query = start_test_logs(window);
   log_display_frequency(window); // after start_test_logs, which empties the log file
 
