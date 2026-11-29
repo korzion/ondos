@@ -262,6 +262,7 @@ class RecordingReader:
             if row is None:
                 assert reason is not None
                 stats.excluded[reason] += 1
+                tracker.reset_episode()
                 continue
             self._record_row(row, rows, all_rows, stats, tracker)
 
@@ -379,6 +380,7 @@ class RecordingReader:
         if row.is_platform_stale:
             stats.stale_platform_marked += 1
             stats.excluded["stale_platform_state"] += 1
+            tracker.reset_episode()
             return
         rows.append(row)
         stats.kept_rows += 1
