@@ -41,7 +41,7 @@ MOVING_FIELDS = {
 }
 FIXTURE_AMPLITUDE = 20.0
 FIXTURE_PERIOD_S = 8.0
-RECORDER_STARTUP_TIMEOUT_S = 15  # tsx compiles recorder.ts on first start, slow on a cold machine
+NODE_STARTUP_TIMEOUT_S = 15  # tsx compiles the .ts program on first start, slow on a cold machine
 
 
 def clear_retained(t, topic: str) -> None:
@@ -59,29 +59,39 @@ def clear_retained(t, topic: str) -> None:
 
 def start_recorder(t, recording_folder: Path) -> subprocess.Popen:
     """Start Recorder against the test broker and wait until it reports online."""
+    return start_node_program(t, "recorder", MODULE_DIR / "recorder.ts", recording_folder)
+
+
+def start_game_manager(t) -> subprocess.Popen:
+    """Start GameManager against the test broker and wait until it reports online."""
+    return start_node_program(t, "game_manager", MODULE_DIR / "game-manager" / "main.ts", MODULE_DIR)
+
+
+def start_node_program(t, program: str, script: Path, cwd: Path) -> subprocess.Popen:
+    """Start one of E's background programs with tsx and wait until sys/online/<program> is true."""
     t.require_broker()
-    # A retained `true` left by an earlier run would make the wait below return before this Recorder is online.
-    clear_retained(t, T.sys_online("recorder"))
+    # A retained `true` left by an earlier run would make the wait below return before this program is online.
+    clear_retained(t, T.sys_online(program))
     process = subprocess.Popen(
         ["node", str(MODULE_DIR.parent / "node_modules" / "tsx" / "dist" / "cli.mjs"),
-         str(MODULE_DIR / "recorder.ts"), f"mqtt://{t.host}:{t.port}"],
-        cwd=recording_folder,
+         str(script), f"mqtt://{t.host}:{t.port}"],
+        cwd=cwd,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
-        # Own process group, so stop_recorder() reaches the node child that tsx starts.
+        # Own process group, so stop_node_program() reaches the node child that tsx starts.
         creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
         start_new_session=os.name != "nt",
     )
-    online = wait_for_online(t, "recorder", process, RECORDER_STARTUP_TIMEOUT_S)
+    online = wait_for_online(t, program, process, NODE_STARTUP_TIMEOUT_S)
     if online is True:
         time.sleep(0.5)
         return process
     if online is None:
         output = process.stdout.read() if process.stdout else ""
-        raise AssertionError(f"Recorder exited during startup: {output}")
-    output = stop_recorder(process)
-    raise AssertionError(f"Recorder did not come online: {output}")
+        raise AssertionError(f"{program} exited during startup: {output}")
+    output = stop_node_program(process)
+    raise AssertionError(f"{program} did not come online: {output}")
 
 
 def wait_for_online(t, program: str, process: subprocess.Popen, timeout_s: float) -> bool | None:
@@ -122,7 +132,7 @@ def fixture_game_ids(t, name: str) -> list[str]:
 
 
 def kill_process_tree(process: subprocess.Popen) -> None:
-    """Kill the tsx launcher and the node child it runs recorder.ts in."""
+    """Kill the tsx launcher and the node child it runs the program in."""
     if os.name == "nt":
         # process.kill() would end only the launcher; /T also ends the child holding the MQTT connection.
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)],
@@ -131,8 +141,9 @@ def kill_process_tree(process: subprocess.Popen) -> None:
         os.killpg(process.pid, signal.SIGKILL)
 
 
-def stop_recorder(process: subprocess.Popen) -> str:
-    """Stop Recorder without leaving its MQTT client running after a test."""
+def stop_node_program(process: subprocess.Popen) -> str:
+    """Stop a program from start_node_program() without leaving its MQTT client running after a test.
+    Returns what it printed."""
     if process.poll() is None:
         if os.name == "nt":
             process.send_signal(signal.CTRL_BREAK_EVENT)
@@ -457,7 +468,7 @@ def e_t7(t):
         finally:
             if app_connected:
                 app.close()
-            output = stop_recorder(process)
+            output = stop_node_program(process)
             if any(not check.ok for check in t.checks):
                 print(output, end="")
 
@@ -506,7 +517,7 @@ def e_t8(t):
             t.check("live messages remain recorded", len(live_platform_rows) >= 2,
                     f"recorded {len(live_platform_rows)} live platform rows")
         finally:
-            output = stop_recorder(process)
+            output = stop_node_program(process)
             if any(not check.ok for check in t.checks):
                 print(output, end="")
 
