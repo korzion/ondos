@@ -1,0 +1,41 @@
+{
+  "commands": {
+    "playing": {"set_mode": {"states": [], "mode": "glove"}}
+  },
+  "events": [
+    {
+      "name": "pause and resume",
+      "from": "playing",
+      "steps": [
+        {"command": "pause", "expect": ["paused"]},
+        {"command": "resume", "expect": {"states": ["playing"], "game_id": "same"}}
+      ]
+    },
+    {
+      "name": "hand enters the playfield",
+      "from": "playing",
+      "steps": [
+        {"world": {"edit_state": "hand_present"}, "expect": ["paused"]}
+      ]
+    },
+    {
+      "name": "automatic rescan with a new maze, then resume",
+      "from": "playing",
+      "steps": [
+        {"world": {"edit_state": "hand_present"}, "expect": ["paused"]},
+        {"world": {"edit_state": "rescanning"}, "expect": []},
+        {"world": {"maze_id": "demo-changed", "edit_state": "clear"}, "expect": []},
+        {"command": "resume", "expect": {"states": ["playing"], "game_id": "same"}}
+      ]
+    },
+    {
+      "name": "platform E-stop while playing, cleared only after release",
+      "from": "playing",
+      "steps": [
+        {"world": {"is_e_stop": true}, "expect": {"states": ["e_stop"], "result": "aborted"}},
+        {"command": "clear_e_stop", "expect": []},
+        {"world": {"is_e_stop": false}, "expect": ["setup", "ready"]}
+      ]
+    }
+  ]
+}

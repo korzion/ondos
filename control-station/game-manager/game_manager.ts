@@ -334,7 +334,12 @@ export class GameManager {
     this.set_state("e_stop", now_s);
   }
 
-  /** e_stop → setup once a platform/state newer than clear_e_stop shows is_e_stop = false (section 5.2). */
+  /**
+   * e_stop → setup once a platform/state newer than clear_e_stop shows is_e_stop = false (section 5.2).
+   * ASSUMPTION (agreed in #97): a clear_e_stop sent while the platform E-stop is still pressed is remembered, so
+   * releasing the button is enough; 5.2 does not say whether a second press is needed. This is safe because
+   * setup keeps the plate level (5.1) and a game still needs Start.
+   */
   private try_clear_e_stop(now_s: number): void {
     const requested_s = this.clear_e_stop_requested_s;
     if (this.state !== "e_stop" || requested_s === null || this.platform === null) return;
