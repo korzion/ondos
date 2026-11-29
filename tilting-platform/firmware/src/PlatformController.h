@@ -18,6 +18,7 @@ class PlatformController {
   static constexpr int MODE_LED_PIN = 7;
 
   // Physical hardware upper bounds owned by Module A (IF-02)
+  // ASSUMPTION (IF-02): Hardware upper bounds are not fixed in the spec yet.
   static constexpr float HW_MAX_TILT_DEG = 15.0f;
   static constexpr float HW_MAX_TILT_SPEED_DEG_S = 120.0f;
 
@@ -94,6 +95,7 @@ class PlatformController {
 
   // E-stop tracking
   bool physical_e_stop_ = false;
+  bool physical_e_stop_latched_ = false;
   bool software_e_stop_ = false;
   bool is_e_stop_ = false;
   bool was_e_stop_ = false;
@@ -114,7 +116,7 @@ class PlatformController {
   float raw_glove_y_deg_ = 0.0f;
   float applied_tilt_x_deg_ = 0.0f;
   float applied_tilt_y_deg_ = 0.0f;
-
+  
   static constexpr uint32_t DEBOUNCE_MS = 30;
   static constexpr uint32_t LONG_PRESS_MS = 3000;
   static constexpr uint32_t MAX_DT_MS = 200;

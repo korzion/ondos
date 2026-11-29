@@ -20,6 +20,7 @@ void PlatformController::begin(int mode_button_pin, int mode_led_pin) {
   effective_state_ = State::NoLaptop;
   active_source_ = PlatformSource::None;
   offline_glove_enabled_ = false;
+  physical_e_stop_latched_ = false;
   has_updated_ = false;
   has_mode_updated_ = false;
 }
@@ -73,11 +74,14 @@ void PlatformController::onCommand(SerialCommand cmd) {
   switch (cmd) {
     case SerialCommand::EStop:
       software_e_stop_ = true;
+      is_e_stop_ = true;
       break;
     case SerialCommand::ClearEStop:
       // Refused while physical E-stop button is still pressed (IF-02)
       if (!physical_e_stop_) {
         software_e_stop_ = false;
+        physical_e_stop_latched_ = false;
+        is_e_stop_ = false;
       }
       break;
     case SerialCommand::CalibrateGlove:
@@ -88,12 +92,14 @@ void PlatformController::onCommand(SerialCommand cmd) {
   }
 }
 
-void PlatformController::setPhysicalEStop(bool pressed) {
-  physical_e_stop_ = pressed;
-  if (pressed) {
-    // Hardware E-stop immediately cuts motor power and locks until cleared (IF-02)
-    software_e_stop_ = true;
+void PlatformController::setPhysicalEStop(bool active) {
+  physical_e_stop_ = active;
+  if (active) {
+    physical_e_stop_latched_ = true;
+  } else if (!was_laptop_connected_) {
+    physical_e_stop_latched_ = false;
   }
+  is_e_stop_ = physical_e_stop_ || physical_e_stop_latched_ || software_e_stop_;
 }
 
 void PlatformController::setFault(Fault fault) {
@@ -179,8 +185,13 @@ void PlatformController::updateMode(uint32_t now_ms) {
   }
   was_laptop_connected_ = laptop_ok;
 
-  // IF-02: is_e_stop is physical button OR software e_stop command (survives link drop)
-  is_e_stop_ = physical_e_stop_ || software_e_stop_;
+  // Offline: physical E-stop clears on button release (IF-02)
+  if (!laptop_ok && !physical_e_stop_) {
+    physical_e_stop_latched_ = false;
+  }
+
+  // IF-02: is_e_stop is physical button (latched online) OR software e_stop command
+  is_e_stop_ = physical_e_stop_ || physical_e_stop_latched_ || software_e_stop_;
   if (!laptop_ok && was_e_stop_ && !is_e_stop_) {
     // Stay level after offline E-stop release until one short press (IF-02)
     offline_glove_enabled_ = false;
