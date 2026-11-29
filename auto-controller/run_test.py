@@ -21,6 +21,7 @@ from ai.recording_reader import RecordingReader    # noqa: E402
 from pid_controller import PIDController           # noqa: E402
 from shared import topics as T                     # noqa: E402
 from shared.interfaces import ValidationError, validate, validate_file  # noqa: E402
+from shared.mazes import MazeGrid                  # noqa: E402
 from shared.testing import TestSuite               # noqa: E402
 
 suite = TestSuite(__file__)
@@ -453,9 +454,73 @@ def d_t6(t):
     _check_d_t6_expected(t, rows, all_rows, loaded, seen_mazes)
 
 
+D_T7_AXES = ("x", "y")  # D4: a positive tilt_x moves the ball to +x, a positive tilt_y to +y
+D_T7_SIDEWAYS_AXIS = {"x": "y", "y": "x"}  # the axis that gets no tilt
+
+
+def _load_d_t7_maze(t, name: str) -> MazeGrid:
+    """The maze file: a name in the fixture folder, or a path from the repository root (e.g. shared/mazes/)."""
+    for path in (t.fixture_dir / name, MODULE_DIR.parent / name):
+        if path.exists():
+            return MazeGrid.load(str(path))
+    raise FileNotFoundError(f"{t.test_id}: maze file {name} is neither in {t.fixture_dir} nor in the repository")
+
+
+def _roll_d_t7(env, maze: MazeGrid, params: dict, axis: str) -> dict[str, float]:
+    """Ball movement (mm) on each axis after duration_s of a constant positive target tilt on `axis`."""
+    observation, info = env.reset(seed=int(params["seed"]), options={"maze": maze, "randomize": params["randomize"]})
+    start_mm = {name: float(observation[f"{name}_mm"]) for name in D_T7_AXES}
+    action_deg = [float(params["tilt_deg"]) if name == axis else 0.0 for name in D_T7_AXES]
+    for _ in range(math.ceil(float(params["duration_s"]) / info["env_params"]["step_dt_s"])):
+        observation, _, terminated, truncated, _ = env.step(action_deg)
+        if terminated or truncated:
+            break
+    return {name: float(observation[f"{name}_mm"]) - start_mm[name] for name in D_T7_AXES}
+
+
+def _check_d_t7_axis(t, env, maze: MazeGrid, params: dict, axis: str) -> bool:
+    """Checks one axis; False when TrainEnv refuses the maze or the options, so the other axis is not tried."""
+    try:
+        moved_mm = _roll_d_t7(env, maze, params, axis)
+    except ValueError as exc:  # TrainEnv refuses the maze (not valid, larger than the plate) or the options
+        return t.check(f"TrainEnv accepts maze {maze.maze_id} and the options", False, str(exc))
+    towards_mm, sideways_mm = moved_mm[axis], moved_mm[D_T7_SIDEWAYS_AXIS[axis]]
+    min_move_mm = float(params["min_move_mm"])
+    # ASSUMPTION: D-T7 says only "ball moves towards the positive axis". It counts when the ball moved at least
+    # min_move_mm towards +axis and less sideways than that, so swapped x and y axes fail as well.
+    t.check(f"+tilt_{axis} moves the ball towards +{axis}", towards_mm >= min_move_mm and abs(sideways_mm) < towards_mm,
+            f"{towards_mm:+.1f} mm towards +{axis}, {sideways_mm:+.1f} mm sideways, at least {min_move_mm} mm needed")
+    return True
+
+
+def _run_d_t7(t, env, maze: MazeGrid, params: dict) -> None:
+    tilt_deg = float(params["tilt_deg"])
+    max_tilt_deg = env.config.max_tilt_deg
+    settings = f"maze {maze.maze_id}, seed {params['seed']}, randomize {json.dumps(params['randomize'])}"
+    if not t.check("tilt_deg is positive and within max_tilt_deg", 0.0 < tilt_deg <= max_tilt_deg,
+                   f"{tilt_deg} deg, max_tilt_deg {max_tilt_deg}; {settings}"):
+        return
+    for axis in D_T7_AXES:
+        if not _check_d_t7_axis(t, env, maze, params, axis):
+            return
+
+
 @suite.test("D-T7", "Signs", requirement="D-R7")
 def d_t7(t):
-    t.not_implemented()
+    # Imported here, so the other tests of this file run without PyBullet.
+    from ai.train_env import TrainEnv
+
+    params = t.load_json("params.json")
+    try:
+        maze = _load_d_t7_maze(t, params["maze_file"])
+    except ValidationError as exc:
+        t.check("maze file matches maze_file.schema.json", False, str(exc))
+        return
+    env = TrainEnv()
+    try:
+        _run_d_t7(t, env, maze, params)
+    finally:
+        env.close()
 
 
 if __name__ == "__main__":
