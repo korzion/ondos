@@ -45,6 +45,8 @@ MOVING_FIELDS = {
 FIXTURE_AMPLITUDE = 20.0
 FIXTURE_PERIOD_S = 8.0
 TSX_STARTUP_TIMEOUT_S = 15  # tsx compiles the program on first start, slow on a cold machine
+RECORDER_PROGRAM = "recorder"  # program ids, as in sys/online/<program> (IF-03)
+GAME_MANAGER_PROGRAM = "game_manager"
 
 
 def clear_retained(t, topic: str) -> None:
@@ -62,7 +64,7 @@ def clear_retained(t, topic: str) -> None:
 
 def start_recorder(t, recording_folder: Path) -> subprocess.Popen:
     """Start Recorder against the test broker and wait until it reports online."""
-    process = start_ts_program(t, "recorder", MODULE_DIR / "recorder.ts", recording_folder)
+    process = start_ts_program(t, RECORDER_PROGRAM, MODULE_DIR / "recorder.ts", recording_folder)
     time.sleep(0.5)
     return process
 
@@ -154,6 +156,16 @@ def stop_program(process: subprocess.Popen) -> str:
         kill_process_tree(process)
         output, _ = process.communicate(timeout=3)
     return output or ""
+
+
+def report_log_on_failure(t, program: str, output: str) -> None:
+    """On a failed test, write the program's output to the temp folder and print only its path:
+    the FAIL lines already say what differs, and a long log would hide them."""
+    if all(check.ok for check in t.checks):
+        return
+    log_path = Path(tempfile.gettempdir()) / f"ondos-{t.test_id}-{program}.log"
+    log_path.write_text(output, encoding="utf-8")
+    print(f"{program} log: {log_path}")
 
 
 def wait_for_file(path: Path, timeout_s: float = 3) -> bool:
@@ -467,9 +479,7 @@ def e_t7(t):
         finally:
             if app_connected:
                 app.close()
-            output = stop_program(process)
-            if any(not check.ok for check in t.checks):
-                print(output, end="")
+            report_log_on_failure(t, RECORDER_PROGRAM, stop_program(process))
 
 
 @suite.test("E-T8", "No replay in the recording", requirement="E-R5")
@@ -516,9 +526,7 @@ def e_t8(t):
             t.check("live messages remain recorded", len(live_platform_rows) >= 2,
                     f"recorded {len(live_platform_rows)} live platform rows")
         finally:
-            output = stop_program(process)
-            if any(not check.ok for check in t.checks):
-                print(output, end="")
+            report_log_on_failure(t, RECORDER_PROGRAM, stop_program(process))
 
 
 @suite.test("E-T9", "Camera and 3D", requirement="E-R6")
@@ -702,7 +710,7 @@ def e_t10(t):
     world.start()
     app.connect()
     game_manager_output = tempfile.TemporaryFile(mode="w+", encoding="utf-8")
-    process = start_ts_program(t, "game_manager", GAME_MANAGER_SCRIPT, MODULE_DIR.parent, game_manager_output)
+    process = start_ts_program(t, GAME_MANAGER_PROGRAM, GAME_MANAGER_SCRIPT, MODULE_DIR.parent, game_manager_output)
     try:
         run = GameRun(world, app, states, params)
         if not t.check("GameManager reaches ready with the maze",
@@ -716,8 +724,7 @@ def e_t10(t):
         world.close()
         clear_game_topics(t)
         game_manager_output.seek(0)
-        if any(not check.ok for check in t.checks):
-            print(game_manager_output.read(), end="")
+        report_log_on_failure(t, GAME_MANAGER_PROGRAM, game_manager_output.read())
         game_manager_output.close()
 
 
