@@ -6,6 +6,7 @@
 Inputs are in fixtures/<TEST-ID>/. Each test prints PASS or FAIL for every check;
 see shared/testing/runner.py for the helpers (check, load_json, play_fixture, observe, checklist).
 """
+import dataclasses
 import json
 import math
 import os
@@ -22,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root, for `
 from shared import topics as T  # noqa: E402
 from shared.bus import Bus  # noqa: E402
 from shared.interfaces import ValidationError, validate, validate_file  # noqa: E402
+from shared.mazes import MazeGrid, plan_route  # noqa: E402
 from shared.testing import TestSuite  # noqa: E402
 from shared.tools.replay import Replayer  # noqa: E402
 
@@ -41,7 +43,7 @@ MOVING_FIELDS = {
 }
 FIXTURE_AMPLITUDE = 20.0
 FIXTURE_PERIOD_S = 8.0
-RECORDER_STARTUP_TIMEOUT_S = 15  # tsx compiles recorder.ts on first start, slow on a cold machine
+NODE_STARTUP_TIMEOUT_S = 15  # tsx compiles the .ts program on first start, slow on a cold machine
 
 
 def clear_retained(t, topic: str) -> None:
@@ -59,29 +61,39 @@ def clear_retained(t, topic: str) -> None:
 
 def start_recorder(t, recording_folder: Path) -> subprocess.Popen:
     """Start Recorder against the test broker and wait until it reports online."""
+    return start_node_program(t, "recorder", MODULE_DIR / "recorder.ts", recording_folder)
+
+
+def start_game_manager(t) -> subprocess.Popen:
+    """Start GameManager against the test broker and wait until it reports online."""
+    return start_node_program(t, "game_manager", MODULE_DIR / "game-manager" / "main.ts", MODULE_DIR)
+
+
+def start_node_program(t, program: str, script: Path, cwd: Path) -> subprocess.Popen:
+    """Start one of E's background programs with tsx and wait until sys/online/<program> is true."""
     t.require_broker()
-    # A retained `true` left by an earlier run would make the wait below return before this Recorder is online.
-    clear_retained(t, T.sys_online("recorder"))
+    # A retained `true` left by an earlier run would make the wait below return before this program is online.
+    clear_retained(t, T.sys_online(program))
     process = subprocess.Popen(
         ["node", str(MODULE_DIR.parent / "node_modules" / "tsx" / "dist" / "cli.mjs"),
-         str(MODULE_DIR / "recorder.ts"), f"mqtt://{t.host}:{t.port}"],
-        cwd=recording_folder,
+         str(script), f"mqtt://{t.host}:{t.port}"],
+        cwd=cwd,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
-        # Own process group, so stop_recorder() reaches the node child that tsx starts.
+        # Own process group, so stop_node_program() reaches the node child that tsx starts.
         creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
         start_new_session=os.name != "nt",
     )
-    online = wait_for_online(t, "recorder", process, RECORDER_STARTUP_TIMEOUT_S)
+    online = wait_for_online(t, program, process, NODE_STARTUP_TIMEOUT_S)
     if online is True:
         time.sleep(0.5)
         return process
     if online is None:
         output = process.stdout.read() if process.stdout else ""
-        raise AssertionError(f"Recorder exited during startup: {output}")
-    output = stop_recorder(process)
-    raise AssertionError(f"Recorder did not come online: {output}")
+        raise AssertionError(f"{program} exited during startup: {output}")
+    output = stop_node_program(process)
+    raise AssertionError(f"{program} did not come online: {output}")
 
 
 def wait_for_online(t, program: str, process: subprocess.Popen, timeout_s: float) -> bool | None:
@@ -122,7 +134,7 @@ def fixture_game_ids(t, name: str) -> list[str]:
 
 
 def kill_process_tree(process: subprocess.Popen) -> None:
-    """Kill the tsx launcher and the node child it runs recorder.ts in."""
+    """Kill the tsx launcher and the node child it runs the program in."""
     if os.name == "nt":
         # process.kill() would end only the launcher; /T also ends the child holding the MQTT connection.
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)],
@@ -131,8 +143,9 @@ def kill_process_tree(process: subprocess.Popen) -> None:
         os.killpg(process.pid, signal.SIGKILL)
 
 
-def stop_recorder(process: subprocess.Popen) -> str:
-    """Stop Recorder without leaving its MQTT client running after a test."""
+def stop_node_program(process: subprocess.Popen) -> str:
+    """Stop a program from start_node_program() without leaving its MQTT client running after a test.
+    Returns what it printed."""
     if process.poll() is None:
         if os.name == "nt":
             process.send_signal(signal.CTRL_BREAK_EVENT)
@@ -267,9 +280,286 @@ def e_t1(t):
         check_plot_draws(t, topic, draws, start_s, params)
 
 
+# E-T2: the "Allowed in" column of the IF-07 cs/command table, for every command with a button on the Start tab or in
+# the top bar. Typed in from the design document, not taken from the app, so the app is not checked against itself.
+# The replay commands have their own controls and are not part of E-T2.
+IF07_ALLOWED_IN = {
+    "start": ("ready",),
+    "pause": ("playing",),
+    "resume": ("paused",),
+    "stop": ("playing", "paused"),
+    "new_game": ("finished",),
+    "set_mode": ("setup", "ready"),
+    "e_stop": T.STATE_VALUES,  # "any"; IF-07: E-stop is always enabled
+    "clear_e_stop": ("e_stop",),
+    "read_maze": ("setup", "ready", "paused"),
+    "calibrate_camera": ("setup", "ready"),
+    "calibrate_glove": ("setup", "ready", "paused"),
+}
+NO_GAME_MANAGER_ENABLED = {"e_stop"}  # E.8 "GameManager stops": game buttons disabled, E-stop stays enabled
+UI_LOG_ENV = "ONDOS_UI_LOG"  # src/common/uiLog.ts
+UI_LOG_PANELS = ("start_tab", "top_bar")  # every part of the window that logs its buttons
+STEP_CHECK_MARGIN_S = 0.1  # the buttons of a step are read this long before the next step starts
+LOG_POLL_INTERVAL_S = 0.1  # how often the UI log is read again while waiting for a change
+STEP_ACTIONS = ("play", "command", "set", "reset", "stop_stream", "start_stream")  # fixtures/E-T2/README.md
+COMMAND_ARGS = ("mode", "file", "speed")  # the other cs/command fields (IF-07); a command step may give them
+
+
+def maze_from_message(msg: dict) -> MazeGrid:
+    """vision/maze as a MazeGrid, so the shared route function can plan on it (IF-04)."""
+    fields = {field.name: msg[field.name] for field in dataclasses.fields(MazeGrid)}
+    fields["walls"] = tuple(tuple(row) for row in msg["walls"])
+    fields["start_cell"] = None if msg["start_cell"] is None else (msg["start_cell"]["row"], msg["start_cell"]["col"])
+    fields["exit_cell"] = (msg["exit_cell"]["row"], msg["exit_cell"]["col"])
+    return MazeGrid(**fields)
+
+
+def e_t2_maze_fields(t, maze_file: str) -> dict[str, dict]:
+    """The stream fields that depend on the maze: the ball lies in the centre of the start cell, and the route is the
+    one the shared route function gives for it, so an edited maze needs no other change."""
+    messages = {line["topic"]: line["msg"] for line in t.load_jsonl(maze_file)}
+    maze = maze_from_message(messages[T.VISION_MAZE])
+    if maze.start_cell is None:
+        raise ValueError(f"{maze_file}: the maze needs a start_cell, the ball is placed there")
+    x_mm, y_mm = maze.cell_centre_mm(*maze.start_cell)
+    route = plan_route(maze, messages[T.PLAN_DISTANCE_MAP]["steps"], x_mm, y_mm)
+    ball_cell = None if route.ball_cell is None else {"row": route.ball_cell[0], "col": route.ball_cell[1]}
+    return {
+        T.VISION_BALL: {"x_mm": x_mm, "y_mm": y_mm, "meas_x_mm": x_mm, "meas_y_mm": y_mm},
+        T.PLAN_ROUTE: {"maze_id": maze.maze_id, "status": route.status, "ball_cell": ball_cell,
+                       "target_points_mm": [list(point) for point in route.target_points_mm],
+                       "distance_to_exit_cells": route.distance_to_exit_cells},
+        T.VISION_EDIT_STATE: {"maze_id": maze.maze_id},
+    }
+
+
+def e_t2_streams(t) -> dict[str, dict]:
+    """The streams of telemetry.json, by topic, with the maze fields filled in from maze.jsonl."""
+    maze_fields = e_t2_maze_fields(t, "maze.jsonl")
+    streams = {}
+    for stream in t.load_json("telemetry.json")["streams"]:
+        msg = {**stream["msg"], **maze_fields.get(stream["topic"], {})}
+        streams[stream["topic"]] = {"rate_hz": stream["rate_hz"], "msg": msg}
+    return streams
+
+
+def stream_lines(streams: dict[str, dict], current: dict[str, dict], running: set[str],
+                 start_s: float, end_s: float) -> list[dict]:
+    """The messages of every running stream from start_s to end_s, each stream at its own rate."""
+    lines = []
+    for topic in running:
+        rate_hz = streams[topic]["rate_hz"]
+        # Message n of a stream is sent at n / rate_hz, so the streams keep their rate across step boundaries.
+        for n in range(math.ceil(start_s * rate_hz), math.ceil(end_s * rate_hz)):
+            lines.append({"t_s": n / rate_hz, "topic": topic, "msg": current[topic]})
+    return lines
+
+
+def run_step(t, step: dict, at_s: float, streams: dict[str, dict], current: dict[str, dict],
+             running: set[str]) -> list[dict]:
+    """Applies one step of steps.json at at_s: changes the streams it names, and returns the messages it sends."""
+    actions = [key for key in step if key in STEP_ACTIONS]
+    extra = [key for key in step if key not in STEP_ACTIONS and not (key in COMMAND_ARGS and "command" in step)]
+    if len(actions) != 1 or extra:
+        raise ValueError(f"steps.json: a step has exactly one of {', '.join(STEP_ACTIONS)}, got {step}")
+    action, value = actions[0], step[actions[0]]
+    if action == "play":
+        return [{**line, "t_s": at_s + line["t_s"]} for line in t.load_jsonl(value)]
+    if action == "command":
+        msg = {"cmd": value, **{arg: step.get(arg) for arg in COMMAND_ARGS}}
+        return [{"t_s": at_s, "topic": T.CS_COMMAND, "msg": msg}]
+    for topic in (value if action == "set" else [value]):
+        if topic not in streams:
+            raise ValueError(f"steps.json: {step} names {topic}, which is not a stream in telemetry.json")
+    if action == "set":
+        for topic, fields in value.items():
+            current[topic] = {**current[topic], **fields}
+    elif action == "reset":
+        current[value] = streams[value]["msg"]
+    elif action == "stop_stream":
+        running.discard(value)
+    elif action == "start_stream":
+        running.add(value)
+    else:
+        raise ValueError(f"steps.json: unknown step {step}")
+    return []
+
+
+def e_t2_timeline(t, streams: dict[str, dict], steps: list[dict], step_s: float) -> tuple[list[dict], list[dict]]:
+    """The fixture lines of the whole run, and one interval per step (the time before the first step is interval 0).
+    An interval says when it starts and ends on the fixture clock and whether the route was valid during it."""
+    current = {topic: stream["msg"] for topic, stream in streams.items()}
+    running = set(streams)
+    lines, intervals = [], []
+    for i in range(len(steps) + 1):
+        start_s, end_s = i * step_s, (i + 1) * step_s
+        if i > 0:
+            lines += run_step(t, steps[i - 1], start_s, streams, current, running)
+        lines += stream_lines(streams, current, running, start_s, end_s)
+        # ASSUMPTION: the design document gives the app no age limit for plan/route (only GameManager's 300 ms,
+        # IF-04), so Resume follows only the status of the last route the app got, also when the route stream
+        # stops (rule 9, recorded in #89).
+        is_route_valid = current.get(T.PLAN_ROUTE, {}).get("status") == "valid"
+        intervals.append({"start_s": start_s, "end_s": end_s, "is_route_valid": is_route_valid})
+    return sorted(lines, key=lambda line: line["t_s"]), intervals
+
+
+def invalid_fixture_messages(lines: list[dict]) -> list[str]:
+    """Every distinct message of the run checked against its topic schema, so a bad edit is reported before playing."""
+    problems, seen = [], set()
+    for line in lines:
+        key = (line["topic"], json.dumps(line["msg"], sort_keys=True))
+        if key in seen:
+            continue
+        seen.add(key)
+        envelope = {"timestamp_s": time.time(), "seq": 0, "version": 1, "writer": T.topic_info(line["topic"])["writer"]}
+        try:
+            validate(line["topic"], {**envelope, **line["msg"]})
+        except ValidationError as error:
+            problems.append(str(error))
+    return problems
+
+
+def play_and_watch(t, lines: list[dict], duration_s: float, patterns: list[str]) -> tuple[float, list]:
+    """Play the fixture lines while recording the messages on patterns.
+    Returns the wall-clock time of fixture time 0 and the messages received (topic, msg, wall-clock time)."""
+    from shared.tools.replay import play_fixture  # needs paho, so not imported for `--list`
+
+    started_s = []
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "input.jsonl"
+        path.write_text("\n".join(json.dumps(line) for line in lines), encoding="utf-8")
+        player = threading.Thread(target=play_fixture, args=(path, t.host, t.port), daemon=True)
+
+        def start() -> None:
+            started_s.append(time.time())
+            player.start()
+
+        received = t.observe(patterns, duration_s, start=start)
+        player.join()
+    return started_s[0], received
+
+
+def state_at(states: list[tuple[float, str]], moment_s: float) -> tuple[str | None, float | None]:
+    """The game state at moment_s and the wall-clock time it began, from the game/state messages received."""
+    state, since_s = None, None
+    for received_s, next_state in states:
+        if received_s > moment_s:
+            break
+        if next_state != state:
+            state, since_s = next_state, received_s
+    return state, since_s
+
+
+def enabled_at(log: list[dict], moment_s: float) -> set[str] | None:
+    """The commands whose button the app showed enabled at moment_s: the latest UI log line of every panel together.
+    None while some panel has not logged yet."""
+    latest = {}
+    for line in log:
+        if line.get("kind") == "buttons" and line["t_s"] <= moment_s:
+            latest[line["panel"]] = line["enabled"]
+    if any(panel not in latest for panel in UI_LOG_PANELS):
+        return None
+    return set().union(*latest.values())
+
+
+def expected_buttons(state: str, is_route_valid: bool) -> set[str]:
+    enabled = {command for command, states in IF07_ALLOWED_IN.items() if state in states}
+    if not is_route_valid:
+        enabled.discard("resume")  # section 5.3: resume needs a valid route (see the ASSUMPTION in e_t2_timeline)
+    return enabled
+
+
+def check_buttons(t, name: str, expected: set[str], actual: set[str] | None) -> bool:
+    if actual is None:
+        return t.check(name, False, "the UI log has no line yet from " + " and ".join(UI_LOG_PANELS))
+    missing, extra = sorted(expected - actual), sorted(actual - expected)
+    problems = ([f"should be enabled: {', '.join(missing)}"] if missing else []) \
+        + ([f"should be disabled: {', '.join(extra)}"] if extra else [])
+    return t.check(name, not problems, "; ".join(problems) or ", ".join(sorted(actual)))
+
+
+def check_step(t, label: str, moment_s: float, is_route_valid: bool, states: list[tuple[float, str]],
+               log: list[dict], settle_s: float) -> str | None:
+    """The buttons at the end of one step against the IF-07 table for the state GameManager is in. Returns that state."""
+    state, since_s = state_at(states, moment_s)
+    if state is None:
+        t.check(f"{label}: game/state received", False)
+        return None
+    name = f"{label}: buttons in {state}"
+    if moment_s - since_s < settle_s:
+        t.check(name, False, f"state began {(moment_s - since_s) * MS_PER_S:.0f} ms before the check, "
+                             f"less than ui_settle_ms; make step_s longer")
+        return state
+    check_buttons(t, name, expected_buttons(state, is_route_valid), enabled_at(log, moment_s))
+    return state
+
+
+def step_label(steps: list[dict], i: int) -> str:
+    return "before the first step" if i == 0 else f"step {i} {json.dumps(steps[i - 1])}"
+
+
+def check_no_game_manager(t, log_path: Path, wait_s: float) -> None:
+    """Called right after GameManager stopped: once game/state is missing, only E-stop may be enabled (E.8).
+    The app notices a missing GameManager on a timer, so the test waits up to wait_s for the buttons to change.
+    How fast the warning comes is E-T6's check, not this one."""
+    deadline_s = time.time() + wait_s
+    while True:
+        enabled = enabled_at(read_test_log(log_path, UI_LOG_ENV), time.time())
+        if enabled == NO_GAME_MANAGER_ENABLED or time.time() >= deadline_s:
+            break
+        time.sleep(LOG_POLL_INTERVAL_S)
+    check_buttons(t, "no GameManager: buttons", NO_GAME_MANAGER_ENABLED, enabled)
+
+
 @suite.test("E-T2", "Button states", requirement="E-R2")
 def e_t2(t):
-    t.not_implemented()
+    params = t.load_json("params.json")
+    log_path = MODULE_DIR / params["ui_log_path"]
+    t.checklist([f"App started with {UI_LOG_ENV}={log_path}; GameManager and the fixture publisher are not running"])
+    if not all(c.ok for c in t.checks):
+        return
+    t.require_broker()
+    steps = t.load_json("steps.json")["steps"]
+    try:
+        lines, intervals = e_t2_timeline(t, e_t2_streams(t), steps, params["step_s"])
+    except ValueError as error:
+        # A wrong step or maze in an edited fixture: say what is wrong instead of a traceback.
+        t.check("the fixture files can be used", False, str(error))
+        return
+    problems = invalid_fixture_messages(lines)
+    if not t.check("every fixture message matches its topic schema", not problems, "; ".join(problems)):
+        return
+    # A retained game/state would make GameManager restore an old game (section 5.4); an old maze would skip setup.
+    for topic in (T.GAME_STATE, T.VISION_MAZE, T.PLAN_DISTANCE_MAP):
+        clear_retained(t, topic)
+    process = start_game_manager(t)
+    output = ""
+    try:
+        start_s, received = play_and_watch(t, lines, intervals[-1]["end_s"], [T.GAME_STATE])
+        states = [(received_s, msg["state"]) for _, msg, received_s in received if isinstance(msg, dict)]
+        log = read_test_log(log_path, UI_LOG_ENV)
+        reached, e_stop_missing = set(), []
+        for i, interval in enumerate(intervals):
+            moment_s = start_s + interval["end_s"] - STEP_CHECK_MARGIN_S
+            state = check_step(t, step_label(steps, i), moment_s, interval["is_route_valid"], states, log,
+                               params["ui_settle_ms"] / MS_PER_S)
+            reached.add(state)
+            if "e_stop" not in (enabled_at(log, moment_s) or set()):
+                e_stop_missing.append(step_label(steps, i))
+        not_reached = [state for state in T.STATE_VALUES if state not in reached]
+        t.check("every game state was reached", not not_reached, f"not reached: {', '.join(not_reached)}")
+        t.check("E-stop enabled at every step", not e_stop_missing, f"disabled: {'; '.join(e_stop_missing)}")
+        output = stop_node_program(process)
+        check_no_game_manager(t, log_path, params["no_game_manager_wait_s"])
+    finally:
+        if process.poll() is None:
+            output = stop_node_program(process)
+        if any(not check.ok for check in t.checks):
+            print(output, end="")
+        # The next app that starts would show this run's game and maze as if they were live.
+        for topic in (T.GAME_STATE, T.VISION_MAZE, T.PLAN_DISTANCE_MAP):
+            clear_retained(t, topic)
 
 
 @suite.test("E-T3", "Commands", requirement="E-R2")
@@ -457,7 +747,7 @@ def e_t7(t):
         finally:
             if app_connected:
                 app.close()
-            output = stop_recorder(process)
+            output = stop_node_program(process)
             if any(not check.ok for check in t.checks):
                 print(output, end="")
 
@@ -506,7 +796,7 @@ def e_t8(t):
             t.check("live messages remain recorded", len(live_platform_rows) >= 2,
                     f"recorded {len(live_platform_rows)} live platform rows")
         finally:
-            output = stop_recorder(process)
+            output = stop_node_program(process)
             if any(not check.ok for check in t.checks):
                 print(output, end="")
 
