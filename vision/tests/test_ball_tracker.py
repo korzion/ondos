@@ -23,7 +23,7 @@ RED_BALL_HSV = {"hue below 179": (176, 200, 150), "hue past 0": (3, 200, 150)}
 OTHER_COLOURS_HSV = {"hue below": (0, 200, 150), "hue above": (40, 200, 150),
                      "saturation below": (15, 120, 150), "saturation above": (15, 255, 150),
                      "value below": (15, 200, 70), "value above": (15, 200, 230)}
-BALL_DIAMETER_MM = 12.0  # the default of ball_diameter_mm
+BALL_DIAMETER_MM = 12.7  # the default of ball_diameter_mm
 SUBPIXEL_SHIFT = 4  # the disc is drawn with 1/16 pixel steps, so its centre is not rounded to a pixel
 T_S = 10.0
 FRAME_PERIOD_S = 1.0 / 30.0
@@ -148,12 +148,22 @@ def test_default_thresholds_find_a_red_ball_on_both_ends_of_the_hue_range(config
     assert (state.meas_x_mm, state.meas_y_mm) == pytest.approx((30.0, -20.0), abs=POSITION_TOLERANCE_MM)
 
 
-def test_ball_diameter_is_read_once_at_the_start(config):
+def test_a_changed_ball_diameter_variable_alone_keeps_the_old_size(config):
+    """C.7: ball_diameter_mm applies from the next read_maze, not at once."""
     variables, calibrator = ball_variables(), BoardCalibrator(config)
     tracker = BallTracker(variables, calibrator)
     variables.apply({"ball_diameter_mm": 3 * BALL_DIAMETER_MM})
     state = track(tracker, calibrator, scene(config, (0.0, 0.0, BALL_DIAMETER_MM)))
     assert state.meas_x_mm == pytest.approx(0.0, abs=POSITION_TOLERANCE_MM)
+
+
+def test_the_ball_diameter_of_a_new_maze_is_used(config):
+    """After set_ball_diameter_mm a ball three times smaller than the new size is no ball any more."""
+    calibrator = BoardCalibrator(config)
+    tracker = BallTracker(ball_variables(), calibrator)
+    tracker.set_ball_diameter_mm(3 * BALL_DIAMETER_MM)
+    state = track(tracker, calibrator, scene(config, (0.0, 0.0, BALL_DIAMETER_MM)))
+    assert (state.meas_x_mm, state.meas_y_mm) == (None, None)
 
 
 def test_no_measurement_while_the_markers_are_not_seen(config):
