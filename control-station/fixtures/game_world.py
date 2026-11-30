@@ -12,6 +12,7 @@ from shared.bus import Bus
 
 EDIT_STATE_PERIOD_S = 1.0  # IF-04: vision/edit_state on every change + 1 Hz
 VALID_ROUTE = "valid"
+KEEP_EXAMPLE = object()  # publish_ball_frame: keep the example message's distance_to_exit_cells
 
 HEALTHY_WORLD = {
     "maze_id": "demo",
@@ -103,15 +104,20 @@ class GameWorld:
                                                     "is_e_stop": fields["is_e_stop"], "fault": fields["fault"]})
 
     def publish_ball_frame(self, is_on_exit: bool = False, position_mm: tuple[float, float] | None = None,
-                           distance_to_exit_cells: int | None = None) -> None:
-        """One camera frame from the test (E-T11, E-T13), while is_ball_publishing is off. Without a position or a
-        distance the frame keeps the example's."""
+                           distance_to_exit_cells: int | None | object = KEEP_EXAMPLE,
+                           is_visible: bool | None = None) -> None:
+        """One camera frame from the test (E-T11, E-T13), while is_ball_publishing is off. Without a position the
+        frame keeps the example's; without a distance (KEEP_EXAMPLE) too, and None sends an unknown distance.
+        Without is_visible the world's own value is used."""
         with self._lock:
             fields = dict(self._fields)
         ball_changes = {"is_on_exit": is_on_exit}
         if position_mm is not None:
             ball_changes.update(x_mm=position_mm[0], y_mm=position_mm[1])
-        route_changes = {} if distance_to_exit_cells is None else {"distance_to_exit_cells": distance_to_exit_cells}
+        if is_visible is not None:
+            ball_changes["is_visible"] = is_visible
+        is_distance_given = distance_to_exit_cells is not KEEP_EXAMPLE
+        route_changes = {"distance_to_exit_cells": distance_to_exit_cells} if is_distance_given else {}
         self._publish_ball(fields, ball_changes, route_changes)
 
     def _publish_ball(self, fields: dict, ball_changes: dict, route_changes: dict) -> None:
