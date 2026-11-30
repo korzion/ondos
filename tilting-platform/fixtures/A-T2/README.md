@@ -1,29 +1,42 @@
-﻿# A-T2 Glove control
+# A-T2 Glove control
 
 Requirement: A-R2
 
-**Method:** Recorded GloveData for both axes injected over the serial port (test build, `MSG_INJECT_GLOVE_DATA = 40`); compare `glove/state` with `platform/state`.
+**Method:** Recorded `GloveData` for both axes injected as `InjectGloveData` (`MSG_INJECT_GLOVE_DATA = 40`) at `sample_rate_hz` while `game/state` streams `mode="glove"`, `state="playing"`; compare fixture steps, `glove/state`, and `platform/state`.
 
-**Pass if:** The plate follows the hand tilt within ±3° and never exceeds `max_tilt_deg`.
+**Pass if:** The plate follows the hand tilt within ±3° after `settle_timeout_s` and never exceeds `max_tilt_deg`.
+
+> **Hardware note:** The physical glove must be **powered off or unpaired** during A-T2 so its ESP-NOW `GloveData` does not mix with the injected packets.
 
 ## Inputs
 
-- `glove_data.json`: Sequence of recorded `GloveData` poses (`hand_tilt_x_deg`, `hand_tilt_y_deg`, `hold_s`) streamed at `sample_rate_hz` (50 Hz) while `game/state` is published in `mode="glove"`, `state="playing"`.
-  - Computes the expected plate tilt from each `glove/state` sample using `glove_gain`, `glove_deadzone_deg`, and `max_tilt_deg` from `platform/variables_spec` (falling back to the `*_fallback` values in `glove_data.json` if absent).
-  - Checks that `platform/state` follows the expected hand tilt within `±tolerance_deg` (default `±3.0°`) within `settle_timeout_s` (`1.0 s`) and at the end of each step.
-  - Checks that `applied_tilt_*` and IMU readings (`tilt_*`) never exceed `±max_tilt_deg`, and that `is_e_stop == false` and `fault == "none"`.
-  - Includes an inside-deadzone pose (`(1.2°, -1.2°)`) and an over-limit pose (`(25°, -25°)`) verifying clamping to `±max_tilt_deg`.
+- `glove_data.json`: Sequence of recorded `GloveData` poses (`hand_tilt_x_deg`, `hand_tilt_y_deg`, `hold_s`) streamed at `sample_rate_hz` (50 Hz).
+  - Synthetic `InjectGloveData` fields sent with each pose: `ax_m_s2 = 0.0`, `ay_m_s2 = 0.0`, `az_m_s2 = 9.81`, `gx_deg_s = 0.0`, `gy_deg_s = 0.0`, `gz_deg_s = 0.0`, `is_calibrated = true`.
+  - Reads `max_tilt_deg`, `glove_gain` (`>= 0`), and `glove_deadzone_deg` (`>= 0`) from `platform/variables_spec` (fails if missing).
+  - Computes expected plate tilt from the **fixture steps** using the firmware formula: `sign(hand) * max(0, |hand| - deadzone) * gain`, clamped to `±max_tilt_deg`.
+  - Verifies `glove/state` matches the fixture hand tilts (`±0.5°`), `is_connected == true`, `is_calibrated == true`, and `platform/state` reports `source == "glove"`, `mode == "glove"`, `is_laptop_connected == true`, `is_glove_connected == true` after a `0.5 s` startup grace period.
+  - Verifies every `platform/state` sample after `settle_timeout_s` (within a `50 ms` step-boundary margin) stays within `±tolerance_deg` (`±3.0°`).
+  - Verifies `applied_tilt_*` stays within `±(max_tilt_deg + 0.05°)` and IMU `tilt_*` stays within `±(max_tilt_deg + 0.5°)` (`0.5°` measurement noise margin, separate from tracking tolerance), with `is_e_stop == false` and `fault == "none"`.
+  - On exit (`finally`), publishes `game/state` with `state="setup"` so the ESP32 stops following glove data, waits `0.25 s`, then clears the retained `game/state` message.
 
 ### What can be edited
 
-You may edit any pose (`hand_tilt_x_deg`, `hand_tilt_y_deg`, `hold_s`), `tolerance_deg`, `settle_timeout_s`, `sample_rate_hz`, `max_tilt_deg_fallback`, `glove_gain_fallback`, or `glove_deadzone_deg_fallback` in `glove_data.json`, or pass another folder containing `glove_data.json` with `--input DIR`.
+You may edit any pose (`hand_tilt_x_deg`, `hand_tilt_y_deg`, `hold_s`), `tolerance_deg`, `settle_timeout_s`, or `sample_rate_hz` in `glove_data.json`, or pass another folder containing `glove_data.json` with `--input DIR`.
 
 ## Running
 
-Start a local MQTT broker and the Platform Bridge (with the ESP32 test build connected and injecting `glove_data.json`), then run:
+Start a local MQTT broker and the Platform Bridge (with the ESP32 test build connected and the physical glove off), then run:
 
 ~~~bash
 mosquitto -c shared/bus/mosquitto.conf
 python tilting-platform/run_test.py A-T2
 python tilting-platform/run_test.py A-T2 --input /path/to/custom/dir
+~~~
+
+### Offline unit tests
+
+`tilting-platform/tests/` is not run automatically by CI; run the A-T2 unit tests manually with:
+
+~~~bash
+python tilting-platform/tests/test_a_t2.py
 ~~~
