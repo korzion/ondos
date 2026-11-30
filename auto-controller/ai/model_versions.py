@@ -7,12 +7,14 @@ model is the one with the latest date and, on that date, the highest n.
 """
 from __future__ import annotations
 
+import datetime
 import re
 from pathlib import Path
 
 DEFAULT_MODELS_DIR = Path(__file__).resolve().parent / "models"
 MODEL_FILE_SUFFIX = ".zip"
 METADATA_FILE_SUFFIX = ".json"
+DATE_FORMAT = "%Y%m%d"  # the <YYYYMMDD> of a model_version
 MODEL_VERSION_PATTERN = re.compile(r"^(?P<method>ppo|bc)-(?P<date>\d{8})-(?P<number>\d+)$")
 # ai/status policy (IF-06) of each training method: PPO = reinforcement learning, BC = behaviour cloning.
 # ASSUMPTION (#64): D.5 only shows the method ppo; bc is the method name of the step 1 (imitation) models.
@@ -53,6 +55,17 @@ def newest_model_version(models_dir: Path = DEFAULT_MODELS_DIR) -> str | None:
     """The model loaded on start when no model_version is set (D.5); None if there is no model."""
     versions = list_model_versions(models_dir)
     return versions[-1] if versions else None
+
+
+def next_model_version(method: str, day: datetime.date, models_dir: Path = DEFAULT_MODELS_DIR) -> str:
+    """The name of a new model trained on day: the next n of that day, counted across both methods.
+    A model file or JSON that is there alone keeps its number, so a new model never overwrites it."""
+    if method not in POLICY_BY_METHOD:
+        raise ValueError(f"unknown training method {method!r}; known: {sorted(POLICY_BY_METHOD)}")
+    date_text = day.strftime(DATE_FORMAT)
+    matches = (MODEL_VERSION_PATTERN.match(path.stem) for path in Path(models_dir).glob("*"))
+    numbers_of_day = [int(match["number"]) for match in matches if match and match["date"] == date_text]
+    return f"{method}-{date_text}-{max(numbers_of_day, default=0) + 1}"
 
 
 def _age_key(model_version: str) -> tuple[str, int, str]:
