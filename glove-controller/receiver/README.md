@@ -14,6 +14,10 @@ pio run -t upload
 pio device monitor        # 115200 baud
 ```
 
+PlatformIO finds the port by itself when only one board is connected. With the glove connected too, give the port:
+`--port COM5` on Windows, `--port /dev/ttyUSB0` on Linux, `--port /dev/cu.usbserial-XXXX` on macOS
+(`pio device list` shows them).
+
 The board is a classic ESP32 dev board (`esp32dev`, USB-UART bridge). On start it prints its own MAC address:
 
 ```
@@ -46,9 +50,9 @@ start with `#` are skipped.
 
 | Line | Meaning |
 | --- | --- |
-| `rx,<seq>,<t_us>,<tilt_x_deg>,<tilt_y_deg>` | a `GloveData` arrived (the B-T1 script reads the first three fields; the tilt columns are for the demo) |
+| `rx,<seq>,<t_us>,<tilt_x_deg>,<tilt_y_deg>,<is_calibrated>` | a `GloveData` arrived (the B-T1 script reads the first three fields; the tilt columns are for the demo; `is_calibrated` 0/1 is for B-T4) |
 | `ok,<command>,<t_us>` | the command was done: `gameinfo_on`, `gameinfo_off`, `vibration_on`, `vibration_off`, `calibrate`, `haptic` |
-| `err,<word>` | not understood: `<word>` is the first word of the line; also `line_too_long`, `haptic_send`, `rx_queue_full` (the printing is too slow, some `rx` lines are missing), `esp_now_init` |
+| `err,<word>` | not understood: `<word>` is the first word of the line; also `line_too_long`, `haptic_send`, `rx_queue_full` (the printing is too slow, some `rx` lines are missing), `echo_send` (an `Echo` could not be sent, so B-T1 has fewer delay samples), `esp_now_init` |
 | `ready,<mac>` | the board is up |
 
 ## ASSUMPTIONS (not in the design document)

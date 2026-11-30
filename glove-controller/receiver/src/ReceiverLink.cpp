@@ -54,22 +54,25 @@ void ReceiverLink::handleRecv(const uint8_t* src_mac, const uint8_t* data, int l
   }
   espnow::GloveData packet{};
   std::memcpy(&packet, data, sizeof(packet));
-  if (shouldEcho(packet.seq)) {
-    sendEcho(packet.seq);
+  if (shouldEcho(packet.seq) && !sendEcho(packet.seq)) {
+    portENTER_CRITICAL(&mux_);
+    ++echo_send_failed_;  // no printing here: loop() reports it
+    portEXIT_CRITICAL(&mux_);
   }
   GloveDataEvent event;
   event.seq = packet.seq;
   event.t_us = t_us;
   event.tilt_x_deg = packet.hand_tilt_x_deg;
   event.tilt_y_deg = packet.hand_tilt_y_deg;
+  event.is_calibrated = packet.is_calibrated != 0;
   push(event);
 }
 
-void ReceiverLink::sendEcho(uint16_t seq) {
+bool ReceiverLink::sendEcho(uint16_t seq) {
   espnow::Echo echo{};
   echo.msg_type = espnow::MSG_ECHO;
   echo.seq = seq;
-  send(&echo, sizeof(echo));
+  return send(&echo, sizeof(echo));
 }
 
 void ReceiverLink::push(const GloveDataEvent& event) {
@@ -102,6 +105,14 @@ uint32_t ReceiverLink::takeDroppedCount() {
   dropped_ = 0;
   portEXIT_CRITICAL(&mux_);
   return dropped;
+}
+
+uint32_t ReceiverLink::takeEchoSendFailCount() {
+  portENTER_CRITICAL(&mux_);
+  const uint32_t failed = echo_send_failed_;
+  echo_send_failed_ = 0;
+  portEXIT_CRITICAL(&mux_);
+  return failed;
 }
 
 bool ReceiverLink::sendGameInfo(const espnow::GameInfo& packet) { return send(&packet, sizeof(packet)); }

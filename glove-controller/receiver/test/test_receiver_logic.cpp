@@ -211,10 +211,12 @@ void testGameInfoCalibrate() {
 // ------------------------------------------------------------------ LogFormat
 void testLogFormat() {
   char line[96];
-  formatRx(line, sizeof(line), 12, 3456789u, 1.5f, -2.25f);
-  check("rx line", std::strcmp(line, "rx,12,3456789,1.50,-2.25") == 0);
-  formatRx(line, sizeof(line), 65535, 4294967295u, 0.0f, 0.0f);
-  check("rx line with the largest numbers", std::strcmp(line, "rx,65535,4294967295,0.00,0.00") == 0);
+  formatRx(line, sizeof(line), 12, 3456789u, 1.5f, -2.25f, false);
+  check("rx line", std::strcmp(line, "rx,12,3456789,1.50,-2.25,0") == 0);
+  formatRx(line, sizeof(line), 13, 3476789u, 0.5f, 0.0f, true);
+  check("rx line, calibrated", std::strcmp(line, "rx,13,3476789,0.50,0.00,1") == 0);
+  formatRx(line, sizeof(line), 65535, 4294967295u, 0.0f, 0.0f, false);
+  check("rx line with the largest numbers", std::strcmp(line, "rx,65535,4294967295,0.00,0.00,0") == 0);
   formatAck(line, sizeof(line), "gameinfo_off", 100u);
   check("ack line", std::strcmp(line, "ok,gameinfo_off,100") == 0);
   formatError(line, sizeof(line), "foo");
@@ -223,7 +225,7 @@ void testLogFormat() {
   check("ready line", std::strcmp(line, "ready,20:50:0D:2A:11:1C") == 0);
 
   char small[8];
-  const size_t length = formatRx(small, sizeof(small), 12, 34567u, 1.0f, 2.0f);
+  const size_t length = formatRx(small, sizeof(small), 12, 34567u, 1.0f, 2.0f, false);
   check("a small buffer is cut and ends with 0", length == 7 && std::strcmp(small, "rx,12,3") == 0);
   check("no buffer", formatAck(nullptr, 0, "x", 0) == 0);
 }
