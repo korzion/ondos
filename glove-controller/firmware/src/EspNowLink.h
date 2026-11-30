@@ -7,6 +7,10 @@
 #include "ImuFilter.h"
 #include "ondos_packets.h"
 #include "ondos_pairing.h"
+#ifdef ONDOS_B_T1_LOG
+#include "Bt1Log.h"
+#include "EchoQueue.h"
+#endif
 
 namespace ondos {
 
@@ -44,6 +48,10 @@ class EspNowLink {
   espnow::GameInfo getLastGameInfo() const { return last_game_info_; }
 
  private:
+#ifdef ONDOS_B_T1_LOG
+  // Test build only (B-T1): prints the Echo lines of the callback; the tx line is printed by sendGloveData().
+  void printEchoLines();
+#endif
   static void onDataRecv(const esp_now_recv_info_t* info, const uint8_t* data, int len);
   void handleRecv(const uint8_t* src_mac, const uint8_t* data, int len);
   bool sendGloveData(const GloveImuSample& imu_sample);
@@ -78,6 +86,10 @@ class EspNowLink {
   uint32_t last_game_info_ms_ = 0;
   bool was_connected_ = false;
   bool disconnect_event_pending_ = false;
+
+#ifdef ONDOS_B_T1_LOG
+  EchoQueue echo_queue_;  // protected by mux_, like the other events of the receive callback
+#endif
 };
 
 }  // namespace ondos
