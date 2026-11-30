@@ -564,6 +564,7 @@ export class GameManager {
 
   private check_warnings(now_s: number): void {
     // IF-04 vision/ball reader table: while the ball data is missing, warnings pause.
+    // ASSUMPTION (#188): the windows start again when the ball is back, as after resume.
     if (!this.is_ball_fresh_and_visible(now_s)) return this.reset_warning_windows();
     this.check_not_moving(now_s);
     this.check_away_from_exit(now_s);
@@ -612,7 +613,8 @@ export class GameManager {
 
   /**
    * "Time and warnings are frozen" in paused: the still and away windows start again when play
-   * continues, so no warning fires right after resume.
+   * continues, so no warning fires right after resume. ASSUMPTION (#188): "frozen" is read as "start again",
+   * not as "go on from where they stopped"; the cooldown of each kind goes on.
    */
   private reset_warning_windows(): void {
     this.still_window = null;
