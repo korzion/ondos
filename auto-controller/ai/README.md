@@ -20,6 +20,8 @@ pip install -r auto-controller/ai/requirements.txt
 python -m pytest auto-controller/ai/tests                                     # unit tests of the AI part
 ```
 
+On Windows `pip` builds `pybullet` (the physics of TrainEnv) from source, which needs the C++ build tools; WSL works without them.
+
 ## Observation (`common/`, used in training and at runtime)
 
 `ObservationBuilder(scales).build(ball, tilt, previous_action, targets)` returns a dict of float32 arrays. The inputs may be plain Python or NumPy numbers and arrays. The keys are the bus field names (IF-08) and every value is divided by its scale:

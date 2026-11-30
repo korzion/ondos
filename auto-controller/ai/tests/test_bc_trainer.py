@@ -12,6 +12,7 @@ from ai.model_metadata import load_model_metadata
 from ai.model_versions import metadata_file
 
 SOURCE = {"kind": "test rows"}
+SCALES = ObservationScales()  # rows() does not divide by scales, so any scales fit its observations
 ROWS = 2000
 NEW_ROWS = 200
 SMALL_ROWS = 100
@@ -46,7 +47,7 @@ def models_dir(tmp_path):
 
 
 def test_saved_model_acts_like_the_rows_it_was_fitted_to(models_dir):
-    trainer = BCTrainer(seed=0, epochs=EPOCHS)
+    trainer = BCTrainer(SCALES, seed=0, epochs=EPOCHS)
     trainer.fit(*rows(ROWS), SOURCE)
     model_version = trainer.save(models_dir)
     controller = AIController(models_dir)
@@ -78,7 +79,7 @@ def test_same_seed_and_rows_give_the_same_model(models_dir):
     observations, actions = rows(SMALL_ROWS)
     model_actions = []
     for number in (1, 2):
-        trainer = BCTrainer(seed=4, epochs=2)
+        trainer = BCTrainer(SCALES, seed=4, epochs=2)
         trainer.fit(observations, actions, SOURCE)
         controller = AIController(models_dir / str(number))
         controller.load(trainer.save(models_dir / str(number)))
@@ -88,7 +89,7 @@ def test_same_seed_and_rows_give_the_same_model(models_dir):
 
 def test_two_rows_are_enough_one_to_train_on_and_one_to_validate(models_dir):
     observations, actions = rows(2)
-    trainer = BCTrainer(epochs=1)
+    trainer = BCTrainer(SCALES, epochs=1)
     trainer.fit(observations, actions, SOURCE)
     model_version = trainer.save(models_dir)
     training = load_model_metadata(metadata_file(models_dir, model_version), model_version).training
@@ -104,7 +105,7 @@ def test_validation_rows_are_the_last_rows_and_are_not_trained_on(models_dir):
     for row in range(SMALL_ROWS - SMALL_VALIDATION_ROWS, SMALL_ROWS):
         observations[row] = observations[-1]
         actions[row] = tuple(opposite_action)
-    trainer = BCTrainer(seed=0, epochs=EPOCHS, batch_size=SMALL_BATCH)
+    trainer = BCTrainer(SCALES, seed=0, epochs=EPOCHS, batch_size=SMALL_BATCH)
     trainer.fit(observations, actions, SOURCE)
     model_version = trainer.save(models_dir)
     controller = AIController(models_dir)
@@ -119,12 +120,18 @@ def test_validation_rows_are_the_last_rows_and_are_not_trained_on(models_dir):
 def test_fit_needs_one_action_for_each_observation_and_two_rows():
     observations, actions = rows(SMALL_ROWS)
     with pytest.raises(ValueError):
-        BCTrainer().fit(observations, actions[:-1], SOURCE)
+        BCTrainer(SCALES).fit(observations, actions[:-1], SOURCE)
     with pytest.raises(ValueError):
-        BCTrainer().fit(observations[:1], actions[:1], SOURCE)
+        BCTrainer(SCALES).fit(observations[:1], actions[:1], SOURCE)
 
 
 def test_save_before_fit_is_refused(models_dir):
     with pytest.raises(RuntimeError):
-        BCTrainer().save(models_dir)
+        BCTrainer(SCALES).save(models_dir)
     assert not models_dir.exists()
+
+
+def test_trainer_is_not_built_without_the_observation_scales():
+    """Default scales would be saved with a model whose rows were built with other scales."""
+    with pytest.raises(TypeError):
+        BCTrainer()

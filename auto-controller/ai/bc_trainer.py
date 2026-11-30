@@ -43,11 +43,11 @@ class _SpacesOnlyEnv(gymnasium.Env):
 class BCTrainer:
     """Trains the step 1 model on rows of observation and action."""
 
-    def __init__(self, observation_scales: ObservationScales | None = None, seed: int = 0,
+    def __init__(self, observation_scales: ObservationScales, seed: int = 0,
                  epochs: int = DEFAULT_EPOCHS, batch_size: int = DEFAULT_BATCH_SIZE,
                  learning_rate: float = DEFAULT_LEARNING_RATE) -> None:
         """observation_scales: the scales the observations of the rows were built with; saved with the model."""
-        self._observation_scales = observation_scales or ObservationScales()
+        self._observation_scales = observation_scales
         self._seed = seed
         self._epochs = epochs
         self._batch_size = batch_size
