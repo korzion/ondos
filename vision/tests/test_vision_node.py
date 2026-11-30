@@ -42,6 +42,7 @@ ARRIVAL_DELAY_S = 0.02  # the frames of play_clip() are this old when Vision get
 GREY = 128
 NORTH_OF_START_MM = (-20.0, 20.0)  # centre of cell {row 1, col 0} of the example maze, 2 steps from the exit
 READ_MAZE_FIELDS = {"cmd": "read_maze", "mode": None, "file": None, "speed": None}
+CALIBRATE_CAMERA_FIELDS = {"cmd": "calibrate_camera", "mode": None, "file": None, "speed": None}
 EXAMPLE_STEPS = [[3, 0], [2, 1]]  # the distance map of the example maze
 # The example maze with a wall between the exit cell {0, 1} and {1, 1}: no other cell reaches the exit.
 CLOSED_EXIT_WALLS = ((14, 15), (9, 7))
@@ -666,11 +667,32 @@ def test_status_shows_a_reprojection_error_without_any_command(tmp_path):
     assert bus.messages(T.VISION_STATUS)[-1]["reprojection_error_mm"] > 0.0
 
 
-def test_a_calibrate_camera_command_counts_as_the_calibration_at_start_up():
+class CalibrateCameraGrabber(FakeGrabber):
+    """A clip with the calibrator seeing 3 markers, then (after calibrate_camera arrived) all 4."""
+
+    def __init__(self, calibrator: CountingCalibrator, command_before_frame: int, all_markers_from_frame: int) -> None:
+        super().__init__(clip_frame_count=all_markers_from_frame + 10, arrival_delay_s=ARRIVAL_DELAY_S)
+        self.node: VisionNode | None = None
+        self._calibrator = calibrator
+        self._command_before_frame = command_before_frame
+        self._all_markers_from_frame = all_markers_from_frame
+        self._next_frame_index = 0
+
+    def read(self):
+        if self._next_frame_index == self._command_before_frame:
+            self.node.on_command(with_envelope(T.CS_COMMAND, CALIBRATE_CAMERA_FIELDS, writer="cs_app"))
+        if self._next_frame_index == self._all_markers_from_frame:
+            self._calibrator.markers_found = 4
+        self._next_frame_index += 1
+        return super().read()
+
+
+def test_a_calibrate_camera_command_counts_as_the_calibration_at_start_up(tmp_path):
+    """The command calibrates on the frame it finds; when the 4 markers show up later, start-up does not repeat it."""
     calibrator = CountingCalibrator()
-    node = VisionNode(ball_variables(), FakeGrabber(), FakeBus(), calibrator)
-    frame = np.zeros((48, 64, 3), dtype=np.uint8)
-    node._last_frame = frame
-    node._handle_calibrate_camera()
-    node._calibrate_at_start_up(frame)
+    calibrator.markers_found = 3
+    grabber = CalibrateCameraGrabber(calibrator, command_before_frame=3, all_markers_from_frame=8)
+    node = VisionNode(ball_variables(), grabber, FakeBus(), calibrator, clip_dir=tmp_path)
+    grabber.node = node
+    node.run()
     assert calibrator.calibrate_calls == 1

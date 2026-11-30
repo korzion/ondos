@@ -58,6 +58,7 @@ A clip folder (record mode, `--clip`) holds `video.avi` and `arrival_times.csv` 
 
 **In VisionNode:**
 - `read_maze` starts the scan path. It runs on the next frames, right after the calibration.
+- **Start-up calibration:** on the first frame with all 4 markers VisionNode runs `calibrate()` once by itself (IF-04); a failed try is repeated at least 1 s later. It assumes **a flat plate**: since #177 it also sets the flat reference of `plate_tilt_deg`, so a tilted plate at start-up shifts every later level check. Run `calibrate_camera` again after a camera change: a new `camera_index` keeps the old calibration, because the start-up one runs only once.
 - **Valid scan:** VisionNode publishes `vision/maze` and `plan/distance_map` (both retained, with the same `maze_id`). PathPlanner and BallTracker then use the new maze and its `ball_diameter_mm`.
 - **Failed scan:** nothing is published and no route is given until the next valid scan.
 - `vision/status.maze_match` is the `maze_id` of the matched file, else `none`.
