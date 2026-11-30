@@ -1,13 +1,17 @@
-from math import isfinite
+import threading
+import time
+import serial
+import logging
 
+from math import isfinite
 from shared.protocol.packets import pack, unpack
 from shared.protocol.framing import frame, FrameReader
 from shared.bus import Bus, now_s
 from shared import topics
 from .mqtt_handler import MQTTHandler
-import threading
-import serial
 from .variables import VARIABLES_range, fits_type
+
+log = logging.getLogger("ondos.bridge")
 
 class PlatformBridge:
     """A.5 PlatformBridge: start(), handleSerialMessage(), handleMQTTMessage()."""
@@ -18,6 +22,8 @@ class PlatformBridge:
         self.game_state = None
         self.frame_reader = FrameReader()
         self.write_lock = threading.Lock()
+        self.running = False
+        self.serial_thread = None
         self.platform_variables = {}
         self.glove_variables = {}
 
@@ -36,7 +42,15 @@ class PlatformBridge:
         self.mqtt_handler.publish_variables_spec("platform", self.platform_variables)
         self.mqtt_handler.publish_variables_spec("glove", self.glove_variables)
 
-    def stop(self) -> None: ...
+        self.running = True
+        self.serial_thread = threading.Thread(target=self._read_loop, daemon=True)
+        self.serial_thread.start()
+
+    def stop(self) -> None:
+        self.running = False
+        if self.serial_thread is not None:
+            self.serial_thread.join(timeout=1.0)
+        self.serial_port.close()
 
     # ---- ESP32 -> bus
     def handle_serial_message(self, payload: bytes) -> None:
@@ -147,3 +161,17 @@ class PlatformBridge:
         """pack + frame + write, under a lock."""
         with self.write_lock:
             self.serial_port.write(frame(pack("serial", name, fields)))
+
+    def _read_loop(self) -> None:
+        """Read from the serial port, feed the frame reader, and handle complete frames."""
+        while self.running:
+            try:
+                data = self.serial_port.read(self.serial_port.in_waiting or 1)
+            except serial.SerialException:
+                log.warning("serial read failed")
+                time.sleep(0.1)
+                continue
+
+            # FrameReader yields only complete, CRC-checked payloads
+            for payload in self.frame_reader.feed(data):
+                self.handle_serial_message(payload)
