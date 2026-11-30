@@ -20,14 +20,15 @@ The files here are a **synthetic example** (60 s, 50 Hz, 0.7 % loss, delays of 3
 ## Taking the real capture
 
 1. Put the glove and the receiver 1 m apart. Flash the glove with `esp32-c3-bt1`, the receiver with its normal firmware (`glove-controller/receiver`). `pip install pyserial` once.
-2. Start the receiver log first, then the glove log (the seq of the glove starts at 0 after a reset, so reset the glove after both logs run):
+2. Reset the glove (RST button) **first**. The seq of the glove starts at 0 after a reset, so a log that holds packets from before the reset mixes two runs: the old arrivals count as received and the loss looks smaller.
+3. Start the receiver log, then, within 5 s, the glove log (the capture port is opened with DTR and RTS off, so it does not reset the glove). The glove log ends first, the receiver log after it:
 
 ```
 python tools/capture_serial.py RECEIVER_PORT fixtures/B-T1/receiver.log --seconds 75
-python tools/capture_serial.py GLOVE_PORT fixtures/B-T1/glove.log --seconds 70
+python tools/capture_serial.py GLOVE_PORT fixtures/B-T1/glove.log --seconds 65
 ```
 
-3. Reset the glove (RST button), wait 60 s, then let the logs end (or stop the glove log first with Ctrl+C).
+   Do not press RST while the logs run. If a seq arrives twice in `receiver.log` the test fails (`no seq arrives twice`): take the capture again.
 4. `python run_test.py B-T1`.
 
 ## What the instructor can edit
@@ -41,6 +42,7 @@ python tools/capture_serial.py GLOVE_PORT fixtures/B-T1/glove.log --seconds 70
 
 - **Rate:** arrivals of different seqs in `receiver.log`, divided by the time from the first to the last (receiver clock).
 - **Loss:** seqs with a `tx` or `txfail` line in `glove.log` that have no `rx` line in `receiver.log`.
+- **Duplicates:** a seq that has more than one `rx` line is counted; more than 0 fails the test, because it means two runs are in one capture.
 - **Delay:** for every `echo`, (its `t_us` − the `tx` time of the same seq) / 2, all on the glove clock; the 95th percentile is the nearest rank.
 - The clocks wrap after 71.6 minutes; times are compared as differences modulo 2³².
 - Assumptions (ASSUMPTION #41) are at the top of the module and next to the constants in `run_test.py`.
