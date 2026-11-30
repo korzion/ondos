@@ -1,0 +1,11 @@
+{
+  "maze_file": "maze.json",
+  "distances_mm": [
+    0.0,
+    3.5,
+    7.0
+  ],
+  "outside_mm": 5.0,
+  "directions": 8,
+  "roll_step_mm": 1.0
+}
