@@ -1,5 +1,7 @@
-// Renderer side of the UI log (tests E-T2 and E-T3). Does nothing unless the main process switched it on.
-import { UI_LOG_PREFIX, UI_LOG_QUERY_FLAG, type ButtonPanel, type UiLogLine } from "../common/uiLog";
+// Renderer side of the UI log (tests E-T2, E-T3 and E-T5). Does nothing unless the main process switched it on.
+import {
+  UI_LOG_PREFIX, UI_LOG_QUERY_FLAG, type ButtonPanel, type UiLogLine, type VariableBuiltLogLine, type VariableValueLogLine,
+} from "../common/uiLog";
 
 const MS_PER_S = 1000;
 
@@ -21,6 +23,36 @@ export function log_buttons(panel: ButtonPanel, enabled: string[]): void {
 export function log_click(command: string): void {
   if (!is_ui_log_on) return;
   write_line({ t_s: now_s(), kind: "click", command });
+}
+
+// Called by VariablesTab each time it builds a row, or builds it again for a changed spec.
+export function log_variable_built(line: Omit<VariableBuiltLogLine, "t_s" | "kind">): void {
+  if (!is_ui_log_on) return;
+  last_variable_value.delete(`${line.key}/${line.name}`); // the new row's value is logged again
+  write_line({ t_s: now_s(), kind: "variable_built", ...line });
+}
+
+// Called by VariablesTab when it removes a row.
+export function log_variable_removed(key: string, name: string): void {
+  if (!is_ui_log_on) return;
+  last_variable_value.delete(`${key}/${name}`);
+  write_line({ t_s: now_s(), kind: "variable_removed", key, name });
+}
+
+// Each variable's last logged value line, so the app showing the same value again writes no line.
+const last_variable_value = new Map<string, { by: string; value: VariableValueLogLine["value"] }>();
+
+// Called by VariablesTab when the person changes a control ("user") and when the app shows a value ("app").
+// The app shows every variable again on each spec message; that is logged only when the value changed. Every change
+// by the person is logged.
+export function log_variable_value(key: string, name: string, by: VariableValueLogLine["by"],
+                                   value: VariableValueLogLine["value"]): void {
+  if (!is_ui_log_on) return;
+  const id = `${key}/${name}`;
+  const last = last_variable_value.get(id);
+  if (by === "app" && last !== undefined && last.by === "app" && last.value === value) return;
+  last_variable_value.set(id, { by, value });
+  write_line({ t_s: now_s(), kind: "variable_value", key, name, by, value });
 }
 
 // Date.now() is on the same wall clock as Python's time.time() in the test.

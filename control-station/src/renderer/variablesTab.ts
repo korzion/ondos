@@ -2,6 +2,7 @@ import { Tab } from "./tab";
 import { BusClient } from "./busClient";
 import { CONFIG_KEY_VALUES, ConfigKey, VARIABLES, csVariables, variablesSpec } from "@shared/topics";
 import { Message } from "@shared/bus/bus";
+import { log_variable_built, log_variable_removed, log_variable_value } from "./uiLog";
 import "./variablesTab.css";
 
 type ControlKind = "switch" | "choice" | "slider" | "number" | "text";
@@ -284,6 +285,7 @@ export class VariablesTab extends Tab {
         this.key_elements.get(key)!.delete(name);
         this.specs.get(key)!.delete(name);
         this.user_values.get(key)!.delete(name);
+        log_variable_removed(key, name); // test E-T5
     }
 
     // Drops everything kept for a control that was rebuilt or removed.
@@ -302,6 +304,34 @@ export class VariablesTab extends Tab {
 
         const readout = this.slider_readouts.get(control);
         if (readout) readout.textContent = control.value;
+        this.log_value(control, "app"); // test E-T5
+    }
+
+    // Test E-T5: the value the control shows now, as the person sees it (a choice as its option text).
+    private log_value(control: ControlElement, by: "user" | "app"): void {
+        let value: VariableValue;
+        if (control instanceof HTMLSelectElement) value = control.selectedOptions[0]?.textContent ?? "";
+        else if (control.type === "checkbox") value = control.checked;
+        else if (control.type === "range" || control.type === "number") value = control.valueAsNumber;
+        else value = control.value;
+        log_variable_value(control.dataset.key!, control.dataset.name!, by, value);
+    }
+
+    // Test E-T5: what the row offers, read from the row itself.
+    private log_built(key: ConfigKey, spec: VariableSpec, control: ControlElement, row: HTMLElement): void {
+        const is_input = control instanceof HTMLInputElement;
+        const number_attribute = (text: string): number | null => (is_input && text !== "" ? Number(text) : null);
+        log_variable_built({
+            key,
+            name: spec.name,
+            control: this.control_kind(spec),
+            min: is_input ? number_attribute(control.min) : null,
+            max: is_input ? number_attribute(control.max) : null,
+            step: is_input ? number_attribute(control.step) : null,
+            choices: control instanceof HTMLSelectElement ? [...control.options].map((option) => option.text) : null,
+            is_live: row.querySelector(".variable-not-live") === null,
+            description: row.querySelector(".variable-description")?.textContent ?? "",
+        });
     }
 
     private end_editing(key: ConfigKey, name: string, control: ControlElement): void {
@@ -322,6 +352,8 @@ export class VariablesTab extends Tab {
         row.className = "variable-row";
 
         control.id = `variable-${key}-${spec.name}`;
+        control.dataset.key = key; // test E-T5: the UI log names the variable of each control
+        control.dataset.name = spec.name;
         const label = document.createElement("label");
         label.htmlFor = control.id;
         label.textContent = spec.name;
@@ -333,6 +365,7 @@ export class VariablesTab extends Tab {
 
         control.addEventListener("input", () => this.editing_elements.add(control));
         control.addEventListener("change", () => this.editing_elements.delete(control));
+        control.addEventListener("change", () => this.log_value(control, "user")); // test E-T5
         control.addEventListener("blur", () => this.end_editing(key, spec.name, control));
 
         if (!spec.is_live) row.appendChild(this.create_not_live_tag());
@@ -341,6 +374,7 @@ export class VariablesTab extends Tab {
         description.className = "variable-description";
         description.textContent = spec.description;
         row.appendChild(description);
+        this.log_built(key, spec, control, row); // test E-T5
         return row;
     }
 
