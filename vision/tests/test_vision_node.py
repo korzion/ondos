@@ -6,6 +6,7 @@ import logging
 import threading
 import time
 
+import cv2
 import numpy as np
 import pytest
 
@@ -14,6 +15,7 @@ from shared.bus import now_s
 from shared.interfaces import validate
 from vision.board_calibrator import LAST_HOMOGRAPHY_HOLD_FRAMES, BoardCalibrator
 from vision.maze_scan_path import NO_MAZE_MATCH, SOURCE_FILE_CHECKED, SOURCE_SCAN, ScanOutcome
+from vision.overlay_renderer import IMAGE_WIDTH_PX, OverlayRenderer
 from vision.path_planner import PathPlanner
 from vision.tests.message_helpers import with_envelope
 from vision.tests.test_ball_tracker import (
@@ -65,11 +67,12 @@ class FakeBus:
     def close(self) -> None:
         self.is_closed = True
 
-    def publish(self, topic: str, fields: dict) -> dict:
+    def publish(self, topic: str, fields: dict | bytes) -> dict | bytes:
         with self._lock:
             seq = self._seq.get(topic, 0)
             self._seq[topic] = seq + 1
-        msg = with_envelope(topic, fields, writer="vision", seq=seq)
+        is_json = T.topic_info(topic)["payload"] == "json"  # vision/image is raw JPEG, without an envelope
+        msg = with_envelope(topic, fields, writer="vision", seq=seq) if is_json else fields
         validate(topic, msg)
         with self._lock:
             self.published.append((topic, msg))
@@ -528,3 +531,62 @@ def test_wall_hits_are_published_on_vision_event(tmp_path, monkeypatch):
     assert len(events) == 2
     for event in events:
         assert {key: event[key] for key in WALL_HIT_FIELDS} == WALL_HIT_FIELDS
+
+
+# ------------------------------------------------------------ vision/image (#52)
+IMAGE_CLIP_FRAMES = 45  # 1.5 s of frames at 30 Hz
+
+
+class FakeWindow:
+    """Stands in for OverlayWindow: counts the images and the close."""
+
+    def __init__(self) -> None:
+        self.shown_shapes: list[tuple[int, ...]] = []
+        self.is_closed = False
+
+    def show(self, image: np.ndarray) -> None:
+        self.shown_shapes.append(image.shape)
+
+    def close(self) -> None:
+        self.is_closed = True
+
+
+def play_clip_with_overlay(tmp_path, image_rate_hz: int, window: FakeWindow | None = None) -> FakeBus:
+    variables = ball_variables()
+    variables.apply({"image_rate_hz": image_rate_hz})
+    calibrator = make_calibrator()
+    bus = FakeBus()
+    grabber = FakeGrabber(clip_frames=ball_frames(IMAGE_CLIP_FRAMES))
+    renderer = OverlayRenderer(calibrator, load_vision_config(), variables)
+    node = VisionNode(variables, grabber, bus, calibrator, clip_dir=tmp_path, overlay_renderer=renderer,
+                      overlay_window=window)
+    node.run()
+    return bus
+
+
+def test_images_are_published_at_image_rate_hz(tmp_path):
+    """30 frames per second and 10 images per second: about every third frame has an image."""
+    images = play_clip_with_overlay(tmp_path, image_rate_hz=10).messages(T.VISION_IMAGE)
+    expected = IMAGE_CLIP_FRAMES * FRAME_PERIOD_S * 10
+    assert expected * 0.6 <= len(images) <= expected * 1.2
+    decoded = cv2.imdecode(np.frombuffer(images[0], np.uint8), cv2.IMREAD_COLOR)
+    assert decoded.shape[1] == IMAGE_WIDTH_PX
+
+
+def test_image_rate_hz_zero_turns_the_images_off(tmp_path):
+    assert play_clip_with_overlay(tmp_path, image_rate_hz=0).messages(T.VISION_IMAGE) == []
+
+
+def test_the_image_of_a_frame_comes_after_its_ball_and_route(tmp_path):
+    """The overlay must not delay vision/ball (C-R2): the first image follows the first ball message."""
+    bus = play_clip_with_overlay(tmp_path, image_rate_hz=10)
+    topics = [topic for topic, _ in bus.published]
+    assert topics.index(T.VISION_BALL) < topics.index(T.VISION_IMAGE)
+
+
+def test_the_window_shows_every_published_image_and_is_closed_at_the_end(tmp_path):
+    window = FakeWindow()
+    bus = play_clip_with_overlay(tmp_path, image_rate_hz=10, window=window)
+    assert len(window.shown_shapes) == len(bus.messages(T.VISION_IMAGE)) > 0
+    assert window.shown_shapes[0][1] == IMAGE_WIDTH_PX
+    assert window.is_closed
