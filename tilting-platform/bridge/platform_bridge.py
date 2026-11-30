@@ -50,6 +50,7 @@ class PlatformBridge:
     def start(self) -> None:
         """Subscribe, publish both variables_specs, start the serial reader thread."""
         self.mqtt_handler.subscribe_topics()
+        self.send_settings()
 
     def stop(self) -> None: ...
 
@@ -74,6 +75,12 @@ class PlatformBridge:
                 return None
 
         return range_info["type"](value)  # Convert to the correct type (e.g., float to int if needed)
+
+    def send_settings(self) -> None:
+        """Send Settings packet with the current platform_variables and glove_variables."""
+        fields = {**self.platform_variables, **self.glove_variables}
+        self.send_packet("Settings", fields)
+
 
     # ---- bus -> ESP32
     def handle_mqtt_message(self, topic: str, msg: dict) -> None:
@@ -114,13 +121,34 @@ class PlatformBridge:
                 if validated_value is not None:
                     self.glove_variables[key] = validated_value
 
-            fields = {**self.platform_variables, **self.glove_variables}
-            self.send_packet("Settings", fields)
+            self.send_settings()
 
-    def passes_gate(self, topic: str, msg: dict, now_s: float) -> bool:
+    def passes_gate(self, topic: str, msg: dict, now: float) -> bool:
         """IF-02 gate: game/state < GAME_STATE_MAX_AGE_MS old, state == playing,
         mode matches the topic (ai / simple), msg maze_id == game/state maze_id."""
-        return True  # TODO: implement the gate logic
+        # writer = replay never gets here: Bus.subscribe drops replay messages (accept_replay=False)
+        if self.game_state is None:
+            return False
+
+        if now - self.game_state.get("timestamp_s", 0) >= topics.GAME_STATE_MAX_AGE_MS / 1000:
+            return False
+
+        if self.game_state.get("state") != "playing":
+            return False
+
+        expected_mode = "ai" if topic == topics.AI_TARGET_TILT else "simple"
+        if self.game_state["mode"] != expected_mode:
+            return False
+
+        maze_id = self.game_state.get("maze_id")
+        if maze_id is None or msg.get("maze_id") != maze_id:
+            return False
+
+        x, y = msg["target_tilt_x_deg"], msg["target_tilt_y_deg"]
+        if not (isfinite(x) and isfinite(y)):
+            return False
+
+        return True
 
     def send_packet(self, name: str, fields: dict) -> None:
         """pack + frame + write, under a lock."""
