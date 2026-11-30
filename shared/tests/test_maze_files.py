@@ -42,10 +42,12 @@ def test_maze_file_is_named_by_its_maze_id(path):
     assert MazeGrid.load(str(path)).maze_id == path.stem
 
 
+# ASSUMPTION (#202): section 5.5 wants "at least two routes" so that a blocked passage can be bypassed, and does
+# not say how to count them. Counted here are different routes that enter no cell twice; that every passage can
+# be bypassed is not checked.
 @every_maze_file
 def test_maze_file_has_at_least_two_routes_from_the_start_to_the_exit(path):
-    """Design document, section 5.5: "at least two routes". Counted are different routes that enter no cell
-    twice; a passage that every route shares can still not be bypassed."""
+    """Design document, section 5.5: "at least two routes"."""
     maze = MazeGrid.load(str(path))
     if maze.start_cell is None:
         pytest.skip("the file has no start cell")
