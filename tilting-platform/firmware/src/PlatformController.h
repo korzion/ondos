@@ -2,6 +2,7 @@
 #include <Arduino.h>
 
 #include "../../../shared/firmware/include/ondos_packets.h"
+#include "SafetyManager.h"
 
 namespace ondos {
 
@@ -12,6 +13,9 @@ struct PlatformSettings {
   float glove_deadzone_deg = 1.5f;
 };
 
+// Turns the source chosen by SafetyManager into the tilt for MotorController:
+// glove gain and deadzone, angle and speed limits. Also reads the mode button
+// and drives the mode LED. The safety rules are only in SafetyManager.
 class PlatformController {
  public:
   static constexpr int MODE_BUTTON_PIN = 6;
@@ -21,45 +25,40 @@ class PlatformController {
   // ASSUMPTION (IF-02): Hardware upper bounds are not fixed in the spec yet.
   static constexpr float HW_MAX_TILT_DEG = 15.0f;
   static constexpr float HW_MAX_TILT_SPEED_DEG_S = 120.0f;
+  // ASSUMPTION: not in the spec. From HW_MAX_TILT_DEG to below 1 degree takes 0.7 s,
+  // which leaves 0.3 s of the 1 s in A-R5 for the servos.
+  static constexpr float MIN_TILT_SPEED_DEG_S = 20.0f;
 
   // Left-header pins: GPIO 6 = Mode Button (INPUT_PULLUP), GPIO 7 = Mode LED
   void begin(int mode_button_pin = MODE_BUTTON_PIN, int mode_led_pin = MODE_LED_PIN);
 
-  // Sets laptop target tilt (AI or PID mode) and resets the 200 ms command watchdog.
-  void setTargetTilt(float target_x_deg, float target_y_deg, uint32_t now_ms);
+  // Sets laptop target tilt (AI or PID mode). SafetyManager checks how old it is.
+  void setTargetTilt(float target_x_deg, float target_y_deg);
 
-  // Updates active mode/state from HostState, button presses, and laptop-link timeouts.
-  // Safe to call separately before update(now_ms); guards against duplicate runs in the same ms.
+  // Reads the mode button. Call before SafetyManager::update(), which needs the short press.
   void updateMode(uint32_t now_ms);
 
-  // Main control step: enforces safety, timeouts, deadzone/gain, angle & speed limits.
-  void update(uint32_t now_ms);
+  // Main control step: moves the applied tilt towards the source chosen by SafetyManager.
+  void update(const SafetyManager::Output& safety, uint32_t now_ms);
 
-  // --- Inputs fed by SerialHandler / GloveHandler / SafetyManager ---
-  void onHostState(State state, Mode mode, uint32_t now_ms);
-  void onGloveData(float hand_tilt_x_deg, float hand_tilt_y_deg, uint32_t now_ms);
+  // --- Inputs fed by SerialHandler / GloveHandler ---
+  void onGloveData(float hand_tilt_x_deg, float hand_tilt_y_deg);
   void onSettings(const serial::Settings& settings);
-  void onCommand(SerialCommand cmd);
-  void setPhysicalEStop(bool pressed);
-  void setFault(Fault fault);
+
+  // calibrate_glove command or long press; ignored in playing (IF-02).
+  void requestGloveCalibration();
 
   // --- Outputs read by MotorController, SerialHandler, and GloveHandler ---
   float getAppliedTiltX() const { return applied_tilt_x_deg_; }
   float getAppliedTiltY() const { return applied_tilt_y_deg_; }
-  PlatformSource getSource() const { return active_source_; }
-  Mode getMode() const { return current_mode_; }
-  State getEffectiveState() const { return effective_state_; }
   uint32_t getModeButtonPresses() const { return mode_button_presses_; }
   uint8_t getCalibrateRequest() const { return calibrate_request_; }
-  bool isEStopActive() const { return is_e_stop_; }
-  bool isLaptopConnected(uint32_t now_ms) const;
-  bool isGloveConnected(uint32_t now_ms) const;
-  Fault getFault() const { return fault_; }
   const PlatformSettings& getSettings() const { return settings_; }
 
  private:
   void pollModeButton(uint32_t now_ms);
   void updateModeLed(uint32_t now_ms);
+  bool mustLevelAtOnce() const;
   float applyDeadzoneAndGain(float raw_deg) const;
   float clampTilt(float deg) const;
   float slewLimit(float current_deg, float target_deg, float max_step_deg) const;
@@ -69,36 +68,10 @@ class PlatformController {
 
   PlatformSettings settings_{};
 
-  // State & mode tracking
-  Mode current_mode_ = Mode::Glove;
-  State host_state_ = State::Setup;
-  State effective_state_ = State::NoLaptop;
-  PlatformSource active_source_ = PlatformSource::None;
-  Fault fault_ = Fault::None;
-
-  // Explicit reception flags & single-clock (ms) timestamps
-  bool ever_received_host_state_ = false;
-  bool ever_received_target_tilt_ = false;
-  bool ever_received_glove_data_ = false;
-  uint32_t last_host_state_ms_ = 0;
-  uint32_t last_target_tilt_ms_ = 0;
-  uint32_t last_glove_data_ms_ = 0;
+  SafetyManager::Output safety_{};  // decision of the last update()
 
   bool has_updated_ = false;
   uint32_t last_update_ms_ = 0;
-  bool has_mode_updated_ = false;
-  uint32_t last_mode_update_ms_ = 0;
-
-  // Standalone (no-laptop) glove enable latch (IF-02)
-  bool offline_glove_enabled_ = false;
-  bool was_laptop_connected_ = false;
-
-  // E-stop tracking
-  bool physical_e_stop_ = false;
-  bool physical_e_stop_latched_ = false;
-  bool software_e_stop_ = false;
-  bool is_e_stop_ = false;
-  bool was_e_stop_ = false;
 
   // Button debounce & press detection
   bool last_button_reading_ = true;

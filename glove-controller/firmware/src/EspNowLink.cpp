@@ -48,6 +48,9 @@ void EspNowLink::onDataRecv(const esp_now_recv_info_t* info, const uint8_t* data
 }
 
 void EspNowLink::handleRecv(const uint8_t* src_mac, const uint8_t* data, int len) {
+#ifdef ONDOS_B_T1_LOG
+  const uint32_t recv_us = micros();  // first thing in the callback, so printing and the queue do not count
+#endif
   if (std::memcmp(src_mac, peer_mac_, MAC_LEN) != 0) {
     return;
   }
@@ -68,6 +71,15 @@ void EspNowLink::handleRecv(const uint8_t* src_mac, const uint8_t* data, int len
     rx_haptic_ = pkt;
     rx_haptic_pending_ = true;
     portEXIT_CRITICAL(&mux_);
+#ifdef ONDOS_B_T1_LOG
+  } else if (msg_type == espnow::MSG_ECHO && len == static_cast<int>(sizeof(espnow::Echo))) {
+    // Test build only (B-T1, #41): the delay is measured on this clock, from the tx line of the same seq.
+    espnow::Echo pkt{};
+    std::memcpy(&pkt, data, sizeof(pkt));
+    portENTER_CRITICAL(&mux_);
+    echo_queue_.push(pkt.seq, recv_us);
+    portEXIT_CRITICAL(&mux_);
+#endif
   }
 }
 
@@ -95,7 +107,19 @@ bool EspNowLink::sendGloveData(const GloveImuSample& imu_sample) {
   pkt.gz_deg_s = imu_sample.gz_deg_s;
   pkt.is_calibrated = imu_sample.is_calibrated ? 1 : 0;
 
+#ifdef ONDOS_B_T1_LOG
+  // Test build only (B-T1, #41): the time is taken just before the send; the line is printed after it.
+  // Every seq gets one line (tx or txfail), so a refused send is counted as lost by the script.
+  const uint32_t send_us = micros();
+  const bool is_sent = esp_now_send(peer_mac_, reinterpret_cast<const uint8_t*>(&pkt), sizeof(pkt)) == ESP_OK;
+  char line[BT1_LINE_CAPACITY];
+  if (formatBt1Line(line, sizeof(line), is_sent ? BT1_KIND_TX : BT1_KIND_TX_FAIL, pkt.seq, send_us) > 0) {
+    Serial.println(line);
+  }
+  return is_sent;
+#else
   return esp_now_send(peer_mac_, reinterpret_cast<const uint8_t*>(&pkt), sizeof(pkt)) == ESP_OK;
+#endif
 }
 
 bool EspNowLink::sendGloveStatus() {
@@ -144,6 +168,10 @@ void EspNowLink::update(uint32_t now_ms, const GloveImuSample& imu_sample) {
     }
   }
 
+#ifdef ONDOS_B_T1_LOG
+  printEchoLines();
+#endif
+
   // 1 Hz and on-change GloveStatus transmission
   if (status_dirty_ || !has_sent_status_ || (now_ms - last_status_tx_ms_) >= GLOVE_STATUS_PERIOD_MS) {
     if (sendGloveStatus()) {
@@ -153,6 +181,32 @@ void EspNowLink::update(uint32_t now_ms, const GloveImuSample& imu_sample) {
     }
   }
 }
+
+#ifdef ONDOS_B_T1_LOG
+void EspNowLink::printEchoLines() {
+  EchoEntry entry;
+  while (true) {
+    portENTER_CRITICAL(&mux_);
+    const bool has_entry = echo_queue_.pop(entry);
+    portEXIT_CRITICAL(&mux_);
+    if (!has_entry) {
+      break;
+    }
+    char line[BT1_LINE_CAPACITY];
+    if (formatBt1Line(line, sizeof(line), BT1_KIND_ECHO, entry.seq, entry.t_us) > 0) {
+      Serial.println(line);
+    }
+  }
+
+  portENTER_CRITICAL(&mux_);
+  const uint32_t dropped_count = echo_queue_.droppedCount();
+  portEXIT_CRITICAL(&mux_);
+  if (dropped_count != reported_echo_drop_count_) {
+    reported_echo_drop_count_ = dropped_count;
+    Serial.println(BT1_ERROR_ECHO_QUEUE_FULL);
+  }
+}
+#endif
 
 bool EspNowLink::consumeGameInfo(espnow::GameInfo& out) {
   bool pending = false;

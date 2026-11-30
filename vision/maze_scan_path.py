@@ -21,6 +21,7 @@ import shared.mazes
 from shared.bus import now_s
 from shared.interfaces import ValidationError
 from shared.mazes import MazeGrid
+from shared.mazes.maze_grid import WALL_E, WALL_N, Cell
 from vision.maze_reader import MazeReader, is_same_layout
 
 log = logging.getLogger(__name__)
@@ -36,6 +37,14 @@ MAZE_FILE_PATTERN = "*.json"
 SCAN_ID_PREFIX = "scan-"  # IF-04: maze_id "from the maze file, or scan-<time>"
 SCAN_ID_TIME_FORMAT = "%Y%m%d-%H%M%S"  # ASSUMPTION (#48): the same form as game_id (D4)
 FIRST_ID_SUFFIX = 2  # scan-<time>-2, -3 … when a new layout comes in the same second
+# ASSUMPTION (#52): IF-04 marks "the differing walls" of a scan that differs from "the matching file", but does not
+# say which file that is. It is the file with the same grid and exit cell and the fewest differing inner walls, when
+# they are at most this many; a layout farther from every file is another maze, not a changed one. STARTING VALUE.
+MAX_MARKED_DIFFERENCES = 6
+# Each inner edge once: the N side of a cell (not on the last row) and its E side (not on the last column).
+INNER_EDGE_SIDES = (("n", WALL_N, 1, 0), ("e", WALL_E, 0, 1))
+
+DifferingWall = tuple[Cell, str]  # (cell, side "n" or "e"): an inner edge whose wall differs
 
 
 @dataclass(frozen=True)
@@ -46,6 +55,7 @@ class ScanOutcome:
     source: str | None
     maze_match: str
     reason: str | None
+    differing_walls: tuple[DifferingWall, ...] = ()  # against the nearest maze file, for vision/image (#52)
 
 
 class MazeScanPath:
@@ -117,7 +127,8 @@ class MazeScanPath:
             outcome = ScanOutcome(maze=matched, source=SOURCE_FILE_CHECKED, maze_match=matched.maze_id, reason=None)
         else:
             maze = dataclasses.replace(scan, maze_id=self._scan_maze_id(scan))
-            outcome = ScanOutcome(maze=maze, source=SOURCE_SCAN, maze_match=NO_MAZE_MATCH, reason=None)
+            outcome = ScanOutcome(maze=maze, source=SOURCE_SCAN, maze_match=NO_MAZE_MATCH, reason=None,
+                                  differing_walls=nearest_file_differences(scan, self._maze_files))
         self._current_maze = outcome.maze
         self._issued_ids.add(outcome.maze.maze_id)
         return outcome
@@ -131,6 +142,31 @@ class MazeScanPath:
         while maze_id in self._issued_ids:
             maze_id, suffix = f"{base_id}-{suffix}", suffix + 1
         return maze_id
+
+
+def nearest_file_differences(scan: MazeGrid, files: list[MazeGrid]) -> tuple[DifferingWall, ...]:
+    """The differing walls against the nearest maze file with the same grid and exit cell; () when no file is near
+    enough (MAX_MARKED_DIFFERENCES)."""
+    candidates = [differing_walls(scan, maze_file) for maze_file in files if _has_same_grid_and_exit(scan, maze_file)]
+    nearest = min(candidates, key=len, default=())
+    return nearest if len(nearest) <= MAX_MARKED_DIFFERENCES else ()
+
+
+def differing_walls(first: MazeGrid, second: MazeGrid) -> tuple[DifferingWall, ...]:
+    """The inner edges with a wall in one maze and none in the other (the grids must be the same)."""
+    differences = []
+    for row in range(first.rows):
+        for col in range(first.cols):
+            for side, flag, row_step, col_step in INNER_EDGE_SIDES:
+                is_inner = row + row_step < first.rows and col + col_step < first.cols
+                if is_inner and (first.walls[row][col] ^ second.walls[row][col]) & flag:
+                    differences.append(((row, col), side))
+    return tuple(differences)
+
+
+def _has_same_grid_and_exit(first: MazeGrid, second: MazeGrid) -> bool:
+    return (first.rows, first.cols, first.cell_size_mm, first.origin_x_mm, first.origin_y_mm, first.exit_cell) == (
+        second.rows, second.cols, second.cell_size_mm, second.origin_x_mm, second.origin_y_mm, second.exit_cell)
 
 
 def load_maze_files(maze_files_dir: Path) -> list[MazeGrid]:

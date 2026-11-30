@@ -186,7 +186,7 @@ def test_main_builds_the_calibrator_from_the_config_argument(tmp_path, monkeypat
     created = []
 
     class FakeNode:
-        def __init__(self, variables, grabber, bus, calibrator, clip_dir=None):
+        def __init__(self, variables, grabber, bus, calibrator, **parts):  # clip_dir, scan path, overlay, …
             created.append(calibrator)
 
         def run(self):
@@ -368,3 +368,18 @@ def test_a_failed_calibrate_keeps_the_old_flat_reference(config):
         calibrator.calibrate(hidden)
     calibrator.update(draw_frame(config, tilted_board_to_pixel(3.0, 0.0)))
     assert calibrator.plate_tilt_deg == pytest.approx(3.0, abs=TILT_TOLERANCE_DEG)
+
+
+@pytest.mark.parametrize("x_mm, y_mm", [(0.0, 0.0), (-90.0, 60.0), (120.0, -110.0)])
+def test_to_image_px_is_the_inverse_of_to_board_mm(config, x_mm, y_mm):
+    matrix = board_to_pixel_matrix(offset_px=(7.0, -5.0))
+    calibrator = BoardCalibrator(config)
+    calibrator.update(draw_frame(config, matrix))
+    u_px, v_px = calibrator.to_image_px(x_mm, y_mm)
+    assert (u_px, v_px) == pytest.approx(pixel_of(matrix, x_mm, y_mm), abs=POINT_TOLERANCE_MM * PIXELS_PER_MM)
+    assert calibrator.to_board_mm(u_px, v_px) == pytest.approx((x_mm, y_mm), abs=1e-6)
+
+
+def test_to_image_px_needs_a_valid_homography(config):
+    with pytest.raises(NotCalibratedError):
+        BoardCalibrator(config).to_image_px(0.0, 0.0)
