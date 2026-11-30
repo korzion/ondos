@@ -85,8 +85,11 @@ export class VariablesTab extends Tab {
 
     // cs/variables/<key> is retained, so every send carries all the values the user set for that key,
     // not only the one that changed (IF-07: "a module that restarts gets the values again").
-    private apply(key: ConfigKey, name: string, value: VariableValue): void {
-        const control = this.key_elements.get(key)!.get(name)!;
+    private apply(key: ConfigKey, name: string, value: VariableValue, sender: ControlElement): void {
+        const control = this.key_elements.get(key)!.get(name);
+        // A control whose row was rebuilt or removed can still fire once more (Chromium sends input/change
+        // to a slider replaced mid-drag); its value is from the old spec, so it is not sent (#191 review).
+        if (control !== sender) return;
         const spec = this.specs.get(key)!.get(name)!;
         // A row the user kept editing while its spec changed (needs_rebuild) can still send a value from
         // the old spec; one that no longer fits is not sent, and the row is built from the new spec now.
@@ -203,7 +206,7 @@ export class VariablesTab extends Tab {
     private create_switch(key: ConfigKey, spec: VariableSpec): HTMLInputElement {
         const element = document.createElement("input");
         element.type = "checkbox";
-        element.addEventListener("change", () => this.apply(key, spec.name, element.checked));
+        element.addEventListener("change", () => this.apply(key, spec.name, element.checked, element));
         return element;
     }
 
@@ -219,7 +222,7 @@ export class VariablesTab extends Tab {
                 element.appendChild(option);
             }
         }
-        element.addEventListener("change", () => this.apply(key, spec.name, spec.choices![element.selectedIndex]));
+        element.addEventListener("change", () => this.apply(key, spec.name, spec.choices![element.selectedIndex], element));
         return element;
     }
 
@@ -250,7 +253,7 @@ export class VariablesTab extends Tab {
     private send_slider(key: ConfigKey, name: string, slider: HTMLInputElement): void {
         this.last_sent_ms.set(slider, performance.now());
         this.last_sent_value.set(slider, slider.valueAsNumber);
-        this.apply(key, name, slider.valueAsNumber);
+        this.apply(key, name, slider.valueAsNumber, slider);
     }
 
     private ms_since_sent(slider: HTMLInputElement): number {
@@ -269,7 +272,7 @@ export class VariablesTab extends Tab {
                 this.show_value(element, this.confirmed_value(key, spec.name)); // put back the confirmed value
                 return;
             }
-            this.apply(key, spec.name, value);
+            this.apply(key, spec.name, value, element);
         });
         return element;
     }
@@ -277,7 +280,7 @@ export class VariablesTab extends Tab {
     private create_text_input(key: ConfigKey, spec: VariableSpec): HTMLInputElement {
         const element = document.createElement("input");
         element.type = "text";
-        element.addEventListener("change", () => this.apply(key, spec.name, element.value));
+        element.addEventListener("change", () => this.apply(key, spec.name, element.value, element));
         return element;
     }
 
