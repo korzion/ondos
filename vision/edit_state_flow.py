@@ -43,7 +43,9 @@ _CLEAR = "clear"
 
 @dataclass(frozen=True)
 class EditStateStep:
-    """What VisionNode does after an update: start or cancel the scan, publish vision/edit_state."""
+    """What VisionNode does after an update: start or cancel the scan, publish vision/edit_state.
+
+    When start_scan is True, VisionNode also calls EditDetector.mark_scanned() at once (not at the end of the scan)."""
 
     start_scan: bool
     cancel_scan: bool

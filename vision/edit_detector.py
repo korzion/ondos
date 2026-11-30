@@ -120,7 +120,10 @@ class EditDetector:
         return self._observation()
 
     def mark_scanned(self) -> None:
-        """VisionNode calls this when the rescan after an edit has finished (valid or not)."""
+        """VisionNode calls this when a rescan starts (EditStateStep.start_scan), not when it ends.
+
+        At the start, a hand that comes back during the scan opens a new edit that the late end of the cancelled
+        scan cannot clear; after a failed scan there is no rescan until the next edit (IF-04 flow, #50)."""
         self._is_edit_pending = False
 
     def _note_missing_markers(self) -> None:

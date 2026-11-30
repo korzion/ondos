@@ -4,10 +4,13 @@ from __future__ import annotations
 import pytest
 
 from shared import topics as T
-from vision.edit_detector import EditObservation
+from vision.edit_detector import EditDetector, EditObservation
 from vision.edit_state_flow import REASON_NO_PATH, STATE_RESCANNING, EditStateFlow
 from vision.maze_scan_path import SOURCE_SCAN, ScanOutcome
 from vision.tests.maze_layouts import all_mazes
+from vision.tests.test_edit_detector import PLATE_SIZE_MM, maze_frame, with_hand
+from vision.vision_config import MARKER_COUNT
+from vision.vision_variables import VisionVariables
 
 HAND = EditObservation("hand_present", "hand", False)
 OCCLUDED = EditObservation("occluded", "markers_hidden", False)
@@ -189,3 +192,55 @@ def test_a_new_maze_after_a_rescan_is_published_with_its_id(flow):
                         maze_match="none", reason=None)
     assert flow.scan_finished(other, has_path=True).is_publish_due is True
     assert flow.maze_id == "scan-other"
+
+
+class DetectorWithFlow:
+    """The real EditDetector and EditStateFlow, wired the way VisionNode does it."""
+
+    def __init__(self, clock: FakeClock) -> None:
+        self.clock = clock
+        self.variables = VisionVariables.load()
+        self.detector = EditDetector(self.variables, PLATE_SIZE_MM, clock)
+        self.flow = EditStateFlow(clock)
+        self.scans_started = 0
+
+    def check(self, frame, times: int = 1) -> None:
+        for _ in range(times):
+            step = self.flow.update(self.detector.update(frame, MARKER_COUNT))
+            if step.start_scan:
+                self.scans_started += 1
+                self.detector.mark_scanned()
+
+    def wait_for_the_clear_time(self) -> None:
+        self.clock.now_s += self.variables.get("edit_clear_time_s") * 2
+
+
+def test_a_hand_during_an_automatic_scan_still_gets_its_rescan(clock):
+    """Late end of a cancelled scan must not clear the edit of the second hand (review of #178)."""
+    system = DetectorWithFlow(clock)
+    system.check(maze_frame(), times=5)
+    system.check(with_hand(maze_frame()), times=3)
+    system.check(maze_frame(), times=3)
+    system.wait_for_the_clear_time()
+    system.check(maze_frame())
+    assert (system.scans_started, system.flow.state) == (1, STATE_RESCANNING)
+    system.check(with_hand(maze_frame()), times=3)  # the hand comes back: the scan is cancelled
+    assert system.flow.state == "hand_present"
+    system.flow.scan_finished(VALID, has_path=True)  # the late end of the cancelled scan
+    system.check(maze_frame(), times=3)
+    system.wait_for_the_clear_time()
+    system.check(maze_frame())
+    assert (system.scans_started, system.flow.state) == (2, STATE_RESCANNING)
+    system.flow.scan_finished(VALID, has_path=True)
+    assert system.flow.state == "clear"
+
+
+def test_after_a_failed_scan_the_detector_does_not_ask_again_until_the_next_edit(clock):
+    system = DetectorWithFlow(clock)
+    system.check(maze_frame(), times=5)
+    system.wait_for_the_clear_time()
+    system.check(maze_frame())
+    system.flow.scan_finished(failed("scan_invalid"), has_path=True)
+    system.wait_for_the_clear_time()
+    system.check(maze_frame(), times=5)
+    assert (system.scans_started, system.flow.reason) == (1, "scan_invalid")
