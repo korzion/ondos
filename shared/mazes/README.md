@@ -6,6 +6,12 @@ Maze files `<maze_id>.json` and the MazeGrid helper: format, consistency check, 
 
 A maze file has exactly the fields of `shared/interfaces/schemas/maze_file.schema.json`; `shared/interfaces/examples/maze_file.json` is a small valid one. `start_cell` may be left out or null.
 
+| File | Maze |
+| --- | --- |
+| `demo.json` | The demo maze (D-R1): 8 x 8 cells of 25 mm, 2 mm walls, 12.7 mm ball, exit marker of 7.5 mm radius in the near right cell. Four routes lead from the start to the exit. |
+
+Every file in this folder is a valid maze, is named by its `maze_id` and has at least two routes from the start to the exit, so that a blocked passage can be bypassed (design document, section 5.5). `shared/tests/test_maze_files.py` checks this for every file.
+
 ## Python
 
 ```python
