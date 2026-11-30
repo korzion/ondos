@@ -80,7 +80,7 @@ def test_reset_starts_train_env_on_one_of_the_mazes_with_the_seed():
 
 
 def test_step_gives_train_env_the_action_in_degrees_and_shows_it_as_the_previous_command():
-    route = {"target_points_mm": [[25.0, 0.0]]}
+    route = {"target_points_mm": [[25.0, 0.0]], "wall_hits": []}
     train_env = ScriptedTrainEnv(reset_output=(raw_state(), route),
                                  step_outputs=[(raw_state(vx_mm_s=50.0), 0.25, False, False, route)])
     env = model_env(train_env)
@@ -95,7 +95,7 @@ def test_step_gives_train_env_the_action_in_degrees_and_shows_it_as_the_previous
 
 
 def test_without_a_route_the_plate_is_levelled_until_the_ball_is_seen_again():
-    route, no_route = {"target_points_mm": [[25.0, 0.0]]}, {"target_points_mm": []}
+    route, no_route = {"target_points_mm": [[25.0, 0.0]], "wall_hits": []}, {"target_points_mm": [], "wall_hits": []}
     train_env = ScriptedTrainEnv(reset_output=(raw_state(), route), step_outputs=[
         (raw_state(), 0.5, False, False, no_route),
         (raw_state(), 0.25, False, False, no_route),
@@ -114,7 +114,7 @@ def test_without_a_route_the_plate_is_levelled_until_the_ball_is_seen_again():
 
 @pytest.mark.parametrize("ending", [(True, False), (False, True)])  # (terminated, truncated)
 def test_episode_that_ends_without_a_route_gives_the_last_observation_again(ending):
-    route, no_route = {"target_points_mm": [[25.0, 0.0]]}, {"target_points_mm": []}
+    route, no_route = {"target_points_mm": [[25.0, 0.0]], "wall_hits": []}, {"target_points_mm": [], "wall_hits": []}
     train_env = ScriptedTrainEnv(reset_output=(raw_state(vx_mm_s=50.0), route), step_outputs=[
         (raw_state(), 0.5, False, False, no_route),
         (raw_state(), 0.25, *ending, no_route)])
@@ -129,7 +129,7 @@ def test_episode_that_ends_without_a_route_gives_the_last_observation_again(endi
 
 
 def test_info_has_the_ball_and_the_episode_start_for_the_pid_controller():
-    route, no_route = {"target_points_mm": [[25.0, 0.0]]}, {"target_points_mm": []}
+    route, no_route = {"target_points_mm": [[25.0, 0.0]], "wall_hits": []}, {"target_points_mm": [], "wall_hits": []}
     start = raw_state(x_mm=10.0, y_mm=-20.0, vx_mm_s=50.0, vy_mm_s=-100.0)
     train_env = ScriptedTrainEnv(reset_output=(start, route), step_outputs=[
         (raw_state(x_mm=11.0), 0.0, False, False, route),
@@ -145,6 +145,26 @@ def test_info_has_the_ball_and_the_episode_start_for_the_pid_controller():
     assert step_info["ball"]["x_mm"] == 11.0 and step_info["is_episode_start"] is False
     # After steps without a route the controllers start again, as after a reset.
     assert info_after_no_route["ball"]["x_mm"] == 12.0 and info_after_no_route["is_episode_start"] is True
+
+
+def test_info_has_the_wall_hits_and_the_frames_of_the_whole_model_step():
+    hit_a, hit_b, hit_c = ({"wall_side": side} for side in ("e", "n", "w"))
+    route = {"target_points_mm": [[25.0, 0.0]], "wall_hits": [hit_a]}
+    no_route = {"target_points_mm": [], "wall_hits": [hit_b]}
+    train_env = ScriptedTrainEnv(reset_output=(raw_state(), route), step_outputs=[
+        (raw_state(), 0.0, False, False, no_route),
+        (raw_state(), 0.0, False, False, {"target_points_mm": [], "wall_hits": [hit_c]}),
+        (raw_state(), 0.0, False, False, {"target_points_mm": [[25.0, 0.0]], "wall_hits": []}),
+        (raw_state(), 0.0, False, False, {"target_points_mm": [[25.0, 0.0]], "wall_hits": [hit_a]})])
+    env = model_env(train_env)
+    action = np.zeros(2, dtype=np.float32)
+    env.reset(seed=1)
+    *_, levelled_info = env.step(action)
+    *_, plain_info = env.step(action)
+    # The first TrainEnv step and the two of levelling, in order; frames is their number (each is a camera frame).
+    assert levelled_info["wall_hits"] == [hit_b, hit_c]
+    assert levelled_info["frames"] == 3
+    assert plain_info["wall_hits"] == [hit_a] and plain_info["frames"] == 1
 
 
 def test_close_frees_train_env():
