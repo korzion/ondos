@@ -594,7 +594,11 @@ export class GameManager {
     this.warn_if_held("away_from_exit", now_s - this.away_since_s, this.variables.away_hold_time_s, now_s);
   }
 
-  /** Publishes the warning once the threshold is passed, at most every warning_cooldown_s per kind. */
+  /**
+   * Publishes the warning once the threshold is passed, at most every warning_cooldown_s per kind.
+   * ASSUMPTION (agreed in #100): while the hold lasts the warning repeats each warning_cooldown_s; IF-05 only says
+   * "repeated at most every warning_cooldown_s", and E.7 calls it the minimum time between repeated warnings.
+   */
   private warn_if_held(kind: WarningKind, held_s: number, threshold_s: number, now_s: number): void {
     if (held_s < threshold_s) return;
     const last_s = this.last_warning_s[kind];

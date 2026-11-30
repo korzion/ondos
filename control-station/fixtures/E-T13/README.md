@@ -24,12 +24,13 @@ The expected warnings are not written in the file. The test computes them with i
   `not_moving_time_s`. A frame outside the radius starts a new window.
 - away_from_exit: distance_to_exit_cells stays larger than the best (smallest) distance of the game so far for
   `away_hold_time_s`.
-- A warning is due when the time is reached and again every `warning_cooldown_s` while the hold lasts. Each kind has
-  its own cooldown.
+- A warning is due when the time is reached and again every `warning_cooldown_s` while the hold lasts
+  (ASSUMPTION (#100): IF-05 only says "repeated at most every warning_cooldown_s"). Each kind has its own cooldown.
 - intensity_pct = 50 + 50 × min(1, time over the threshold / threshold time).
 
-Each due warning must arrive within 0.5 s (E-R10), and no other warning may come. The intensity of each warning may
-differ by the change in those 0.5 s (e.g. ± 8 % for a 3 s threshold).
+Each due warning must arrive within 0.5 s (E-R10), and no other warning may come. GameManager computes intensity_pct
+when it sends a warning and the test when it arrives, so it may differ by the change in 0.1 s (e.g. ± 1.7 % for a
+3 s threshold).
 
 `params.json`:
 
@@ -41,10 +42,10 @@ differ by the change in those 0.5 s (e.g. ± 8 % for a 3 s threshold).
 | `mode` | The mode of every game. |
 | `variables` | not_moving_time_s, not_moving_radius_mm, away_hold_time_s and warning_cooldown_s, sent to GameManager on cs/variables/game before the first game. The values are the E.7 start values. |
 
-Two small margins are our choice; the design document gives none: a warning may come 0.05 s before the time the
-test computes for a repeat (the test sees each warning a few ms after GameManager sends it), and a threshold less
-than 0.15 s before the end of a hold may or may not give a warning (GameManager checks on every message and at
-10 Hz).
+Two small margins are our choice (ASSUMPTION (#100)); the design document gives none: a warning may come 0.05 s
+before the time the test computes for a repeat (the test sees each warning a few ms after GameManager sends it), and
+a threshold less than 0.15 s before the end of a hold may or may not give a warning (GameManager checks on every
+message and at 10 Hz).
 
 ### What can be edited
 
@@ -60,7 +61,10 @@ The test starts GameManager itself and stands in for the other programs with `Ga
 1. A new game in ready: E-stop, clear_e_stop, set the mode (as in E-T10).
 2. Stop the world's own vision/ball stream; from here on only the test sends the ball frames, each vision/ball
    with its plan/route. Send the start frame for `ready_s` (at least one frame), then `start`.
-3. Send the frames of the steps, then `stop`, and keep every game/warning that arrived.
+3. Send one frame at `start_mm`, then the frames of the steps, each at its planned time (`world_rate_hz`), so a
+   step lasts as long as written. The first frame makes GameManager's first still window start at `start_mm`,
+   whichever message it gets first after start.
+   Then `stop`, and keep every game/warning that arrived.
 4. Compute the due warnings from the times the frames were sent and compare.
 
 The whole run takes about 1.5 min; `demo/` (2 games) about 30 s.
