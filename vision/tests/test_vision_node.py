@@ -6,6 +6,7 @@ import logging
 import threading
 import time
 
+import cv2
 import numpy as np
 import pytest
 
@@ -14,6 +15,7 @@ from shared.bus import now_s
 from shared.interfaces import validate
 from vision.board_calibrator import LAST_HOMOGRAPHY_HOLD_FRAMES, BoardCalibrator
 from vision.maze_scan_path import NO_MAZE_MATCH, SOURCE_FILE_CHECKED, SOURCE_SCAN, ScanOutcome
+from vision.overlay_renderer import IMAGE_WIDTH_PX, OverlayRenderer
 from vision.path_planner import PathPlanner
 from vision.tests.message_helpers import with_envelope
 from vision.tests.test_ball_tracker import (
@@ -65,11 +67,12 @@ class FakeBus:
     def close(self) -> None:
         self.is_closed = True
 
-    def publish(self, topic: str, fields: dict) -> dict:
+    def publish(self, topic: str, fields: dict | bytes) -> dict | bytes:
         with self._lock:
             seq = self._seq.get(topic, 0)
             self._seq[topic] = seq + 1
-        msg = with_envelope(topic, fields, writer="vision", seq=seq)
+        is_json = T.topic_info(topic)["payload"] == "json"  # vision/image is raw JPEG, without an envelope
+        msg = with_envelope(topic, fields, writer="vision", seq=seq) if is_json else fields
         validate(topic, msg)
         with self._lock:
             self.published.append((topic, msg))
@@ -479,3 +482,111 @@ def test_the_ball_diameter_of_a_new_maze_applies_from_the_frame_of_the_scan(tmp_
     scan_path = FakeScanPath(valid_outcome(bigger_ball))
     bus = play_clip(ball_frames(3), tmp_path, maze_scan_path=scan_path, read_maze_before_frames=(1,))
     assert [ball["meas_x_mm"] is not None for ball in bus.messages(T.VISION_BALL)] == [True, False, False]
+
+
+# ------------------------------------------------------------ exit and wall hits (#51)
+EXIT_MM = (20.0, -20.0)  # the exit marker of the example maze
+WALL_HIT_FIELDS = {"kind": "wall_hit", "cell": {"row": 0, "col": 0}, "x_mm": -8.0, "y_mm": -20.0,
+                   "wall_side": "e", "impact_speed_mm_s": 200.0}
+
+
+def exit_frames(count: int) -> list[np.ndarray]:
+    return [scene(load_vision_config(), (*EXIT_MM, BALL_DIAMETER_MM))] * count
+
+
+def test_a_ball_on_the_exit_marker_is_on_exit_once_a_maze_exists(tmp_path):
+    scan_path = FakeScanPath(valid_outcome(example_maze()))
+    bus = play_clip(exit_frames(3), tmp_path, maze_scan_path=scan_path, read_maze_before_frames=(0,))
+    assert [ball["is_on_exit"] for ball in bus.messages(T.VISION_BALL)] == [True] * 3
+
+
+def test_without_a_maze_the_ball_is_never_on_exit(tmp_path):
+    bus = play_clip(exit_frames(2), tmp_path)
+    assert [ball["is_on_exit"] for ball in bus.messages(T.VISION_BALL)] == [False] * 2
+    assert bus.messages(T.VISION_EVENT) == []
+
+
+def test_a_failed_scan_ends_is_on_exit(tmp_path):
+    scan_path = FakeScanPath(valid_outcome(example_maze()), failed_outcome())
+    bus = play_clip(exit_frames(3), tmp_path, maze_scan_path=scan_path, read_maze_before_frames=(0, 1))
+    assert [ball["is_on_exit"] for ball in bus.messages(T.VISION_BALL)] == [True, False, False]
+
+
+class OneHitEventDetector:
+    """Stands in for EventDetector: one wall hit for every ball sample."""
+
+    def __init__(self, variables: VisionVariables) -> None:
+        pass
+
+    def update(self, state, maze) -> tuple[bool, list[dict]]:
+        return False, [dict(WALL_HIT_FIELDS)]
+
+
+def test_wall_hits_are_published_on_vision_event(tmp_path, monkeypatch):
+    """Every event of EventDetector becomes one vision/event message (checked against its schema by FakeBus)."""
+    monkeypatch.setattr("vision.vision_node.EventDetector", OneHitEventDetector)
+    scan_path = FakeScanPath(valid_outcome(example_maze()))
+    bus = play_clip(ball_frames(2), tmp_path, maze_scan_path=scan_path, read_maze_before_frames=(0,))
+    events = bus.messages(T.VISION_EVENT)
+    assert len(events) == 2
+    for event in events:
+        assert {key: event[key] for key in WALL_HIT_FIELDS} == WALL_HIT_FIELDS
+
+
+# ------------------------------------------------------------ vision/image (#52)
+IMAGE_CLIP_FRAMES = 45  # 1.5 s of frames at 30 Hz
+
+
+class FakeWindow:
+    """Stands in for OverlayWindow: counts the images and the close."""
+
+    def __init__(self) -> None:
+        self.shown_shapes: list[tuple[int, ...]] = []
+        self.is_closed = False
+
+    def show(self, image: np.ndarray) -> None:
+        self.shown_shapes.append(image.shape)
+
+    def close(self) -> None:
+        self.is_closed = True
+
+
+def play_clip_with_overlay(tmp_path, image_rate_hz: int, window: FakeWindow | None = None) -> FakeBus:
+    variables = ball_variables()
+    variables.apply({"image_rate_hz": image_rate_hz})
+    calibrator = make_calibrator()
+    bus = FakeBus()
+    grabber = FakeGrabber(clip_frames=ball_frames(IMAGE_CLIP_FRAMES))
+    renderer = OverlayRenderer(calibrator, load_vision_config(), variables)
+    node = VisionNode(variables, grabber, bus, calibrator, clip_dir=tmp_path, overlay_renderer=renderer,
+                      overlay_window=window)
+    node.run()
+    return bus
+
+
+def test_images_are_published_at_image_rate_hz(tmp_path):
+    """30 frames per second and 10 images per second: about every third frame has an image."""
+    images = play_clip_with_overlay(tmp_path, image_rate_hz=10).messages(T.VISION_IMAGE)
+    expected = IMAGE_CLIP_FRAMES * FRAME_PERIOD_S * 10
+    assert expected * 0.6 <= len(images) <= expected * 1.2
+    decoded = cv2.imdecode(np.frombuffer(images[0], np.uint8), cv2.IMREAD_COLOR)
+    assert decoded.shape[1] == IMAGE_WIDTH_PX
+
+
+def test_image_rate_hz_zero_turns_the_images_off(tmp_path):
+    assert play_clip_with_overlay(tmp_path, image_rate_hz=0).messages(T.VISION_IMAGE) == []
+
+
+def test_the_image_of_a_frame_comes_after_its_ball_and_route(tmp_path):
+    """The overlay must not delay vision/ball (C-R2): the first image follows the first ball message."""
+    bus = play_clip_with_overlay(tmp_path, image_rate_hz=10)
+    topics = [topic for topic, _ in bus.published]
+    assert topics.index(T.VISION_BALL) < topics.index(T.VISION_IMAGE)
+
+
+def test_the_window_shows_every_published_image_and_is_closed_at_the_end(tmp_path):
+    window = FakeWindow()
+    bus = play_clip_with_overlay(tmp_path, image_rate_hz=10, window=window)
+    assert len(window.shown_shapes) == len(bus.messages(T.VISION_IMAGE)) > 0
+    assert window.shown_shapes[0][1] == IMAGE_WIDTH_PX
+    assert window.is_closed

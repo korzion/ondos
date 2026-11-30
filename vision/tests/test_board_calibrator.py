@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import replace
 
 import cv2
@@ -185,7 +186,7 @@ def test_main_builds_the_calibrator_from_the_config_argument(tmp_path, monkeypat
     created = []
 
     class FakeNode:
-        def __init__(self, variables, grabber, bus, calibrator, clip_dir=None, maze_scan_path=None):
+        def __init__(self, variables, grabber, bus, calibrator, **parts):  # clip_dir, scan path, overlay, …
             created.append(calibrator)
 
         def run(self):
@@ -232,3 +233,153 @@ def test_rectify_puts_board_points_where_the_layout_says(config):
 def test_rectify_needs_a_valid_homography(config):
     with pytest.raises(NotCalibratedError):
         BoardCalibrator(config).rectify(np.zeros((FRAME_HEIGHT_PX, FRAME_WIDTH_PX), np.uint8), (160, 120))
+
+
+# ------------------------------------------------------------------ plate_tilt_deg
+CAMERA_HEIGHT_MM = 400.0
+FOCAL_PX = PIXELS_PER_MM * CAMERA_HEIGHT_MM  # 560 px: about the nominal field of view of 60 degrees
+TILT_TOLERANCE_DEG = 0.5  # exact synthetic frames; the level limit of the maze scan is 1 degree (5.5)
+
+
+def rotation_matrix(tilt_x_deg: float, tilt_y_deg: float, yaw_deg: float = 0.0) -> np.ndarray:
+    """Plate rotation: tilt around the board x axis, then around the y axis, then around the vertical axis."""
+    ax, ay, az = (math.radians(angle) for angle in (tilt_x_deg, tilt_y_deg, yaw_deg))
+    rot_x = np.array([[1, 0, 0], [0, math.cos(ax), -math.sin(ax)], [0, math.sin(ax), math.cos(ax)]])
+    rot_y = np.array([[math.cos(ay), 0, math.sin(ay)], [0, 1, 0], [-math.sin(ay), 0, math.cos(ay)]])
+    rot_z = np.array([[math.cos(az), -math.sin(az), 0], [math.sin(az), math.cos(az), 0], [0, 0, 1]])
+    return rot_z @ rot_y @ rot_x
+
+
+def tilted_board_to_pixel(tilt_x_deg: float = 0.0, tilt_y_deg: float = 0.0, yaw_deg: float = 0.0,
+                          shift_mm: tuple[float, float] = (0.0, 0.0), focal_px: float = FOCAL_PX) -> np.ndarray:
+    """Pinhole camera CAMERA_HEIGHT_MM above the plate centre, looking straight down; the plate is rotated about its
+    centre. Board +y is image up (as in board_to_pixel_matrix)."""
+    plate = rotation_matrix(tilt_x_deg, tilt_y_deg, yaw_deg)
+    to_camera = np.diag([1.0, -1.0, -1.0]) @ plate  # camera x right, y down, z forward (down onto the plate)
+    translation = np.array([shift_mm[0], -shift_mm[1], CAMERA_HEIGHT_MM])
+    camera_matrix = np.array([[focal_px, 0.0, FRAME_WIDTH_PX / 2], [0.0, focal_px, FRAME_HEIGHT_PX / 2], [0.0, 0.0, 1.0]])
+    matrix = camera_matrix @ np.column_stack([to_camera[:, 0], to_camera[:, 1], translation])
+    return matrix / matrix[2, 2]
+
+
+def true_tilt_deg(tilt_x_deg: float, tilt_y_deg: float) -> float:
+    """The angle between the plate normal and the vertical."""
+    return math.degrees(math.acos(rotation_matrix(tilt_x_deg, tilt_y_deg)[2, 2]))
+
+
+def calibrated_on_flat_plate(config: VisionConfig, **flat_view) -> BoardCalibrator:
+    calibrator = BoardCalibrator(config)
+    calibrator.calibrate(draw_frame(config, tilted_board_to_pixel(**flat_view)))
+    return calibrator
+
+
+def test_the_tilted_camera_model_matches_the_flat_top_down_view():
+    assert tilted_board_to_pixel() == pytest.approx(board_to_pixel_matrix(), abs=1e-9)
+
+
+def test_plate_tilt_is_none_before_calibrate(config):
+    calibrator = BoardCalibrator(config)
+    assert calibrator.plate_tilt_deg is None
+    calibrator.update(draw_frame(config, tilted_board_to_pixel()))
+    assert calibrator.plate_tilt_deg is None  # update() alone has no flat reference
+
+
+def test_plate_tilt_is_zero_on_the_flat_plate(config):
+    calibrator = calibrated_on_flat_plate(config)
+    assert calibrator.plate_tilt_deg == pytest.approx(0.0, abs=0.1)
+    calibrator.update(draw_frame(config, tilted_board_to_pixel()))
+    assert calibrator.plate_tilt_deg == pytest.approx(0.0, abs=0.1)
+
+
+@pytest.mark.parametrize("tilt_x_deg, tilt_y_deg", [
+    (1.0, 0.0), (0.0, 1.0), (3.0, 0.0), (0.0, -3.0), (-5.0, 0.0), (0.0, 5.0), (10.0, 0.0), (0.0, -10.0),
+    (4.0, 4.0), (-6.0, 6.0), (7.0, -2.0),
+])
+def test_plate_tilt_follows_the_real_tilt(config, tilt_x_deg, tilt_y_deg):
+    calibrator = calibrated_on_flat_plate(config)
+    calibrator.update(draw_frame(config, tilted_board_to_pixel(tilt_x_deg, tilt_y_deg)))
+    assert calibrator.plate_tilt_deg == pytest.approx(true_tilt_deg(tilt_x_deg, tilt_y_deg), abs=TILT_TOLERANCE_DEG)
+
+
+def test_a_turned_or_moved_flat_plate_is_not_tilted(config):
+    calibrator = calibrated_on_flat_plate(config)
+    calibrator.update(draw_frame(config, tilted_board_to_pixel(yaw_deg=30.0, shift_mm=(30.0, -20.0))))
+    assert calibrator.plate_tilt_deg == pytest.approx(0.0, abs=TILT_TOLERANCE_DEG)
+
+
+def test_plate_tilt_works_when_the_plate_is_off_the_camera_axis(config):
+    calibrator = calibrated_on_flat_plate(config, shift_mm=(15.0, 10.0))
+    calibrator.update(draw_frame(config, tilted_board_to_pixel(5.0, 0.0, shift_mm=(15.0, 10.0))))
+    assert calibrator.plate_tilt_deg == pytest.approx(true_tilt_deg(5.0, 0.0), abs=TILT_TOLERANCE_DEG)
+
+
+@pytest.mark.parametrize("focal_factor", [1.12, 0.9])
+def test_a_wrong_field_of_view_scales_the_tilt_by_the_known_ratio(config, focal_factor):
+    """Measured = true * tan(FOV_true / 2) / tan(30 degrees): a narrower lens reads too low (the unsafe side)."""
+    other_focal_px = FOCAL_PX * focal_factor
+    true_half_fov_rad = math.atan(FRAME_WIDTH_PX / 2 / other_focal_px)
+    ratio = math.tan(true_half_fov_rad) / math.tan(math.radians(30.0))
+    calibrator = calibrated_on_flat_plate(config, focal_px=other_focal_px)
+    calibrator.update(draw_frame(config, tilted_board_to_pixel(3.0, 0.0, focal_px=other_focal_px)))
+    assert calibrator.plate_tilt_deg == pytest.approx(true_tilt_deg(3.0, 0.0) * ratio, abs=0.3)
+
+
+def test_is_plate_level_follows_the_limit_and_an_unknown_tilt_is_not_level(config):
+    calibrator = BoardCalibrator(config)
+    assert calibrator.is_plate_level is False  # before calibrate(): tilt unknown
+    calibrator = calibrated_on_flat_plate(config)
+    assert calibrator.is_plate_level is True
+    calibrator.update(draw_frame(config, tilted_board_to_pixel(1.8, 0.0)))
+    assert calibrator.is_plate_level is False
+
+
+def test_the_level_limit_of_one_degree_separates_flat_from_tilted(config):
+    calibrator = calibrated_on_flat_plate(config)
+    calibrator.update(draw_frame(config, tilted_board_to_pixel(0.4, 0.3)))
+    assert calibrator.plate_tilt_deg < 1.0
+    calibrator.update(draw_frame(config, tilted_board_to_pixel(1.8, 0.0)))
+    assert calibrator.plate_tilt_deg > 1.0
+
+
+def test_plate_tilt_is_kept_briefly_when_markers_are_lost_then_none(config):
+    matrix = tilted_board_to_pixel(4.0, 0.0)
+    calibrator = calibrated_on_flat_plate(config)
+    calibrator.update(draw_frame(config, matrix))
+    hidden = draw_frame(config, matrix, hidden_ids=(config.markers[0].marker_id,))
+    for _ in range(LAST_HOMOGRAPHY_HOLD_FRAMES):
+        calibrator.update(hidden)
+    assert calibrator.plate_tilt_deg == pytest.approx(true_tilt_deg(4.0, 0.0), abs=TILT_TOLERANCE_DEG)
+    calibrator.update(hidden)
+    assert calibrator.plate_tilt_deg is None
+    calibrator.update(draw_frame(config, tilted_board_to_pixel()))
+    assert calibrator.plate_tilt_deg == pytest.approx(0.0, abs=0.1)
+
+
+def test_calibrate_again_takes_the_plate_as_the_new_flat_reference(config):
+    calibrator = calibrated_on_flat_plate(config)
+    calibrator.calibrate(draw_frame(config, tilted_board_to_pixel(3.0, 0.0)))
+    assert calibrator.plate_tilt_deg == pytest.approx(0.0, abs=0.1)
+
+
+def test_a_failed_calibrate_keeps_the_old_flat_reference(config):
+    calibrator = calibrated_on_flat_plate(config)
+    hidden = draw_frame(config, tilted_board_to_pixel(3.0, 0.0), hidden_ids=(config.markers[0].marker_id,))
+    with pytest.raises(NotCalibratedError):
+        calibrator.calibrate(hidden)
+    calibrator.update(draw_frame(config, tilted_board_to_pixel(3.0, 0.0)))
+    assert calibrator.plate_tilt_deg == pytest.approx(3.0, abs=TILT_TOLERANCE_DEG)
+
+
+@pytest.mark.parametrize("x_mm, y_mm", [(0.0, 0.0), (-90.0, 60.0), (120.0, -110.0)])
+def test_to_image_px_is_the_inverse_of_to_board_mm(config, x_mm, y_mm):
+    matrix = board_to_pixel_matrix(offset_px=(7.0, -5.0))
+    calibrator = BoardCalibrator(config)
+    calibrator.update(draw_frame(config, matrix))
+    u_px, v_px = calibrator.to_image_px(x_mm, y_mm)
+    assert (u_px, v_px) == pytest.approx(pixel_of(matrix, x_mm, y_mm), abs=POINT_TOLERANCE_MM * PIXELS_PER_MM)
+    assert calibrator.to_board_mm(u_px, v_px) == pytest.approx((x_mm, y_mm), abs=1e-6)
+
+
+def test_to_image_px_needs_a_valid_homography(config):
+    with pytest.raises(NotCalibratedError):
+        BoardCalibrator(config).to_image_px(0.0, 0.0)

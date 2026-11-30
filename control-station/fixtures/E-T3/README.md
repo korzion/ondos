@@ -53,11 +53,16 @@ For every press:
 
 - the named button is clicked within `press_timeout_s` (clicks on other buttons are skipped: they test the person,
   not the app);
-- exactly one `cs/command` arrives after the click;
+- exactly one `cs/command` arrives for each click since the prompt (a click on another button before the named one
+  must send its own command too);
 - its fields are `cmd` = the pressed command, `mode` = the selected mode for `set_mode` and `null` otherwise,
   `file` and `speed` = `null` (IF-07), and `writer` = `cs_app`;
-- it arrives at most `max_delay_ms` after the click. The click time comes from the UI log, the arrival time from
-  the test's own subscriber; both are on the same computer's clock.
+- it arrives at most `max_delay_ms` after the click. The click time comes from the UI log (the app's `Date.now()`),
+  the arrival time from the test's own subscriber (Python's `time.time()`). Both read the same computer's clock,
+  but they can differ by a few ms that change between runs, so a command can look a little earlier than its
+  click. The test therefore collects clicks and commands from the prompt, not from the click. A delay down to
+  20 ms below 0 is shown but is not a fault (`CLOCK_SKEW_MS` in `run_test.py`); a command earlier than that
+  belongs to another click, and the press fails.
 
 ## How to run
 

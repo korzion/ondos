@@ -1,6 +1,7 @@
-// UI log of the app (tests E-T2, E-T3 and E-T5): what the renderer and the main process agree on.
-// One line each time the set of enabled buttons of a panel changes, one for every button press, and one each time
-// a row of the Variables tab is built or removed or its value changes.
+// UI log of the app (tests E-T2 to E-T5): what the renderer and the main process agree on.
+// One line each time the set of enabled buttons of a panel changes, one for every button press, one each time
+// a banner of the top bar turns on or off, and one each time a row of the Variables tab is built or removed or
+// its value changes.
 
 // Environment variable that turns the log on: the path of the file the main process writes.
 export const UI_LOG_ENV = "ONDOS_UI_LOG";
@@ -29,6 +30,16 @@ export interface ClickLogLine {
   t_s: number; // wall-clock time of the click (epoch seconds)
   kind: "click";
   command: string; // the command of the pressed button, e.g. "start", "e_stop"
+}
+
+// A banner of the top bar turned on or off (E-T4).
+// ASSUMPTION: not in the design document (rule 9, recorded in #91): the test needs the time the "E-stop not
+// confirmed" warning appears, and only the app knows it.
+export interface BannerLogLine {
+  t_s: number; // wall-clock time of the change (epoch seconds)
+  kind: "banner";
+  banner: string; // the banner's kind in TopBar, e.g. "e_stop_not_confirmed"
+  is_on: boolean;
 }
 
 // The kinds of control VariablesTab builds for a variable (E-T5).
@@ -75,5 +86,5 @@ export interface VariableRemovedLogLine {
 }
 
 // One line of the log file.
-export type UiLogLine = ButtonsLogLine | ClickLogLine | VariableBuiltLogLine | VariableValueLogLine
-  | VariableRemovedLogLine;
+export type UiLogLine = ButtonsLogLine | ClickLogLine | BannerLogLine | VariableBuiltLogLine
+  | VariableValueLogLine | VariableRemovedLogLine;
