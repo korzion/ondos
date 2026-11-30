@@ -6,6 +6,47 @@ Requirement: B-R3
 
 **Pass if:** The held position reads 0 ± 1°; each tilt changes the right axis with the right sign; after the second calibration the new position reads 0 ± 1°.
 
+Run: `python run_test.py B-T4` (from `glove-controller/`), or with a new capture: `python run_test.py B-T4 --input DIR`.
+
 ## Inputs
 
-_To be added by the module team: the input files of this test and what the instructor can edit in them._
+| File | What it is |
+| --- | --- |
+| `capture.log` | What `tools/bench_session.py B-T4` wrote: the receiver lines (`rx,<seq>,<t_us>,<tilt_x_deg>,<tilt_y_deg>,<is_calibrated>`, `ok,calibrate,...`) with the time of the PC (`<t_s>`, TAB, `glove`/`receiver`/`pc`, TAB, text), and the markers of the script (`pc phase,<name>` ... `pc phase_end`). |
+
+The file here is a **synthetic example**, so the test runs without the boards. Replace it with the real capture.
+
+## Taking the real capture
+
+1. Connect the glove and the receiver board. `pip install pyserial` once. Keep both ports free (no monitor open).
+2. From `glove-controller/`:
+
+```
+python tools/bench_session.py B-T4 --glove GLOVE_PORT --receiver RECEIVER_PORT
+python run_test.py B-T4
+```
+
+The script asks for each position and waits for Enter:
+
+1. **Position A:** rest the glove still on a fixed surface (a hand cannot hold 1°). Enter sends `calibrate`; after 2.5 s it measures 3 s (`hold_a`).
+2. **Right, left, forward, back:** tilt the glove and hold it, press Enter, it measures 2 s each (`right`, `left`, `forward`, `back`).
+3. **Position B:** put the glove in another position (at least 5° from A), keep it still, press Enter; it measures 2 s (`position_b`), sends `calibrate` again, waits 2.5 s and measures 3 s (`hold_b`).
+
+## What the test checks
+
+- `hold_a` and `hold_b`: the mean of `tilt_x_deg` and `tilt_y_deg` is within **0 ± 1°**, and `is_calibrated` is 1 on every line;
+- `right`: x goes positive by at least **10°** and y changes less; `left`: x negative; `forward`: y positive; `back`: y negative (D4: tilt > 0 rolls the ball to + on that axis);
+- `position_b` reads at least **5°** away from the first zero (so the second calibration really is in another position);
+- the receiver acknowledged `calibrate` twice; every phase has at least 20 GloveData samples; no `err,...` lines.
+
+## What the instructor can edit
+
+- In `capture.log` change the `rx` tilt values of a phase (for example the sign of x in `right`): FAIL on that phase.
+- Delete the `phase,<name>` ... `phase_end` markers of a phase: FAIL (no samples).
+
+## ASSUMPTIONS (#44)
+
+- **Signs:** "right" is the right side of the hand down (x > 0), "left" the left side down (x < 0), "forward" the fingers down (y > 0), "back" the fingers up (y < 0). Found at the bench on 2026-12-01 (the IMU is turned 90° about z on the hand; #198).
+- The size of a tilt (at least 10° on its axis, and the other axis changes less) and of "another position" (at least 5° away from A) are **starting values**; B-T4 gives no sizes.
+- The held position is checked by the mean of the window (a window of at least 20 samples), not by every sample: a still glove on a surface reads steadily, a hand does not hold 1°.
+- The receiver's `calibrate` command stands in for the platform: it raises `calibrate_request` for 1 s (5 GameInfo), so the script waits 2.5 s before it measures.

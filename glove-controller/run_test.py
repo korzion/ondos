@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))  # analysis o
 
 import bt2_analysis  # noqa: E402
 import bt3_analysis  # noqa: E402
+import bt4_analysis  # noqa: E402
 from bt1_analysis import analyse, parse_glove_log, parse_receiver_log  # noqa: E402
 from session_log import parse_log  # noqa: E402
 from shared.testing import TestSuite  # noqa: E402
@@ -106,7 +107,37 @@ def b_t3(t):
 
 @suite.test("B-T4", "Calibration and signs", requirement="B-R3")
 def b_t4(t):
-    t.not_implemented()
+    result = bt4_analysis.analyse(parse_log(t.path("capture.log").read_text(encoding="utf-8", errors="replace")))
+    t.check("no error lines in the logs", not result.errors, ", ".join(sorted(set(result.errors))))
+    t.check("the receiver raised calibrate twice (ok,calibrate)", result.calibrate_ack_count >= 2,
+            f"{result.calibrate_ack_count} ok lines")
+    for phase in bt4_analysis.PHASES:
+        reading = result.readings.get(phase)
+        samples = 0 if reading is None else reading.sample_count
+        if not t.check(f"{phase}: at least {bt4_analysis.MIN_SAMPLES} GloveData samples",
+                       samples >= bt4_analysis.MIN_SAMPLES, f"{samples} samples"):
+            continue
+        if phase in (bt4_analysis.PHASE_HOLD_A, bt4_analysis.PHASE_HOLD_B):
+            limit = bt4_analysis.HELD_LIMIT_DEG
+            t.check(f"{phase}: the held position reads 0 ± {limit:.0f}°",
+                    abs(reading.mean_x_deg) <= limit and abs(reading.mean_y_deg) <= limit,
+                    f"x {reading.mean_x_deg:+.2f}°, y {reading.mean_y_deg:+.2f}°")
+            t.check(f"{phase}: is_calibrated is 1", reading.is_calibrated_always)
+        elif phase in bt4_analysis.TILT_PHASES:
+            axis, sign = bt4_analysis.TILT_PHASES[phase]
+            other_axis = bt4_analysis.AXIS_Y if axis == bt4_analysis.AXIS_X else bt4_analysis.AXIS_X
+            change = sign * bt4_analysis.tilt_change_deg(reading, axis)
+            cross = abs(bt4_analysis.tilt_change_deg(reading, other_axis))
+            t.check(f"{phase}: {axis} goes {'positive' if sign > 0 else 'negative'} by at least "
+                    f"{bt4_analysis.MIN_TILT_DEG:.0f}°", change >= bt4_analysis.MIN_TILT_DEG,
+                    f"{axis} {sign * change:+.2f}°")
+            t.check(f"{phase}: the other axis ({other_axis}) changes less", cross < change,
+                    f"{other_axis} {bt4_analysis.tilt_change_deg(reading, other_axis):+.2f}°")
+        else:
+            difference = bt4_analysis.position_b_difference_deg(reading)
+            t.check(f"{phase}: position B reads at least {bt4_analysis.MIN_POSITION_B_DIFFERENCE_DEG:.0f}° away from "
+                    "the first zero", difference >= bt4_analysis.MIN_POSITION_B_DIFFERENCE_DEG,
+                    f"x {reading.mean_x_deg:+.2f}°, y {reading.mean_y_deg:+.2f}°")
 
 
 if __name__ == "__main__":

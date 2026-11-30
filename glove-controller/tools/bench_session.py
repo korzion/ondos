@@ -2,11 +2,14 @@
 
     python bench_session.py B-T2 --glove GLOVE_PORT --receiver RECEIVER_PORT [--out FILE] [--cases FILE]
     python bench_session.py B-T3 --glove GLOVE_PORT --receiver RECEIVER_PORT [--out FILE]
+    python bench_session.py B-T4 --glove GLOVE_PORT --receiver RECEIVER_PORT [--out FILE]
 
 Then: python run_test.py B-T2 (or B-T3) from glove-controller/. Needs pyserial: pip install pyserial
 
-B-T2 sends the receiver `vibration on|off` and `haptic,<id>,<pct>,<ms>` for every row of fixtures/B-T2/haptic_cases.csv.
-B-T3 sends `gameinfo on`, waits, `gameinfo off`, waits. Both ports are opened with DTR and RTS off (serial_port.py).
+B-T2 sends the receiver `vibration on|off` and `haptic,<id>,<pct>,<ms>` for every row of
+fixtures/B-T2/haptic_cases.csv. B-T3 sends `gameinfo on`, waits, `gameinfo off`, waits. B-T4 asks you to hold the glove
+in positions and press Enter (calibrate, tilt right, left, forward, back, move to position B, calibrate again).
+Both ports are opened with DTR and RTS off (serial_port.py).
 Keep this script running (the receiver log open) the whole time: a native-USB receiver (ESP32-S3) stops when nobody
 reads its port.
 """
@@ -39,7 +42,10 @@ AFTER_OFF_S = 3.0
 
 
 class Bench:
-    """What the test drivers need: write a command to the receiver, note something, wait."""
+    """What the test drivers need: write a command to the receiver, note something, wait, ask the operator."""
+
+    def ask(self, message: str) -> None:
+        raise NotImplementedError
 
     def note(self, text: str) -> None:
         raise NotImplementedError
@@ -68,6 +74,45 @@ def run_b_t3(bench: Bench) -> None:
     bench.send("gameinfo off")
     bench.wait(AFTER_OFF_S)
     bench.send("gameinfo on")  # the glove is connected again
+
+
+# B-T4: the receiver raises calibrate_request for 1 s (5 GameInfo), then the glove calibrates; the position is measured
+# after this settle time. STARTING VALUES.
+CALIBRATE_SETTLE_S = 2.5
+HOLD_MEASURE_S = 3.0  # a held position
+TILT_SETTLE_S = 0.5  # after Enter: the hand is steady
+TILT_MEASURE_S = 2.0
+
+B_T4_TILT_PROMPTS = (
+    ("right", "Tilt the hand RIGHT (right side down) and hold it"),
+    ("left", "Tilt the hand LEFT (left side down) and hold it"),
+    ("forward", "Tilt the hand FORWARD (fingers down) and hold it"),
+    ("back", "Tilt the hand BACK (fingers up) and hold it"),
+)
+
+
+def run_b_t4(bench: Bench) -> None:
+    """Calibrate in position A; tilt right, left, forward, back; go to position B (not calibrated yet) and calibrate."""
+    bench.ask("Rest the glove still in position A (on a fixed surface, not in the hand). Press Enter to calibrate")
+    bench.send("calibrate")
+    bench.wait(CALIBRATE_SETTLE_S)
+    _measure(bench, "hold_a", HOLD_MEASURE_S)
+    for phase, prompt in B_T4_TILT_PROMPTS:
+        bench.ask(f"{prompt}, then press Enter")
+        bench.wait(TILT_SETTLE_S)
+        _measure(bench, phase, TILT_MEASURE_S)
+    bench.ask("Put the glove in a different position B (at least 5 degrees away from A) and keep it still. Press Enter")
+    bench.wait(TILT_SETTLE_S)
+    _measure(bench, "position_b", TILT_MEASURE_S)
+    bench.send("calibrate")
+    bench.wait(CALIBRATE_SETTLE_S)
+    _measure(bench, "hold_b", HOLD_MEASURE_S)
+
+
+def _measure(bench: Bench, phase: str, seconds: float) -> None:
+    bench.note(f"phase,{phase}")
+    bench.wait(seconds)
+    bench.note("phase_end")
 
 
 class SerialBench(Bench):
@@ -108,6 +153,9 @@ class SerialBench(Bench):
     def wait(self, seconds: float) -> None:
         self._sleep(seconds)
 
+    def ask(self, message: str) -> None:
+        input(f"\n>>> {message}\n")
+
     def _read_loop(self, source: str, port) -> None:
         while self._is_running.is_set():
             raw = port.readline()
@@ -128,7 +176,7 @@ class SerialBench(Bench):
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run a bench test with the glove and the receiver and log it.")
-    parser.add_argument("test_id", choices=("B-T2", "B-T3"))
+    parser.add_argument("test_id", choices=("B-T2", "B-T3", "B-T4"))
     parser.add_argument("--glove", required=True, help="serial port of the glove, e.g. /dev/cu.usbmodem1101 or COM5")
     parser.add_argument("--receiver", required=True, help="serial port of the receiver board")
     parser.add_argument("--out", type=Path, help="default: fixtures/<TEST-ID>/capture.log")
@@ -146,8 +194,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if cases is not None:
             run_b_t2(bench, cases)
-        else:
+        elif args.test_id == "B-T3":
             run_b_t3(bench)
+        else:
+            run_b_t4(bench)
         bench.wait(0.5)
     except KeyboardInterrupt:
         pass
