@@ -1,5 +1,4 @@
 import threading
-import time
 import serial
 import logging
 
@@ -14,6 +13,8 @@ from .variables import VARIABLES_range, fits_type, SERIAL_BAUD
 
 log = logging.getLogger("ondos.bridge")
 
+RECONNECT_INTERVAL_S = 1.0  # A.8: after a serial connection loss, retry the port about once a second
+
 class PlatformBridge:
     """A.5 PlatformBridge: start(), handleSerialMessage(), handleMQTTMessage()."""
 
@@ -24,6 +25,8 @@ class PlatformBridge:
         self.frame_reader = FrameReader()
         self.write_lock = threading.Lock()
         self.running = False
+        self.stop_event = threading.Event()  # wakes the reader from a reconnect wait when the bridge stops
+        self.port_lost = False
         self.serial_thread = None
         self.platform_variables = {}
         self.glove_variables = {}
@@ -44,11 +47,13 @@ class PlatformBridge:
         self.mqtt_handler.publish_variables_spec("glove", self.glove_variables)
 
         self.running = True
+        self.stop_event.clear()
         self.serial_thread = threading.Thread(target=self._read_loop, daemon=True)
         self.serial_thread.start()
 
     def stop(self) -> None:
         self.running = False
+        self.stop_event.set()
         if self.serial_thread is not None:
             self.serial_thread.join(timeout=1.0)
         self.serial_port.close()
@@ -58,7 +63,8 @@ class PlatformBridge:
         try:
             port = serial.serial_for_url(new_port, baudrate=SERIAL_BAUD, timeout=0.1)  # open first: on failure the old port stays
         except serial.SerialException:
-            log.warning("cannot open serial port %s, staying on %s", new_port, self.serial_port.port)
+            if not self.port_lost:  # while reconnecting, the reader already said the port is lost
+                log.warning("cannot open serial port %s, staying on %s", new_port, self.serial_port.port)
             return False
 
         with self.write_lock:  # no packet is written while the port is swapped
@@ -66,8 +72,12 @@ class PlatformBridge:
             self.serial_port = port
             self.frame_reader = FrameReader()  # drop a half frame from the old port
 
-        old_port.close()  # the reader's next read moves to the new port by itself
-        log.info("serial port switched from %s to %s", old_port.port, new_port)
+        try:
+            old_port.close()  # the reader's next read moves to the new port by itself
+        except serial.SerialException:
+            pass  # a lost port may fail to close; it is replaced either way
+        if old_port.port != new_port:
+            log.info("serial port switched from %s to %s", old_port.port, new_port)
         self.send_settings()  # the ESP32 on the new port gets the current values
         return True
 
@@ -205,7 +215,29 @@ class PlatformBridge:
     def send_packet(self, name: str, fields: dict) -> None:
         """pack + frame + write, under a lock."""
         with self.write_lock:
-            self.serial_port.write(frame(pack("serial", name, fields)))
+            try:
+                self.serial_port.write(frame(pack("serial", name, fields)))
+            except serial.SerialException:
+                # port lost: nobody to send to; the reader reconnects and the ESP32 gets a fresh HostState after
+                log.debug("dropped %s, serial port not available", name)
+
+    def _reconnect(self) -> None:
+        """Called by the reader after a failed read: retries the same port until it is back or the bridge stops."""
+        failed_port = self.serial_port
+        if not self.port_lost:
+            self.port_lost = True
+            log.warning("serial port %s lost, reconnecting", failed_port.port)
+
+        if self.stop_event.wait(RECONNECT_INTERVAL_S):
+            return  # the bridge is stopping
+
+        if self.serial_port is not failed_port:  # serial_port was changed to another port meanwhile
+            self.port_lost = False
+            return
+
+        if self.reopen_serial_port(self.platform_variables["serial_port"]):
+            self.port_lost = False
+            log.info("serial port %s reconnected", self.platform_variables["serial_port"])
 
     def _read_loop(self) -> None:
         """Read from the serial port, feed the frame reader, and handle complete frames."""
@@ -213,8 +245,7 @@ class PlatformBridge:
             try:
                 data = self.serial_port.read(self.serial_port.in_waiting or 1)
             except serial.SerialException:
-                log.warning("serial read failed")
-                time.sleep(0.1)
+                self._reconnect()
                 continue
 
             # FrameReader yields only complete, CRC-checked payloads
