@@ -20,3 +20,4 @@ In `control-station/game-manager/game_limits.ts`, change `HEARTBEAT_PERIOD_MS = 
 give `E-T12: FAIL`. Change it back afterwards.
 
 Run the full test (`python control-station/run_test.py E-T12`, about 10.5 min) before the demo and show its result.
+Keep the laptop plugged in and awake for it (see `../README.md`).

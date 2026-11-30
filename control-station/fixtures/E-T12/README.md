@@ -48,8 +48,12 @@ python run_test.py E-T12
 python run_test.py E-T12 --input fixtures/E-T12/demo
 ```
 
-A broker must run on 127.0.0.1:1883. Node and the Control Station packages (`npm install`) are needed, because
-the test starts GameManager through tsx.
+A broker must run on 127.0.0.1:1883. Run `npm ci` once in the repository root (tsx and mqtt), because the test
+starts GameManager through tsx.
+
+Keep the laptop plugged in and awake for the 10 minutes: if Windows goes to sleep (Modern Standby), GameManager
+stops sending, the log has a long gap and the game pauses, so the test shows FAIL. This is not a GameManager
+fault.
 
 ## Showing a FAIL
 

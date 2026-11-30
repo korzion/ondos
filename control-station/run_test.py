@@ -1563,6 +1563,12 @@ def publish_steps(run: GameRun, steps: list[bool | str]) -> bool:
     return True
 
 
+def start_game(run: GameRun) -> bool:
+    """ready -> playing; the start cell and the other start conditions come from the world."""
+    send_command(run, "start")
+    return wait_for_state(run.states, "playing", run.params["state_timeout_s"])
+
+
 def start_game_with_frames(run: GameRun, game: dict, hold_frames: int) -> bool:
     """A new game with its exit_hold_frames. From here on only the test sends vision/ball, beginning with the
     game's ready_frames, which must not count because they come before start."""
@@ -1571,8 +1577,7 @@ def start_game_with_frames(run: GameRun, game: dict, hold_frames: int) -> bool:
     run.world.change({"is_ball_publishing": False})
     time.sleep(STREAM_STOP_FRAMES / run.params["world_rate_hz"])
     publish_steps(run, frames_in(steps_of(game.get("ready_frames", []))))
-    send_command(run, "start")
-    return wait_for_state(run.states, "playing", run.params["state_timeout_s"])
+    return start_game(run)
 
 
 def state_text(run: GameRun) -> str:
@@ -1650,13 +1655,6 @@ class StateArrival(NamedTuple):
     state: str
 
 
-def start_game(run: GameRun) -> bool:
-    """ready -> playing in the healthy world: the GameWorld ball is in the start cell. ASSUMPTION (#99): the game
-    stays in playing while game/state is logged, so every message is a heartbeat under a normal load."""
-    send_command(run, "start")
-    return wait_for_state(run.states, "playing", run.params["state_timeout_s"])
-
-
 def log_game_states(run: GameRun, duration_s: float) -> tuple[list[StateArrival], float, float]:
     """Every game/state that arrives in the next duration_s, and the start and end of that window. The retained
     game/state the broker resends on subscribe comes before the window and is left out."""
@@ -1705,6 +1703,8 @@ def e_t12(t):
     with running_game_manager(t, params) as run:
         if run is None:
             return
+        # ASSUMPTION (#99): the game stays in playing while game/state is logged, so every message is a
+        # heartbeat under a normal load.
         if not t.check("game playing", reach_ready(run) and start_game(run), state_text(run)):
             return
         arrivals, window_start_s, window_end_s = log_game_states(run, params["duration_s"])
