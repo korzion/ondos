@@ -12,6 +12,7 @@ from shared.bus import Bus
 
 EDIT_STATE_PERIOD_S = 1.0  # IF-04: vision/edit_state on every change + 1 Hz
 VALID_ROUTE = "valid"
+INVALID_ROUTE = "invalid"
 KEEP_EXAMPLE = object()  # publish_ball_frame: keep the example message's distance_to_exit_cells
 
 HEALTHY_WORLD = {
@@ -122,8 +123,13 @@ class GameWorld:
 
     def _publish_ball(self, fields: dict, ball_changes: dict, route_changes: dict) -> None:
         # Vision sends plan/route for each vision/ball, so both stop together.
-        ball = self._vision.publish(T.VISION_BALL, {**self._examples[T.VISION_BALL],
-                                                    "is_visible": fields["is_ball_visible"], **ball_changes})
+        ball = {**self._examples[T.VISION_BALL], "is_visible": fields["is_ball_visible"], **ball_changes}
+        if not ball["is_visible"]:
+            # IF-04: while the ball is not visible its velocity is 0 and the route is invalid.
+            ball.update(vx_mm_s=0.0, vy_mm_s=0.0)
+            fields = {**fields, "route_status": INVALID_ROUTE}
+            route_changes = {}
+        ball = self._vision.publish(T.VISION_BALL, ball)
         self._vision.publish(T.PLAN_ROUTE, {**self._route(fields, ball["seq"]), **route_changes})
 
     def _route(self, fields: dict, ball_seq: int) -> dict:
