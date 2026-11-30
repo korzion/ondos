@@ -94,6 +94,39 @@ Only the first argument of `BCTrainer` and the first two of `PPOTrainer` are nee
 - **PID `dt` (#68):** the frame period of the episode (`step_dt_s`), as in the PID demonstrations; frame drops stay on, so both controllers play under the same conditions.
 - **AI settings (#68):** the AI plays with the default runtime settings (full tilt scale, no smoothing). With them OutputShaper does not change the command, so it is not called.
 
+## Training script (`train_models.py`)
+
+Run in `auto-controller/`:
+
+```
+python -m ai.train_models                           # train bc and ppo, evaluate both, save the results in ai/models/
+python -m ai.train_models --curve [MODEL_VERSION]   # print the learning curve of a saved ppo model (without MODEL_VERSION the newest model); no training
+```
+
+The script only calls the parts above, in order, so everyone on the team trains the models with the same procedure in one command. The models themselves need not be bit-identical on every machine (PPO runs in parallel processes); the tests use the saved models.
+1. The mazes are all the files of `shared/mazes/`; every episode is played with one of them.
+2. The PID Controller plays demonstrations in TrainEnv (`_pid_demonstrations.py`).
+3. `BCTrainer` trains the bc model on them.
+4. `PPOTrainer` trains the ppo model from the bc model.
+5. `Evaluator` plays the D-R1 runs with each model, and the D-R2 cases with each model and with the PID Controller.
+
+The defaults are 300 demonstration episodes, 3 000 000 PPO steps, 100 evaluation runs (D-R1) and 20 comparison cases (D-R2). A full run takes about half an hour on a laptop. Progress is logged (level INFO).
+
+**Saved in the JSON of the models:**
+- bc model, `training.source`: `kind`, `episodes`, `kept_episodes`, `seed`, `mazes`, `pid_settings` and `train_env` (the configuration of the demonstrations).
+- both models, `evaluation`: `train_env`, `pid_settings`, `d_r1` and `d_r2`.
+  - `d_r1`: `scenarios` and `ai`, the report of the model's own runs (D-R1).
+  - `d_r2`: `scenarios`, `ai` and `pid`, the reports of the model and of the PID Controller on the same cases (D-R2). They are the first cases of `d_r1`, so with the defaults they are the cases of D-T2.
+  - `scenarios` is `{"mazes", "first_seed", "runs"}`; the reports come from `Evaluator.report`.
+
+`--curve` prints the learning curve of a ppo model as a text table: `steps`, `mean_reward`, `mean_episode_steps` and `exit_rate`, at most 20 rows. A longer curve is shown with equally spaced points, the first and the last included. A bc model has no curve; asking for one is an error.
+
+- **Script (#68):** D.5 has no training script among its parts. This file only calls BCTrainer, PPOTrainer and Evaluator in order, so that every member of the team trains the models with the same procedure.
+- **One maze (#202):** D.5 trains on "random mazes". `shared/mazes/` has only the demo maze until the other layouts are decided, so for now the models are trained on one maze.
+- **Demonstrations without frame drops (#67, #68):** the PID demonstrations are played without frame drops, so that the PID's `dt` is right in every row (IF-08 describes the environment with occasional frame drops). PPO training and the evaluation keep them on.
+- **Evaluation results (#68):** D.5 says "evaluation results" for the model's JSON but not their form. Saved are TrainEnv's configuration, the PID settings, the runs of the AI for D-R1, and the AI and the PID on the same cases for D-R2.
+- **Evaluation scenarios (#68):** the mazes in turn, and the seeds count up from 1000 (D.5 says "fixed maze/seed pairs" but not which). These seeds are not used in training: the demonstrations seed their environment once with 0, PPO seeds its environments with 0, 1, ... (one per environment), and later episodes go on from those random generators.
+
 ## Model files (`models/`)
 
 | File | Content |
