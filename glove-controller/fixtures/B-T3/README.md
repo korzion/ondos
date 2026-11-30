@@ -6,6 +6,53 @@ Requirement: B-R4
 
 **Pass if:** Within 1 s the glove plays the "disconnected" pattern; GloveData keeps arriving.
 
+Run: `python run_test.py B-T3` (from `glove-controller/`), or with a new capture: `python run_test.py B-T3 --input DIR`.
+
 ## Inputs
 
-_To be added by the module team: the input files of this test and what the instructor can edit in them._
+| File | What it is |
+| --- | --- |
+| `capture.log` | What `tools/bench_session.py B-T3` wrote: the lines of the glove and of the receiver with the time of the PC (`<t_s>`, TAB, `glove`/`receiver`/`pc`, TAB, text). |
+
+The glove prints `motor_on,0,<t_us>` when it plays its own "disconnected" pattern (pattern id 0). The receiver prints
+`rx,...` for every GloveData and `ok,gameinfo_off,...` when it has stopped GameInfo.
+
+The file here is a **synthetic example** (pattern 0.93 s after `gameinfo off`), so the test runs without the boards.
+Replace it with the real capture before the demo.
+
+## Taking the real capture
+
+1. Connect the glove and the receiver board. `pip install pyserial` once. Keep both ports free (no monitor open).
+2. From `glove-controller/`:
+
+```
+python tools/bench_session.py B-T3 --glove GLOVE_PORT --receiver RECEIVER_PORT
+python run_test.py B-T3
+```
+
+The script sends `gameinfo on`, waits 3 s (the glove is connected and quiet), sends `gameinfo off`, waits 3 s, and sends
+`gameinfo on` again. Both ports are opened with DTR and RTS off.
+
+## What the test checks
+
+- the script sent `gameinfo off` and the receiver confirmed it (`ok,gameinfo_off`);
+- the glove did not play the pattern in the 1.5 s before `gameinfo off` (GameInfo was still flowing);
+- the first `motor_on,0` after `gameinfo off` comes within **1.02 s**;
+- `rx` lines keep arriving: at least 1 s after the pattern, and no gap longer than **300 ms** from `gameinfo off` to the
+  end (the platform counts the glove as lost after 300 ms without GloveData, `GLOVE_DATA_LOSS_MS`);
+- there are no `err,...` lines.
+
+## What the instructor can edit
+
+- In `capture.log` move the `motor_on,0` line 0.2 s later: FAIL (too slow). Delete it: FAIL (no pattern).
+- Delete the `rx` lines between two times 0.4 s apart: FAIL (gap).
+
+## ASSUMPTIONS (#43)
+
+- The time starts when the script writes `gameinfo off` (a few ms before the receiver really stops). The glove plays the
+  pattern 1 s after the LAST GameInfo, which is at most 200 ms before `gameinfo off`, so the time from `gameinfo off` is
+  at most 1.0 s. The limit is 1.0 s + 0.02 s for the time the PC needs to see a line. The 1 s in the firmware (B.8) is
+  not changed.
+- The "disconnected" pattern is the glove's own `motor_on,0` line (IF-01 has no wire id for it).
+- GloveData "keeps arriving" means: no gap above `GLOVE_DATA_LOSS_MS` (300 ms) and rx lines still coming 1 s after the
+  pattern.
