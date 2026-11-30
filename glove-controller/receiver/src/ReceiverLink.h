@@ -17,6 +17,7 @@ struct GloveDataEvent {
   uint32_t t_us = 0;  // micros() of this board
   float tilt_x_deg = 0.0f;
   float tilt_y_deg = 0.0f;
+  bool is_calibrated = false;  // B-T4: the script sees when the new calibration is in use
 };
 
 // ESP-NOW side of the receiver: takes GloveData from the glove, echoes every 10th one at once, and sends
@@ -37,6 +38,8 @@ class ReceiverLink {
   bool consumeGloveData(GloveDataEvent& out);
   // GloveData that did not fit into the queue since the last call (the printing is too slow).
   uint32_t takeDroppedCount();
+  // Echo packets that esp_now_send refused since the last call (B-T1 has fewer RTT samples).
+  uint32_t takeEchoSendFailCount();
 
   bool sendGameInfo(const espnow::GameInfo& packet);
   bool sendHaptic(const espnow::Haptic& packet);
@@ -44,7 +47,7 @@ class ReceiverLink {
  private:
   static void onDataRecv(const esp_now_recv_info_t* info, const uint8_t* data, int len);
   void handleRecv(const uint8_t* src_mac, const uint8_t* data, int len);
-  void sendEcho(uint16_t seq);
+  bool sendEcho(uint16_t seq);
   bool send(const void* packet, size_t size);
   void push(const GloveDataEvent& event);
 
@@ -56,6 +59,7 @@ class ReceiverLink {
   size_t head_ = 0;  // next to read
   size_t count_ = 0;
   uint32_t dropped_ = 0;
+  uint32_t echo_send_failed_ = 0;
 };
 
 }  // namespace ondos

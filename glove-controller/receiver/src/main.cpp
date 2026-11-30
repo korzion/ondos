@@ -113,11 +113,15 @@ void printReceivedGloveData() {
   ondos::GloveDataEvent event;
   for (uint8_t printed = 0; printed < MAX_RX_LINES_PER_LOOP && receiver_link.consumeGloveData(event); ++printed) {
     char line[LINE_CAPACITY];
-    ondos::formatRx(line, sizeof(line), event.seq, event.t_us, event.tilt_x_deg, event.tilt_y_deg);
+    ondos::formatRx(line, sizeof(line), event.seq, event.t_us, event.tilt_x_deg, event.tilt_y_deg,
+                    event.is_calibrated);
     printLine(line);
   }
   if (receiver_link.takeDroppedCount() > 0) {
     printError("rx_queue_full");
+  }
+  if (receiver_link.takeEchoSendFailCount() > 0) {
+    printError("echo_send");
   }
 }
 

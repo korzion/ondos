@@ -16,13 +16,14 @@ size_t finish(int written, char* out, size_t capacity) {
 
 }  // namespace
 
-size_t formatRx(char* out, size_t capacity, uint16_t seq, uint32_t t_us, float tilt_x_deg, float tilt_y_deg) {
+size_t formatRx(char* out, size_t capacity, uint16_t seq, uint32_t t_us, float tilt_x_deg, float tilt_y_deg,
+                bool is_calibrated) {
   if (out == nullptr || capacity == 0) {
     return 0;
   }
-  const int written = std::snprintf(out, capacity, "rx,%u,%lu,%.2f,%.2f", static_cast<unsigned>(seq),
+  const int written = std::snprintf(out, capacity, "rx,%u,%lu,%.2f,%.2f,%u", static_cast<unsigned>(seq),
                                     static_cast<unsigned long>(t_us), static_cast<double>(tilt_x_deg),
-                                    static_cast<double>(tilt_y_deg));
+                                    static_cast<double>(tilt_y_deg), is_calibrated ? 1u : 0u);
   return finish(written, out, capacity);
 }
 
