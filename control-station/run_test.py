@@ -32,6 +32,7 @@ from shared.interfaces import SCHEMA_DIR, ValidationError, validate, validate_fi
 from shared.mazes import MazeGrid, plan_route  # noqa: E402
 from shared.testing import TestSuite  # noqa: E402
 from shared.tools.replay import Replayer  # noqa: E402
+from fixtures.pretend_platform import LIVE_WRITER, REPLAY_WRITER, PretendPlatform  # noqa: E402
 
 from fixtures.game_world import GameWorld  # noqa: E402
 
@@ -51,6 +52,9 @@ GAME_MANAGER_PROGRAM = "game_manager"
 
 # Tests that read the app's log start the broker and the app themselves when they are not running (app_session).
 MOSQUITTO_CONF = MODULE_DIR.parent / "shared" / "bus" / "mosquitto.conf"
+BROKER_CONF = MODULE_DIR / "out" / "test-broker.conf"  # MOSQUITTO_CONF plus logging, for a broker the test starts
+BROKER_OUTPUT = MODULE_DIR / "out" / "test-broker-output.txt"  # log of a broker the test started
+BROKER_LOG_TYPES = ("notice", "information")  # client connects and disconnects
 MOSQUITTO_WINDOWS_PATH = Path(r"C:\Program Files\mosquitto\mosquitto.exe")  # the Windows installer's default folder
 LOCAL_HOSTS = ("127.0.0.1", "localhost")  # a broker is started only on this computer
 BROKER_STARTUP_TIMEOUT_S = 5
@@ -206,7 +210,14 @@ def start_broker_if_needed(t) -> subprocess.Popen | None:
     if t.host not in LOCAL_HOSTS or t.port != T.BROKER_TCP_PORT or executable is None:
         raise AssertionError(f"no MQTT broker at {t.host}:{t.port}, and the test cannot start one there "
                              f"(mosquitto not found, or not the default broker of this computer)")
-    process = start_own_process_group([executable, "-c", str(MOSQUITTO_CONF)], MODULE_DIR.parent, subprocess.DEVNULL)
+    # The project's config plus logging: Mosquitto logs nothing without log_type, and with these it logs every client
+    # connect and disconnect with an epoch time stamp, so a dropped connection of the app or a listener can be matched
+    # with the test's times. The broker gets its own handle to its output, as the app does.
+    BROKER_OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    log_lines = "".join(f"log_type {kind}\n" for kind in BROKER_LOG_TYPES)
+    BROKER_CONF.write_text(MOSQUITTO_CONF.read_text(encoding="utf-8") + "\n" + log_lines, encoding="utf-8")
+    with BROKER_OUTPUT.open("w", encoding="utf-8") as output:
+        process = start_own_process_group([executable, "-c", str(BROKER_CONF)], MODULE_DIR.parent, output)
     deadline_s = time.time() + BROKER_STARTUP_TIMEOUT_S
     while not is_broker_running(t):
         if time.time() > deadline_s or process.poll() is not None:
@@ -804,9 +815,13 @@ class CommandListener:
     def __init__(self, t):
         import paho.mqtt.client as mqtt  # needs paho, so not imported for `--list`
         self._received: list[tuple[float, dict]] = []
+        # (time, what): the listener's own connects and disconnects. paho reconnects with a clean session, so a
+        # command sent while it is away is lost; these tell that apart from a command the app never sent.
+        self._connection_events: list[tuple[float, str]] = []
         self._lock = threading.Lock()
         self._client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"ondos-test-e-t3-{id(self):x}")
-        self._client.on_connect = lambda client, *args: client.subscribe(T.CS_COMMAND, qos=1)
+        self._client.on_connect = self._on_connect
+        self._client.on_disconnect = self._on_disconnect
         self._client.on_message = self._on_message
         self._host, self._port = t.host, t.port
 
@@ -821,6 +836,19 @@ class CommandListener:
     def between(self, start_s: float, end_s: float) -> list[tuple[float, dict]]:
         with self._lock:
             return [(received_s, msg) for received_s, msg in self._received if start_s <= received_s <= end_s]
+
+    def connection_events_between(self, start_s: float, end_s: float) -> list[tuple[float, str]]:
+        with self._lock:
+            return [(event_s, what) for event_s, what in self._connection_events if start_s <= event_s <= end_s]
+
+    def _on_connect(self, client, userdata, flags, reason_code, properties) -> None:
+        client.subscribe(T.CS_COMMAND, qos=1)
+        with self._lock:
+            self._connection_events.append((time.time(), f"connected ({reason_code})"))
+
+    def _on_disconnect(self, client, userdata, flags, reason_code, properties) -> None:
+        with self._lock:
+            self._connection_events.append((time.time(), f"disconnected ({reason_code})"))
 
     def _on_message(self, client, userdata, message) -> None:
         received_s = time.time()
@@ -962,9 +990,230 @@ def run_e_t3(t, params: dict, log_path: Path, presses: list[dict], lines: list[d
             clear_retained(t, topic)
 
 
+# E-T4: the TopBar banner of the warning (src/renderer/topBar.ts, E.8).
+E_STOP_BANNER = "e_stop_not_confirmed"
+E_STOP_COMMAND_WAIT_S = 1.0  # the e_stop command must be on the bus within this long after the click
+RESET_PHASES = 2  # reset_ms is split into confirmed and released
+COMMAND_LOOKBACK_S = 2.0  # a missing e_stop command is reported with what the listener saw from this long before
+
+
+def e_t4_case_problems(cases: list[dict], params: dict, rate_hz: float) -> list[str]:
+    """Edits of cases.json the test cannot run, named before anyone is asked to press."""
+    problems = []
+    # A confirmation goes out with the next platform/state, up to one period after answer_after_ms, so a live
+    # answer this close to confirm_timeout_ms may come before or after the app's timer: the result would be random.
+    unclear_ms = MS_PER_S / rate_hz
+    for i, case in enumerate(cases, 1):
+        answer_ms = case.get("answer_after_ms", "missing")
+        if answer_ms is not None and (not isinstance(answer_ms, (int, float)) or answer_ms < 0):
+            problems.append(f"case {i}: answer_after_ms must be null or a time in ms, got {answer_ms}")
+        elif answer_ms is not None and answer_ms >= params["watch_s"] * MS_PER_S:
+            problems.append(f"case {i}: answer_after_ms {answer_ms} is not inside watch_s {params['watch_s']} s")
+        elif (answer_ms is not None and case.get("writer", LIVE_WRITER) == LIVE_WRITER
+              and abs(answer_ms - params["confirm_timeout_ms"]) < unclear_ms):
+            problems.append(f"case {i}: answer_after_ms {answer_ms} is within {unclear_ms:.0f} ms (one platform/state "
+                            f"period) of confirm_timeout_ms {params['confirm_timeout_ms']}, so the result would be random")
+        if case.get("writer", LIVE_WRITER) not in (LIVE_WRITER, REPLAY_WRITER):
+            problems.append(f"case {i}: writer must be {LIVE_WRITER} or {REPLAY_WRITER}, got {case.get('writer')}")
+    latest_warning_s = (params["confirm_timeout_ms"] + params["late_tolerance_ms"]) / MS_PER_S
+    if params["watch_s"] <= latest_warning_s:
+        problems.append(f"watch_s {params['watch_s']} s must be longer than the latest warning at {latest_warning_s} s")
+    return problems
+
+
+def case_label(i: int, case: dict) -> str:
+    answer_ms = case["answer_after_ms"]
+    if answer_ms is None:
+        return f"case {i} (no answer)"
+    replayed = "replayed " if case.get("writer") == REPLAY_WRITER else ""
+    return f"case {i} ({replayed}answer at {answer_ms} ms)"
+
+
+def reset_platform(platform: PretendPlatform, reset_ms: float) -> None:
+    """A live confirmation clears the warning of the last case; then the platform is back to is_e_stop = false.
+    The reset is two equal halves: confirmed, then released."""
+    half_s = reset_ms / RESET_PHASES / MS_PER_S
+    platform.confirm(LIVE_WRITER)
+    time.sleep(half_s)
+    platform.release()
+    time.sleep(half_s)
+
+
+def answer_case(platform: PretendPlatform, case: dict, click_s: float, watch_end_s: float) -> float | None:
+    """Confirms the E-stop as the case says, then waits until watch_end_s. Returns when it answered (wall clock)."""
+    answered_s = None
+    if case["answer_after_ms"] is not None:
+        time.sleep(max(0.0, click_s + case["answer_after_ms"] / MS_PER_S - time.time()))
+        platform.confirm(case.get("writer", LIVE_WRITER))
+        answered_s = time.time()
+    time.sleep(max(0.0, watch_end_s - time.time()))
+    return answered_s
+
+
+def command_delay_detail(received_s: float, click_s: float) -> str:
+    """When the e_stop command came, from the click. Below 0 only because the app's and the test's clocks differ."""
+    delay_ms = (received_s - click_s) * MS_PER_S
+    if delay_ms < 0:
+        return f"{delay_ms:+.0f} ms: the app's and the test's clocks differ by a few ms"
+    return f"{delay_ms:+.0f} ms after the click"
+
+
+def missing_command_detail(listener: CommandListener, click_s: float, watch_end_s: float) -> str:
+    """What the listener saw around a click whose e_stop command it did not get in time: every cs/command and its
+    own connects and disconnects, from COMMAND_LOOKBACK_S before the click to the end of the watch, as offsets from
+    the click. A late command or a gap in the connection points to a dropped connection."""
+    start_s = click_s - COMMAND_LOOKBACK_S
+    seen = [(received_s, msg.get("cmd")) for received_s, msg in listener.between(start_s, watch_end_s)]
+    seen += listener.connection_events_between(start_s, watch_end_s)
+    if not seen:
+        return f"no cs/command from {-COMMAND_LOOKBACK_S * MS_PER_S:.0f} ms to the end of the watch"
+    listed = ", ".join(f"{what} at {(event_s - click_s) * MS_PER_S:+.0f} ms" for event_s, what in sorted(seen))
+    return f"not within {E_STOP_COMMAND_WAIT_S * MS_PER_S:.0f} ms; seen: {listed}"
+
+
+def e_stop_clicks(log_path: Path, after_s: float, until_s: float) -> list[float]:
+    """Times of the E-STOP clicks after after_s and up to until_s, from the UI log."""
+    return [line["t_s"] for line in read_test_log(log_path, UI_LOG_ENV)
+            if line.get("kind") == "click" and line.get("command") == "e_stop" and after_s < line["t_s"] <= until_s]
+
+
+def wait_out_unasked_presses(platform: PretendPlatform, log_path: Path, after_s: float, params: dict) -> float:
+    """An E-STOP press the test did not ask for (after after_s) starts the app's timer again, and its warning would
+    be blamed on the next case. Waits until that warning is due, then resets again; repeats while more such presses
+    come. Returns the time up to which the clicks are checked."""
+    warning_due_s = (params["confirm_timeout_ms"] + params["late_tolerance_ms"]) / MS_PER_S
+    checked_s = after_s
+    while True:
+        now_s = time.time()
+        clicks = e_stop_clicks(log_path, checked_s, now_s)
+        if not clicks:
+            return now_s
+        print("      E-STOP was pressed without being asked: waiting for its warning, then resetting", flush=True)
+        checked_s = now_s
+        time.sleep(max(0.0, clicks[-1] + warning_due_s - time.time()))
+        reset_platform(platform, params["reset_ms"])
+
+
+def warning_changes(log_path: Path, start_s: float, end_s: float) -> list[tuple[float, bool]]:
+    """(time, is_on) of every change of the E-stop warning between start_s and end_s, from the UI log."""
+    return [(line["t_s"], line["is_on"]) for line in read_test_log(log_path, UI_LOG_ENV)
+            if line.get("kind") == "banner" and line.get("banner") == E_STOP_BANNER and start_s <= line["t_s"] <= end_s]
+
+
+def is_warning_on(log_path: Path, at_s: float) -> bool:
+    """Whether the E-stop warning was on at at_s: its last change before then, off if it never changed."""
+    changes = warning_changes(log_path, 0.0, at_s)
+    return bool(changes) and changes[-1][1]
+
+
+def check_case(t, label: str, case: dict, click_s: float, answered_s: float | None,
+               changes: list[tuple[float, bool]], params: dict) -> None:
+    """E-R2 for one press: the warning after confirm_timeout_ms unless a live confirmation came first."""
+    timeout_ms = params["confirm_timeout_ms"]
+    is_live_answer = answered_s is not None and case.get("writer", LIVE_WRITER) == LIVE_WRITER
+    answer_ms = (answered_s - click_s) * MS_PER_S if answered_s is not None else None
+    turned_on = [(changed_s - click_s) * MS_PER_S for changed_s, is_on in changes if is_on]
+    if is_live_answer and answer_ms < timeout_ms:
+        t.check(f"{label}: no warning after a confirmation in time", not turned_on,
+                f"warning at {turned_on[0]:.0f} ms" if turned_on else f"confirmed at {answer_ms:.0f} ms")
+        return
+    earliest_ms, latest_ms = timeout_ms - params["early_tolerance_ms"], timeout_ms + params["late_tolerance_ms"]
+    # Both times are whole ms from Date.now() in the app, so rounding only undoes the float error of t_s: an exact
+    # 1000 ms must not come out as 999.9999 and fail with early_tolerance_ms = 0.
+    on_ms = round(turned_on[0]) if turned_on else None
+    t.check(f"{label}: warning after {timeout_ms} ms", on_ms is not None and earliest_ms <= on_ms <= latest_ms,
+            f"{on_ms:.0f} ms, allowed {earliest_ms}..{latest_ms}" if on_ms is not None else "no warning")
+    if on_ms is not None:
+        check_warning_stays_on(t, label, click_s, answered_s if is_live_answer else None, changes)
+    if is_live_answer and on_ms is not None:  # a warning that never came cannot be cleared
+        turned_off = [changed_s for changed_s, is_on in changes if not is_on and changed_s >= answered_s]
+        off_ms = (turned_off[0] - answered_s) * MS_PER_S if turned_off else None
+        t.check(f"{label}: warning cleared by the late confirmation",
+                off_ms is not None and off_ms <= params["late_tolerance_ms"],
+                f"{off_ms:.0f} ms after it" if off_ms is not None else "still on")
+
+
+def check_warning_stays_on(t, label: str, click_s: float, live_answer_s: float | None,
+                           changes: list[tuple[float, bool]]) -> None:
+    """Once on, the warning stays on until the live confirmation, or to the end of the watch if none comes:
+    a replayed confirmation must not clear it either."""
+    on_s = next(changed_s for changed_s, is_on in changes if is_on)
+    end_s = live_answer_s if live_answer_s is not None else math.inf
+    early_off = [changed_s for changed_s, is_on in changes if not is_on and on_s < changed_s < end_s]
+    until = "the live confirmation" if live_answer_s is not None else "the end of the watch"
+    t.check(f"{label}: warning stays on until {until}", not early_off,
+            f"off at {(early_off[0] - click_s) * MS_PER_S:.0f} ms" if early_off else "")
+
+
 @suite.test("E-T4", "E-stop not confirmed", requirement="E-R2")
 def e_t4(t):
-    t.not_implemented()
+    params = t.load_json("params.json")
+    log_path = MODULE_DIR / params["ui_log_path"]
+    cases = t.load_json("cases.json")["cases"]
+    platform_state = t.load_json("platform_state.json")
+    problems = e_t4_case_problems(cases, params, platform_state["rate_hz"])
+    if not t.check("the cases can be used", not problems, "; ".join(problems)):
+        return
+    messages = [{"topic": T.PLATFORM_STATE, "msg": {**platform_state["msg"], "is_e_stop": False}},
+                {"topic": T.PLATFORM_STATE, "msg": {**platform_state["msg"], "is_e_stop": True}}]
+    problems = invalid_fixture_messages(messages)
+    if not t.check("every fixture message matches its topic schema", not problems, "; ".join(problems)):
+        return
+    with app_session(t, UI_LOG_ENV, log_path) as ready:
+        if ready:
+            run_e_t4(t, params, log_path, cases, platform_state)
+
+
+def run_e_t4(t, params: dict, log_path: Path, cases: list[dict], platform_state: dict) -> None:
+    platform = PretendPlatform(t.host, t.port, platform_state["msg"], platform_state["rate_hz"])
+    listener = CommandListener(t)
+    before_s = time.time()
+    platform.start()
+    listener.start()
+    try:
+        # The first platform/state turns the app's "Platform not connected" banner off, so the app logs a line.
+        if not check_app_writes_log(t, log_path, before_s):
+            return
+        checked_s = before_s  # E-STOP clicks up to here are accounted for
+        for i, case in enumerate(cases, 1):
+            label = case_label(i, case)
+            reset_platform(platform, params["reset_ms"])
+            checked_s = wait_out_unasked_presses(platform, log_path, checked_s, params)
+            # A warning left on would hide this case's own warning, which the log shows only as a change.
+            is_left_on = is_warning_on(log_path, checked_s)
+            if not t.check(f"{label}: warning off before the press", not is_left_on,
+                           "still on: the live confirmation of the reset did not clear it" if is_left_on else ""):
+                continue
+            asked_s = time.time()
+            ask_for_press(i, len(cases), {"press": "e_stop"})
+            click = wait_for_press(log_path, asked_s, params["press_timeout_s"], "e_stop")
+            if not t.check(f"{label}: E-STOP pressed", click is not None,
+                           "" if click else f"not pressed within {params['press_timeout_s']} s"):
+                continue
+            watch_end_s = click["t_s"] + params["watch_s"]
+            answered_s = answer_case(platform, case, click["t_s"], watch_end_s)
+            # A second press starts the app's timer again, so this case's warning times would mean nothing.
+            extra = [s for s in e_stop_clicks(log_path, checked_s, watch_end_s) if s != click["t_s"]]
+            checked_s = watch_end_s
+            if not t.check(f"{label}: E-STOP pressed only once", not extra,
+                           f"pressed again at {(extra[0] - click['t_s']) * MS_PER_S:.0f} ms: press once per prompt, "
+                           f"and run the test again" if extra else ""):
+                continue
+            # The command is looked for from the prompt, not from the click: the click time comes from the app's
+            # clock (Date.now()) and the command's from the test's (time.time()), and these can differ by a few ms,
+            # so a command sent right after the click can look a little earlier. "Pressed only once" above already
+            # makes sure that any e_stop command since the prompt is this press's.
+            # ASSUMPTION: not in the design document (rule 9, recorded in #91).
+            commands = listener.between(asked_s, click["t_s"] + E_STOP_COMMAND_WAIT_S)
+            sent = [received_s for received_s, msg in commands if msg.get("cmd") == "e_stop"]
+            t.check(f"{label}: e_stop command sent", bool(sent),
+                    command_delay_detail(sent[0], click["t_s"]) if sent
+                    else missing_command_detail(listener, click["t_s"], watch_end_s))
+            changes = warning_changes(log_path, click["t_s"], click["t_s"] + params["watch_s"])
+            check_case(t, label, case, click["t_s"], answered_s, changes, params)
+    finally:
+        listener.stop()
+        platform.stop()
 
 
 @suite.test("E-T5", "Variables", requirement="E-R3")
