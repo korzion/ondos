@@ -6,6 +6,41 @@ Requirement: B-R1
 
 **Pass if:** 50 ± 2 Hz, ≤ 2 % loss, 95th percentile of RTT/2 ≤ 30 ms.
 
+Run: `python run_test.py B-T1` (from `glove-controller/`), or with a new capture: `python run_test.py B-T1 --input DIR`.
+
 ## Inputs
 
-_To be added by the module team: the input files of this test and what the instructor can edit in them._
+| File | What it is |
+| --- | --- |
+| `glove.log` | Serial output of the glove test build (`pio run -e esp32-c3-bt1 -t upload`): `tx,<seq>,<t_us>`, `txfail,<seq>,<t_us>`, `echo,<seq>,<t_us>`, `err,<word>`. |
+| `receiver.log` | Serial output of the receiver board: `rx,<seq>,<t_us>,<tilt_x_deg>,<tilt_y_deg>,<is_calibrated>`, `err,<word>`. |
+
+The files here are a **synthetic example** (60 s, 50 Hz, 0.7 % loss, delays of 3–12 ms with a few slow ones, the receiver clock wraps on the way), so the test can run without the boards. Replace them with the real capture before the demo.
+
+## Taking the real capture
+
+1. Put the glove and the receiver 1 m apart. Flash the glove with `esp32-c3-bt1`, the receiver with its normal firmware (`glove-controller/receiver`). `pip install pyserial` once.
+2. Start the receiver log first, then the glove log (the seq of the glove starts at 0 after a reset, so reset the glove after both logs run):
+
+```
+python tools/capture_serial.py RECEIVER_PORT fixtures/B-T1/receiver.log --seconds 75
+python tools/capture_serial.py GLOVE_PORT fixtures/B-T1/glove.log --seconds 70
+```
+
+3. Reset the glove (RST button), wait 60 s, then let the logs end (or stop the glove log first with Ctrl+C).
+4. `python run_test.py B-T1`.
+
+## What the instructor can edit
+
+- Delete `rx` lines of `receiver.log` to make packets "lost" (more than 2 % of the `tx` lines: FAIL).
+- Raise the `echo` times in `glove.log` by 70 000 µs or more for 6 of every 100 echoes: the 95th percentile goes above 30 ms (FAIL).
+- Add a line `err,echo_queue_full` to either file: FAIL (a sample is missing).
+- Cut the files to less than 58 s: FAIL.
+
+## How the numbers are made (`tools/bt1_analysis.py`)
+
+- **Rate:** arrivals of different seqs in `receiver.log`, divided by the time from the first to the last (receiver clock).
+- **Loss:** seqs with a `tx` or `txfail` line in `glove.log` that have no `rx` line in `receiver.log`.
+- **Delay:** for every `echo`, (its `t_us` − the `tx` time of the same seq) / 2, all on the glove clock; the 95th percentile is the nearest rank.
+- The clocks wrap after 71.6 minutes; times are compared as differences modulo 2³².
+- Assumptions (ASSUMPTION #41) are at the top of the module and next to the constants in `run_test.py`.
