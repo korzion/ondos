@@ -2,14 +2,27 @@ from shared.bus import Bus, now_s
 from shared import topics
 from typing import Callable
 
+
 class MQTTHandler:
     """A.5 MQTTHandler: publishState(), subscribeTopics(), publishVariablesSpec()."""
 
-    def __init__(self, bus: Bus, on_message: Callable[[str, dict], None]): ...
+    def __init__(self, bus: Bus, on_message: Callable[[str, dict], None]):
+        self.bus = bus
+        self.on_message = on_message
+
+    def _deliver(self, topic, msg, t_recv_s):
+        self.on_message(topic, msg)
 
     def subscribe_topics(self) -> None:
         """Subscribe to game/state, game/warning, ai/target_tilt, control/target_tilt,
         cs/command, cs/variables/platform, cs/variables/glove -> on_message(topic, msg)."""
+        self.bus.subscribe(topics.GAME_STATE, self._deliver)
+        self.bus.subscribe(topics.GAME_WARNING, self._deliver)
+        self.bus.subscribe(topics.AI_TARGET_TILT, self._deliver)
+        self.bus.subscribe(topics.CONTROL_TARGET_TILT, self._deliver)
+        self.bus.subscribe(topics.CS_COMMAND, self._deliver)
+        self.bus.subscribe(topics.cs_variables("platform"), self._deliver)
+        self.bus.subscribe(topics.cs_variables("glove"), self._deliver)
 
     def publish_platform_state(self, fields: dict) -> None:
         """PlatformState packet fields -> platform/state (nearly 1:1)."""
