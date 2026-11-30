@@ -30,7 +30,7 @@ The expected warnings are not written in the file. The test computes them with i
   (ASSUMPTION (#100): IF-05 only says "repeated at most every warning_cooldown_s"). Each kind has its own cooldown.
 - intensity_pct = 50 + 50 × min(1, time over the threshold / threshold time).
 - No warnings in paused (IF-05), and none while the ball is hidden (IF-04: GameManager pauses the warnings while
-  the ball data is missing). An unknown distance ends an away hold and does not change the best distance.
+  the ball data is missing). An unknown distance ends an away hold.
 - After resume and after a hidden ball, the windows start again; the cooldown of each kind goes on
   (ASSUMPTION (#188): section 5 says "time and warnings are frozen" in paused and does not say whether a window
   goes on or starts again).

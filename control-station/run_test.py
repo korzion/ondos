@@ -2065,8 +2065,8 @@ def is_away(frame: Frame, best: int) -> bool:
 
 def away_holds(play: WarningGamePlay, start_distance: int, items: list[GameItem]) -> list[tuple[float, float]]:
     """Reference (IF-05 away_from_exit): the (since, until) times distance_to_exit_cells stays larger than the
-    best (smallest) distance of the game so far. An unknown distance or a hidden ball ends the hold and does not
-    change the best; no hold in paused. ASSUMPTION (#188): after resume the hold starts again."""
+    best (smallest) distance of the game so far. An unknown distance or a hidden ball ends the hold; no hold in
+    paused. ASSUMPTION (#188): after resume the hold starts again."""
     holds = []
     best = start_distance
     since_s = None
