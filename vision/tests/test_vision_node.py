@@ -479,3 +479,52 @@ def test_the_ball_diameter_of_a_new_maze_applies_from_the_frame_of_the_scan(tmp_
     scan_path = FakeScanPath(valid_outcome(bigger_ball))
     bus = play_clip(ball_frames(3), tmp_path, maze_scan_path=scan_path, read_maze_before_frames=(1,))
     assert [ball["meas_x_mm"] is not None for ball in bus.messages(T.VISION_BALL)] == [True, False, False]
+
+
+# ------------------------------------------------------------ exit and wall hits (#51)
+EXIT_MM = (20.0, -20.0)  # the exit marker of the example maze
+WALL_HIT_FIELDS = {"kind": "wall_hit", "cell": {"row": 0, "col": 0}, "x_mm": -8.0, "y_mm": -20.0,
+                   "wall_side": "e", "impact_speed_mm_s": 200.0}
+
+
+def exit_frames(count: int) -> list[np.ndarray]:
+    return [scene(load_vision_config(), (*EXIT_MM, BALL_DIAMETER_MM))] * count
+
+
+def test_a_ball_on_the_exit_marker_is_on_exit_once_a_maze_exists(tmp_path):
+    scan_path = FakeScanPath(valid_outcome(example_maze()))
+    bus = play_clip(exit_frames(3), tmp_path, maze_scan_path=scan_path, read_maze_before_frames=(0,))
+    assert [ball["is_on_exit"] for ball in bus.messages(T.VISION_BALL)] == [True] * 3
+
+
+def test_without_a_maze_the_ball_is_never_on_exit(tmp_path):
+    bus = play_clip(exit_frames(2), tmp_path)
+    assert [ball["is_on_exit"] for ball in bus.messages(T.VISION_BALL)] == [False] * 2
+    assert bus.messages(T.VISION_EVENT) == []
+
+
+def test_a_failed_scan_ends_is_on_exit(tmp_path):
+    scan_path = FakeScanPath(valid_outcome(example_maze()), failed_outcome())
+    bus = play_clip(exit_frames(3), tmp_path, maze_scan_path=scan_path, read_maze_before_frames=(0, 1))
+    assert [ball["is_on_exit"] for ball in bus.messages(T.VISION_BALL)] == [True, False, False]
+
+
+class OneHitEventDetector:
+    """Stands in for EventDetector: one wall hit for every ball sample."""
+
+    def __init__(self, variables: VisionVariables) -> None:
+        pass
+
+    def update(self, state, maze) -> tuple[bool, list[dict]]:
+        return False, [dict(WALL_HIT_FIELDS)]
+
+
+def test_wall_hits_are_published_on_vision_event(tmp_path, monkeypatch):
+    """Every event of EventDetector becomes one vision/event message (checked against its schema by FakeBus)."""
+    monkeypatch.setattr("vision.vision_node.EventDetector", OneHitEventDetector)
+    scan_path = FakeScanPath(valid_outcome(example_maze()))
+    bus = play_clip(ball_frames(2), tmp_path, maze_scan_path=scan_path, read_maze_before_frames=(0,))
+    events = bus.messages(T.VISION_EVENT)
+    assert len(events) == 2
+    for event in events:
+        assert {key: event[key] for key in WALL_HIT_FIELDS} == WALL_HIT_FIELDS

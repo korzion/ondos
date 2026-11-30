@@ -74,10 +74,20 @@ VisionNode publishes `vision/ball` for every frame once the 4 markers have been 
 - A blob is the ball when its diameter is within 50 % of `ball_diameter_mm`; of several such blobs the one nearest to the ball size is taken. A new `ball_diameter_mm` applies from the next valid `read_maze` (C.7).
 - The parallax is corrected after `calibrate_camera` has run, because it measures the camera height. The camera is taken to be above the board centre.
 - The filter (`is_visible`, `is_predicted`, the speed) is `shared/ball_filter/`; its README has the rules.
-- `is_on_exit` is false until EventDetector is written.
+- `is_on_exit` comes from EventDetector (see below).
 - When the camera is lost (no frame for 1 s), `vision/ball` is published 30 times per second, with `is_visible = false`, the last known position and `frame_age_ms` 0. In the 1 s before that nothing is published.
 
 Where the design document leaves a detail open, the starting decision is marked `ASSUMPTION` in the code and written in #47.
+
+## Exit and wall hits
+
+EventDetector looks at every ball sample once a valid maze exists; without one, `is_on_exit` is false and no event is published.
+
+- `is_on_exit` is true while the measured (unfiltered) ball centre is inside the exit marker of the maze, and false while the ball is predicted or not visible.
+- A wall hit is published on `vision/event` (`kind = wall_hit`, the cell, the measured position, `wall_side` and `impact_speed_mm_s`): the measured centre comes within ball radius + `wall_hit_margin_mm` of a wall face, after a speed towards that wall of at least `wall_hit_min_speed_mm_s`, and then that speed drops to half or less. One event per contact; a ball rolling slowly along a wall is no hit.
+- Both variables are live.
+
+The decisions the design document leaves open are marked `ASSUMPTION (#51)` in the code and listed in #51.
 
 ## Tests and Dec 4 demo
 

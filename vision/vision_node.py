@@ -23,6 +23,7 @@ from vision.ball_tracker import BallTracker
 from vision.board_calibrator import BoardCalibrator, NotCalibratedError
 from vision.command_rules import is_command_allowed, is_vision_command
 from vision.cpu_meter import CpuMeter
+from vision.event_detector import EventDetector
 from vision.frame_grabber import FrameGrabber
 from vision.frame_stats import FrameStats, frame_age_ms
 from vision.maze_scan_path import NO_MAZE_MATCH, MazeScanPath, ScanOutcome
@@ -59,6 +60,8 @@ class VisionNode:
         self._cpu_meter = CpuMeter()
         self._calibrator = calibrator
         self._ball_tracker = BallTracker(variables, calibrator)
+        self._event_detector = EventDetector(variables)
+        self._maze: MazeGrid | None = None  # the maze of the last valid scan; EventDetector needs it
         # The planner has no maze until a scan gives one; a planner with a maze can be given instead.
         self._path_planner = PathPlanner() if path_planner is None else path_planner
         self._maze_scan_path = maze_scan_path  # None: read_maze cannot scan (tests of other parts)
@@ -217,7 +220,9 @@ class VisionNode:
         # calibration, so that a new maze and ball size already apply to the ball and route of this frame.
         self._feed_maze_scan(frame)
         ball = self._ball_tracker.update(frame, t_arrival_s)
-        self._publish_ball_sample(ball, frame_age_ms(t_arrival_s, now_s()))
+        is_on_exit, events = self._detect_events(ball)
+        self._publish_ball_sample(ball, frame_age_ms(t_arrival_s, now_s()), is_on_exit)
+        self._publish_events(events)
         self._frame_stats.record_frame(t_arrival_s, now_s())
 
     def _handle_missing_frame(self) -> None:
@@ -228,15 +233,25 @@ class VisionNode:
         self._publish_lost_ball_if_due(now)
         time.sleep(NO_FRAME_WAIT_S)
 
-    # ------------------------------------------------------------ ball and route
-    def _publish_ball_sample(self, ball: BallState, age_ms: float) -> None:
+    # ------------------------------------------------------------ ball, events and route
+    def _detect_events(self, ball: BallState) -> tuple[bool, list[dict]]:
+        """is_on_exit and the wall hits of this ball sample; without a valid maze there is no exit and no wall."""
+        if self._maze is None:
+            return False, []
+        return self._event_detector.update(ball, self._maze)
+
+    def _publish_events(self, events: list[dict]) -> None:
+        for event in events:
+            self._bus.publish(T.VISION_EVENT, event)
+
+    def _publish_ball_sample(self, ball: BallState, age_ms: float, is_on_exit: bool) -> None:
         """vision/ball for a ball sample whose frame is age_ms old, then the plan/route that answers it."""
         self._last_ball = ball
         if self._calibrator.is_calibrated:
             self._has_seen_markers = True
         if not self._has_seen_markers:
             return  # IF-04: vision/ball is not published until the markers have been seen once
-        ball_msg = self._bus.publish(T.VISION_BALL, _ball_fields(ball, age_ms))
+        ball_msg = self._bus.publish(T.VISION_BALL, _ball_fields(ball, age_ms, is_on_exit))
         self._publish_route(ball, ball_msg["seq"])
 
     def _publish_lost_ball_if_due(self, now: float) -> None:
@@ -250,7 +265,8 @@ class VisionNode:
         # only looks every NO_FRAME_WAIT_S. Only after a pause of a period or more the times start again from now.
         is_on_schedule = now - self._next_lost_ball_s < LOST_CAMERA_BALL_PERIOD_S
         self._next_lost_ball_s = (self._next_lost_ball_s if is_on_schedule else now) + LOST_CAMERA_BALL_PERIOD_S
-        self._publish_ball_sample(_lost_ball(self._last_ball), NO_FRAME_AGE_MS)
+        # a ball that is not visible is never on the exit (IF-04)
+        self._publish_ball_sample(_lost_ball(self._last_ball), NO_FRAME_AGE_MS, is_on_exit=False)
 
     def _publish_route(self, ball: BallState, ball_seq: int) -> None:
         """plan/route for the ball sample that was published as vision/ball with this seq."""
@@ -282,6 +298,7 @@ class VisionNode:
     def _use_scan_outcome(self, outcome: ScanOutcome) -> None:
         """Publish the maze of a valid scan; after a failed one no route of the old maze is used (C-R8)."""
         self._maze_match = outcome.maze_match
+        self._maze = outcome.maze
         if outcome.maze is None:
             self._path_planner.invalidate()
             return
@@ -310,7 +327,7 @@ class VisionNode:
                  error_mm, camera_height_mm)
 
 
-def _ball_fields(ball: BallState, age_ms: float) -> dict:
+def _ball_fields(ball: BallState, age_ms: float, is_on_exit: bool) -> dict:
     """Fields of vision/ball for a ball sample whose frame is age_ms old (IF-04)."""
     return {
         "x_mm": ball.x_mm,
@@ -319,8 +336,7 @@ def _ball_fields(ball: BallState, age_ms: float) -> dict:
         "vy_mm_s": ball.vy_mm_s,
         "is_visible": ball.is_visible,
         "is_predicted": ball.is_predicted,
-        # ASSUMPTION (#47): is_on_exit is decided by EventDetector, which is not written yet; false until then.
-        "is_on_exit": False,
+        "is_on_exit": is_on_exit,
         "frame_age_ms": age_ms,
         "meas_x_mm": ball.meas_x_mm,
         "meas_y_mm": ball.meas_y_mm,
