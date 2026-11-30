@@ -20,7 +20,7 @@ STATE_KEYS = BALL_POSITION_KEYS + VELOCITY_KEYS + TILT_KEYS  # what ObservationB
 NO_COMMAND_DEG = (0.0, 0.0)  # the previous command after a reset (ObservationBuilder.build)
 
 
-class _ModelEnv(gymnasium.Env):
+class ModelEnv(gymnasium.Env):
     """Episodes of TrainEnv on the given mazes, with the model's observation and action."""
 
     metadata = {"render_modes": []}

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from ai._model_env import _ModelEnv
+from ai._model_env import ModelEnv
 from ai._pid_demonstrations import collect_pid_demonstrations
 from ai.common.observation_builder import ObservationBuilder
 from ai.tests.test_train_env import CORRIDOR, ROOM
@@ -70,8 +70,8 @@ def test_only_episodes_that_reach_the_exit_are_kept():
     assert env.seeds == [5, None]  # one seed for the whole collection; later episodes go on from it
 
 
-def real_env() -> _ModelEnv:
-    return _ModelEnv(TrainEnv(), ObservationBuilder(), [ROOM, CORRIDOR])
+def real_env() -> ModelEnv:
+    return ModelEnv(TrainEnv(), ObservationBuilder(), [ROOM, CORRIDOR])
 
 
 def test_pid_controller_brings_the_ball_to_the_exit_in_train_env():

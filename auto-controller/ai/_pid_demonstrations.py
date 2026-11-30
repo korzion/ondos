@@ -10,13 +10,13 @@ from collections.abc import Mapping
 
 import numpy as np
 
-from ai._model_env import _ModelEnv
+from ai._model_env import ModelEnv
 from pid_controller import PIDController
 
 Action = tuple[float, float]  # normalized, -1...1 per axis (ai/common/action_scaling.py)
 
 
-def collect_pid_demonstrations(env: _ModelEnv, pid_settings: Mapping[str, float], episodes: int,
+def collect_pid_demonstrations(env: ModelEnv, pid_settings: Mapping[str, float], episodes: int,
                                seed: int) -> tuple[list[dict[str, np.ndarray]], list[Action], int]:
     """Let the PID Controller play episodes; returns the observations, the actions and the number of
     episodes they come from. The same seed gives the same rows."""
@@ -33,7 +33,7 @@ def collect_pid_demonstrations(env: _ModelEnv, pid_settings: Mapping[str, float]
     return observations, actions, kept_episodes
 
 
-def _play_episode(env: _ModelEnv, observation: dict, info: dict,
+def _play_episode(env: ModelEnv, observation: dict, info: dict,
                   pid_settings: Mapping[str, float]) -> tuple[list[dict], list[Action], bool]:
     """One episode from its first observation to its end; the last value says if the ball reached the exit."""
     max_tilt_deg = info["env_params"]["max_tilt_deg"]

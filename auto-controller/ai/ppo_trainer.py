@@ -18,7 +18,7 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import SubprocVecEnv, VecEnv
 
-from ai._model_env import _ModelEnv
+from ai._model_env import ModelEnv
 from ai._model_saving import MODEL_DEVICE, POLICY_CLASS, save_model
 from ai.common.observation_builder import ObservationBuilder
 from ai.common.observation_scales import ObservationScales
@@ -117,9 +117,9 @@ class PPOTrainer:
         return model
 
 
-def _make_env(config: TrainEnvConfig, observation_scales: ObservationScales, mazes: Sequence[MazeGrid]) -> _ModelEnv:
+def _make_env(config: TrainEnvConfig, observation_scales: ObservationScales, mazes: Sequence[MazeGrid]) -> ModelEnv:
     """One copy of the training environment; called in its own process."""
-    return _ModelEnv(TrainEnv(config), ObservationBuilder(observation_scales), mazes)
+    return ModelEnv(TrainEnv(config), ObservationBuilder(observation_scales), mazes)
 
 
 def _set_policy_trainable(model: PPO, is_trainable: bool) -> None:

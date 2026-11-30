@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from stable_baselines3.common.env_checker import check_env
 
-from ai._model_env import _ModelEnv
+from ai._model_env import ModelEnv
 from ai.common.action_scaling import ACTION_SPACE
 from ai.common.observation_builder import ObservationBuilder
 from ai.tests.test_train_env import CORRIDOR, ROOM
@@ -44,8 +44,8 @@ def raw_state(x_mm=0.0, y_mm=0.0, vx_mm_s=0.0, vy_mm_s=0.0, tilt_x_deg=0.0, tilt
             "tilt_x_deg": tilt_x_deg, "tilt_y_deg": tilt_y_deg}
 
 
-def model_env(train_env) -> _ModelEnv:
-    return _ModelEnv(train_env, ObservationBuilder(), [ROOM, CORRIDOR])
+def model_env(train_env) -> ModelEnv:
+    return ModelEnv(train_env, ObservationBuilder(), [ROOM, CORRIDOR])
 
 
 def test_spaces_are_the_ones_the_ai_controller_checks():
@@ -153,8 +153,8 @@ def test_close_frees_train_env():
     assert train_env.is_closed
 
 
-def real_model_env() -> _ModelEnv:
-    return _ModelEnv(TrainEnv(), ObservationBuilder(), [ROOM, CORRIDOR])
+def real_model_env() -> ModelEnv:
+    return ModelEnv(TrainEnv(), ObservationBuilder(), [ROOM, CORRIDOR])
 
 
 def test_same_seed_repeats_the_episode_in_train_env():
