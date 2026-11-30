@@ -3,6 +3,24 @@
 
 namespace ondos {
 
+namespace {
+
+// Smallest and largest of the values added so far.
+class ValueRange {
+ public:
+  void add(float value) {
+    min_ = std::fmin(min_, value);
+    max_ = std::fmax(max_, value);
+  }
+  float getWidth() const { return max_ - min_; }
+
+ private:
+  float min_ = INFINITY;
+  float max_ = -INFINITY;
+};
+
+}  // namespace
+
 bool IMUHandler::writeRegister(uint8_t reg, uint8_t value) {
   Wire.beginTransmission(addr_);
   Wire.write(reg);
@@ -18,6 +36,7 @@ bool IMUHandler::begin(int sda_pin, int scl_pin, uint8_t addr) {
 
   Wire.begin(sda_pin, scl_pin);
   Wire.setClock(I2C_CLOCK_HZ);
+  Wire.setTimeOut(I2C_TIMEOUT_MS);
 
   // Wake up MPU6050, enable ~44 Hz DLPF, and explicitly set +/-250 deg/s and +/-2g ranges
   if (!writeRegister(REG_PWR_MGMT_1, PWR_WAKE) ||
@@ -119,6 +138,8 @@ bool IMUHandler::calibrate(uint16_t samples) {
   double sum_y_deg = 0.0;
   double sum_gx_deg_s = 0.0;
   double sum_gy_deg_s = 0.0;
+  ValueRange range_gx_deg_s;
+  ValueRange range_gy_deg_s;
   uint16_t valid = 0;
 
   for (uint16_t i = 0; i < samples; ++i) {
@@ -139,6 +160,8 @@ bool IMUHandler::calibrate(uint16_t samples) {
         sum_y_deg += SIGN_Y * (std::atan2(-ay_g, az_g) * RAD_TO_DEG_F);
         sum_gx_deg_s += gx_raw / GYRO_LSB_PER_DEG_S;
         sum_gy_deg_s += gy_raw / GYRO_LSB_PER_DEG_S;
+        range_gx_deg_s.add(gx_raw / GYRO_LSB_PER_DEG_S);
+        range_gy_deg_s.add(gy_raw / GYRO_LSB_PER_DEG_S);
         ++valid;
       }
     }
@@ -150,8 +173,18 @@ bool IMUHandler::calibrate(uint16_t samples) {
     return false;
   }
 
-  offset_x_deg_ = static_cast<float>(sum_x_deg / valid);
-  offset_y_deg_ = static_cast<float>(sum_y_deg / valid);
+  const float offset_x_deg = static_cast<float>(sum_x_deg / valid);
+  const float offset_y_deg = static_cast<float>(sum_y_deg / valid);
+  const bool is_near_level = std::fabs(offset_x_deg) <= MAX_LEVEL_OFFSET_DEG &&
+                             std::fabs(offset_y_deg) <= MAX_LEVEL_OFFSET_DEG;
+  const bool is_still = range_gx_deg_s.getWidth() <= MAX_STILL_RANGE_DEG_S &&
+                        range_gy_deg_s.getWidth() <= MAX_STILL_RANGE_DEG_S;
+  if (!is_near_level || !is_still) {
+    return false;
+  }
+
+  offset_x_deg_ = offset_x_deg;
+  offset_y_deg_ = offset_y_deg;
   gyro_bias_x_deg_s_ = static_cast<float>(sum_gx_deg_s / valid);
   gyro_bias_y_deg_s_ = static_cast<float>(sum_gy_deg_s / valid);
   tilt_.tilt_x_deg = 0.0f;

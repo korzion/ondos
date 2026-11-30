@@ -17,7 +17,8 @@ const WINDOW_HEIGHT = 800;
 const MS_PER_S = 1000;
 
 // E-T1: the plots log their draw times. E-T6: the topic-health monitor logs its missing-data warnings.
-// E-T2: the Start tab and the top bar log which buttons are enabled.
+// E-T2, E-T3 and E-T5 (UI log): the Start tab and the top bar log which buttons are enabled and every click; the
+// Variables tab logs its rows and the values they show.
 // E-T14: the 3D Twin logs its frames and the send times of the messages each frame drew.
 // E-T9: the Camera tab logs the images it shows.
 const TWIN_LOG: TestLog = { env: TWIN_LOG_ENV, query_flag: TWIN_LOG_QUERY_FLAG, prefix: TWIN_LOG_PREFIX };
@@ -81,7 +82,7 @@ function create_window(): void {
 
   window.once("ready-to-show", () => window.show());
 
-  // Tests E-T1, E-T2, E-T6, E-T9 and E-T14: the renderer logs only when the page URL carries the flag.
+  // Tests E-T1, E-T2, E-T3, E-T5, E-T6, E-T9 and E-T14: the renderer logs only when the page URL carries the flag.
   const query = start_test_logs(window);
   log_display_frequency(window); // after start_test_logs, which empties the log file
 

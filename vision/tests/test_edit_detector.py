@@ -193,6 +193,15 @@ def test_clear_again_when_the_markers_return(detector, variables):
     assert feed(detector, maze_frame(), times=3).state == STATE_CLEAR
 
 
+def test_an_occlusion_is_an_edit_so_a_rescan_is_due_after_it(detector, variables, clock):
+    feed(detector, maze_frame())
+    detector.mark_scanned()
+    feed(detector, maze_frame(), times=variables.get("occluded_frames"), markers_found=MARKER_COUNT - 1)
+    feed(detector, maze_frame(), times=3)
+    clock.now_s += variables.get("edit_clear_time_s") * 2
+    assert feed(detector, maze_frame()).is_rescan_due is True
+
+
 def test_a_hand_is_kept_while_markers_are_briefly_missing(detector):
     feed(detector, maze_frame())
     feed(detector, with_hand(maze_frame()), times=5)

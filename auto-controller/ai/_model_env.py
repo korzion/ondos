@@ -1,4 +1,4 @@
-"""TrainEnv as the model sees it: an internal helper of BCTrainer and PPOTrainer (#67), not a part of D.5.
+"""TrainEnv as the model sees it: an internal helper of the trainers and the Evaluator (#67, #68), not a part of D.5.
 
 Stable-Baselines3 trains on one environment object whose observation and action are the model's own.
 TrainEnv (IF-08) gives the raw state and takes degrees, so this helper puts the code of ai/common
@@ -14,6 +14,7 @@ import numpy as np
 from ai.common.action_scaling import ACTION_SPACE, FULL_TILT_SCALE_PCT, to_target_tilt_deg
 from ai.common.observation_builder import BALL_POSITION_KEYS, TILT_KEYS, VELOCITY_KEYS, ObservationBuilder
 from ai.train_env import TrainEnv
+from pid_controller import PIDController
 from shared.mazes import MazeGrid
 
 STATE_KEYS = BALL_POSITION_KEYS + VELOCITY_KEYS + TILT_KEYS  # what ObservationBuilder reads from the raw state
@@ -49,19 +50,24 @@ class ModelEnv(gymnasium.Env):
         state, reward, terminated, truncated, info = self._train_env.step(np.array(command_deg))
         self._previous_command_deg = command_deg
         is_episode_start = False
+        wall_hits, frames = list(info["wall_hits"]), 1
         while not info["target_points_mm"] and not (terminated or truncated):
             # ASSUMPTION (#67): without a route (ball not visible) the AI Controller sends nothing and starts
             # again with the previous command (0, 0); the platform levels the plate after its command timeout.
             # Here the plate is levelled at once, and the model gets the next observation that has a route.
             state, level_reward, terminated, truncated, info = self._train_env.step(np.array(NO_COMMAND_DEG))
             reward += level_reward
+            wall_hits += info["wall_hits"]
+            frames += 1
             self._previous_command_deg = NO_COMMAND_DEG
             is_episode_start = True
         if info["target_points_mm"]:
             self._last_observation = self._build_observation(state, info)
         # ASSUMPTION (#67): otherwise the episode ended while the ball was not visible, and no observation
         # can be built without a route. The last observation is given again.
-        info = _with_controller_inputs(info, state, is_episode_start)
+        # For the Evaluator: the wall hits of all the TrainEnv steps of this model step, and their number as
+        # frames (each step is one frame of the camera; a dropped frame is not seen).
+        info = {**_with_controller_inputs(info, state, is_episode_start), "wall_hits": wall_hits, "frames": frames}
         return self._last_observation, reward, terminated, truncated, info
 
     def close(self) -> None:
@@ -72,6 +78,16 @@ class ModelEnv(gymnasium.Env):
         """The model's observation for a raw state of TrainEnv and the route points of its info."""
         values = {key: float(state[key]) for key in STATE_KEYS}  # TrainEnv gives 0-d arrays
         return self._observation_builder.build(values, values, self._previous_command_deg, info["target_points_mm"])
+
+
+def pid_action(pid: PIDController, info: dict, frame_period_s: float, max_tilt_deg: float) -> tuple[float, float]:
+    """The normalized action of the PID Controller for an info of this environment. It starts again when the
+    info says so (no time step), and its command in degrees is divided by max_tilt_deg."""
+    if info["is_episode_start"]:
+        pid.reset()
+    dt_s = None if info["is_episode_start"] else frame_period_s
+    command_deg = pid.compute(info["ball"], info["target_points_mm"][0], dt_s)
+    return command_deg[0] / max_tilt_deg, command_deg[1] / max_tilt_deg
 
 
 def _with_controller_inputs(info: dict, state: dict, is_episode_start: bool) -> dict:

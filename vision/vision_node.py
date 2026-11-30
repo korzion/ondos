@@ -26,7 +26,9 @@ from vision.cpu_meter import CpuMeter
 from vision.event_detector import EventDetector
 from vision.frame_grabber import FrameGrabber
 from vision.frame_stats import FrameStats, frame_age_ms
-from vision.maze_scan_path import NO_MAZE_MATCH, MazeScanPath, ScanOutcome
+from vision.maze_scan_path import NO_MAZE_MATCH, DifferingWall, MazeScanPath, ScanOutcome
+from vision.overlay_renderer import OverlayExtras, OverlayRenderer
+from vision.overlay_window import OverlayWindow
 from vision.path_planner import PathPlanner
 from vision.vision_variables import CONFIG_KEY, VisionVariables
 
@@ -51,7 +53,8 @@ class VisionNode:
 
     def __init__(self, variables: VisionVariables, grabber: FrameGrabber, bus: Bus, calibrator: BoardCalibrator,
                  clip_dir: Path | None = None, path_planner: PathPlanner | None = None,
-                 maze_scan_path: MazeScanPath | None = None) -> None:
+                 maze_scan_path: MazeScanPath | None = None, overlay_renderer: OverlayRenderer | None = None,
+                 overlay_window: OverlayWindow | None = None) -> None:
         self._variables = variables
         self._grabber = grabber
         self._bus = bus
@@ -66,6 +69,14 @@ class VisionNode:
         self._path_planner = PathPlanner() if path_planner is None else path_planner
         self._maze_scan_path = maze_scan_path  # None: read_maze cannot scan (tests of other parts)
         self._maze_match = NO_MAZE_MATCH
+        self._overlay_renderer = overlay_renderer  # None: no vision/image (tests of other parts)
+        self._overlay_window = overlay_window  # None: no local window (python -m vision without --show)
+        self._next_image_s = 0.0
+        # What the overlay shows besides the frame, the ball and the maze (OverlayExtras).
+        self._distance_steps: list[list[int]] | None = None
+        self._route_points_mm: tuple[tuple[float, float], ...] = ()
+        self._differing_walls: tuple[DifferingWall, ...] = ()
+        self._scan_failure_reason: str | None = None
         self._has_seen_markers = False
         self._last_ball: BallState | None = None
         self._next_lost_ball_s = 0.0
@@ -101,6 +112,8 @@ class VisionNode:
         finally:
             self._grabber.close()
             self._bus.close()
+            if self._overlay_window is not None:
+                self._overlay_window.close()
 
     def stop(self) -> None:
         """Ask the frame loop to end after the current iteration (safe from any thread)."""
@@ -224,6 +237,8 @@ class VisionNode:
         self._publish_ball_sample(ball, frame_age_ms(t_arrival_s, now_s()), is_on_exit)
         self._publish_events(events)
         self._frame_stats.record_frame(t_arrival_s, now_s())
+        # Last, so that the overlay never delays vision/ball and plan/route (C-R2).
+        self._publish_image_if_due(frame, ball, is_on_exit)
 
     def _handle_missing_frame(self) -> None:
         now = now_s()
@@ -243,6 +258,8 @@ class VisionNode:
     def _publish_events(self, events: list[dict]) -> None:
         for event in events:
             self._bus.publish(T.VISION_EVENT, event)
+        if events and self._overlay_renderer is not None:
+            self._overlay_renderer.show_wall_hits(events)
 
     def _publish_ball_sample(self, ball: BallState, age_ms: float, is_on_exit: bool) -> None:
         """vision/ball for a ball sample whose frame is age_ms old, then the plan/route that answers it."""
@@ -271,12 +288,35 @@ class VisionNode:
     def _publish_route(self, ball: BallState, ball_seq: int) -> None:
         """plan/route for the ball sample that was published as vision/ball with this seq."""
         maze_id = self._path_planner.maze_id
+        self._route_points_mm = ()
         if maze_id is None:
             # ASSUMPTION (#47): plan/route is published "while a valid maze exists" and its maze_id cannot be null,
             # so nothing is published without a maze. Its readers then see the route missing.
             return
         route = self._path_planner.route(ball)
+        self._route_points_mm = route.target_points_mm
         self._bus.publish(T.PLAN_ROUTE, _route_fields(route, maze_id, ball_seq))
+
+    # ------------------------------------------------------------ overlay (vision/image)
+    def _publish_image_if_due(self, frame: np.ndarray, ball: BallState, is_on_exit: bool) -> None:
+        """vision/image at image_rate_hz (0 = off), also shown in the local window when there is one."""
+        rate_hz = self._variables.get("image_rate_hz")
+        now = now_s()
+        if self._overlay_renderer is None or rate_hz <= 0 or now < self._next_image_s:
+            return
+        period_s = 1.0 / rate_hz
+        # As for the lost ball: the next time follows the planned one, so the mean rate is right.
+        is_on_schedule = now - self._next_image_s < period_s
+        self._next_image_s = (self._next_image_s if is_on_schedule else now) + period_s
+        image = self._overlay_renderer.draw(frame, ball, self._maze, self._overlay_extras(is_on_exit))
+        self._bus.publish(T.VISION_IMAGE, self._overlay_renderer.encode(image))
+        if self._overlay_window is not None:
+            self._overlay_window.show(image)
+
+    def _overlay_extras(self, is_on_exit: bool) -> OverlayExtras:
+        return OverlayExtras(route_points_mm=self._route_points_mm, distance_steps=self._distance_steps,
+                             is_on_exit=is_on_exit, differing_walls=self._differing_walls,
+                             scan_failure_reason=self._scan_failure_reason)
 
     # ------------------------------------------------------------ maze scan
     def _start_maze_scan(self) -> None:
@@ -299,11 +339,15 @@ class VisionNode:
         """Publish the maze of a valid scan; after a failed one no route of the old maze is used (C-R8)."""
         self._maze_match = outcome.maze_match
         self._maze = outcome.maze
+        self._differing_walls = outcome.differing_walls
+        self._scan_failure_reason = outcome.reason
         if outcome.maze is None:
             self._path_planner.invalidate()
+            self._distance_steps = None
             return
         maze = outcome.maze
         steps = self._path_planner.build(maze)
+        self._distance_steps = steps
         self._bus.publish(T.VISION_MAZE, _maze_fields(maze, outcome.source))
         self._bus.publish(T.PLAN_DISTANCE_MAP, {"maze_id": maze.maze_id, "rows": maze.rows, "cols": maze.cols,
                                                 "steps": steps})

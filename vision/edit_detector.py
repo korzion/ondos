@@ -9,6 +9,7 @@ ASSUMPTIONS (the design document is frozen; see #50):
 - update(frame, markers_found) keeps the C.5 signature, but returns an EditObservation (state, reason,
   is_rescan_due) instead of a bare state. The detector's own flags are never published.
 - mark_scanned() and the `observation` property are additions to the C.5 table.
+- An occlusion also counts as an edit: a rescan is due after it, because walls could have changed unseen.
 - Start-up counts as the end of an edit: the detector starts as occluded / markers_hidden and a rescan is due
   once the markers are seen and the playfield has been still for edit_clear_time_s. 'clear' is published only
   after that rescan is valid (IF-04), so a maze changed while Vision was off is never resumed unscanned.
@@ -119,7 +120,10 @@ class EditDetector:
         return self._observation()
 
     def mark_scanned(self) -> None:
-        """VisionNode calls this when the rescan after an edit has finished (valid or not)."""
+        """VisionNode calls this when a rescan starts (EditStateStep.start_scan), not when it ends.
+
+        At the start, a hand that comes back during the scan opens a new edit that the late end of the cancelled
+        scan cannot clear; after a failed scan there is no rescan until the next edit (IF-04 flow, #50)."""
         self._is_edit_pending = False
 
     def _note_missing_markers(self) -> None:
@@ -128,6 +132,7 @@ class EditDetector:
         self._still_since_s = None
         if self._markers_missing_frames >= self._variables.get("occluded_frames"):
             self._is_occluded = True
+            self._is_edit_pending = True  # a wall could have been changed behind the occlusion
 
     def _check_playfield(self, previous: np.ndarray, current: np.ndarray, ignored: np.ndarray) -> None:
         mm2_per_px = self._mm2_per_px(current)
