@@ -31,7 +31,7 @@ sends one live confirmation, so the warning of the last case is cleared, and the
 | --- | --- |
 | `ui_log_path` | UI log file, relative to `control-station/`. |
 | `confirm_timeout_ms` | Time without a live confirmation after which the warning must appear (E-R2: 1 s). |
-| `early_tolerance_ms`, `late_tolerance_ms` | How much earlier or later than `confirm_timeout_ms` the warning may appear. |
+| `early_tolerance_ms`, `late_tolerance_ms` | How much earlier or later than `confirm_timeout_ms` the warning may appear. `early_tolerance_ms` is 0: the click and the warning are both timed by the app's clock and its timer never fires early, so a warning before 1 s is a fault ("after 1 s", E-R2). |
 | `watch_s` | How long after each click the test watches the warning. Must be longer than the latest `answer_after_ms` and `confirm_timeout_ms`. |
 | `reset_ms` | Time the reset between two cases takes. |
 | `press_timeout_s` | How long the test waits for the person to press E-STOP before that case fails. |
@@ -40,7 +40,9 @@ The design document gives no tolerances; the values above are our choice.
 
 ### What the instructor can edit
 
-- The cases: more of them, other answer times, `null`, or `"writer": "replay"`.
+- The cases: more of them, other answer times, `null`, or `"writer": "replay"`. A live answer must not be within
+  one `platform/state` period (1000 / `rate_hz` ms, 20 ms at 50 Hz) of `confirm_timeout_ms`: the confirmation goes
+  out with the next message, so it could come before or after the app's timer, and the test refuses such a case.
 - `confirm_timeout_ms`, the tolerances and the timings. `watch_s` must stay longer than every answer time.
 - The values in `platform_state.json`, as long as the message stays valid for its topic and `is_e_stop` is false.
 

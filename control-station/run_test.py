@@ -969,15 +969,22 @@ RESET_PHASES = 2  # reset_ms is split into confirmed and released
 COMMAND_LOOKBACK_S = 2.0  # a missing e_stop command is reported with what the listener saw from this long before
 
 
-def e_t4_case_problems(cases: list[dict], params: dict) -> list[str]:
+def e_t4_case_problems(cases: list[dict], params: dict, rate_hz: float) -> list[str]:
     """Edits of cases.json the test cannot run, named before anyone is asked to press."""
     problems = []
+    # A confirmation goes out with the next platform/state, up to one period after answer_after_ms, so a live
+    # answer this close to confirm_timeout_ms may come before or after the app's timer: the result would be random.
+    unclear_ms = MS_PER_S / rate_hz
     for i, case in enumerate(cases, 1):
         answer_ms = case.get("answer_after_ms", "missing")
         if answer_ms is not None and (not isinstance(answer_ms, (int, float)) or answer_ms < 0):
             problems.append(f"case {i}: answer_after_ms must be null or a time in ms, got {answer_ms}")
         elif answer_ms is not None and answer_ms >= params["watch_s"] * MS_PER_S:
             problems.append(f"case {i}: answer_after_ms {answer_ms} is not inside watch_s {params['watch_s']} s")
+        elif (answer_ms is not None and case.get("writer", LIVE_WRITER) == LIVE_WRITER
+              and abs(answer_ms - params["confirm_timeout_ms"]) < unclear_ms):
+            problems.append(f"case {i}: answer_after_ms {answer_ms} is within {unclear_ms:.0f} ms (one platform/state "
+                            f"period) of confirm_timeout_ms {params['confirm_timeout_ms']}, so the result would be random")
         if case.get("writer", LIVE_WRITER) not in (LIVE_WRITER, REPLAY_WRITER):
             problems.append(f"case {i}: writer must be {LIVE_WRITER} or {REPLAY_WRITER}, got {case.get('writer')}")
     latest_warning_s = (params["confirm_timeout_ms"] + params["late_tolerance_ms"]) / MS_PER_S
@@ -1075,7 +1082,9 @@ def check_case(t, label: str, case: dict, click_s: float, answered_s: float | No
                 f"warning at {turned_on[0]:.0f} ms" if turned_on else f"confirmed at {answer_ms:.0f} ms")
         return
     earliest_ms, latest_ms = timeout_ms - params["early_tolerance_ms"], timeout_ms + params["late_tolerance_ms"]
-    on_ms = turned_on[0] if turned_on else None
+    # Both times are whole ms from Date.now() in the app, so rounding only undoes the float error of t_s: an exact
+    # 1000 ms must not come out as 999.9999 and fail with early_tolerance_ms = 0.
+    on_ms = round(turned_on[0]) if turned_on else None
     t.check(f"{label}: warning after {timeout_ms} ms", on_ms is not None and earliest_ms <= on_ms <= latest_ms,
             f"{on_ms:.0f} ms, allowed {earliest_ms}..{latest_ms}" if on_ms is not None else "no warning")
     if on_ms is not None:
@@ -1106,7 +1115,7 @@ def e_t4(t):
     log_path = MODULE_DIR / params["ui_log_path"]
     cases = t.load_json("cases.json")["cases"]
     platform_state = t.load_json("platform_state.json")
-    problems = e_t4_case_problems(cases, params)
+    problems = e_t4_case_problems(cases, params, platform_state["rate_hz"])
     if not t.check("the cases can be used", not problems, "; ".join(problems)):
         return
     messages = [{"topic": T.PLATFORM_STATE, "msg": {**platform_state["msg"], "is_e_stop": False}},
