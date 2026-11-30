@@ -1493,7 +1493,10 @@ def check_spec_shown(t, label: str, log_path: Path, key: str, variables: list[di
     deadline_s = published_s + params["appear_timeout_ms"] / MS_PER_S
     time.sleep(max(0.0, deadline_s - time.time()))
     lines = variable_lines(log_path, key)
-    new_lines = [line for line in lines if published_s <= line["t_s"] <= deadline_s]
+    # The app's clock may be up to CLOCK_SKEW_MS behind the test's, and rows come a few ms after the spec. Specs are
+    # at least EMPTY_SPEC_WAIT_S apart, so no line of the one before gets in.
+    earliest_s = published_s - CLOCK_SKEW_MS / MS_PER_S
+    new_lines = [line for line in lines if earliest_s <= line["t_s"] <= deadline_s]
     old_layouts = {variable["name"]: layout(variable) for variable in old}
     for variable in variables:
         name, control = variable["name"], variable_control(variable)
