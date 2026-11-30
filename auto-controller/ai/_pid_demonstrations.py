@@ -10,7 +10,7 @@ from collections.abc import Mapping
 
 import numpy as np
 
-from ai._model_env import ModelEnv
+from ai._model_env import ModelEnv, pid_action
 from pid_controller import PIDController
 
 Action = tuple[float, float]  # normalized, -1...1 per axis (ai/common/action_scaling.py)
@@ -44,11 +44,7 @@ def _play_episode(env: ModelEnv, observation: dict, info: dict,
     observations, actions = [], []
     terminated = truncated = False
     while not (terminated or truncated):
-        if info["is_episode_start"]:
-            pid.reset()
-        dt_s = None if info["is_episode_start"] else frame_period_s
-        command_deg = pid.compute(info["ball"], info["target_points_mm"][0], dt_s)
-        action = (command_deg[0] / max_tilt_deg, command_deg[1] / max_tilt_deg)
+        action = pid_action(pid, info, frame_period_s, max_tilt_deg)
         observations.append(observation)
         actions.append(action)
         observation, _, terminated, truncated, info = env.step(action)

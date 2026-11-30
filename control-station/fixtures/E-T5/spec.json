@@ -1,0 +1,11 @@
+{
+  "key": "glove",
+  "variables": [
+    {"name": "is_vibration_enabled", "value": false, "default": true, "min": null, "max": null, "choices": null,
+     "is_live": true, "description": "Test module: buzz when the ball hits a wall"},
+    {"name": "vibration_intensity_pct", "value": 30, "default": 50, "min": 0, "max": 100, "step": 5, "choices": null,
+     "is_live": true, "description": "Test module: buzz strength"},
+    {"name": "filter_strength", "value": "medium", "default": "medium", "min": null, "max": null,
+     "choices": ["off", "low", "medium", "high"], "is_live": false, "description": "Test module: smoothing of the tilt"}
+  ]
+}

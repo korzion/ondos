@@ -27,6 +27,19 @@
      "steps": [{"to_mm": [60, 0], "s": 1}, {"to_mm": [-60, 0], "s": 1, "distance": 6},
                {"to_mm": [60, 0], "s": 2.5, "distance": 7}, {"to_mm": [-60, 0], "s": 2.5}]},
     {"name": "stuck away from the exit: both warnings", "start_mm": [0, 0], "start_distance": 8,
-     "steps": [{"s": 1}, {"s": 4, "distance": 9}]}
+     "steps": [{"s": 1}, {"s": 4, "distance": 9}]},
+    {"name": "still through a pause: no warning in paused, a new window after resume", "start_mm": [0, 0],
+     "start_distance": 8,
+     "steps": [{"s": 2}, {"command": "pause"}, {"s": 3}, {"command": "resume"}, {"s": 4}]},
+    {"name": "away through a pause: the hold starts again after resume", "start_mm": [0, 0], "start_distance": 8,
+     "steps": [{"s": 1}, {"s": 1, "distance": 9}, {"command": "pause"}, {"s": 2}, {"command": "resume"},
+               {"s": 2.5}]},
+    {"name": "hidden ball for 1 s: the still window starts again", "start_mm": [0, 0], "start_distance": 8,
+     "steps": [{"s": 2.5}, {"s": 1, "visible": false}, {"s": 4}]},
+    {"name": "hidden ball while away: the hold starts again", "start_mm": [-60, 0], "start_distance": 8,
+     "steps": [{"to_mm": [60, 0], "s": 1}, {"to_mm": [-60, 0], "s": 1, "distance": 9},
+               {"s": 1, "visible": false}, {"to_mm": [60, 0], "s": 2.5}]},
+    {"name": "unknown distance ends the away hold", "start_mm": [0, 0], "start_distance": 8,
+     "steps": [{"s": 1}, {"s": 1, "distance": 9}, {"s": 1, "distance": null}, {"s": 2.5, "distance": 9}]}
   ]
 }

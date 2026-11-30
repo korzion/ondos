@@ -312,10 +312,10 @@ def start_own_process_group(command: list[str], cwd: Path, output, env: dict | N
 
 
 @contextlib.contextmanager
-def app_session(t, log_env: str, log_path: Path):
+def app_session(t, log_env: str, log_path: Path, clear_first: tuple[str, ...] = ()):
     """The broker and the app for a test that reads the app's log: whatever is not running yet is started here,
     and only that is stopped again at the end. Programs of other modules must not run. Yields whether the test
-    can go on.
+    can go on. The retained topics in clear_first are cleared before the app starts, so it does not load them.
     ASSUMPTION: not in the design document (rule 9, recorded in #90): the tests start these themselves, so they
     run with one command."""
     broker = start_broker_if_needed(t)
@@ -327,6 +327,8 @@ def app_session(t, log_env: str, log_path: Path):
                        f"stop first: {', '.join(running)}" if running else ""):
             yield False
             return
+        for topic in clear_first:
+            clear_retained(t, topic)
         app = start_app_if_needed(t, log_env, log_path)
         yield True
     finally:
@@ -1216,9 +1218,500 @@ def run_e_t4(t, params: dict, log_path: Path, cases: list[dict], platform_state:
         platform.stop()
 
 
+# E-T5: a spec for a made-up module, played by the test on an existing config key (fixtures/E-T5/README.md).
+# ASSUMPTION: the made-up module uses an existing key and its variable names from variables.json, because the shared
+# bus drops a key or a name it does not know (rule 9, recorded in #92). Everything else in the spec is made up.
+APPLY_ANSWER, NO_ANSWER = "apply", "none"  # cases.json: how the module answers; any other answer is a fixed value
+# The app puts the confirmed value back when the module has not answered within this long
+# (MODULE_ANSWER_TIMEOUT_MS in src/renderer/variablesTab.ts, #78). The test reads the panel only after it.
+APP_ANSWER_WAIT_MS = 1000
+ANSWER_MARGIN_MS = 500  # time between a module answer and the test reading the panel
+EMPTY_SPEC_WAIT_S = 0.5  # time for the app to remove the rows of an earlier run
+
+
+def as_json(value) -> str:
+    """A value as the spec files write it: true, 25, "low"."""
+    return json.dumps(value)
+
+
+def variable_control(spec: dict) -> str | None:
+    """The control IF-07 asks for: a choice, a switch for a bool, a slider for a number. None for anything else."""
+    if spec.get("choices") is not None:
+        return "choice"
+    if isinstance(spec.get("value"), bool):
+        return "switch"
+    if isinstance(spec.get("value"), (int, float)):
+        return "slider"
+    return None
+
+
+def value_problem(spec: dict, value) -> str | None:
+    """Why value cannot be a value of the variable (and be shown by its control), or None."""
+    control = variable_control(spec)
+    if control == "choice":
+        return None if value in spec["choices"] else f"{as_json(value)} is not one of {as_json(spec['choices'])}"
+    if control == "switch":
+        return None if isinstance(value, bool) else f"{as_json(value)} is not true or false"
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return f"{as_json(value)} is not a number"
+    if not spec["min"] <= value <= spec["max"]:
+        return f"{value} is outside {spec['min']}..{spec['max']}"
+    steps = (value - spec["min"]) / spec["step"] if spec.get("step") else 0
+    # A slider can only stand on min + n * step: the browser moves any other value to the nearest one.
+    if not math.isclose(steps, round(steps), abs_tol=1e-9):
+        return f"{value} is not on the slider's steps ({spec['min']} + n * {spec['step']})"
+    return None
+
+
+def variable_problems(spec: dict) -> list[str]:
+    """What IF-07 and the test need of one variable beyond its schema."""
+    name, control = spec["name"], variable_control(spec)
+    if control is None:
+        return [f"{name}: neither a number, a bool nor a choice (a text needs choices)"]
+    if control == "slider":
+        if not isinstance(spec["min"], (int, float)) or not isinstance(spec["max"], (int, float)):
+            return [f"{name}: a number needs min and max"]
+        if spec["min"] >= spec["max"]:
+            return [f"{name}: min {spec['min']} is not below max {spec['max']}"]
+        if spec.get("step") is not None and spec["step"] <= 0:
+            return [f"{name}: step {spec['step']} is not above 0"]
+    elif spec["min"] is not None or spec["max"] is not None:
+        return [f"{name}: min and max must be null for a {control}"]
+    elif control == "choice" and not spec["choices"]:
+        return [f"{name}: choices is empty"]
+    problems = []
+    for field in ("value", "default"):
+        problem = value_problem(spec, spec[field])
+        if problem:
+            problems.append(f"{name}: {field} {problem}")
+    return problems
+
+
+def spec_problems(key: str, variables: list[dict], file: str) -> list[str]:
+    """Edits of a spec file the test cannot use, named before the app is started."""
+    try:
+        validate(T.variables_spec(key), {"timestamp_s": time.time(), "seq": 0, "version": 1,
+                                         "writer": T.KEY_OWNER[key], "variables": variables})
+    except ValidationError as error:
+        return [f"{file}: {error}"]
+    names = [spec["name"] for spec in variables]
+    problems = [f"{file}: {name} is listed twice" for name in sorted({n for n in names if names.count(n) > 1})]
+    return problems + [f"{file}: {problem}" for spec in variables for problem in variable_problems(spec)]
+
+
+def e_t5_input_problems(key: str, spec: list[dict], changed_spec: list[dict], cases: list[dict],
+                        params: dict) -> list[str]:
+    owner = T.KEY_OWNER.get(key)
+    if owner is None:
+        return [f"spec.json: unknown key {as_json(key)}; allowed: {sorted(T.KEY_OWNER)}"]
+    if owner == "cs_app":
+        return [f"spec.json: key {as_json(key)} is the app's own; pick the key of another module"]
+    problems = spec_problems(key, spec, "spec.json") + spec_problems(key, changed_spec, "changed_spec.json")
+    if problems:
+        return problems
+    missing = {"slider", "switch", "choice"} - {variable_control(variable) for variable in spec}
+    if missing:
+        problems.append(f"spec.json: E-T5 needs a number, a bool and a choice variable; "
+                        f"no {', '.join(sorted(missing))}")
+    if variable_to_change_after(spec, changed_spec) is None:
+        problems.append("changed_spec.json: E-T5 needs a variable that keeps its control (switch, slider or choice), "
+                        "for the person to change after the changed spec")
+    by_name = {variable["name"]: variable for variable in spec}
+    for i, case in enumerate(cases, 1):
+        if not isinstance(case, dict) or "answer" not in case:
+            problems.append(f"case {i}: needs a variable and an answer")
+            continue
+        variable, answer = by_name.get(case.get("variable")), case["answer"]
+        if variable is None:
+            problems.append(f"case {i}: variable {as_json(case.get('variable'))} is not in spec.json")
+            continue
+        if answer not in (APPLY_ANSWER, NO_ANSWER):
+            problem = value_problem(variable, answer)
+            if problem:
+                problems.append(f"case {i}: answer must be {as_json(APPLY_ANSWER)}, {as_json(NO_ANSWER)} or a value "
+                                f"of {variable['name']}: {problem}")
+        after_ms = case.get("answer_after_ms", 0)
+        if not isinstance(after_ms, (int, float)) or isinstance(after_ms, bool) or after_ms < 0:
+            problems.append(f"case {i}: answer_after_ms must be a time in ms, got {as_json(after_ms)}")
+        elif after_ms + ANSWER_MARGIN_MS > params["settle_ms"]:
+            problems.append(f"case {i}: answer_after_ms {after_ms} leaves less than {ANSWER_MARGIN_MS} ms "
+                            f"before the panel is read at settle_ms {params['settle_ms']}")
+    if params["settle_ms"] < APP_ANSWER_WAIT_MS + ANSWER_MARGIN_MS:
+        problems.append(f"settle_ms {params['settle_ms']} must be at least {APP_ANSWER_WAIT_MS + ANSWER_MARGIN_MS}: "
+                        f"the app waits {APP_ANSWER_WAIT_MS} ms for an answer before it shows the old value again")
+    return problems
+
+
+def checked_value(spec: dict, value):
+    """What a module does with a value it receives (IF-07): a number is clamped to min..max; a wrong type, or a
+    choice that is not in the list, is refused and the old value kept."""
+    control = variable_control(spec)
+    if control == "slider" and isinstance(value, (int, float)) and not isinstance(value, bool):
+        return min(max(value, spec["min"]), spec["max"])
+    if control == "switch" and isinstance(value, bool):
+        return value
+    if control == "choice" and value in spec["choices"]:
+        return value
+    return spec["value"]
+
+
+class PretendModule:
+    """Plays the owner of a config key: publishes its variables_spec and answers cs/variables/<key> as each variable's
+    rule says: apply (IF-07's check and clamp), a fixed value of its own, or no answer; at once or after a delay.
+    Every cs/variables/<key> it receives is kept with its time, so the test can see what the app sent.
+    ASSUMPTION: E-T5 plays the module itself instead of the fixture publisher (rule 9, recorded in #92), so it decides
+    per case how the module answers."""
+
+    def __init__(self, t, key: str, variables: list[dict]):
+        self._key = key
+        self._spec_topic = T.variables_spec(key)
+        self._variables = [dict(variable) for variable in variables]
+        self._rules: dict[str, tuple[object, float]] = {}  # name: (answer, answer_after_ms); none means apply at once
+        self._received: list[tuple[float, dict]] = []
+        self._timers: list[threading.Timer] = []
+        self._lock = threading.Lock()
+        self._bus = Bus(T.KEY_OWNER[key], t.host, t.port)
+
+    def start(self) -> None:
+        self._bus.connect()
+        self._bus.subscribe(T.cs_variables(self._key), self._on_values)
+
+    def stop(self) -> None:
+        with self._lock:
+            for timer in self._timers:
+                timer.cancel()
+        self._bus.close()
+
+    def publish_spec(self, variables: list[dict]) -> float:
+        """Publishes a new spec, as the module does after a change of its own. Returns when (wall clock)."""
+        with self._lock:
+            self._variables = [dict(variable) for variable in variables]
+            self._publish()
+        return time.time()
+
+    def set_rule(self, name: str, answer, answer_after_ms: float) -> None:
+        with self._lock:
+            self._rules[name] = (answer, answer_after_ms)
+
+    def value(self, name: str):
+        """The value the module reports now."""
+        with self._lock:
+            return next(variable["value"] for variable in self._variables if variable["name"] == name)
+
+    def received_since(self, start_s: float) -> list[tuple[float, dict]]:
+        with self._lock:
+            return [(received_s, msg) for received_s, msg in self._received if received_s >= start_s]
+
+    def _on_values(self, topic: str, msg: dict, t_recv_s: float) -> None:
+        with self._lock:
+            self._received.append((time.time(), msg))
+            now = {}
+            for name, value in msg.items():
+                if name in ENVELOPE_FIELDS:
+                    continue
+                answer, after_ms = self._rules.get(name, (APPLY_ANSWER, 0))
+                if answer == NO_ANSWER:
+                    continue
+                if after_ms:
+                    timer = threading.Timer(after_ms / MS_PER_S, self._answer_later, (name, answer, value))
+                    self._timers.append(timer)
+                    timer.start()
+                else:
+                    now[name] = (answer, value)
+            for name, (answer, value) in now.items():
+                self._set_value(name, answer, value)
+            if now:
+                self._publish()
+
+    def _answer_later(self, name: str, answer, value) -> None:
+        with self._lock:
+            self._set_value(name, answer, value)
+            self._publish()
+
+    def _set_value(self, name: str, answer, value) -> None:
+        for variable in self._variables:
+            if variable["name"] == name:
+                variable["value"] = checked_value(variable, value) if answer == APPLY_ANSWER else answer
+
+    def _publish(self) -> None:
+        self._bus.publish(self._spec_topic, {"variables": [dict(variable) for variable in self._variables]})
+
+
+def variable_lines(log_path: Path, key: str) -> list[dict]:
+    return [line for line in read_test_log(log_path, UI_LOG_ENV)
+            if line.get("kind", "").startswith("variable_") and line.get("key") == key]
+
+
+def shown_value(lines: list[dict], name: str, until_s: float):
+    """The value the variable's control showed at until_s; None when it had no row, or a new row showed nothing yet."""
+    shown = None
+    for line in lines:
+        if line["name"] != name or line["t_s"] > until_s:
+            continue
+        shown = line["value"] if line["kind"] == "variable_value" else None
+    return shown
+
+
+def is_same_value(shown, expected) -> bool:
+    """A switch shows true or false, a slider a number, a choice its option text."""
+    if isinstance(expected, bool) or isinstance(shown, bool):
+        return shown is expected
+    if isinstance(expected, (int, float)) and isinstance(shown, (int, float)):
+        return math.isclose(shown, expected, abs_tol=1e-9)
+    return shown == option_text(expected)
+
+
+def option_text(choice) -> str:
+    """A choice as the app writes it on its option (JavaScript's String()): 1.0 is "1"."""
+    if isinstance(choice, float) and choice.is_integer():
+        return str(int(choice))
+    return str(choice)
+
+
+def layout(spec: dict) -> dict:
+    """What a row offers, in the UI log's terms: everything but the value."""
+    control = variable_control(spec)
+    return {"control": control,
+            "min": spec["min"] if control == "slider" else None,
+            "max": spec["max"] if control == "slider" else None,
+            "step": spec.get("step") if control == "slider" else None,
+            "choices": [option_text(choice) for choice in spec["choices"]] if control == "choice" else None,
+            "is_live": spec["is_live"],
+            "description": spec["description"]}
+
+
+def layout_differences(spec: dict, built: dict) -> dict:
+    """Fields of the built row that do not match the spec. A slider without step may use any step (IF-07)."""
+    expected = layout(spec)
+    expected.pop("control")  # checked on its own
+    if expected["step"] is None:
+        expected.pop("step")
+    return {field: (built.get(field), value) for field, value in expected.items() if built.get(field) != value}
+
+
+def check_spec_shown(t, label: str, log_path: Path, key: str, variables: list[dict], old: list[dict],
+                     published_s: float, params: dict) -> None:
+    """After a spec was published: a row of the right kind for each variable showing the module's value, built again
+    if its layout changed, and no row for a variable that is not in the spec."""
+    deadline_s = published_s + params["appear_timeout_ms"] / MS_PER_S
+    time.sleep(max(0.0, deadline_s - time.time()))
+    lines = variable_lines(log_path, key)
+    # The app's clock may be up to CLOCK_SKEW_MS behind the test's, and rows come a few ms after the spec. Specs are
+    # at least EMPTY_SPEC_WAIT_S apart, so no line of the one before gets in.
+    earliest_s = published_s - CLOCK_SKEW_MS / MS_PER_S
+    new_lines = [line for line in lines if earliest_s <= line["t_s"] <= deadline_s]
+    old_layouts = {variable["name"]: layout(variable) for variable in old}
+    for variable in variables:
+        name, control = variable["name"], variable_control(variable)
+        built = [line for line in new_lines if line["kind"] == "variable_built" and line["name"] == name]
+        if old_layouts.get(name) != layout(variable):
+            shown_control = built[-1]["control"] if built else None
+            if not t.check(f"{label}: {name} appears as a {control}", shown_control == control,
+                           f"a {shown_control} was built" if built
+                           else f"no row built within {params['appear_timeout_ms']} ms"):
+                continue
+            differences = layout_differences(variable, built[-1])
+            t.check(f"{label}: {name} offers what the spec says", not differences,
+                    "; ".join(f"{field} is {as_json(shown)}, spec says {as_json(wanted)}"
+                              for field, (shown, wanted) in differences.items())
+                    if differences else f"built after {(built[0]['t_s'] - published_s) * MS_PER_S:.0f} ms")
+        else:
+            t.check(f"{label}: {name} keeps its row (same layout)", not built,
+                    "built again although nothing but the value changed" if built else "")
+        shown = shown_value(lines, name, deadline_s)
+        t.check(f"{label}: {name} shows the module's value {as_json(variable['value'])}",
+                is_same_value(shown, variable["value"]), f"shows {as_json(shown)}")
+    names = {variable["name"] for variable in variables}
+    for name in sorted({line["name"] for line in lines if line["t_s"] <= deadline_s} - names):
+        removed = [line for line in new_lines if line["kind"] == "variable_removed" and line["name"] == name]
+        shown = shown_value(lines, name, deadline_s)
+        if removed or old_layouts.get(name) is not None:
+            t.check(f"{label}: {name} (not in the spec) has no row", bool(removed),
+                    "" if removed else "its row is still there")
+        else:
+            t.check(f"{label}: no row for {name} (not in the spec)", shown is None, f"shows {as_json(shown)}")
+
+
+def describe_answer(answer, after_ms: float) -> str:
+    if answer == NO_ANSWER:
+        return "no answer"
+    text = "module applies it" if answer == APPLY_ANSWER else f"module answers {as_json(answer)}"
+    return f"{text} after {after_ms:.0f} ms" if after_ms else text
+
+
+def on_off(value: bool) -> str:
+    return "on" if value else "off"
+
+
+def ask_for_change(i: int, count: int, spec: dict, current, answer) -> None:
+    """The prompt of a case. With a fixed answer the person must set another value, so the answer can be told from
+    what was set."""
+    name, control = spec["name"], variable_control(spec)
+    is_fixed = answer not in (APPLY_ANSWER, NO_ANSWER)
+    if control == "switch":
+        target = not answer if is_fixed else not current
+        what = (f"switch {name} {on_off(not current)} and back {on_off(target)}" if current == target
+                else f"switch {name} {on_off(target)}")
+    elif control == "choice":
+        what = f"pick another {name} (now {option_text(current)})"
+        what += f", not {option_text(answer)}" if is_fixed else ""
+    else:
+        what = f"move the {name} slider (now {option_text(current)})"
+        what += f" to anything but {option_text(answer)}" if is_fixed else ""
+    print(PROMPT_SEPARATOR, flush=True)
+    print(f"  >>> {i}/{count}: on the Variables tab, {what}, then wait", flush=True)
+
+
+def wait_for_change(log_path: Path, key: str, name: str, answer, after_s: float, params: dict) -> dict | None:
+    """The person's last change of the variable, once they have left it alone for settle_ms; None if they did not
+    change it within press_timeout_s. Changes of other variables are reported and skipped. With a fixed answer,
+    a change to that same value does not count, since the panel would then show it whatever the app does."""
+    settle_s = params["settle_ms"] / MS_PER_S
+    deadline_s = time.time() + params["press_timeout_s"]
+    reported, last = 0, None
+    while True:
+        now_s = time.time()
+        changes = [line for line in variable_lines(log_path, key)
+                   if line["kind"] == "variable_value" and line["by"] == "user" and line["t_s"] > after_s]
+        for change in changes[reported:]:
+            if change["name"] != name:
+                print(f"      that was {change['name']}, still waiting for {name}", flush=True)
+                continue
+            last = change
+            if answer not in (APPLY_ANSWER, NO_ANSWER) and is_same_value(change["value"], answer):
+                print(f"      {as_json(change['value'])} is what the module will answer: set another value",
+                      flush=True)
+                last = None
+                deadline_s = now_s + params["press_timeout_s"]
+        reported = len(changes)
+        if last is not None and now_s >= last["t_s"] + settle_s:
+            print(f"      OK, set to {as_json(last['value'])}", flush=True)
+            return last
+        if last is None and now_s > deadline_s:
+            print(f"      {name} was not changed within {params['press_timeout_s']} s, going on", flush=True)
+            return None
+        time.sleep(LOG_POLL_INTERVAL_S)
+
+
+def check_variable_case(t, label: str, module: PretendModule, log_path: Path, key: str, spec: dict, answer,
+                        asked_s: float, change: dict | None, params: dict) -> None:
+    """E-R3 for one change: the app sends what the person set, and the panel ends on the value the module reports."""
+    name = spec["name"]
+    if not t.check(f"{label}: changed", change is not None,
+                   "" if change else f"not changed within {params['press_timeout_s']} s"):
+        return
+    sent = [msg for _, msg in module.received_since(asked_s) if name in msg]
+    sent_value = sent[-1][name] if sent else None
+    t.check(f"{label}: app sent the value that was set on cs/variables/{key}",
+            bool(sent) and is_same_value(change["value"], sent_value),
+            f"set {as_json(change['value'])}, sent {as_json(sent_value)}" if sent else "nothing sent")
+    reported = module.value(name)
+    shown = shown_value(variable_lines(log_path, key), name, time.time())
+    detail = f"shows {as_json(shown)}, module reports {as_json(reported)}"
+    if answer not in (APPLY_ANSWER, NO_ANSWER) or not is_same_value(change["value"], reported):
+        detail += f", person set {as_json(change['value'])}"
+    t.check(f"{label}: panel shows the module's value", is_same_value(shown, reported), detail)
+
+
+def variable_to_change_after(spec: list[dict], changed_spec: list[dict]) -> dict | None:
+    """The variable of the changed spec the person changes after it: the first one that keeps its control. A variable
+    whose control changed would hide its own stale value, since the person's new value replaces it."""
+    controls = {variable["name"]: variable_control(variable) for variable in spec}
+    return next((variable for variable in changed_spec
+                 if controls.get(variable["name"]) == variable_control(variable)), None)
+
+
+def fit_problem(spec: dict, value) -> str | None:
+    """Why the app must not send value for this variable any more (#78): a wrong type, a choice not in the list, or a
+    number outside min..max. Steps are not checked: the app sends a number within the limits as the person set it,
+    and the module checks it (IF-07)."""
+    if variable_control(spec) == "slider" and isinstance(value, (int, float)) and not isinstance(value, bool):
+        return None if spec["min"] <= value <= spec["max"] else f"{value} is outside {spec['min']}..{spec['max']}"
+    return value_problem(spec, value)
+
+
+def check_no_stale_values(t, module: PretendModule, key: str, changed_spec: list[dict], asked_s: float,
+                          change: dict | None) -> None:
+    """After the changed spec (#78, #191 review): cs/variables/<key> is retained, so every send carries all the values
+    the person set. A value set for the old spec (a choice of a variable that is now a number, a number outside its
+    new limits, a variable left out) must not go out again with the next change."""
+    sent = [msg for _, msg in module.received_since(asked_s)]
+    if change is None or not sent:
+        return  # check_variable_case() already failed for this change
+    by_name = {variable["name"]: variable for variable in changed_spec}
+    problems = set()
+    for msg in sent:
+        for name, value in msg.items():
+            if name in ENVELOPE_FIELDS:
+                continue
+            spec = by_name.get(name)
+            problem = "not in the changed spec" if spec is None else fit_problem(spec, value)
+            if problem:
+                problems.add(f"{name} {as_json(value)}: {problem}")
+    last = {name: value for name, value in sent[-1].items() if name not in ENVELOPE_FIELDS}
+    t.check(f"after the changed spec: no value from the old spec sent on cs/variables/{key}", not problems,
+            "; ".join(sorted(problems)) if problems else f"sent {as_json(last)}")
+
+
 @suite.test("E-T5", "Variables", requirement="E-R3")
 def e_t5(t):
-    t.not_implemented()
+    params = t.load_json("params.json")
+    log_path = MODULE_DIR / params["ui_log_path"]
+    spec_file, changed_file = t.load_json("spec.json"), t.load_json("changed_spec.json")
+    cases_file = t.load_json("cases.json")
+    key, spec = spec_file.get("key"), spec_file.get("variables")
+    changed_spec, cases = changed_file.get("variables"), cases_file.get("cases")
+    problems = [f"{file}: {field} must be a list" for file, field, value in
+                (("spec.json", "variables", spec), ("changed_spec.json", "variables", changed_spec),
+                 ("cases.json", "cases", cases)) if not isinstance(value, list)]
+    problems = problems or e_t5_input_problems(key, spec, changed_spec, cases, params)
+    if not t.check("the spec files and the cases can be used", not problems, "; ".join(problems)):
+        return
+    # What the app sent in an earlier run would come back to it as values the person set.
+    with app_session(t, UI_LOG_ENV, log_path, clear_first=(T.cs_variables(key),)) as ready:
+        if ready:
+            run_e_t5(t, params, log_path, key, spec, changed_spec, cases)
+
+
+def run_e_t5(t, params: dict, log_path: Path, key: str, spec: list[dict], changed_spec: list[dict],
+             cases: list[dict]) -> None:
+    module = PretendModule(t, key, spec)
+    module.start()
+    try:
+        before_s = module.publish_spec([])  # removes the rows of an earlier run, so every row is built anew
+        time.sleep(EMPTY_SPEC_WAIT_S)
+        published_s = module.publish_spec(spec)
+        if not check_app_writes_log(t, log_path, before_s):
+            return
+        check_spec_shown(t, "spec", log_path, key, spec, [], published_s, params)
+        by_name = {variable["name"]: variable for variable in spec}
+        changes = len(cases) + 1  # the cases, then one change after the changed spec
+        for i, case in enumerate(cases, 1):
+            variable, answer, after_ms = by_name[case["variable"]], case["answer"], case.get("answer_after_ms", 0)
+            label = f"case {i} ({variable['name']}, {describe_answer(answer, after_ms)})"
+            module.set_rule(variable["name"], answer, after_ms)
+            asked_s = time.time()
+            ask_for_change(i, changes, variable, module.value(variable["name"]), answer)
+            change = wait_for_change(log_path, key, variable["name"], answer, asked_s, params)
+            check_variable_case(t, label, module, log_path, key, variable, answer, asked_s, change, params)
+        old = [{**variable, "value": module.value(variable["name"])} for variable in spec]
+        published_s = module.publish_spec(changed_spec)
+        check_spec_shown(t, "changed spec", log_path, key, changed_spec, old, published_s, params)
+        # One more change, of another variable, carries every value the app still keeps for this key.
+        variable = variable_to_change_after(spec, changed_spec)
+        label = f"after the changed spec ({variable['name']}, {describe_answer(APPLY_ANSWER, 0)})"
+        module.set_rule(variable["name"], APPLY_ANSWER, 0)
+        asked_s = time.time()
+        ask_for_change(changes, changes, variable, module.value(variable["name"]), APPLY_ANSWER)
+        change = wait_for_change(log_path, key, variable["name"], APPLY_ANSWER, asked_s, params)
+        check_variable_case(t, label, module, log_path, key, variable, APPLY_ANSWER, asked_s, change, params)
+        check_no_stale_values(t, module, key, changed_spec, asked_s, change)
+    finally:
+        # The running app must not keep the made-up controls, nor a later app or module get this run's values.
+        module.publish_spec([])
+        module.stop()
+        clear_retained(t, T.variables_spec(key))
+        clear_retained(t, T.cs_variables(key))
 
 
 def e_t6_silences(params: dict) -> list[tuple[str, float, float]]:
@@ -1759,7 +2252,7 @@ def e_t10(t):
 
 
 FRAME_LABELS = {"on": True, "near": False}  # fixtures/E-T11/README.md: the is_on_exit value of each frame
-COMMAND_STATES = {"pause": "paused", "resume": "playing"}  # fixtures/E-T11/README.md: commands between frames
+COMMAND_STATES = {"pause": "paused", "resume": "playing"}  # E-T11 and E-T13 README: commands between frames
 STREAM_STOP_FRAMES = 2  # a frame the GameWorld thread already took arrives before the test's own frames
 
 
@@ -1996,13 +2489,17 @@ INTENSITY_TIME_TOLERANCE_S = 0.1
 
 class Frame(NamedTuple):
     position_mm: tuple[float, float]
-    distance_to_exit_cells: int
+    distance_to_exit_cells: int | None  # None: unknown (IF-04)
+    is_visible: bool = True
+
+
+GameItem = Frame | str  # a camera frame, or a command between frames (COMMAND_STATES)
 
 
 class WarningGamePlay(NamedTuple):
     """What happened in one E-T13 game, in the test's clock (time.monotonic)."""
     start_s: float  # start command sent
-    sent_s: list[float]  # each frame, just before it was sent
+    sent_s: list[float]  # each frame or command, just before it was sent
     stop_s: float  # stop command sent
     warnings: list[tuple[str, float, float]]  # (kind, intensity_pct, arrival)
     state_changes: list[str]
@@ -2013,8 +2510,8 @@ class WarningMatch(NamedTuple):
     since_s: float  # start of the hold that gave this warning
 
 
-def step_frames(start_mm: tuple[float, float], end_mm: tuple[float, float], distance_to_exit_cells: int,
-                duration_s: float, rate_hz: float) -> list[Frame]:
+def step_frames(start_mm: tuple[float, float], end_mm: tuple[float, float], distance_to_exit_cells: int | None,
+                is_visible: bool, duration_s: float, rate_hz: float) -> list[Frame]:
     """The ball moves on a straight line from start_mm to end_mm in duration_s (stays when they are equal)."""
     count = max(1, round(duration_s * rate_hz))
     frames = []
@@ -2022,42 +2519,56 @@ def step_frames(start_mm: tuple[float, float], end_mm: tuple[float, float], dist
         fraction = number / count
         position_mm = (start_mm[0] + (end_mm[0] - start_mm[0]) * fraction,
                        start_mm[1] + (end_mm[1] - start_mm[1]) * fraction)
-        frames.append(Frame(position_mm, distance_to_exit_cells))
+        frames.append(Frame(position_mm, distance_to_exit_cells, is_visible))
     return frames
 
 
-def game_frames(game: dict, rate_hz: float) -> list[Frame]:
-    """The frames of a games.json game: first the ball at start_mm, then each step moves to to_mm (or stays) with
-    its distance (or the last one). GameManager opens the first still window on its first check after start, at
-    the last ball it has; with the first frame at start_mm that ball is start_mm whichever message comes first."""
+def game_items(game: dict, rate_hz: float) -> list[GameItem]:
+    """The frames and commands of a games.json game: first the ball at start_mm, then each step moves to to_mm (or
+    stays) with its distance (or the last one; null = unknown), visible or not, or sends a command.
+    GameManager opens the first still window on its first check after start, at the last ball it has; with the
+    first frame at start_mm that ball is start_mm whichever message comes first."""
     position_mm = tuple(game["start_mm"])
     distance = game["start_distance"]
-    frames = [Frame(position_mm, distance)]
+    items: list[GameItem] = [Frame(position_mm, distance)]
     for step in game["steps"]:
+        if "command" in step:
+            if step["command"] not in COMMAND_STATES:
+                raise ValueError(f"unknown command {step['command']!r}, use one of {sorted(COMMAND_STATES)}")
+            items.append(step["command"])
+            continue
         end_mm = tuple(step.get("to_mm", position_mm))
         distance = step.get("distance", distance)
-        frames += step_frames(position_mm, end_mm, distance, step["s"], rate_hz)
+        items += step_frames(position_mm, end_mm, distance, step.get("visible", True), step["s"], rate_hz)
         position_mm = end_mm
-    return frames
+    return items
 
 
-def publish_frames_on_time(run: GameRun, frames: list[Frame]) -> list[float]:
+def publish_items_on_time(run: GameRun, items: list[GameItem]) -> list[float]:
     """Each frame at its planned time (first frame + n / world_rate_hz), not after a fixed sleep, so a step lasts
-    as long as in games.json. Returns the send times; it ends one frame period after the last frame."""
+    as long as in games.json. A command goes at the planned time of the next frame and takes no frame time.
+    Returns the send times; it ends one frame period after the last frame."""
     period_s = 1.0 / run.params["world_rate_hz"]
     first_s = time.monotonic()
     sent_s = []
-    for number, frame in enumerate(frames):
-        time.sleep(max(0.0, first_s + number * period_s - time.monotonic()))
+    frame_count = 0
+    for item in items:
+        time.sleep(max(0.0, first_s + frame_count * period_s - time.monotonic()))
         sent_s.append(time.monotonic())
-        run.world.publish_ball_frame(position_mm=frame.position_mm, distance_to_exit_cells=frame.distance_to_exit_cells)
-    end_s = first_s + len(frames) * period_s
+        if isinstance(item, str):
+            send_command(run, item)
+            continue
+        run.world.publish_ball_frame(position_mm=item.position_mm, distance_to_exit_cells=item.distance_to_exit_cells,
+                                     is_visible=item.is_visible)
+        frame_count += 1
+    end_s = first_s + frame_count * period_s
     time.sleep(max(0.0, end_s - time.monotonic()))
     return sent_s
 
 
-def play_warning_game(run: GameRun, game: dict, frames: list[Frame], warnings: list) -> WarningGamePlay | None:
-    """A new game: the start frame in ready for ready_s, start, the frames, stop. None if ready is not reached."""
+def play_warning_game(run: GameRun, game: dict, items: list[GameItem], warnings: list) -> WarningGamePlay | None:
+    """A new game: the start frame in ready for ready_s, start, the frames and commands, stop. None if ready is
+    not reached."""
     if not reach_ready(run):
         return None
     rate_hz = run.params["world_rate_hz"]
@@ -2066,10 +2577,10 @@ def play_warning_game(run: GameRun, game: dict, frames: list[Frame], warnings: l
     first_warning = len(warnings)
     first_state = len(run.states)
     start_frame = Frame(tuple(game["start_mm"]), game["start_distance"])
-    publish_frames_on_time(run, [start_frame] * max(1, round(game.get("ready_s", 0) * rate_hz)))
+    publish_items_on_time(run, [start_frame] * max(1, round(game.get("ready_s", 0) * rate_hz)))
     start_s = time.monotonic()
     send_command(run, "start")
-    sent_s = publish_frames_on_time(run, frames)
+    sent_s = publish_items_on_time(run, items)
     stop_s = time.monotonic()
     send_command(run, "stop")
     wait_for_state(run.states, "finished", run.params["state_timeout_s"])
@@ -2077,37 +2588,72 @@ def play_warning_game(run: GameRun, game: dict, frames: list[Frame], warnings: l
     return WarningGamePlay(start_s, sent_s, stop_s, warnings[first_warning:], state_changes(run.states, first_state))
 
 
-def still_holds(play: WarningGamePlay, start_mm: tuple[float, float], frames: list[Frame],
+def close_hold(holds: list[tuple[float, float]], since_s: float | None, until_s: float) -> None:
+    if since_s is not None:
+        holds.append((since_s, until_s))
+
+
+def still_holds(play: WarningGamePlay, start_mm: tuple[float, float], items: list[GameItem],
                 radius_mm: float) -> list[tuple[float, float]]:
     """Reference (IF-05 not_moving): the (since, until) times the ball stays within radius_mm of the position at
     the start of its window. A frame outside the radius starts a new window. The first window starts at start_mm
-    (see game_frames)."""
+    (see game_items). No window in paused (IF-05) or while the ball is hidden (IF-04, GameManager reader).
+    ASSUMPTION (#188): after resume and after a hidden ball the window starts again; it does not go on."""
     holds = []
     since_s, anchor_mm = play.start_s, start_mm
-    for frame, sent_s in zip(frames, play.sent_s):
-        if math.dist(frame.position_mm, anchor_mm) > radius_mm:
+    last_mm = start_mm
+    is_paused = False
+    for item, sent_s in zip(items, play.sent_s):
+        if isinstance(item, str):
+            is_paused = item == "pause"
+            close_hold(holds, since_s, sent_s)
+            since_s, anchor_mm = (None, anchor_mm) if is_paused else (sent_s, last_mm)
+            continue
+        last_mm = item.position_mm
+        if is_paused:
+            continue
+        if not item.is_visible:
+            close_hold(holds, since_s, sent_s)
+            since_s = None
+        elif since_s is None:
+            since_s, anchor_mm = sent_s, item.position_mm
+        elif math.dist(item.position_mm, anchor_mm) > radius_mm:
             holds.append((since_s, sent_s))
-            since_s, anchor_mm = sent_s, frame.position_mm
-    holds.append((since_s, play.stop_s))
+            since_s, anchor_mm = sent_s, item.position_mm
+    close_hold(holds, since_s, play.stop_s)
     return holds
 
 
-def away_holds(play: WarningGamePlay, start_distance: int, frames: list[Frame]) -> list[tuple[float, float]]:
+def is_away(frame: Frame, best: int) -> bool:
+    return frame.is_visible and frame.distance_to_exit_cells is not None and frame.distance_to_exit_cells > best
+
+
+def away_holds(play: WarningGamePlay, start_distance: int, items: list[GameItem]) -> list[tuple[float, float]]:
     """Reference (IF-05 away_from_exit): the (since, until) times distance_to_exit_cells stays larger than the
-    best (smallest) distance of the game so far."""
+    best (smallest) distance of the game so far. An unknown distance or a hidden ball ends the hold; no hold in
+    paused. ASSUMPTION (#188): after resume the hold starts again."""
     holds = []
     best = start_distance
     since_s = None
-    for frame, sent_s in zip(frames, play.sent_s):
-        if frame.distance_to_exit_cells <= best:
-            best = frame.distance_to_exit_cells
-            if since_s is not None:
-                holds.append((since_s, sent_s))
+    last_frame = Frame((0.0, 0.0), start_distance)
+    is_paused = False
+    for item, sent_s in zip(items, play.sent_s):
+        if isinstance(item, str):
+            is_paused = item == "pause"
+            close_hold(holds, since_s, sent_s)
+            since_s = sent_s if not is_paused and is_away(last_frame, best) else None
+            continue
+        last_frame = item
+        if is_paused:
+            continue
+        if not is_away(item, best):
+            close_hold(holds, since_s, sent_s)
             since_s = None
+            if item.is_visible and item.distance_to_exit_cells is not None:
+                best = item.distance_to_exit_cells
         elif since_s is None:
             since_s = sent_s
-    if since_s is not None:
-        holds.append((since_s, play.stop_s))
+    close_hold(holds, since_s, play.stop_s)
     return holds
 
 
@@ -2176,16 +2722,17 @@ def check_warning_game(t, run: GameRun, game: dict, warnings: list) -> None:
     """Every warning within 0.5 s of its threshold, and no other warning (E-R10)."""
     name = game["name"]
     variables = run.params["variables"]
-    frames = game_frames(game, run.params["world_rate_hz"])
-    play = play_warning_game(run, game, frames, warnings)
+    items = game_items(game, run.params["world_rate_hz"])
+    play = play_warning_game(run, game, items, warnings)
     if play is None:
         t.check(name, False, "could not bring the game to ready")
         return
-    if not t.check(f"{name}: playing until stop", play.state_changes == ["playing", "finished"],
-                   f"states {play.state_changes}"):
+    expected_states = ["playing"] + [COMMAND_STATES[item] for item in items if isinstance(item, str)] + ["finished"]
+    if not t.check(f"{name}: states until stop", play.state_changes == expected_states,
+                   f"states {play.state_changes}, expected {expected_states}"):
         return
-    still = still_holds(play, tuple(game["start_mm"]), frames, variables["not_moving_radius_mm"])
-    away = away_holds(play, game["start_distance"], frames)
+    still = still_holds(play, tuple(game["start_mm"]), items, variables["not_moving_radius_mm"])
+    away = away_holds(play, game["start_distance"], items)
     cooldown_s = variables["warning_cooldown_s"]
     check_warning_kind(t, name, "not_moving", play, still, variables["not_moving_time_s"], cooldown_s)
     check_warning_kind(t, name, "away_from_exit", play, away, variables["away_hold_time_s"], cooldown_s)
