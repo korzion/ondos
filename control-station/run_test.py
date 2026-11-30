@@ -1022,10 +1022,18 @@ def answer_case(platform: PretendPlatform, case: dict, click_s: float, watch_end
     return answered_s
 
 
+def command_delay_detail(received_s: float, click_s: float) -> str:
+    """When the e_stop command came, from the click. Below 0 only because the app's and the test's clocks differ."""
+    delay_ms = (received_s - click_s) * MS_PER_S
+    if delay_ms < 0:
+        return f"{delay_ms:+.0f} ms: the app's and the test's clocks differ by a few ms"
+    return f"{delay_ms:+.0f} ms after the click"
+
+
 def missing_command_detail(listener: CommandListener, click_s: float, watch_end_s: float) -> str:
     """What the listener saw around a click whose e_stop command it did not get in time: every cs/command and its
     own connects and disconnects, from COMMAND_LOOKBACK_S before the click to the end of the watch, as offsets from
-    the click. A command just before the click means the clocks differ; a late one or a gap, a dropped connection."""
+    the click. A late command or a gap in the connection points to a dropped connection."""
     start_s = click_s - COMMAND_LOOKBACK_S
     seen = [(received_s, msg.get("cmd")) for received_s, msg in listener.between(start_s, watch_end_s)]
     seen += listener.connection_events_between(start_s, watch_end_s)
@@ -1163,10 +1171,16 @@ def run_e_t4(t, params: dict, log_path: Path, cases: list[dict], platform_state:
                            f"pressed again at {(extra[0] - click['t_s']) * MS_PER_S:.0f} ms: press once per prompt, "
                            f"and run the test again" if extra else ""):
                 continue
-            sent = [msg for _, msg in listener.between(click["t_s"], click["t_s"] + E_STOP_COMMAND_WAIT_S)
-                    if msg.get("cmd") == "e_stop"]
+            # The command is looked for from the prompt, not from the click: the click time comes from the app's
+            # clock (Date.now()) and the command's from the test's (time.time()), and these can differ by a few ms,
+            # so a command sent right after the click can look a little earlier. "Pressed only once" above already
+            # makes sure that any e_stop command since the prompt is this press's.
+            # ASSUMPTION: not in the design document (rule 9, recorded in #91).
+            commands = listener.between(asked_s, click["t_s"] + E_STOP_COMMAND_WAIT_S)
+            sent = [received_s for received_s, msg in commands if msg.get("cmd") == "e_stop"]
             t.check(f"{label}: e_stop command sent", bool(sent),
-                    "" if sent else missing_command_detail(listener, click["t_s"], watch_end_s))
+                    command_delay_detail(sent[0], click["t_s"]) if sent
+                    else missing_command_detail(listener, click["t_s"], watch_end_s))
             changes = warning_changes(log_path, click["t_s"], click["t_s"] + params["watch_s"])
             check_case(t, label, case, click["t_s"], answered_s, changes, params)
     finally:

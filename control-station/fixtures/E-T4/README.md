@@ -52,7 +52,10 @@ For every case:
 
 - E-STOP was pressed once: a second press starts the app's timer again, so the case cannot be judged and fails
   (run the test again);
-- the `e_stop` command reached the bus after the click, so a missing warning cannot come from nothing being sent;
+- the `e_stop` command reached the bus between the prompt and 1 s after the click, so a missing warning cannot come
+  from nothing being sent. The window starts at the prompt, not the click: the click is timed by the app's clock
+  and the command by the test's, which can differ by a few ms, so a command sent right after the click can look a
+  little earlier. Its delay is shown, and a few ms below 0 is not a fault;
 - the warning is expected unless a live confirmation (`writer` not `replay`) comes before `confirm_timeout_ms`;
 - if it is expected, it turns on between `confirm_timeout_ms - early_tolerance_ms` and
   `confirm_timeout_ms + late_tolerance_ms` after the click and stays on until a live confirmation (a replayed one
