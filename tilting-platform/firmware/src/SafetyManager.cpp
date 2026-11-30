@@ -5,9 +5,10 @@
 namespace ondos {
 
 void SafetyManager::begin(uint32_t now_ms, bool was_reset_by_watchdog,
-                          bool had_software_e_stop) {
+                          EStopLatches saved_latches) {
   *this = SafetyManager{};
-  is_software_e_stop_ = had_software_e_stop;
+  is_button_latched_ = saved_latches.is_button;
+  is_software_e_stop_ = saved_latches.is_software;
   has_watchdog_fault_ = was_reset_by_watchdog;
   watchdog_fault_since_ms_ = now_ms;
   last_loop_ms_ = now_ms;
@@ -53,6 +54,9 @@ bool SafetyManager::onCommand(uint8_t command) {
 }
 
 void SafetyManager::setEStopButton(bool is_pressed) {
+  if (is_button_pressed_ && !is_pressed) {
+    was_button_released_ = true;
+  }
   is_button_pressed_ = is_pressed;
   if (is_pressed) {
     is_button_latched_ = true;
@@ -97,11 +101,16 @@ bool SafetyManager::clearEStop() {
     return false;
   }
   if (isEStopActive()) {
-    must_level_first_ = true;
+    startLevelAfterClear();
   }
   is_button_latched_ = false;
   is_software_e_stop_ = false;
   return true;
+}
+
+void SafetyManager::startLevelAfterClear() {
+  must_level_first_ = true;
+  has_level_fault_ = false;
 }
 
 // Unsigned subtraction keeps every elapsed time right when millis() wraps.
@@ -135,6 +144,7 @@ SafetyManager::Output SafetyManager::update(uint32_t now_ms) {
   output.fault = getFault();
   output.is_e_stop = isEStopActive();
   output.is_laptop_connected = is_laptop_connected_;
+  output.is_servo_power_allowed = !is_button_latched_ && !has_level_fault_;
   return output;
 }
 
@@ -152,13 +162,17 @@ void SafetyManager::updateLaptopLink(uint32_t now_ms) {
   }
 }
 
-// Also covers a button that was released before the laptop was lost.
 void SafetyManager::releaseButtonLatchOffline() {
-  if (is_laptop_connected_ || is_button_pressed_ || !is_button_latched_) {
+  const bool was_released = was_button_released_;
+  was_button_released_ = false;
+  if (is_laptop_connected_ || is_button_pressed_ || !was_released) {
     return;
   }
   is_button_latched_ = false;
-  must_level_first_ = true;
+  // With a software E-stop, clear_e_stop starts it.
+  if (!is_software_e_stop_) {
+    startLevelAfterClear();
+  }
 }
 
 void SafetyManager::expireWatchdogFault(uint32_t now_ms) {
@@ -170,13 +184,15 @@ void SafetyManager::expireWatchdogFault(uint32_t now_ms) {
 void SafetyManager::updateLevelAfterClear(uint32_t now_ms) {
   // Without a trusted angle the plate can be neither level nor a motor fault.
   const bool can_check_level = !isEStopActive() && !has_imu_fault_ && is_imu_calibrated_;
-  if (can_check_level && is_plate_level_) {
+  if (can_check_level && is_plate_level_ && !has_level_fault_) {
     must_level_first_ = false;
   }
   if (!must_level_first_ || !can_check_level) {
     level_wait_since_ms_ = now_ms;
   }
-  has_level_fault_ = now_ms - level_wait_since_ms_ >= LEVEL_TIMEOUT_MS;
+  if (now_ms - level_wait_since_ms_ >= LEVEL_TIMEOUT_MS) {
+    has_level_fault_ = true;
+  }
 }
 
 void SafetyManager::forgetStandaloneGlove() {
