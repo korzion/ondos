@@ -1,0 +1,11 @@
+{
+  "games": [
+    {"name": "near, then on the exit", "frames": [["near", 30], ["on", 15]]},
+    {"name": "one frame off resets the count", "frames": [["on", 14], ["near", 1], ["on", 14]]},
+    {"name": "on the exit before start does not count", "ready_frames": [["on", 20]], "frames": [["on", 14]]},
+    {"name": "stays on the exit after the finish frame", "frames": [["near", 5], ["on", 30]]},
+    {"name": "frames on the exit while paused do not count",
+     "frames": [["near", 5], ["pause"], ["on", 20], ["resume"], ["on", 14], ["near", 5]]},
+    {"name": "held after pause and resume", "frames": [["on", 10], ["pause"], ["on", 5], ["resume"], ["on", 15]]}
+  ]
+}

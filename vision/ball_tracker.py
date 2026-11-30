@@ -27,10 +27,16 @@ class BallTracker:
     def __init__(self, variables: VisionVariables, calibrator: BoardCalibrator) -> None:
         self._variables = variables
         self._calibrator = calibrator
-        # ASSUMPTION (#47): C.7 uses a new ball_diameter_mm from the next read_maze. Until MazeReader (#48) is
-        # connected, the value is read once, at the start.
+        # C.7 uses a new ball_diameter_mm from the next read_maze, so the variable is read here only for the start;
+        # after each valid scan VisionNode gives the maze's value to set_ball_diameter_mm().
         self._ball_diameter_mm = variables.get("ball_diameter_mm")
         self._filter = BallFilter(variables.get("filter_noise"), variables.get("lost_timeout_ms"))
+
+    def set_ball_diameter_mm(self, diameter_mm: float) -> None:
+        """The ball size of the last valid maze (C.7: ball_diameter_mm applies from the next read_maze).
+
+        ASSUMPTION (#48): an addition to C.5, so that the size reaches BallTracker without a restart."""
+        self._ball_diameter_mm = diameter_mm
 
     def update(self, frame: np.ndarray, t_s: float) -> BallState:
         """Ball state for the frame taken at t_s. The calibrator must have seen this frame before."""
