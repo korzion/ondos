@@ -15,6 +15,9 @@ WALL_HIT_KIND = "wall_hit"  # vision/event kind (IF-04)
 HIT_SPEED_DROP_FRACTION = 0.5
 HALF = 0.5  # a ball radius is half its diameter; a wall face lies half the wall thickness inside the cell border
 STEP_SAMPLES = 2  # measured centres kept: enough for the step between the last two frames
+# ASSUMPTION (#51): the filtered speed drops a frame or two after a bounce. A contact that is out of reach lasts at
+# most this many frames, so a ball that leaves a wall and brakes later, away from any wall, is no hit.
+MAX_FRAMES_OUT_OF_REACH = 2
 
 
 @dataclass(frozen=True)
@@ -38,10 +41,12 @@ WALL_SIDES = (
 @dataclass
 class WallContact:
     """The ball came within reach of the wall on one side: the last cell where it was within reach of it, the
-    highest speed towards it so far, and whether it was a hit."""
+    highest speed towards it while within reach, the frames since it was last within reach, and whether it was a
+    hit."""
 
     cell: Cell
     peak_speed_mm_s: float
+    frames_out_of_reach: int = 0
     is_hit: bool = False
 
 
@@ -96,17 +101,30 @@ class EventDetector:
                 return None
             # the speed of the frame before the ball came within reach is part of the approach
             contact = self._contacts[side.name] = WallContact(cell, peak_speed_mm_s=speed_before_mm_s)
-        if is_within_reach:
-            contact.cell = cell  # a ball running along a wall reaches it in the next cell too
-        contact.peak_speed_mm_s = max(contact.peak_speed_mm_s, speed_mm_s)
+        if not self._follow_contact(contact, side, cell, is_within_reach, speed_mm_s):
+            return None
         is_hit_now = not contact.is_hit and self._is_hit(contact, speed_mm_s)
         contact.is_hit = contact.is_hit or is_hit_now  # one event per contact (IF-04)
-        # ASSUMPTION (#51): the filtered speed drops a frame or two after the bounce, when the ball can already be out
-        # of reach again, even back in the cell it came from. A contact therefore ends only when the ball is out of
-        # reach and moves away from the wall, and the hit names the last cell where it was within reach.
         if not is_within_reach and speed_mm_s <= 0:
-            del self._contacts[side.name]
+            del self._contacts[side.name]  # out of reach and moving away: the contact is over
         return contact if is_hit_now else None
+
+    def _follow_contact(self, contact: WallContact, side: WallSide, cell: Cell, is_within_reach: bool,
+                        speed_mm_s: float) -> bool:
+        """Update a contact with this frame; False when the contact is over."""
+        if is_within_reach:
+            contact.cell = cell  # a ball running along a wall reaches it in the next cell too
+            contact.frames_out_of_reach = 0
+            contact.peak_speed_mm_s = max(contact.peak_speed_mm_s, speed_mm_s)
+            return True
+        # ASSUMPTION (#51): the filtered speed drops a frame or two after the bounce, when the ball can already be out
+        # of reach again, even back in the cell it came from. A contact therefore lasts up to MAX_FRAMES_OUT_OF_REACH
+        # frames out of reach, while the ball does not move away, and the hit names the last cell within reach.
+        contact.frames_out_of_reach += 1
+        if contact.frames_out_of_reach > MAX_FRAMES_OUT_OF_REACH:
+            del self._contacts[side.name]
+            return False
+        return True
 
     def _is_within_reach(self, side: WallSide, state: BallState, maze: MazeGrid, cell: Cell) -> bool:
         """IF-04: a wall on this side and the measured centre at most ball radius + margin from its face."""

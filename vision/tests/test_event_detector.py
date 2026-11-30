@@ -7,6 +7,7 @@ With wall_hit_margin_mm = 2 the ball (radius 6) is within reach of a face at 8 m
 from __future__ import annotations
 
 import dataclasses
+import math
 import random
 
 import pytest
@@ -239,9 +240,9 @@ def open_room():
     return maze_from_text("open-room", OPEN_ROOM)
 
 
-def filtered_run(maze, x_at_s, y_mm: float, seed: int, duration_s: float) -> int:
-    """Number of wall hits when a ball at x_at_s(t) is measured at 30 fps with camera noise and filtered by the
-    BallFilter of BallTracker, as VisionNode does it."""
+def filtered_run(maze, position_at_s, seed: int, duration_s: float) -> int:
+    """Number of wall hits when a ball at position_at_s(t) = (x_mm, y_mm) is measured at 30 fps with camera noise
+    and filtered by the BallFilter of BallTracker, as VisionNode does it."""
     rng = random.Random(seed)
     variables = VisionVariables.load()
     ball_filter = BallFilter(variables.get("filter_noise"), variables.get("lost_timeout_ms"))
@@ -250,7 +251,8 @@ def filtered_run(maze, x_at_s, y_mm: float, seed: int, duration_s: float) -> int
     hits = 0
     for frame in range(round(duration_s * CAMERA_FPS_HZ)):
         t_s = phase_s + frame / CAMERA_FPS_HZ
-        meas_x_mm, meas_y_mm = x_at_s(t_s) + rng.gauss(0.0, MEAS_NOISE_MM), y_mm + rng.gauss(0.0, MEAS_NOISE_MM)
+        x_mm, y_mm = position_at_s(t_s)
+        meas_x_mm, meas_y_mm = x_mm + rng.gauss(0.0, MEAS_NOISE_MM), y_mm + rng.gauss(0.0, MEAS_NOISE_MM)
         estimate = ball_filter.update(meas_x_mm, meas_y_mm, t_s)
         state = BallState(estimate.x_mm, estimate.y_mm, estimate.vx_mm_s, estimate.vy_mm_s, estimate.is_visible,
                           estimate.is_predicted, meas_x_mm, meas_y_mm)
@@ -271,8 +273,8 @@ def test_a_ball_rolling_into_a_wall_through_the_ball_filter_is_one_hit(speed_mm_
             return START_X_MM + speed_mm_s * t_s
         return contact_x_mm - speed_kept * speed_mm_s * (t_s - contact_s)
 
-    hits = [filtered_run(maze, x_at_s, ROW_CENTRES_Y_MM[seed % len(ROW_CENTRES_Y_MM)], seed,
-                         contact_s + RUN_AFTER_S) for seed in range(RUNS)]
+    hits = [filtered_run(maze, lambda t_s, seed=seed: (x_at_s(t_s), ROW_CENTRES_Y_MM[seed % len(ROW_CENTRES_Y_MM)]),
+                         seed, contact_s + RUN_AFTER_S) for seed in range(RUNS)]
     assert hits == [1] * RUNS
 
 
@@ -281,6 +283,43 @@ def test_a_ball_rolling_along_a_wall_through_the_ball_filter_is_no_hit(speed_mm_
     """Along the S wall, 1 mm from touching it, from the W side of the plate to the middle."""
     maze = open_room()
     y_mm = -ROOM_FACE_MM + HALF * maze.ball_diameter_mm + 1.0
-    hits = [filtered_run(maze, lambda t_s: START_X_MM + speed_mm_s * t_s, y_mm, seed,
-                         -START_X_MM / speed_mm_s) for seed in range(RUNS)]
+    hits = [filtered_run(maze, lambda t_s: (START_X_MM + speed_mm_s * t_s, y_mm), seed, -START_X_MM / speed_mm_s)
+            for seed in range(RUNS)]
+    assert hits == [0] * RUNS
+
+
+# Example maze: the E wall of (0, 0) ends at y = 0; the centre of (1, 1) is 18 mm from its E wall face.
+EXAMPLE_BALL_RADIUS_MM = 6.0
+PRESSED_GAP_MM = 0.5
+WALL_END_MM = (E_FACE_X_MM - EXAMPLE_BALL_RADIUS_MM - PRESSED_GAP_MM, 0.0)  # against the E wall of (0, 0), at its end
+OPEN_CELL_CENTRE_MM = (20.0, 20.0)  # centre of (1, 1)
+ALONG_WALL_MM = 30.0
+BRAKE_MM = 10.0
+
+
+@pytest.mark.parametrize("speed_mm_s", [60.0, 100.0, 150.0])
+def test_a_ball_leaving_a_wall_end_and_braking_in_an_open_cell_is_no_hit(speed_mm_s):
+    """North along the E wall of (0, 0); where it ends, straight east into (1, 1), braking to a stop at its centre,
+    far from any wall (#181 review). The contact with the E wall must not last until the braking."""
+    start_x_mm, start_y_mm = WALL_END_MM
+    to_x_mm, to_y_mm = OPEN_CELL_CENTRE_MM[0] - start_x_mm, OPEN_CELL_CENTRE_MM[1] - start_y_mm
+    leg_mm = math.hypot(to_x_mm, to_y_mm)
+    along_s = ALONG_WALL_MM / speed_mm_s
+    cruise_s = (leg_mm - BRAKE_MM) / speed_mm_s
+    brake_s = 2 * BRAKE_MM / speed_mm_s  # uniform braking from speed_mm_s to 0 over BRAKE_MM takes 2 d / v
+
+    def distance_on_leg_mm(t_s: float) -> float:
+        if t_s < cruise_s:
+            return speed_mm_s * t_s
+        braking_s = min(t_s - cruise_s, brake_s)
+        return leg_mm - BRAKE_MM + speed_mm_s * braking_s - speed_mm_s * braking_s ** 2 / (2 * brake_s)
+
+    def position_at_s(t_s: float) -> tuple[float, float]:
+        if t_s < along_s:
+            return start_x_mm, start_y_mm - ALONG_WALL_MM + speed_mm_s * t_s
+        share = distance_on_leg_mm(t_s - along_s) / leg_mm
+        return start_x_mm + share * to_x_mm, start_y_mm + share * to_y_mm
+
+    hits = [filtered_run(example_maze(), position_at_s, seed, along_s + cruise_s + brake_s + RUN_AFTER_S)
+            for seed in range(RUNS)]
     assert hits == [0] * RUNS
