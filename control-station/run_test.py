@@ -761,6 +761,9 @@ BUTTON_LABELS = {
     "calibrate_camera": "Calibrate camera", "calibrate_glove": "Calibrate glove", "e_stop": "E-STOP",
 }
 COMMAND_WAIT_S = 1.0  # after a click, commands are collected this long, so a late one is reported with its delay
+# The app's Date.now() and the test's time.time() can differ by a few ms (seen up to 3 ms), so a command may look
+# up to this much earlier than its click. One earlier still belongs to another click and fails the delay check.
+CLOCK_SKEW_MS = 20
 PROMPT_SEPARATOR = "  " + "-" * 60  # printed before every prompt, so the person sees where a new press starts
 
 
@@ -901,9 +904,15 @@ def check_press(t, label: str, press: dict, asked_s: float, click: dict | None, 
     expected = expected_command(press)
     wrong = {field: msg.get(field) for field, value in expected.items() if msg.get(field) != value}
     t.check(f"{label}: correct command", not wrong, f"wrong fields {wrong}, expected {expected}" if wrong else msg["cmd"])
-    delay_ms = (received_s - click["t_s"]) * MS_PER_S
-    skew_note = ": the app's and the test's clocks differ by a few ms" if delay_ms < 0 else ""
-    t.check(f"{label}: on the bus within {max_delay_ms} ms", delay_ms <= max_delay_ms, f"{delay_ms:.1f} ms{skew_note}")
+    delay_ms = round((received_s - click["t_s"]) * MS_PER_S, 1) + 0.0  # + 0.0 turns -0.0 into 0.0
+    if delay_ms < -CLOCK_SKEW_MS:
+        note = f": more than {CLOCK_SKEW_MS} ms before the click, so it belongs to another click"
+    elif delay_ms < 0:
+        note = ": the app's and the test's clocks differ by a few ms"
+    else:
+        note = ""
+    t.check(f"{label}: on the bus within {max_delay_ms} ms", -CLOCK_SKEW_MS <= delay_ms <= max_delay_ms,
+            f"{delay_ms:.1f} ms{note}")
 
 
 @suite.test("E-T3", "Commands", requirement="E-R2")

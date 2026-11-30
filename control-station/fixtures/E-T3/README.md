@@ -60,8 +60,9 @@ For every press:
 - it arrives at most `max_delay_ms` after the click. The click time comes from the UI log (the app's `Date.now()`),
   the arrival time from the test's own subscriber (Python's `time.time()`). Both read the same computer's clock,
   but they can differ by a few ms that change between runs, so a command can look a little earlier than its
-  click. The test therefore collects clicks and commands from the prompt, not from the click, and a delay a few
-  ms below 0 is shown but is not a fault.
+  click. The test therefore collects clicks and commands from the prompt, not from the click. A delay down to
+  20 ms below 0 is shown but is not a fault (`CLOCK_SKEW_MS` in `run_test.py`); a command earlier than that
+  belongs to another click, and the press fails.
 
 ## How to run
 
