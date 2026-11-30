@@ -313,11 +313,24 @@ def test_plate_tilt_works_when_the_plate_is_off_the_camera_axis(config):
     assert calibrator.plate_tilt_deg == pytest.approx(true_tilt_deg(5.0, 0.0), abs=TILT_TOLERANCE_DEG)
 
 
-def test_plate_tilt_with_another_field_of_view_than_the_nominal_one(config):
-    other_focal_px = FOCAL_PX * 1.12  # a narrower lens (about 54 degrees) than the nominal 60
+@pytest.mark.parametrize("focal_factor", [1.12, 0.9])
+def test_a_wrong_field_of_view_scales_the_tilt_by_the_known_ratio(config, focal_factor):
+    """Measured = true * tan(FOV_true / 2) / tan(30 degrees): a narrower lens reads too low (the unsafe side)."""
+    other_focal_px = FOCAL_PX * focal_factor
+    true_half_fov_rad = math.atan(FRAME_WIDTH_PX / 2 / other_focal_px)
+    ratio = math.tan(true_half_fov_rad) / math.tan(math.radians(30.0))
     calibrator = calibrated_on_flat_plate(config, focal_px=other_focal_px)
-    calibrator.update(draw_frame(config, tilted_board_to_pixel(3.0, 3.0, focal_px=other_focal_px)))
-    assert calibrator.plate_tilt_deg == pytest.approx(true_tilt_deg(3.0, 3.0), abs=TILT_TOLERANCE_DEG * 2)
+    calibrator.update(draw_frame(config, tilted_board_to_pixel(3.0, 0.0, focal_px=other_focal_px)))
+    assert calibrator.plate_tilt_deg == pytest.approx(true_tilt_deg(3.0, 0.0) * ratio, abs=0.3)
+
+
+def test_is_plate_level_follows_the_limit_and_an_unknown_tilt_is_not_level(config):
+    calibrator = BoardCalibrator(config)
+    assert calibrator.is_plate_level is False  # before calibrate(): tilt unknown
+    calibrator = calibrated_on_flat_plate(config)
+    assert calibrator.is_plate_level is True
+    calibrator.update(draw_frame(config, tilted_board_to_pixel(1.8, 0.0)))
+    assert calibrator.is_plate_level is False
 
 
 def test_the_level_limit_of_one_degree_separates_flat_from_tilted(config):
