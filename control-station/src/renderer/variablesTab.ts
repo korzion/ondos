@@ -3,6 +3,7 @@ import { BusClient } from "./busClient";
 import { CONFIG_KEY_VALUES, ConfigKey, VARIABLES, csVariables, variablesSpec } from "@shared/topics";
 import { Message } from "@shared/bus/bus";
 import { log_variable_built, log_variable_removed, log_variable_value } from "./uiLog";
+import type { VariableControl } from "../common/uiLog";
 import "./variablesTab.css";
 
 type ControlKind = "switch" | "choice" | "slider" | "number" | "text";
@@ -317,6 +318,17 @@ export class VariablesTab extends Tab {
         log_variable_value(control.dataset.key!, control.dataset.name!, by, value);
     }
 
+    // Test E-T5: the kind of control the row really has, read from the element, so a wrong one is caught.
+    private shown_control(control: ControlElement): VariableControl {
+        if (control instanceof HTMLSelectElement) return "choice";
+        switch (control.type) {
+            case "checkbox": return "switch";
+            case "range": return "slider";
+            case "number": return "number";
+            default: return "text";
+        }
+    }
+
     // Test E-T5: what the row offers, read from the row itself.
     private log_built(key: ConfigKey, spec: VariableSpec, control: ControlElement, row: HTMLElement): void {
         const is_input = control instanceof HTMLInputElement;
@@ -324,7 +336,7 @@ export class VariablesTab extends Tab {
         log_variable_built({
             key,
             name: spec.name,
-            control: this.control_kind(spec),
+            control: this.shown_control(control),
             min: is_input ? number_attribute(control.min) : null,
             max: is_input ? number_attribute(control.max) : null,
             step: is_input ? number_attribute(control.step) : null,
@@ -365,7 +377,9 @@ export class VariablesTab extends Tab {
 
         control.addEventListener("input", () => this.editing_elements.add(control));
         control.addEventListener("change", () => this.editing_elements.delete(control));
-        control.addEventListener("change", () => this.log_value(control, "user")); // test E-T5
+        // Test E-T5: what the person set, logged before the control's own handler (added when the control was made)
+        // can put the confirmed value back. A capture listener runs before the others on the control itself.
+        control.addEventListener("change", () => this.log_value(control, "user"), { capture: true });
         control.addEventListener("blur", () => this.end_editing(key, spec.name, control));
 
         if (!spec.is_live) row.appendChild(this.create_not_live_tag());

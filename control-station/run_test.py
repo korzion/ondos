@@ -301,10 +301,10 @@ def start_own_process_group(command: list[str], cwd: Path, output, env: dict | N
 
 
 @contextlib.contextmanager
-def app_session(t, log_env: str, log_path: Path):
+def app_session(t, log_env: str, log_path: Path, clear_first: tuple[str, ...] = ()):
     """The broker and the app for a test that reads the app's log: whatever is not running yet is started here,
     and only that is stopped again at the end. Programs of other modules must not run. Yields whether the test
-    can go on.
+    can go on. The retained topics in clear_first are cleared before the app starts, so it does not load them.
     ASSUMPTION: not in the design document (rule 9, recorded in #90): the tests start these themselves, so they
     run with one command."""
     broker = start_broker_if_needed(t)
@@ -316,6 +316,8 @@ def app_session(t, log_env: str, log_path: Path):
                        f"stop first: {', '.join(running)}" if running else ""):
             yield False
             return
+        for topic in clear_first:
+            clear_retained(t, topic)
         app = start_app_if_needed(t, log_env, log_path)
         yield True
     finally:
@@ -1213,6 +1215,7 @@ def layout(spec: dict) -> dict:
 def layout_differences(spec: dict, built: dict) -> dict:
     """Fields of the built row that do not match the spec. A slider without step may use any step (IF-07)."""
     expected = layout(spec)
+    expected.pop("control")  # checked on its own
     if expected["step"] is None:
         expected.pop("step")
     return {field: (built.get(field), value) for field, value in expected.items() if built.get(field) != value}
@@ -1231,8 +1234,10 @@ def check_spec_shown(t, label: str, log_path: Path, key: str, variables: list[di
         name, control = variable["name"], variable_control(variable)
         built = [line for line in new_lines if line["kind"] == "variable_built" and line["name"] == name]
         if old_layouts.get(name) != layout(variable):
-            if not t.check(f"{label}: {name} appears as a {control}", bool(built),
-                           "" if built else f"no row built within {params['appear_timeout_ms']} ms"):
+            shown_control = built[-1]["control"] if built else None
+            if not t.check(f"{label}: {name} appears as a {control}", shown_control == control,
+                           f"a {shown_control} was built" if built
+                           else f"no row built within {params['appear_timeout_ms']} ms"):
                 continue
             differences = layout_differences(variable, built[-1])
             t.check(f"{label}: {name} offers what the spec says", not differences,
@@ -1351,15 +1356,14 @@ def e_t5(t):
     problems = problems or e_t5_input_problems(key, spec, changed_spec, cases, params)
     if not t.check("the spec files and the cases can be used", not problems, "; ".join(problems)):
         return
-    with app_session(t, UI_LOG_ENV, log_path) as ready:
+    # What the app sent in an earlier run would come back to it as values the person set.
+    with app_session(t, UI_LOG_ENV, log_path, clear_first=(T.cs_variables(key),)) as ready:
         if ready:
             run_e_t5(t, params, log_path, key, spec, changed_spec, cases)
 
 
 def run_e_t5(t, params: dict, log_path: Path, key: str, spec: list[dict], changed_spec: list[dict],
              cases: list[dict]) -> None:
-    # What the app sent in an earlier run would come back to it as values the person set.
-    clear_retained(t, T.cs_variables(key))
     module = PretendModule(t, key, spec)
     module.start()
     try:

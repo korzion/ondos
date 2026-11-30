@@ -88,8 +88,9 @@ not running, and stops only what it started, as in E-T2 and E-T3. Open the Varia
 (`>>> 3/5: on the Variables tab, move the vibration_intensity_pct slider (now 100) to anything but 25, then wait`);
 it moves on by itself. A change to another control is reported and skipped. The platform bridge (owner of `glove`),
 GameManager, the fixture publisher and the other modules' programs must not run; the test checks their `sys/online`
-flags. At the end the test publishes an empty spec, so the app drops the made-up controls, and clears the retained
-`<key>/variables_spec` and `cs/variables/<key>`.
+flags. The test clears the retained `cs/variables/<key>` before it starts the app. At the end it publishes an empty
+spec, so the app drops the made-up controls, and clears the retained `<key>/variables_spec` and `cs/variables/<key>`.
+On demo day, run E-T5 before setting real values for that key on the same broker: the test clears them.
 
 The UI log gets a line each time the Variables tab builds a row (`variable_built`: the control and what it offers,
 read from the row), removes one (`variable_removed`), and each time a value on screen changes (`variable_value`, with
