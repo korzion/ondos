@@ -213,6 +213,22 @@ def test_run_test_fails_a_bad_capture_on_the_right_check(tmp_path, name, kwargs,
     assert any(failing_check in line for line in failed), output
 
 
+def test_run_test_fails_when_two_runs_are_mixed_in_the_receiver_log(tmp_path):
+    """Old arrivals from before a reset repeat seqs: the loss would look smaller, so the test must fail."""
+    glove_text, receiver_text = make_logs(lost=set(range(0, CAPTURE_PACKETS, 10)))
+    old_run = "\n".join(f"rx,{seq},{seq * PERIOD_US},0.00,0.00,1" for seq in range(0, 300, 5)) + "\n"
+    code, output = run_b_t1(tmp_path, glove_text, old_run + receiver_text)
+    assert code == 1
+    assert any(line.startswith("  FAIL") and "no seq arrives twice" in line for line in output.splitlines()), output
+
+
+def test_run_test_names_the_repeated_lines_in_the_detail(tmp_path):
+    glove_text, receiver_text = make_logs()
+    repeated = "\n".join(f"rx,{seq},{seq * PERIOD_US},0.00,0.00,1" for seq in (1, 2, 3)) + "\n"
+    code, output = run_b_t1(tmp_path, glove_text, receiver_text + repeated)
+    assert code == 1 and "3 repeated rx lines" in output, output
+
+
 def test_run_test_fails_a_rate_that_is_too_low(tmp_path):
     """Every 20th packet is missing from the receiver and also the 3000 sent: 5 % loss and about 47.5 Hz."""
     code, output = run_b_t1(tmp_path, *make_logs(lost=set(range(5, CAPTURE_PACKETS, 20))))

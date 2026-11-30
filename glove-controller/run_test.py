@@ -42,6 +42,8 @@ def b_t1(t):
             result.rate_hz is not None and abs(result.rate_hz - B_T1_RATE_HZ) <= B_T1_RATE_TOLERANCE_HZ, rate_text)
     t.check(f"loss at most {B_T1_MAX_LOSS_PERCENT:.0f} %", result.loss_percent <= B_T1_MAX_LOSS_PERCENT,
             f"{result.loss_percent:.2f} % ({result.sent_count - result.received_count} of {result.sent_count} lost)")
+    t.check("no seq arrives twice (one run, not two captures mixed)", result.duplicate_count == 0,
+            f"{result.duplicate_count} repeated rx lines")
     t.check(f"at least {B_T1_MIN_DELAY_SAMPLES} delay samples", len(result.delay_ms) >= B_T1_MIN_DELAY_SAMPLES,
             f"{len(result.delay_ms)} echoes, {result.unmatched_echo_count} without a tx line")
     t.check(f"95th percentile of RTT/2 at most {B_T1_MAX_DELAY_P95_MS:.0f} ms",
