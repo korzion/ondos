@@ -877,26 +877,33 @@ def expected_command(press: dict) -> dict:
     return {"cmd": press["press"], "mode": press.get("mode"), "file": None, "speed": None, "writer": "cs_app"}
 
 
-def check_press(t, label: str, press: dict, click: dict | None, listener: CommandListener,
+def check_press(t, label: str, press: dict, asked_s: float, click: dict | None, listener: CommandListener,
                 log_path: Path, max_delay_ms: float, timeout_s: float) -> None:
     """E-R2 for one press: one correct command for every click, each within max_delay_ms of its click."""
     if not t.check(f"{label}: button pressed", click is not None, "" if click else f"not pressed within {timeout_s} s"):
         return
     time.sleep(COMMAND_WAIT_S)
     window_end_s = click["t_s"] + COMMAND_WAIT_S
+    # Clicks and commands are collected from the prompt, not from the click: the click time comes from the app's
+    # clock (Date.now()) and the command's from the test's (time.time()), and these can differ by a few ms, so a
+    # command sent right after the click can look a little earlier. Clicks on other buttons before the named one
+    # (skipped by wait_for_press) are counted too, and their commands come first.
+    # ASSUMPTION: not in the design document (rule 9, recorded in #90).
     clicks = [line for line in read_test_log(log_path, UI_LOG_ENV)
-              if line.get("kind") == "click" and click["t_s"] <= line["t_s"] <= window_end_s]
-    commands = listener.between(click["t_s"], window_end_s)
+              if line.get("kind") == "click" and asked_s <= line["t_s"] <= window_end_s]
+    commands = listener.between(asked_s, window_end_s)
     t.check(f"{label}: one command per click", len(commands) == len(clicks),
             f"{len(clicks)} click(s), {len(commands)} command(s): {[msg['cmd'] for _, msg in commands]}")
-    if not commands:
+    clicks_before = sum(1 for line in clicks if line["t_s"] < click["t_s"])
+    if len(commands) <= clicks_before:
         return
-    received_s, msg = commands[0]
+    received_s, msg = commands[clicks_before]  # one command per click, in click order
     expected = expected_command(press)
     wrong = {field: msg.get(field) for field, value in expected.items() if msg.get(field) != value}
     t.check(f"{label}: correct command", not wrong, f"wrong fields {wrong}, expected {expected}" if wrong else msg["cmd"])
     delay_ms = (received_s - click["t_s"]) * MS_PER_S
-    t.check(f"{label}: on the bus within {max_delay_ms} ms", delay_ms <= max_delay_ms, f"{delay_ms:.1f} ms")
+    skew_note = ": the app's and the test's clocks differ by a few ms" if delay_ms < 0 else ""
+    t.check(f"{label}: on the bus within {max_delay_ms} ms", delay_ms <= max_delay_ms, f"{delay_ms:.1f} ms{skew_note}")
 
 
 @suite.test("E-T3", "Commands", requirement="E-R2")
@@ -936,8 +943,8 @@ def run_e_t3(t, params: dict, log_path: Path, presses: list[dict], lines: list[d
             asked_s = time.time()
             ask_for_press(i, len(presses), press)
             click = wait_for_press(log_path, asked_s, params["press_timeout_s"], press["press"])
-            check_press(t, f"press {i} {press['press']} in {press['state']}", press, click, listener, log_path,
-                        params["max_delay_ms"], params["press_timeout_s"])
+            check_press(t, f"press {i} {press['press']} in {press['state']}", press, asked_s, click, listener,
+                        log_path, params["max_delay_ms"], params["press_timeout_s"])
     finally:
         listener.stop()
         referee.stop()
