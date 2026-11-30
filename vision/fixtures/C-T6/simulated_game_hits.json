@@ -1,0 +1,166 @@
+{
+  "recording": "simulated_game.jsonl",
+  "labelled_by": "simulate_game.py (simulated impacts, not labelled by hand)",
+  "hits": [
+    {
+      "t_s": 1.413,
+      "wall_side": "s"
+    },
+    {
+      "t_s": 2.423,
+      "wall_side": "s"
+    },
+    {
+      "t_s": 2.877,
+      "wall_side": "s"
+    },
+    {
+      "t_s": 2.95,
+      "wall_side": "e"
+    },
+    {
+      "t_s": 3.483,
+      "wall_side": "e"
+    },
+    {
+      "t_s": 3.71,
+      "wall_side": "e"
+    },
+    {
+      "t_s": 4.883,
+      "wall_side": "n"
+    },
+    {
+      "t_s": 6.053,
+      "wall_side": "n"
+    },
+    {
+      "t_s": 8.27,
+      "wall_side": "w"
+    },
+    {
+      "t_s": 8.277,
+      "wall_side": "s"
+    },
+    {
+      "t_s": 9.457,
+      "wall_side": "s"
+    },
+    {
+      "t_s": 9.487,
+      "wall_side": "w"
+    },
+    {
+      "t_s": 9.98,
+      "wall_side": "s"
+    },
+    {
+      "t_s": 10.023,
+      "wall_side": "w"
+    },
+    {
+      "t_s": 16.827,
+      "wall_side": "e"
+    },
+    {
+      "t_s": 18.11,
+      "wall_side": "w"
+    },
+    {
+      "t_s": 18.997,
+      "wall_side": "w"
+    },
+    {
+      "t_s": 19.35,
+      "wall_side": "w"
+    },
+    {
+      "t_s": 22.183,
+      "wall_side": "e"
+    },
+    {
+      "t_s": 23.443,
+      "wall_side": "e"
+    },
+    {
+      "t_s": 23.997,
+      "wall_side": "e"
+    },
+    {
+      "t_s": 28.78,
+      "wall_side": "s"
+    },
+    {
+      "t_s": 29.487,
+      "wall_side": "s"
+    },
+    {
+      "t_s": 29.813,
+      "wall_side": "s"
+    },
+    {
+      "t_s": 34.123,
+      "wall_side": "w"
+    },
+    {
+      "t_s": 35.263,
+      "wall_side": "w"
+    },
+    {
+      "t_s": 35.763,
+      "wall_side": "w"
+    },
+    {
+      "t_s": 41.26,
+      "wall_side": "n"
+    },
+    {
+      "t_s": 46.677,
+      "wall_side": "n"
+    },
+    {
+      "t_s": 46.99,
+      "wall_side": "e"
+    },
+    {
+      "t_s": 47.33,
+      "wall_side": "n"
+    },
+    {
+      "t_s": 47.917,
+      "wall_side": "e"
+    },
+    {
+      "t_s": 48.337,
+      "wall_side": "e"
+    },
+    {
+      "t_s": 52.85,
+      "wall_side": "w"
+    },
+    {
+      "t_s": 53.49,
+      "wall_side": "s"
+    },
+    {
+      "t_s": 53.9,
+      "wall_side": "s"
+    },
+    {
+      "t_s": 54.093,
+      "wall_side": "s"
+    },
+    {
+      "t_s": 58.22,
+      "wall_side": "w"
+    },
+    {
+      "t_s": 59.077,
+      "wall_side": "w"
+    },
+    {
+      "t_s": 59.467,
+      "wall_side": "w"
+    }
+  ]
+}
