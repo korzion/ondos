@@ -84,7 +84,7 @@ Where the design document leaves a detail open, the starting decision is marked 
 EventDetector looks at every ball sample once a valid maze exists; without one, `is_on_exit` is false and no event is published.
 
 - `is_on_exit` is true while the measured (unfiltered) ball centre is inside the exit marker of the maze, and false while the ball is predicted or not visible.
-- A wall hit is published on `vision/event` (`kind = wall_hit`, the cell, the measured position, `wall_side` and `impact_speed_mm_s`): the measured centre comes within ball radius + `wall_hit_margin_mm` of a wall face, after a speed towards that wall of at least `wall_hit_min_speed_mm_s`, and then that speed drops to half or less. One event per contact; a ball rolling slowly along a wall is no hit.
+- A wall hit is published on `vision/event` (`kind = wall_hit`, the cell, the measured position, `wall_side` and `impact_speed_mm_s`): the measured centre comes within ball radius + `wall_hit_margin_mm` of a wall face (or, for a ball that bounced between two frames, would touch it had it kept its last step), after a speed towards that wall of at least `wall_hit_min_speed_mm_s`, and then that speed drops to half or less. The filtered speed lags, so the contact lasts until the ball is out of reach and moves away from the wall. One event per contact; a ball rolling along a wall is no hit.
 - Both variables are live.
 
 The decisions the design document leaves open are marked `ASSUMPTION (#51)` in the code and listed in #51.

@@ -14,6 +14,7 @@ WALL_HIT_KIND = "wall_hit"  # vision/event kind (IF-04)
 # the speed towards the wall falls to this share of the highest speed towards it since the ball came within reach.
 HIT_SPEED_DROP_FRACTION = 0.5
 HALF = 0.5  # a ball radius is half its diameter; a wall face lies half the wall thickness inside the cell border
+STEP_SAMPLES = 2  # measured centres kept: enough for the step between the last two frames
 
 
 @dataclass(frozen=True)
@@ -36,8 +37,10 @@ WALL_SIDES = (
 
 @dataclass
 class WallContact:
-    """The ball is within reach of one wall: the highest speed towards it so far, and whether it was a hit."""
+    """The ball came within reach of the wall on one side: the last cell where it was within reach of it, the
+    highest speed towards it so far, and whether it was a hit."""
 
+    cell: Cell
     peak_speed_mm_s: float
     is_hit: bool = False
 
@@ -47,50 +50,78 @@ class EventDetector:
 
     def __init__(self, variables: VisionVariables) -> None:
         self._variables = variables
-        self._cell: Cell | None = None
-        self._contacts: dict[str, WallContact] = {}  # side name -> contact, while the ball is within reach
+        self._maze: MazeGrid | None = None
+        self._contacts: dict[str, WallContact] = {}  # side name -> contact, from within reach until it ends
         self._speed_before_mm_s: dict[str, float] = {}  # side name -> speed towards it in the previous frame
+        self._measured_mm: tuple[tuple[float, float], ...] = ()  # the last measured centres
+        self._step_ahead_mm: tuple[float, float] | None = None  # where the ball would be had it kept its last step
 
     def update(self, state: BallState, maze: MazeGrid) -> tuple[bool, list[dict]]:
         """is_on_exit for this sample, and the vision/event fields of the wall hits found in it."""
+        if maze is not self._maze:
+            self._start_maze(maze)
         if not _is_measured(state):
             return False, []
         return _is_on_exit(state, maze), self._wall_hits(state, maze)
 
+    def _start_maze(self, maze: MazeGrid) -> None:
+        """Contacts and steps belong to the walls of one maze; a new maze starts without them."""
+        self._maze = maze
+        self._contacts.clear()
+        self._speed_before_mm_s.clear()
+        self._measured_mm = ()
+
     def _wall_hits(self, state: BallState, maze: MazeGrid) -> list[dict]:
+        self._step_ahead_mm = _step_ahead_mm(self._measured_mm)
+        self._measured_mm = (*self._measured_mm, (state.meas_x_mm, state.meas_y_mm))[-STEP_SAMPLES:]
         cell = maze.cell_of(state.meas_x_mm, state.meas_y_mm)
-        if cell != self._cell:
-            self._start_cell(cell)
         if cell is None:
             return []
         hits = []
         for side in WALL_SIDES:
-            impact_speed_mm_s = self._update_side(side, state, maze, cell)
-            if impact_speed_mm_s is not None:
-                hits.append(_wall_hit_fields(state, cell, side, impact_speed_mm_s))
+            hit_contact = self._update_side(side, state, maze, cell)
+            if hit_contact is not None:
+                hits.append(_wall_hit_fields(state, hit_contact.cell, side, hit_contact.peak_speed_mm_s))
         return hits
 
-    def _start_cell(self, cell: Cell | None) -> None:
-        """The walls of a new cell are other walls: what was in reach before does not count there."""
-        self._cell = cell
-        self._contacts.clear()
-        self._speed_before_mm_s.clear()
-
-    def _update_side(self, side: WallSide, state: BallState, maze: MazeGrid, cell: Cell) -> float | None:
-        """Follow the contact with the wall on one side; the impact speed when this frame is its hit, else None."""
+    def _update_side(self, side: WallSide, state: BallState, maze: MazeGrid, cell: Cell) -> WallContact | None:
+        """Follow the contact with the wall on one side; the contact when this frame is its hit, else None."""
         speed_mm_s = _speed_towards_mm_s(state, side)
         speed_before_mm_s = self._speed_before_mm_s.get(side.name, speed_mm_s)
         self._speed_before_mm_s[side.name] = speed_mm_s
-        if not _is_within_reach(state, maze, cell, side, self._variables.get("wall_hit_margin_mm")):
-            self._contacts.pop(side.name, None)
-            return None
-        # the speed of the frame before the ball came within reach is part of the approach
-        contact = self._contacts.setdefault(side.name, WallContact(peak_speed_mm_s=speed_before_mm_s))
+        is_within_reach = self._is_within_reach(side, state, maze, cell)
+        contact = self._contacts.get(side.name)
+        if contact is None:
+            if not is_within_reach:
+                return None
+            # the speed of the frame before the ball came within reach is part of the approach
+            contact = self._contacts[side.name] = WallContact(cell, peak_speed_mm_s=speed_before_mm_s)
+        if is_within_reach:
+            contact.cell = cell  # a ball running along a wall reaches it in the next cell too
         contact.peak_speed_mm_s = max(contact.peak_speed_mm_s, speed_mm_s)
-        if contact.is_hit or not self._is_hit(contact, speed_mm_s):
-            return None
-        contact.is_hit = True  # one event per contact (IF-04)
-        return contact.peak_speed_mm_s
+        is_hit_now = not contact.is_hit and self._is_hit(contact, speed_mm_s)
+        contact.is_hit = contact.is_hit or is_hit_now  # one event per contact (IF-04)
+        # ASSUMPTION (#51): the filtered speed drops a frame or two after the bounce, when the ball can already be out
+        # of reach again, even back in the cell it came from. A contact therefore ends only when the ball is out of
+        # reach and moves away from the wall, and the hit names the last cell where it was within reach.
+        if not is_within_reach and speed_mm_s <= 0:
+            del self._contacts[side.name]
+        return contact if is_hit_now else None
+
+    def _is_within_reach(self, side: WallSide, state: BallState, maze: MazeGrid, cell: Cell) -> bool:
+        """IF-04: a wall on this side and the measured centre at most ball radius + margin from its face."""
+        row, col = cell
+        if not maze.walls[row][col] & side.wall_flag:
+            return False
+        reach_mm = HALF * maze.ball_diameter_mm + self._variables.get("wall_hit_margin_mm")
+        if _distance_to_face_mm(state.meas_x_mm, state.meas_y_mm, maze, cell, side) <= reach_mm:
+            return True
+        # ASSUMPTION (#51): at 30 frames per second a fast ball can bounce between two frames, with no frame within
+        # reach. It also counts as within reach when it would touch the wall now had it kept its step between the
+        # last two measured centres.
+        if self._step_ahead_mm is None:
+            return False
+        return _distance_to_face_mm(*self._step_ahead_mm, maze, cell, side) <= HALF * maze.ball_diameter_mm
 
     def _is_hit(self, contact: WallContact, speed_mm_s: float) -> bool:
         """IF-04: fast enough before the contact, then a sudden drop; a ball rolling slowly along a wall is no hit."""
@@ -110,6 +141,14 @@ def _is_on_exit(state: BallState, maze: MazeGrid) -> bool:
     return distance_mm <= maze.exit_radius_mm
 
 
+def _step_ahead_mm(measured_mm: tuple[tuple[float, float], ...]) -> tuple[float, float] | None:
+    """The last measured centre moved on by the step between the last two, or None without two centres."""
+    if len(measured_mm) < STEP_SAMPLES:
+        return None
+    (x_before_mm, y_before_mm), (x_mm, y_mm) = measured_mm[-STEP_SAMPLES:]
+    return x_mm + (x_mm - x_before_mm), y_mm + (y_mm - y_before_mm)
+
+
 def _speed_towards_mm_s(state: BallState, side: WallSide) -> float:
     """Filtered speed towards the wall on this side; negative while the ball moves away from it."""
     # ASSUMPTION (#51): IF-04 names the unfiltered centre for the distance only; the speed is the filtered one.
@@ -117,20 +156,12 @@ def _speed_towards_mm_s(state: BallState, side: WallSide) -> float:
     return side.sign * speed_mm_s
 
 
-def _is_within_reach(state: BallState, maze: MazeGrid, cell: Cell, side: WallSide, margin_mm: float) -> bool:
-    """IF-04: a wall on this side, and the measured centre at most ball radius + margin from its face."""
-    row, col = cell
-    if not maze.walls[row][col] & side.wall_flag:
-        return False
-    return _distance_to_face_mm(state, maze, cell, side) <= HALF * maze.ball_diameter_mm + margin_mm
-
-
-def _distance_to_face_mm(state: BallState, maze: MazeGrid, cell: Cell, side: WallSide) -> float:
-    """Distance from the measured centre to the face of the wall on this side of its cell."""
+def _distance_to_face_mm(x_mm: float, y_mm: float, maze: MazeGrid, cell: Cell, side: WallSide) -> float:
+    """Distance from a ball centre to the face of the wall on this side of the cell; negative beyond the face."""
     # ASSUMPTION (#51): only the walls of the ball's own cell are checked. A wall stands on the cell border, so its
     # face lies half the wall thickness inside the cell.
     centre_x_mm, centre_y_mm = maze.cell_centre_mm(*cell)
-    centre_mm, ball_mm = (centre_x_mm, state.meas_x_mm) if side.is_x_axis else (centre_y_mm, state.meas_y_mm)
+    centre_mm, ball_mm = (centre_x_mm, x_mm) if side.is_x_axis else (centre_y_mm, y_mm)
     face_mm = centre_mm + side.sign * HALF * (maze.cell_size_mm - maze.wall_thickness_mm)
     return side.sign * (face_mm - ball_mm)
 

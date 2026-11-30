@@ -6,10 +6,16 @@ With wall_hit_margin_mm = 2 the ball (radius 6) is within reach of a face at 8 m
 """
 from __future__ import annotations
 
+import dataclasses
+import random
+
 import pytest
 
+from shared import topics as T
+from shared.ball_filter import BallFilter
 from vision.ball_state import BallState
-from vision.event_detector import EventDetector
+from vision.event_detector import WALL_HIT_KIND, WALL_SIDES, EventDetector
+from vision.tests.maze_layouts import maze_from_text
 from vision.tests.test_path_planner import example_maze
 from vision.vision_variables import VisionVariables
 
@@ -150,3 +156,131 @@ def test_a_hit_names_the_side_of_the_wall(side, cell, start_mm, velocity):
                for step_mm, speed_mm_s in zip(steps_mm, speeds_mm_s)]
     hits = run(detector(), samples)
     assert [(hit["wall_side"], hit["cell"]) for hit in hits] == [(side, cell)]
+
+
+def test_a_contact_goes_on_into_the_next_cell_along_the_same_wall():
+    """Cells (1, 0) and (1, 1) both have their N wall: a fast ball crossing between them still hits it once."""
+    n_face_y_mm = 38.0
+    samples = [ball(-19.0, n_face_y_mm - OUT_OF_REACH_MM - 7.0, vx_mm_s=FAST_MM_S, vy_mm_s=FAST_MM_S),
+               ball(-12.0, n_face_y_mm - OUT_OF_REACH_MM, vx_mm_s=FAST_MM_S, vy_mm_s=FAST_MM_S),
+               ball(-5.0, n_face_y_mm - IN_REACH_MM, vx_mm_s=FAST_MM_S, vy_mm_s=FAST_MM_S),
+               ball(2.0, n_face_y_mm - IN_REACH_MM, vx_mm_s=FAST_MM_S, vy_mm_s=0.3 * FAST_MM_S)]
+    hits = run(detector(), samples)
+    assert [(hit["wall_side"], hit["cell"]) for hit in hits] == [("n", {"row": 1, "col": 1})]
+
+
+def test_a_drop_after_the_ball_left_the_reach_still_counts_while_it_moves_towards_the_wall():
+    """The filtered speed lags: it can drop only when the ball is back out of reach after the bounce."""
+    samples = [ball(E_FACE_X_MM - OUT_OF_REACH_MM - 5.0, -20.0, vx_mm_s=FAST_MM_S),
+               ball(E_FACE_X_MM - OUT_OF_REACH_MM, -20.0, vx_mm_s=FAST_MM_S),
+               ball(E_FACE_X_MM - IN_REACH_MM, -20.0, vx_mm_s=FAST_MM_S),
+               ball(E_FACE_X_MM - IN_REACH_MM - 2.0, -20.0, vx_mm_s=0.75 * FAST_MM_S),
+               ball(E_FACE_X_MM - OUT_OF_REACH_MM, -20.0, vx_mm_s=0.2 * FAST_MM_S)]
+    hits = run(detector(), samples)
+    assert [(hit["wall_side"], hit["x_mm"]) for hit in hits] == [("e", E_FACE_X_MM - OUT_OF_REACH_MM)]
+
+
+def test_a_bounce_between_two_frames_counts_when_the_last_step_would_have_reached_the_wall():
+    """No frame within reach: 12 mm, then 12 mm again after bouncing back, at a step of 9 mm per frame."""
+    samples = [ball(E_FACE_X_MM - 30.0, -20.0, vx_mm_s=FAST_MM_S),
+               ball(E_FACE_X_MM - 21.0, -20.0, vx_mm_s=FAST_MM_S),
+               ball(E_FACE_X_MM - OUT_OF_REACH_MM, -20.0, vx_mm_s=FAST_MM_S),
+               ball(E_FACE_X_MM - OUT_OF_REACH_MM, -20.0, vx_mm_s=0.4 * FAST_MM_S)]
+    hits = run(detector(), samples)
+    assert [(hit["wall_side"], hit["cell"]) for hit in hits] == [("e", {"row": 0, "col": 0})]
+
+
+def test_a_new_maze_starts_without_contacts():
+    """A drop right after the maze changed is no hit of a wall of the old maze."""
+    event_detector, maze = detector(), example_maze()
+    for sample in hit_on_e_wall()[:3]:
+        event_detector.update(sample, maze)
+    new_maze = dataclasses.replace(maze, maze_id="other")
+    assert event_detector.update(hit_on_e_wall()[3], new_maze)[1] == []
+
+
+def test_the_event_values_are_the_interface_values():
+    assert WALL_HIT_KIND in T.EVENT_KIND_VALUES
+    assert {side.name for side in WALL_SIDES} == set(T.WALL_SIDE_VALUES)
+
+
+# ------------------------------------------------------------ wall hits through the real BallFilter (#181)
+# The open demo plate: 8 x 8 cells of 25 mm, outer walls only, written like the team mazes in maze_layouts.
+OPEN_ROOM = """
+#################
+#x..............#
+#...............#
+#...............#
+#...............#
+#...............#
+#...............#
+#...............#
+#...............#
+#...............#
+#...............#
+#...............#
+#...............#
+#...............#
+#...............#
+#...............#
+#######E#########
+"""
+ROOM_FACE_MM = 99.0  # its E wall face is at x = 99, its S wall face at y = -99
+HALF = 0.5  # a ball radius is half its diameter
+CAMERA_FPS_HZ = 30.0
+MEAS_NOISE_MM = 0.5
+RUNS = 20
+START_X_MM = -90.0
+RUN_AFTER_S = 1.0  # time the ball is followed after it reached the wall
+ROW_CENTRES_Y_MM = (-62.5, -37.5, -12.5, 12.5, 37.5, 62.5)
+
+
+def open_room():
+    return maze_from_text("open-room", OPEN_ROOM)
+
+
+def filtered_run(maze, x_at_s, y_mm: float, seed: int, duration_s: float) -> int:
+    """Number of wall hits when a ball at x_at_s(t) is measured at 30 fps with camera noise and filtered by the
+    BallFilter of BallTracker, as VisionNode does it."""
+    rng = random.Random(seed)
+    variables = VisionVariables.load()
+    ball_filter = BallFilter(variables.get("filter_noise"), variables.get("lost_timeout_ms"))
+    event_detector = EventDetector(variables)
+    phase_s = rng.random() / CAMERA_FPS_HZ  # where the bounce falls between two frames
+    hits = 0
+    for frame in range(round(duration_s * CAMERA_FPS_HZ)):
+        t_s = phase_s + frame / CAMERA_FPS_HZ
+        meas_x_mm, meas_y_mm = x_at_s(t_s) + rng.gauss(0.0, MEAS_NOISE_MM), y_mm + rng.gauss(0.0, MEAS_NOISE_MM)
+        estimate = ball_filter.update(meas_x_mm, meas_y_mm, t_s)
+        state = BallState(estimate.x_mm, estimate.y_mm, estimate.vx_mm_s, estimate.vy_mm_s, estimate.is_visible,
+                          estimate.is_predicted, meas_x_mm, meas_y_mm)
+        hits += len(event_detector.update(state, maze)[1])
+    return hits
+
+
+@pytest.mark.parametrize("speed_mm_s", [100.0, 200.0, 300.0, 400.0, 500.0])
+@pytest.mark.parametrize("speed_kept", [0.0, 0.3, 0.6])
+def test_a_ball_rolling_into_a_wall_through_the_ball_filter_is_one_hit(speed_mm_s, speed_kept):
+    """It stops at the E wall or bounces back with this share of its speed; every run gives exactly one hit."""
+    maze = open_room()
+    contact_x_mm = ROOM_FACE_MM - HALF * maze.ball_diameter_mm
+    contact_s = (contact_x_mm - START_X_MM) / speed_mm_s
+
+    def x_at_s(t_s: float) -> float:
+        if t_s < contact_s:
+            return START_X_MM + speed_mm_s * t_s
+        return contact_x_mm - speed_kept * speed_mm_s * (t_s - contact_s)
+
+    hits = [filtered_run(maze, x_at_s, ROW_CENTRES_Y_MM[seed % len(ROW_CENTRES_Y_MM)], seed,
+                         contact_s + RUN_AFTER_S) for seed in range(RUNS)]
+    assert hits == [1] * RUNS
+
+
+@pytest.mark.parametrize("speed_mm_s", [100.0, 300.0, 500.0])
+def test_a_ball_rolling_along_a_wall_through_the_ball_filter_is_no_hit(speed_mm_s):
+    """Along the S wall, 1 mm from touching it, from the W side of the plate to the middle."""
+    maze = open_room()
+    y_mm = -ROOM_FACE_MM + HALF * maze.ball_diameter_mm + 1.0
+    hits = [filtered_run(maze, lambda t_s: START_X_MM + speed_mm_s * t_s, y_mm, seed,
+                         -START_X_MM / speed_mm_s) for seed in range(RUNS)]
+    assert hits == [0] * RUNS
