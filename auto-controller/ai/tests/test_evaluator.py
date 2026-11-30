@@ -8,6 +8,7 @@ from ai.common.observation_builder import ObservationBuilder
 from ai.common.observation_scales import ObservationScales
 from ai.evaluator import Evaluator
 from ai.tests.model_helpers import save_model
+from ai.tests.test_model_env import ScriptedTrainEnv, raw_state
 from ai.tests.test_train_env import CORRIDOR, ROOM
 from ai.train_env_config import TrainEnvConfig, load_train_env_config
 from pid_controller import PIDController
@@ -26,6 +27,7 @@ TIME_MARGIN_S = 0.3  # more than the dropped frames of a short run, less than it
 # (M + M/2) / 2 = 0.75 M on average over the axes; every later one changes (2M + M/2) / 2 = 1.25 M.
 FIRST_CHANGE_PER_MAX_TILT = 0.75
 LATER_CHANGE_PER_MAX_TILT = 1.25
+SCRIPTED_FRAME_PERIOD_S = 0.02  # step_dt_s of the scripted TrainEnv
 RESULT_KEYS = {"maze_id", "seed", "reached_exit", "time_s", "wall_hits", "tilt_change_deg"}
 
 
@@ -103,13 +105,44 @@ class ScriptedAI(AIController):
 
 
 def test_tilt_change_is_the_mean_absolute_change_between_the_commands_from_the_level_plate():
-    config = dataclasses.replace(load_train_env_config(), time_limit_s=0.5)
+    # The ball is never hidden here, so only the first command is compared with the level plate.
+    config = dataclasses.replace(load_train_env_config(), time_limit_s=0.5, occlusion_rate_per_s=0.0)
     controller = ScriptedAI()
     [result] = Evaluator(config).run(controller, [(CORRIDOR, 3)])
     commands = controller.acts
     assert commands > 2
     expected_deg = MAX_TILT_DEG * (FIRST_CHANGE_PER_MAX_TILT + LATER_CHANGE_PER_MAX_TILT * (commands - 1)) / commands
     assert result["tilt_change_deg"] == pytest.approx(expected_deg)
+
+
+def scripted_step(target_points_mm: list, wall_hits: int, terminated: bool = False) -> tuple:
+    """One step output of TrainEnv: with a route or without one, and with this many wall hits."""
+    info = {"target_points_mm": target_points_mm, "wall_hits": [{"wall_side": "n"}] * wall_hits}
+    return raw_state(), 0.0, terminated, False, info
+
+
+def test_scripted_episode_gives_its_frames_its_wall_hits_and_its_tilt_change(monkeypatch):
+    """Three commands: the first has two wall hits in one frame, the second is followed by two frames without
+    a route, the third reaches the exit."""
+    route, no_route = [[25.0, 0.0]], []
+    env_params = {"max_tilt_deg": MAX_TILT_DEG, "step_dt_s": SCRIPTED_FRAME_PERIOD_S}
+    train_env = ScriptedTrainEnv(
+        reset_output=(raw_state(), {"target_points_mm": route, "env_params": env_params}),
+        step_outputs=[scripted_step(route, wall_hits=2),
+                      scripted_step(no_route, wall_hits=1), scripted_step(no_route, wall_hits=0),
+                      scripted_step(route, wall_hits=1),
+                      scripted_step(route, wall_hits=0, terminated=True)])
+    monkeypatch.setattr("ai.evaluator.TrainEnv", lambda config: train_env)
+    [result] = Evaluator().run(ScriptedAI(), [(ROOM, 7)])
+    frames, wall_hits = 1 + 3 + 1, 2 + 2 + 0
+    assert result["reached_exit"] is True
+    assert result["wall_hits"] == wall_hits
+    assert result["time_s"] == pytest.approx(frames * SCRIPTED_FRAME_PERIOD_S)
+    # The plate was levelled before the third command, so it is compared with the level plate like the first.
+    changes_per_max_tilt = (FIRST_CHANGE_PER_MAX_TILT, LATER_CHANGE_PER_MAX_TILT, FIRST_CHANGE_PER_MAX_TILT)
+    expected_deg = MAX_TILT_DEG * sum(changes_per_max_tilt) / len(changes_per_max_tilt)
+    assert result["tilt_change_deg"] == pytest.approx(expected_deg)
+    assert train_env.is_closed
 
 
 def test_same_scenarios_give_the_same_results_and_another_seed_another_result():

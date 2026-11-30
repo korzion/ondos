@@ -90,7 +90,7 @@ Only the first argument of `BCTrainer` and the first two of `PPOTrainer` are nee
 `controller` is an `AIController` with a loaded model or a `PIDController`. Both play the same scenarios with the same TrainEnv configuration and the same time limit, so their reports can be compared. The PID Controller must be built with the `max_tilt_deg` of that configuration; another value is refused with a `ValueError`.
 
 - **Time (#68):** TrainEnv does not report the time, so `time_s` is the number of frames times `step_dt_s`; a dropped frame is not seen, for both controllers. A run that does not reach the exit counts as `time_limit_s` (D-R2).
-- **Tilt smoothness (#68):** D.5 does not define it. `tilt_change_deg` is the mean absolute change between successive commands (first one against the level plate); lower is smoother.
+- **Tilt smoothness (#68):** D.5 does not define it. `tilt_change_deg` is the mean absolute change between successive commands; lower is smoother. The first command, and the first one after frames without a route, is compared with the level plate, as in AutoControllerApp.
 - **PID `dt` (#68):** the frame period of the episode (`step_dt_s`), as in the PID demonstrations; frame drops stay on, so both controllers play under the same conditions.
 - **AI settings (#68):** the AI plays with the default runtime settings (full tilt scale, no smoothing). With them OutputShaper does not change the command, so it is not called.
 

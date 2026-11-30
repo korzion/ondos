@@ -77,6 +77,10 @@ class Evaluator:
         while not (terminated or truncated):
             action = _action(controller, observation, info, frame_period_s, max_tilt_deg)
             command_deg = to_target_tilt_deg(action, max_tilt_deg, FULL_TILT_SCALE_PCT)
+            if info["is_episode_start"]:
+                # At the start and after frames without a route the plate is level, and the controllers start
+                # again from it.
+                previous_command_deg = NO_COMMAND_DEG
             tilt_changes_deg.append(_mean_abs_change(previous_command_deg, command_deg))
             previous_command_deg = command_deg
             observation, _, terminated, truncated, info = env.step(action)
@@ -105,5 +109,6 @@ def _action(controller: AIController | PIDController, observation: dict, info: d
 def _mean_abs_change(previous_deg: Sequence[float], command_deg: Sequence[float]) -> float:
     """The mean over both axes of the absolute change from the previous command."""
     # ASSUMPTION (#68): D.5 does not define tilt smoothness; it is the mean absolute change between
-    # successive commands (the first one is compared with the level plate), lower is smoother.
+    # successive commands, lower is smoother. The first command, and the first one after frames without a
+    # route, is compared with the level plate, as in AutoControllerApp.
     return statistics.fmean(abs(command - previous) for command, previous in zip(command_deg, previous_deg))
