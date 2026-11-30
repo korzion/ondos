@@ -7,27 +7,7 @@ from shared import topics
 from .mqtt_handler import MQTTHandler
 import threading
 import serial
-
-VARIABLES_range = {
-#    Variable	Default	Hard limit in firmware
-    "max_tilt_deg":	            { "type": float, "min": 0.0, "max": 15.0, "default": 12.0},
-    "max_tilt_speed_deg_s":	    {"type": float, "min": 0.0, "max": 120.0, "default": 60.0},
-    "glove_gain":	            {"type": float, "min": 0, "max": None, "default": 1.0},
-    "glove_deadzone_deg":	    {"type": float, "min": 0, "max": None, "default": 1.5},
-    "is_vibration_enabled":	    {"type": bool, "min": None, "max": None, "default": True},
-    "vibration_intensity_pct":	{"type": int, "min": 0, "max": 100, "default": 100},
-    "filter_strength":	        {"type": float, "min": None, "max": None, "default": 1.0}, # TODO: Ask the team if this is the correct default value for filter_strength
-    "serial_port":	            {"type": str, "min": None, "max": None, "default": None},
-}
-
-def fits_type(value, wanted) -> bool:
-    if isinstance(value, bool):           # bool first: True is also an int in Python
-        return wanted is bool
-    if wanted is float:
-        return isinstance(value, (int, float))
-    if wanted is int:
-        return isinstance(value, int) or (isinstance(value, float) and value.is_integer())
-    return isinstance(value, wanted)
+from .variables import VARIABLES_range, fits_type
 
 class PlatformBridge:
     """A.5 PlatformBridge: start(), handleSerialMessage(), handleMQTTMessage()."""
@@ -47,10 +27,14 @@ class PlatformBridge:
         for key in topics.VARIABLES["glove"]:
             self.glove_variables[key] = VARIABLES_range[key]["default"]
 
+        self.platform_variables["serial_port"] = serial_port.port
+
     def start(self) -> None:
         """Subscribe, publish both variables_specs, start the serial reader thread."""
         self.mqtt_handler.subscribe_topics()
         self.send_settings()
+        self.mqtt_handler.publish_variables_spec("platform", self.platform_variables)
+        self.mqtt_handler.publish_variables_spec("glove", self.glove_variables)
 
     def stop(self) -> None: ...
 
@@ -109,6 +93,8 @@ class PlatformBridge:
                 self.send_packet("Command", {"cmd": msg["cmd"]})
 
         elif topic in (topics.cs_variables("platform"), topics.cs_variables("glove")):
+            platform_update = topic == topics.cs_variables("platform")
+            glove_update = topic == topics.cs_variables("glove")
             for key in topics.VARIABLES["platform"]:
                 if key not in msg: continue
                 validated_value = self.validate_variable(key, msg[key])
@@ -122,6 +108,13 @@ class PlatformBridge:
                     self.glove_variables[key] = validated_value
 
             self.send_settings()
+
+            if platform_update:
+                self.mqtt_handler.publish_variables_spec("platform", self.platform_variables)
+            if glove_update:
+                self.mqtt_handler.publish_variables_spec("glove", self.glove_variables)
+
+        # TODO: handle port change
 
     def passes_gate(self, topic: str, msg: dict, now: float) -> bool:
         """IF-02 gate: game/state < GAME_STATE_MAX_AGE_MS old, state == playing,

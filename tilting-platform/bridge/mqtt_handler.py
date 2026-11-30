@@ -1,6 +1,7 @@
 from shared.bus import Bus, now_s
 from shared import topics
 from typing import Callable
+from .variables import VARIABLES_range
 
 
 class MQTTHandler:
@@ -35,3 +36,19 @@ class MQTTHandler:
 
     def publish_variables_spec(self, key: str, values: dict) -> None:
         """IF-07 spec for 'platform' or 'glove', retained. On start and on every change."""
+        fields = {"variables": []}
+        for field, value in values.items():
+            variable = {
+                "name": field,
+                "value": value,
+                "default": value if field == "serial_port" else VARIABLES_range[field]["default"],
+                "min": VARIABLES_range[field]["min"],
+                "max": VARIABLES_range[field]["max"],
+                "step": VARIABLES_range[field]["step"],
+                "choices": [value] if field == "serial_port" else VARIABLES_range[field]["choices"],
+                "is_live": VARIABLES_range[field]["is_live"],
+                "description": VARIABLES_range[field]["description"],
+            }
+            fields["variables"].append(variable)
+
+        self.bus.publish(topics.variables_spec(key), fields)
