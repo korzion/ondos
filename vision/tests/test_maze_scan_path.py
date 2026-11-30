@@ -11,13 +11,16 @@ from shared import topics as T
 from shared.mazes.maze_grid import WALL_E, WALL_S, WALL_W
 from vision.maze_reader import REASON_EXIT_HIDDEN, MazeReader
 from vision.maze_scan_path import (
+    MAX_MARKED_DIFFERENCES,
     NO_MAZE_MATCH,
     REASON_PLATE_NOT_LEVEL,
     REASON_SCAN_DIFFERS,
     SOURCE_FILE_CHECKED,
     SOURCE_SCAN,
     MazeScanPath,
+    differing_walls,
     load_maze_files,
+    nearest_file_differences,
 )
 from vision.tests.maze_layouts import GRID, StubCalibrator, all_mazes, scene
 from vision.vision_variables import VisionVariables
@@ -145,3 +148,43 @@ def test_unreadable_and_invalid_maze_files_are_skipped(tmp_path, caplog):
 def test_outcome_values_are_the_interface_values():
     assert {SOURCE_FILE_CHECKED, SOURCE_SCAN} <= set(T.MAZE_SOURCE_VALUES)
     assert {REASON_PLATE_NOT_LEVEL, REASON_SCAN_DIFFERS} <= set(T.EDIT_REASON_VALUES)
+
+
+# ------------------------------------------------------------ differing walls (#52)
+def test_a_scan_with_one_moved_wall_names_that_wall_against_its_file(tmp_path):
+    save_files(tmp_path, MAZES)
+    outcome = scan_twice(new_path(tmp_path), scene(with_one_wall_moved(MAZES[2], row=3, col=3)))
+    assert outcome.source == SOURCE_SCAN
+    assert outcome.differing_walls == (((3, 3), "e"),)
+
+
+def test_a_scan_that_matches_its_file_has_no_differing_walls(tmp_path):
+    save_files(tmp_path, MAZES)
+    assert scan_twice(new_path(tmp_path), scene(MAZES[2])).differing_walls == ()
+
+
+def test_without_maze_files_there_are_no_differing_walls(tmp_path):
+    assert scan_twice(new_path(tmp_path), scene(with_one_wall_moved(MAZES[0]))).differing_walls == ()
+
+
+def test_differing_walls_names_each_inner_edge_once_by_its_n_or_e_side():
+    moved_twice = with_one_wall_moved(with_one_wall_moved(MAZES[0], row=1, col=1), row=5, col=2)
+    assert differing_walls(MAZES[0], moved_twice) == (((1, 1), "e"), ((5, 2), "e"))
+    assert differing_walls(moved_twice, MAZES[0]) == (((1, 1), "e"), ((5, 2), "e"))
+
+
+def test_the_nearest_file_is_taken():
+    changed = with_one_wall_moved(MAZES[4])
+    assert nearest_file_differences(changed, MAZES) == (((3, 3), "e"),)
+
+
+def test_a_layout_far_from_every_file_is_another_maze_without_marked_walls():
+    """The team mazes differ from each other by 40 walls or more."""
+    others = [maze for maze in MAZES if maze is not MAZES[0]]
+    assert min(len(differing_walls(MAZES[0], other)) for other in others) > MAX_MARKED_DIFFERENCES
+    assert nearest_file_differences(MAZES[0], others) == ()
+
+
+def test_a_file_with_another_exit_cell_is_not_the_nearest():
+    other_exit = dataclasses.replace(MAZES[0], maze_id="other-exit", exit_cell=(7, 7))
+    assert nearest_file_differences(with_one_wall_moved(MAZES[0]), [other_exit]) == ()
