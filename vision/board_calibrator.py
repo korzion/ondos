@@ -109,7 +109,8 @@ class BoardCalibrator:
     def is_plate_level(self) -> bool:
         """True when plate_tilt_deg is below PLATE_LEVEL_LIMIT_DEG; an unknown tilt (None) is not level.
 
-        VisionNode gives it to MazeScanPath as is_plate_level (#50 wiring)."""
+        Since #176 MazeScanPath takes it as a callable, built in vision/__main__.py (#50 wiring):
+        MazeScanPath(MazeReader(...), is_plate_level=lambda: calibrator.is_plate_level)."""
         tilt_deg = self.plate_tilt_deg
         return tilt_deg is not None and tilt_deg < PLATE_LEVEL_LIMIT_DEG
 
