@@ -10,6 +10,7 @@ class MQTTHandler:
     def __init__(self, bus: Bus, on_message: Callable[[str, dict], None]):
         self.bus = bus
         self.on_message = on_message
+        self.glove_status = {"battery_pct": 0, "firmware_version": 0}
 
     def _deliver(self, topic, msg, t_recv_s):
         self.on_message(topic, msg)
@@ -27,12 +28,18 @@ class MQTTHandler:
 
     def publish_platform_state(self, fields: dict) -> None:
         """PlatformState packet fields -> platform/state (nearly 1:1)."""
+        self.bus.publish(topics.PLATFORM_STATE, fields)
 
     def publish_glove_state(self, glove_data: dict) -> None:
         """GloveDataFwd + the latest GloveStatusFwd + is_connected -> glove/state."""
+        data = {k: v for k, v in glove_data.items() if k != "seq"}
+        fields = {**data, **self.glove_status, "is_connected": True}
+        self.bus.publish(topics.GLOVE_STATE, fields)
 
     def update_glove_status(self, fields: dict) -> None:
         """Remember battery_pct and firmware_version (1 Hz) for the next glove/state."""
+        self.glove_status["battery_pct"] = fields["battery_pct"]
+        self.glove_status["firmware_version"] = fields["firmware_version"]
 
     def publish_variables_spec(self, key: str, values: dict) -> None:
         """IF-07 spec for 'platform' or 'glove', retained. On start and on every change."""

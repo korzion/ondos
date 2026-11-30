@@ -55,6 +55,18 @@ class PlatformBridge:
     # ---- ESP32 -> bus
     def handle_serial_message(self, payload: bytes) -> None:
         """unpack('serial', payload) -> PlatformState / GloveDataFwd / GloveStatusFwd -> mqtt."""
+        try:
+            name, fields = unpack("serial", payload)
+        except ValueError:
+            log.warning("unknown packet type or wrong size")
+            return
+
+        if name == "PlatformState":
+            self.mqtt_handler.publish_platform_state(fields)
+        elif name == "GloveDataFwd":
+            self.mqtt_handler.publish_glove_state(fields)
+        elif name == "GloveStatusFwd":
+            self.mqtt_handler.update_glove_status(fields)
 
     def validate_variable(self, key: str, value: object) -> object:
         """Check that the values are within the allowed ranges for 'platform' or 'glove'."""
@@ -174,4 +186,8 @@ class PlatformBridge:
 
             # FrameReader yields only complete, CRC-checked payloads
             for payload in self.frame_reader.feed(data):
-                self.handle_serial_message(payload)
+                try:
+                    self.handle_serial_message(payload)
+                except Exception as e:
+                    log.exception(f"dropped a serial packet")
+                    
