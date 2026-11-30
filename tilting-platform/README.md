@@ -19,6 +19,26 @@ Serial packet headers (IF-02) in `shared/` are owned by A. Firmware and bridge u
 
 The internal folder layout of this module is decided by the module team.
 
+## Platform bridge
+
+Connects the ESP32 (USB serial, IF-02) to the MQTT bus. Code in `bridge/`: `platform_bridge.py` (serial side and the target-tilt gate), `mqtt_handler.py` (topics), `variables.py` (platform and glove variables with their defaults and limits).
+
+Setup, once, from the repository root:
+
+```
+pip install -e ".[serial]"
+```
+
+Run, from this folder, with the broker running (`mosquitto -c shared/bus/mosquitto.conf` from the repository root):
+
+```
+python -m bridge --port COM5
+```
+
+- `--port` is the ESP32's serial port (`COM5`, `/dev/ttyUSB0`, ...); a wrong name prints the ports found.
+- `--port loop://` runs without the board: whatever the bridge writes comes back on the same port.
+- Watch the output with `mosquitto_sub -t "platform/state" -t "glove/state" -v`.
+
 ## Tests and Dec 4 demo
 
 Every test has its inputs in `fixtures/<TEST-ID>/` (input files + a README saying what can be edited) and runs with
