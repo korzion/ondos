@@ -1,3 +1,4 @@
+from serial.tools import list_ports
 from shared.bus import Bus, now_s
 from shared import topics
 from typing import Callable
@@ -45,6 +46,10 @@ class MQTTHandler:
         """IF-07 spec for 'platform' or 'glove', retained. On start and on every change."""
         fields = {"variables": []}
         for field, value in values.items():
+            ports = [p.device for p in list_ports.comports()] if field == "serial_port" else None
+            if field == "serial_port" and value not in ports:
+                ports.insert(0, value)  # the current port (or loop://) must be one of the choices
+
             variable = {
                 "name": field,
                 "value": value,
@@ -52,7 +57,7 @@ class MQTTHandler:
                 "min": VARIABLES_range[field]["min"],
                 "max": VARIABLES_range[field]["max"],
                 "step": VARIABLES_range[field]["step"],
-                "choices": [value] if field == "serial_port" else VARIABLES_range[field]["choices"],
+                "choices": ports if field == "serial_port" else VARIABLES_range[field]["choices"],
                 "is_live": VARIABLES_range[field]["is_live"],
                 "description": VARIABLES_range[field]["description"],
             }

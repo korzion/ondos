@@ -1,3 +1,6 @@
+# IF-02
+SERIAL_BAUD = 921600
+
 VARIABLES_range = {
     # Defaults and hard limits match the firmware (PlatformSettings and HW_MAX_* in PlatformController.h).
     # Descriptions are from the design document: A.7 (platform) and B.7 (glove).

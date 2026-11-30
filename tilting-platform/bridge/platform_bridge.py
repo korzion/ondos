@@ -3,13 +3,14 @@ import time
 import serial
 import logging
 
+from serial.tools import list_ports
 from math import isfinite
 from shared.protocol.packets import pack, unpack
 from shared.protocol.framing import frame, FrameReader
 from shared.bus import Bus, now_s
 from shared import topics
 from .mqtt_handler import MQTTHandler
-from .variables import VARIABLES_range, fits_type
+from .variables import VARIABLES_range, fits_type, SERIAL_BAUD
 
 log = logging.getLogger("ondos.bridge")
 
@@ -52,6 +53,24 @@ class PlatformBridge:
             self.serial_thread.join(timeout=1.0)
         self.serial_port.close()
 
+    def reopen_serial_port(self, new_port: str) -> bool:
+        """Switch to another serial port while running. Returns False and keeps the old port if the new one cannot be opened."""
+        try:
+            port = serial.serial_for_url(new_port, baudrate=SERIAL_BAUD, timeout=0.1)  # open first: on failure the old port stays
+        except serial.SerialException:
+            log.warning("cannot open serial port %s, staying on %s", new_port, self.serial_port.port)
+            return False
+
+        with self.write_lock:  # no packet is written while the port is swapped
+            old_port = self.serial_port
+            self.serial_port = port
+            self.frame_reader = FrameReader()  # drop a half frame from the old port
+
+        old_port.close()  # the reader's next read moves to the new port by itself
+        log.info("serial port switched from %s to %s", old_port.port, new_port)
+        self.send_settings()  # the ESP32 on the new port gets the current values
+        return True
+
     # ---- ESP32 -> bus
     def handle_serial_message(self, payload: bytes) -> None:
         """unpack('serial', payload) -> PlatformState / GloveDataFwd / GloveStatusFwd -> mqtt."""
@@ -72,6 +91,13 @@ class PlatformBridge:
         """Check that the values are within the allowed ranges for 'platform' or 'glove'."""
         range_info = VARIABLES_range.get(key)
         if range_info is None: return None
+
+        if key == "serial_port":
+            available_ports = [p.device for p in list_ports.comports()]
+            if isinstance(value, str) and value in available_ports:
+                return value
+            else:
+                return None
 
         if not fits_type(value, range_info["type"]):
             return None
@@ -121,11 +147,20 @@ class PlatformBridge:
         elif topic in (topics.cs_variables("platform"), topics.cs_variables("glove")):
             platform_update = topic == topics.cs_variables("platform")
             glove_update = topic == topics.cs_variables("glove")
+
+            # serial_port is not sent to the ESP32: it is the port the bridge itself uses
+            if platform_update and "serial_port" in msg:
+                new_port = self.validate_variable("serial_port", msg["serial_port"])
+                if new_port is not None and new_port != self.platform_variables["serial_port"]:
+                    if self.reopen_serial_port(new_port):
+                        self.platform_variables["serial_port"] = new_port
+
             for key in topics.VARIABLES["platform"]:
-                if key not in msg: continue
+                if key not in msg or key == "serial_port":  continue
                 validated_value = self.validate_variable(key, msg[key])
-                if validated_value is not None:
-                    self.platform_variables[key] = validated_value
+                if validated_value is None: continue
+
+                self.platform_variables[key] = validated_value
 
             for key in topics.VARIABLES["glove"]:
                 if key not in msg: continue
@@ -139,8 +174,6 @@ class PlatformBridge:
                 self.mqtt_handler.publish_variables_spec("platform", self.platform_variables)
             if glove_update:
                 self.mqtt_handler.publish_variables_spec("glove", self.glove_variables)
-
-        # TODO: handle port change
 
     def passes_gate(self, topic: str, msg: dict, now: float) -> bool:
         """IF-02 gate: game/state < GAME_STATE_MAX_AGE_MS old, state == playing,
@@ -190,4 +223,3 @@ class PlatformBridge:
                     self.handle_serial_message(payload)
                 except Exception as e:
                     log.exception(f"dropped a serial packet")
-                    

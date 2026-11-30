@@ -5,12 +5,11 @@ import time
 import argparse
 import logging
 from serial.tools import list_ports
-from .platform_bridge import PlatformBridge
 from shared.bus import Bus
+from .platform_bridge import PlatformBridge
+from .variables import SERIAL_BAUD
 
 logging.basicConfig(level=logging.INFO)
-
-SERIAL_BAUD = 921600
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Bridge between ESP32 and MQTT bus.")
