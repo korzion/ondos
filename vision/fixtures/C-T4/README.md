@@ -21,9 +21,9 @@ python run_test.py C-T4 --input <folder with your own params.json and maze file>
 | `distances_mm` | Distances from the marker centre where the ball is placed. The test expects `is_on_exit` true where the distance is at most `exit_radius_mm`, false farther out. |
 | `outside_mm` | The ball is also placed this far outside the marker edge (`exit_radius_mm + outside_mm` from the centre); `is_on_exit` must be false there. |
 | `directions` | Each distance is tried in this many directions around the marker centre, evenly spread. |
-| `roll_step_mm` | The ball rolls from `outside_mm` outside the marker over its centre and off again, towards the maze centre, with a sample every `roll_step_mm`. |
+| `roll_step_mm` | The ball rolls in a straight line from `outside_mm` outside the marker edge (on the side of the maze centre) to the marker centre and back again, with a sample every `roll_step_mm`. The first and the last sample are exactly `outside_mm` outside the edge. |
 
-`maze.json`: the maze plate of the demo (8 x 8 cells of 25 mm, 2 mm walls, 12.7 mm ball) with only its outer walls; the exit marker (15 mm square, so `exit_radius_mm` 7.5) is in the near right cell.
+`maze.json`: the maze plate of the demo (8 x 8 cells of 25 mm, 2 mm walls, 12.7 mm ball) with only its outer walls; the exit marker (15 mm square, so `exit_radius_mm` 7.5) is in the near right cell. The marker size is not in the design document yet: 15 mm is an ASSUMPTION (#56) for the test plate.
 
 ## What the test does
 

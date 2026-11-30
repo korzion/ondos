@@ -50,14 +50,18 @@ def _load_c_t4_maze(t, maze_file: str):
 
 # ASSUMPTION (#56): the design document does not say how the ball is moved. The test gives EventDetector the ball
 # samples BallTracker would give, so the result depends only on the exit decision, not on the camera.
-def _c_t4_ball(maze, distance_mm: float, angle_deg: float, is_visible: bool = True, is_predicted: bool = False):
-    """A ball sample at this distance from the exit marker centre, in this direction, moving away from the exit."""
+def _c_t4_ball(maze, distance_mm: float, angle_deg: float, is_visible: bool = True, is_predicted: bool = False,
+               is_rolling_in: bool = False):
+    """A ball sample at this distance from the exit marker centre, in this direction.
+
+    It moves away from the marker centre, or towards it when is_rolling_in."""
     from vision.ball_state import BallState
 
     dx, dy = math.cos(math.radians(angle_deg)), math.sin(math.radians(angle_deg))
     x_mm, y_mm = maze.exit_x_mm + distance_mm * dx, maze.exit_y_mm + distance_mm * dy
+    speed_mm_s = -C_T4_ROLL_SPEED_MM_S if is_rolling_in else C_T4_ROLL_SPEED_MM_S
     is_measured = is_visible and not is_predicted
-    return BallState(x_mm=x_mm, y_mm=y_mm, vx_mm_s=C_T4_ROLL_SPEED_MM_S * dx, vy_mm_s=C_T4_ROLL_SPEED_MM_S * dy,
+    return BallState(x_mm=x_mm, y_mm=y_mm, vx_mm_s=speed_mm_s * dx, vy_mm_s=speed_mm_s * dy,
                      is_visible=is_visible, is_predicted=is_predicted,
                      meas_x_mm=x_mm if is_measured else None, meas_y_mm=y_mm if is_measured else None)
 
@@ -79,17 +83,26 @@ def _check_c_t4_distance(t, maze, distance_mm: float, angles_deg: list[float], l
             correct == len(results), f"{correct} of {len(results)} directions")
 
 
+def _c_t4_roll_in_distances_mm(outside_distance_mm: float, step_mm: float) -> list[float]:
+    """Distances from the marker centre on the way in: from outside_distance_mm exactly to 0, every step_mm."""
+    steps_before_centre = math.ceil(outside_distance_mm / step_mm)
+    return [outside_distance_mm - i * step_mm for i in range(steps_before_centre)] + [0.0]
+
+
 def _check_c_t4_roll(t, maze, outside_distance_mm: float, step_mm: float) -> None:
-    """Method of C-R4: the ball rolls from next to the marker onto it and off again, towards the maze centre."""
+    """Method of C-R4: the ball rolls from next to the marker (on the side of the maze centre) onto it and back."""
     centre_x_mm = maze.origin_x_mm + C_T4_HALF * maze.cols * maze.cell_size_mm
     centre_y_mm = maze.origin_y_mm + C_T4_HALF * maze.rows * maze.cell_size_mm
     angle_deg = math.degrees(math.atan2(centre_y_mm - maze.exit_y_mm, centre_x_mm - maze.exit_x_mm))
-    steps = round(outside_distance_mm / step_mm)
-    distances_mm = [abs(i) * step_mm for i in range(-steps, steps + 1)]
-    wrong = [d for d in distances_mm if _c_t4_is_on_exit(maze, _c_t4_ball(maze, d, angle_deg))
+    distances_in_mm = _c_t4_roll_in_distances_mm(outside_distance_mm, step_mm)
+    path = ([(d, True) for d in distances_in_mm] +                      # rolling in, towards the marker centre
+            [(d, False) for d in reversed(distances_in_mm[:-1])])        # rolling out again, away from it
+    wrong = [round(d, 3) for d, is_rolling_in in path
+             if _c_t4_is_on_exit(maze, _c_t4_ball(maze, d, angle_deg, is_rolling_in=is_rolling_in))
              != (d <= maze.exit_radius_mm)]
     t.check("ball rolled onto the marker and off again: is_on_exit true exactly while on the marker", not wrong,
-            f"{len(distances_mm)} samples every {step_mm:g} mm" + (f", wrong at {wrong} mm" if wrong else ""))
+            f"{len(path)} samples every {step_mm:g} mm, from {outside_distance_mm:g} mm"
+            + (f", wrong at {wrong} mm" if wrong else ""))
 
 
 @suite.test("C-T4", "Exit detection", requirement="C-R4")
