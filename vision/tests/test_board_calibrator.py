@@ -185,7 +185,7 @@ def test_main_builds_the_calibrator_from_the_config_argument(tmp_path, monkeypat
     created = []
 
     class FakeNode:
-        def __init__(self, variables, grabber, bus, calibrator, clip_dir=None, maze_scan_path=None):
+        def __init__(self, variables, grabber, bus, calibrator, **parts):  # clip_dir, scan path, overlay, …
             created.append(calibrator)
 
         def run(self):
@@ -232,3 +232,18 @@ def test_rectify_puts_board_points_where_the_layout_says(config):
 def test_rectify_needs_a_valid_homography(config):
     with pytest.raises(NotCalibratedError):
         BoardCalibrator(config).rectify(np.zeros((FRAME_HEIGHT_PX, FRAME_WIDTH_PX), np.uint8), (160, 120))
+
+
+@pytest.mark.parametrize("x_mm, y_mm", [(0.0, 0.0), (-90.0, 60.0), (120.0, -110.0)])
+def test_to_image_px_is_the_inverse_of_to_board_mm(config, x_mm, y_mm):
+    matrix = board_to_pixel_matrix(offset_px=(7.0, -5.0))
+    calibrator = BoardCalibrator(config)
+    calibrator.update(draw_frame(config, matrix))
+    u_px, v_px = calibrator.to_image_px(x_mm, y_mm)
+    assert (u_px, v_px) == pytest.approx(pixel_of(matrix, x_mm, y_mm), abs=POINT_TOLERANCE_MM * PIXELS_PER_MM)
+    assert calibrator.to_board_mm(u_px, v_px) == pytest.approx((x_mm, y_mm), abs=1e-6)
+
+
+def test_to_image_px_needs_a_valid_homography(config):
+    with pytest.raises(NotCalibratedError):
+        BoardCalibrator(config).to_image_px(0.0, 0.0)

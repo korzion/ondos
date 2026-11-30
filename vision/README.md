@@ -26,6 +26,7 @@ The internal folder layout of this module is decided by the module team.
 python -m vision                       # USB camera (camera_index from config/vision_config.json)
 python -m vision --clip DIR            # play a recorded clip folder instead of the camera
 python -m vision --record DIR          # also save every frame and its arrival time to DIR
+python -m vision --show                # also show the overlay of vision/image in a local window
 python -m pytest vision/tests          # unit tests of Vision's own code
 ```
 
@@ -60,6 +61,7 @@ A clip folder (record mode, `--clip`) holds `video.avi` and `arrival_times.csv` 
 - **Valid scan:** VisionNode publishes `vision/maze` and `plan/distance_map` (both retained, with the same `maze_id`). PathPlanner and BallTracker then use the new maze and its `ball_diameter_mm`.
 - **Failed scan:** nothing is published and no route is given until the next valid scan.
 - `vision/status.maze_match` is the `maze_id` of the matched file, else `none`.
+- A scan that matches no file is compared with the nearest file (same grid and exit cell, at most `MAX_MARKED_DIFFERENCES` differing walls); the differing walls are drawn in red on `vision/image`.
 - The automatic rescan and `vision/edit_state` (#50) use the same two methods: `_start_maze_scan()` and `_feed_maze_scan(frame)`, which returns the `ScanOutcome`.
 
 **Not done yet:** the 1° level check waits for `plate_tilt_deg` in `BoardCalibrator`; until then it is not checked (logged once). The maze files are not in `shared/mazes/` yet, so every scan is published with `source = scan`.
@@ -88,6 +90,18 @@ EventDetector looks at every ball sample once a valid maze exists; without one, 
 - Both variables are live.
 
 The decisions the design document leaves open are marked `ASSUMPTION (#51)` in the code and listed in #51.
+
+## Overlay and vision/image
+
+OverlayRenderer draws on a 640 px wide copy of the camera frame and VisionNode publishes it as raw JPEG on `vision/image` at `image_rate_hz` (live; 0 = off), after `vision/ball` and `plan/route` of the same frame. Board positions go through the inverse of the marker homography (`BoardCalibrator.to_image_px`), so a wrong calibration shows as lines next to the real walls.
+
+- **Markers:** their outlines, green with all 4 found and red otherwise; the count and `reprojection_error_mm`. Without the markers only the frame and "markers not seen" are shown.
+- **Maze:** walls, exit (filled while `is_on_exit`), start cell when known, the distance to the exit in each cell (`-` = unreachable), the differing walls after a scan in red.
+- **Ball:** a circle of the ball size at the filtered position (yellow seen, orange predicted, grey lost), a cross at the measured centre, the route through `target_points_mm`.
+- **Wall hits:** the hit wall is drawn in orange for 0.5 s.
+- **Failed scan:** "scan failed: <reason>" until the next valid scan.
+
+`--show` shows the same image in a local window (the Dec 4 demo runs without the Control Station). The decisions the design document leaves open are marked `ASSUMPTION (#52)` in the code and listed in #52.
 
 ## Tests and Dec 4 demo
 
