@@ -27,7 +27,7 @@ from typing import NamedTuple
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root, for `import shared`
 
 from shared import topics as T  # noqa: E402
-from shared.bus import Bus  # noqa: E402
+from shared.bus import Bus, now_s  # noqa: E402
 from shared.interfaces import SCHEMA_DIR, ValidationError, validate, validate_file  # noqa: E402
 from shared.mazes import MazeGrid, plan_route  # noqa: E402
 from shared.testing import TestSuite  # noqa: E402
@@ -1637,9 +1637,80 @@ def e_t11(t):
             check_finish_game(t, run, game)
 
 
+HEARTBEAT_RATE_HZ = 10  # E-R9, IF-05: game/state at 10 Hz
+HEARTBEAT_MAX_GAP_S = 0.2  # E-R9: no gap above 200 ms
+# Our choice (fixtures/E-T12/README.md): the document gives no tolerance for "10 Hz".
+HEARTBEAT_RATE_TOLERANCE_HZ = 0.5
+HEARTBEAT_LOG_NAME = "ondos-E-T12-game_state.csv"
+
+
+class StateArrival(NamedTuple):
+    received_s: float  # when the test got the message (Bus clock)
+    sent_s: float  # timestamp_s of the message, set by GameManager
+    state: str
+
+
+def start_game(run: GameRun) -> bool:
+    """ready -> playing in the healthy world: the GameWorld ball is in the start cell."""
+    send_command(run, "start")
+    return wait_for_state(run.states, "playing", run.params["state_timeout_s"])
+
+
+def log_game_states(run: GameRun, duration_s: float) -> tuple[list[StateArrival], float, float]:
+    """Every game/state that arrives in the next duration_s, and the start and end of that window. The retained
+    game/state the broker resends on subscribe comes before the window and is left out."""
+    arrivals: list[StateArrival] = []
+    run.app.subscribe(T.GAME_STATE, lambda topic, msg, t_recv_s:
+                      arrivals.append(StateArrival(t_recv_s, msg["timestamp_s"], msg["state"])))
+    time.sleep(run.params["settle_s"])
+    window_start_s = now_s()
+    time.sleep(duration_s)
+    window_end_s = now_s()
+    in_window = [arrival for arrival in list(arrivals) if window_start_s <= arrival.received_s <= window_end_s]
+    return in_window, window_start_s, window_end_s
+
+
+def write_heartbeat_log(arrivals: list[StateArrival]) -> Path:
+    """E-T12 method: the logged timestamps, one row per game/state, kept in the temp folder."""
+    log_path = Path(tempfile.gettempdir()) / HEARTBEAT_LOG_NAME
+    rows = ["received_s,timestamp_s,state"] + [f"{a.received_s:.6f},{a.sent_s:.6f},{a.state}" for a in arrivals]
+    log_path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    return log_path
+
+
+def largest_gap_s(times_s: list[float]) -> float:
+    return max((later - earlier for earlier, later in zip(times_s, times_s[1:])), default=math.inf)
+
+
+def check_heartbeat(t, arrivals: list[StateArrival], window_start_s: float, window_end_s: float) -> None:
+    """E-R9: 10 Hz, and no gap above 200 ms, both as the readers see it (arrival, with the window edges) and in
+    GameManager's own timestamps."""
+    duration_s = window_end_s - window_start_s
+    rate_hz = len(arrivals) / duration_s
+    t.check(f"rate {HEARTBEAT_RATE_HZ} Hz ± {HEARTBEAT_RATE_TOLERANCE_HZ}",
+            abs(rate_hz - HEARTBEAT_RATE_HZ) <= HEARTBEAT_RATE_TOLERANCE_HZ,
+            f"{len(arrivals)} messages in {duration_s:.1f} s = {rate_hz:.2f} Hz")
+    received_gap_s = largest_gap_s([window_start_s] + [a.received_s for a in arrivals] + [window_end_s])
+    t.check(f"no gap above {HEARTBEAT_MAX_GAP_S * MS_PER_S:.0f} ms on arrival",
+            received_gap_s <= HEARTBEAT_MAX_GAP_S, f"largest {received_gap_s * MS_PER_S:.0f} ms")
+    sent_gap_s = largest_gap_s([a.sent_s for a in arrivals])
+    t.check(f"no gap above {HEARTBEAT_MAX_GAP_S * MS_PER_S:.0f} ms in timestamp_s",
+            sent_gap_s <= HEARTBEAT_MAX_GAP_S, f"largest {sent_gap_s * MS_PER_S:.0f} ms")
+
+
 @suite.test("E-T12", "Heartbeat", requirement="E-R9")
 def e_t12(t):
-    t.not_implemented()
+    params = t.load_json("params.json")
+    with running_game_manager(t, params) as run:
+        if run is None:
+            return
+        if not t.check("game playing", reach_ready(run) and start_game(run), state_text(run)):
+            return
+        arrivals, window_start_s, window_end_s = log_game_states(run, params["duration_s"])
+        print(f"game/state log: {write_heartbeat_log(arrivals)}")
+        t.check("stays playing while logged", {a.state for a in arrivals} == {"playing"},
+                f"states {sorted({a.state for a in arrivals})}")
+        check_heartbeat(t, arrivals, window_start_s, window_end_s)
 
 
 @suite.test("E-T13", "Warnings", requirement="E-R10")
