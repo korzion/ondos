@@ -21,7 +21,7 @@ The made-up module uses an existing key (`glove` by default) and that key's vari
 | --- | --- |
 | `spec.json` | `key`, and `variables`: the module's first spec, in the IF-07 format. Needs at least one number, one bool and one choice. |
 | `cases.json` | `cases`: one per change, in order. `variable` is the one the person changes; `answer` is how the module answers (below); `answer_after_ms` (optional, default 0) delays the answer. |
-| `changed_spec.json` | `variables`: the spec the module publishes after the cases. A variable may change its type, limits or choices, be left out, or keep its layout and change only its value. |
+| `changed_spec.json` | `variables`: the spec the module publishes after the cases. A variable may change its type, limits or choices, be left out, or keep its layout and change only its value. Needs one variable that keeps its control (switch, slider or choice): the person changes it after this spec. |
 | `params.json` | Timings and the UI log path (below). |
 
 `answer` is one of:
@@ -70,10 +70,20 @@ For every case, once the person has left the control alone for `settle_ms`:
 - the app sent the value the person set on `cs/variables/<key>`;
 - the panel shows the value the module reports now, not what the person set (unless the module took it).
 
+After the changed spec, the person changes one more variable: the first one in `changed_spec.json` that keeps its
+control (a variable whose control changed would replace its own old value). The app sends all the values the person
+set on every change (IF-07, retained), so this send shows what the app still keeps:
+
+- the same two checks as a case (the module applies it);
+- no value from the old spec goes out: every value sent is of a variable in the changed spec, of its type, one of its
+  choices or within its `min`..`max` (#78). Steps are not checked: the app sends a number within the limits as the
+  person set it, and the module checks it.
+
 The cases in the file therefore check: a switch the module takes, a slider the module takes, a slider the module
 answers with its own value (25), a choice taken 1.5 s late (after the app has already put the old value back), and a
 choice the module never answers. `changed_spec.json` then gives the slider new limits, turns the choice into a slider
-and leaves the switch out.
+and leaves the switch out. The last change, of the slider, then checks that the choice set in cases 4 and 5 (a
+string) is not sent again for what is now a number.
 
 ## How to run
 
@@ -85,7 +95,7 @@ python run_test.py E-T5
 
 The test starts the broker and the app with the UI log on (`ONDOS_UI_LOG` = `out/e-t5-ui-log.jsonl`) if they are
 not running, and stops only what it started, as in E-T2 and E-T3. Open the Variables tab and do what the test asks
-(`>>> 3/5: on the Variables tab, move the vibration_intensity_pct slider (now 100) to anything but 25, then wait`);
+(`>>> 3/6: on the Variables tab, move the vibration_intensity_pct slider (now 100) to anything but 25, then wait`);
 it moves on by itself. A change to another control is reported and skipped. The platform bridge (owner of `glove`),
 GameManager, the fixture publisher and the other modules' programs must not run; the test checks their `sys/online`
 flags. The test clears the retained `cs/variables/<key>` before it starts the app. Close the app before E-T5: an app

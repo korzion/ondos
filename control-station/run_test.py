@@ -1313,6 +1313,9 @@ def e_t5_input_problems(key: str, spec: list[dict], changed_spec: list[dict], ca
     if missing:
         problems.append(f"spec.json: E-T5 needs a number, a bool and a choice variable; "
                         f"no {', '.join(sorted(missing))}")
+    if variable_to_change_after(spec, changed_spec) is None:
+        problems.append("changed_spec.json: E-T5 needs a variable that keeps its control (switch, slider or choice), "
+                        "for the person to change after the changed spec")
     by_name = {variable["name"]: variable for variable in spec}
     for i, case in enumerate(cases, 1):
         if not isinstance(case, dict) or "answer" not in case:
@@ -1610,6 +1613,46 @@ def check_variable_case(t, label: str, module: PretendModule, log_path: Path, ke
     t.check(f"{label}: panel shows the module's value", is_same_value(shown, reported), detail)
 
 
+def variable_to_change_after(spec: list[dict], changed_spec: list[dict]) -> dict | None:
+    """The variable of the changed spec the person changes after it: the first one that keeps its control. A variable
+    whose control changed would hide its own stale value, since the person's new value replaces it."""
+    controls = {variable["name"]: variable_control(variable) for variable in spec}
+    return next((variable for variable in changed_spec
+                 if controls.get(variable["name"]) == variable_control(variable)), None)
+
+
+def fit_problem(spec: dict, value) -> str | None:
+    """Why the app must not send value for this variable any more (#78): a wrong type, a choice not in the list, or a
+    number outside min..max. Steps are not checked: the app sends a number within the limits as the person set it,
+    and the module checks it (IF-07)."""
+    if variable_control(spec) == "slider" and isinstance(value, (int, float)) and not isinstance(value, bool):
+        return None if spec["min"] <= value <= spec["max"] else f"{value} is outside {spec['min']}..{spec['max']}"
+    return value_problem(spec, value)
+
+
+def check_no_stale_values(t, module: PretendModule, key: str, changed_spec: list[dict], asked_s: float,
+                          change: dict | None) -> None:
+    """After the changed spec (#78, #191 review): cs/variables/<key> is retained, so every send carries all the values
+    the person set. A value set for the old spec (a choice of a variable that is now a number, a number outside its
+    new limits, a variable left out) must not go out again with the next change."""
+    sent = [msg for _, msg in module.received_since(asked_s)]
+    if change is None or not sent:
+        return  # check_variable_case() already failed for this change
+    by_name = {variable["name"]: variable for variable in changed_spec}
+    problems = set()
+    for msg in sent:
+        for name, value in msg.items():
+            if name in ENVELOPE_FIELDS:
+                continue
+            spec = by_name.get(name)
+            problem = "not in the changed spec" if spec is None else fit_problem(spec, value)
+            if problem:
+                problems.add(f"{name} {as_json(value)}: {problem}")
+    last = {name: value for name, value in sent[-1].items() if name not in ENVELOPE_FIELDS}
+    t.check(f"after the changed spec: no value from the old spec sent on cs/variables/{key}", not problems,
+            "; ".join(sorted(problems)) if problems else f"sent {as_json(last)}")
+
+
 @suite.test("E-T5", "Variables", requirement="E-R3")
 def e_t5(t):
     params = t.load_json("params.json")
@@ -1642,17 +1685,27 @@ def run_e_t5(t, params: dict, log_path: Path, key: str, spec: list[dict], change
             return
         check_spec_shown(t, "spec", log_path, key, spec, [], published_s, params)
         by_name = {variable["name"]: variable for variable in spec}
+        changes = len(cases) + 1  # the cases, then one change after the changed spec
         for i, case in enumerate(cases, 1):
             variable, answer, after_ms = by_name[case["variable"]], case["answer"], case.get("answer_after_ms", 0)
             label = f"case {i} ({variable['name']}, {describe_answer(answer, after_ms)})"
             module.set_rule(variable["name"], answer, after_ms)
             asked_s = time.time()
-            ask_for_change(i, len(cases), variable, module.value(variable["name"]), answer)
+            ask_for_change(i, changes, variable, module.value(variable["name"]), answer)
             change = wait_for_change(log_path, key, variable["name"], answer, asked_s, params)
             check_variable_case(t, label, module, log_path, key, variable, answer, asked_s, change, params)
         old = [{**variable, "value": module.value(variable["name"])} for variable in spec]
         published_s = module.publish_spec(changed_spec)
         check_spec_shown(t, "changed spec", log_path, key, changed_spec, old, published_s, params)
+        # One more change, of another variable, carries every value the app still keeps for this key.
+        variable = variable_to_change_after(spec, changed_spec)
+        label = f"after the changed spec ({variable['name']}, {describe_answer(APPLY_ANSWER, 0)})"
+        module.set_rule(variable["name"], APPLY_ANSWER, 0)
+        asked_s = time.time()
+        ask_for_change(changes, changes, variable, module.value(variable["name"]), APPLY_ANSWER)
+        change = wait_for_change(log_path, key, variable["name"], APPLY_ANSWER, asked_s, params)
+        check_variable_case(t, label, module, log_path, key, variable, APPLY_ANSWER, asked_s, change, params)
+        check_no_stale_values(t, module, key, changed_spec, asked_s, change)
     finally:
         # The running app must not keep the made-up controls, nor a later app or module get this run's values.
         module.publish_spec([])
