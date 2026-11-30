@@ -34,7 +34,8 @@ export function log_banner(banner: string, is_on: boolean): void {
   write_line({ t_s: now_s(), kind: "banner", banner, is_on });
 }
 
-// Date.now() is on the same wall clock as Python's time.time() in the test.
+// Date.now() reads the same wall clock as Python's time.time() in the test, but the two can differ by a few ms
+// (seen in E-T4), so a test compares these times with each other only with a few ms to spare.
 function now_s(): number {
   return Date.now() / MS_PER_S;
 }
