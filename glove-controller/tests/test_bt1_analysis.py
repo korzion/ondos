@@ -251,3 +251,33 @@ def test_capture_writes_the_lines_of_a_port_until_the_time_is_over(tmp_path):
     os.close(slave_fd)
     assert line_count == 2
     assert out_file.read_text() == "tx,1,100\necho,1,2100\n"
+
+
+def test_capture_opens_the_port_with_dtr_and_rts_off(tmp_path, monkeypatch):
+    """serial.Serial(port, baud) opens with DTR and RTS on, which resets the native USB boards."""
+    serial = pytest.importorskip("serial")
+    import capture_serial
+
+    states_at_open = []
+
+    class FakePort:
+        def __init__(self):
+            self.dtr = True
+            self.rts = True
+            self.port = self.baudrate = self.timeout = None
+
+        def open(self):
+            states_at_open.append((self.dtr, self.rts, self.port, self.baudrate))
+
+        def readline(self):
+            return b""
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(serial, "Serial", FakePort)
+    capture_serial.capture("/dev/test", tmp_path / "x.log", seconds=0.1, baud=115200)
+    assert states_at_open == [(False, False, "/dev/test", 115200)]

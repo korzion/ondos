@@ -4,6 +4,9 @@
 
 Run it twice, in two terminals: once for the receiver and once for the glove (see fixtures/B-T1/README.md).
 Needs pyserial: pip install pyserial
+
+The port is opened with DTR and RTS off, so the capture does not reset the glove (native USB ESP32-C3). Keep the log of
+the receiver open all the time while a native-USB receiver (ESP32-S3) is used: when nobody reads its port, it stops.
 """
 from __future__ import annotations
 
@@ -23,7 +26,14 @@ def capture(port: str, out_file: Path, seconds: float, baud: int) -> int:
 
     line_count = 0
     deadline_s = time.monotonic() + seconds
-    with serial.Serial(port, baud, timeout=READ_TIMEOUT_S) as device, open(out_file, "w", encoding="utf-8") as out:
+    # DTR and RTS are set low BEFORE the port is opened: serial.Serial(port, baud) opens it with both on, and the
+    # native USB of the ESP32-C3/S3 treats that as a reset (or holds the board in reset).
+    device = serial.Serial()
+    device.port, device.baudrate, device.timeout = port, baud, READ_TIMEOUT_S
+    device.dtr = False
+    device.rts = False
+    device.open()
+    with device, open(out_file, "w", encoding="utf-8") as out:
         try:
             while time.monotonic() < deadline_s:
                 raw = device.readline()
