@@ -10,7 +10,7 @@ A maze file has exactly the fields of `shared/interfaces/schemas/maze_file.schem
 | --- | --- |
 | `demo.json` | The demo maze (D-R1): 8 x 8 cells of 25 mm, 2 mm walls, 12.7 mm ball, exit marker of 7.5 mm radius in the near right cell. Four routes lead from the start to the exit. |
 
-Every file in this folder is a valid maze, is named by its `maze_id` and has at least two routes from the start to the exit, so that a blocked passage can be bypassed (design document, section 5.5). `shared/tests/test_maze_files.py` checks this for every file.
+Every file in this folder is a valid maze, is named by its `maze_id` and has at least two different routes from the start to the exit that enter no cell twice (design document, section 5.5: "at least two routes"). `shared/tests/test_maze_files.py` checks this for every file. It does not mean that every blocked passage can be bypassed: in `demo.json` 48 of the 65 open passages lie on every route, among them the corridor from the start and the opening of the exit cell.
 
 ## Python
 
