@@ -95,6 +95,17 @@ class BoardCalibrator:
         x_mm, y_mm = cv2.perspectiveTransform(pixel, self._homography)[0, 0]
         return float(x_mm), float(y_mm)
 
+    def to_image_px(self, x_mm: float, y_mm: float) -> tuple[float, float]:
+        """Image pixel (u_px, v_px) of a board position on the plate plane: the inverse of to_board_mm.
+
+        ASSUMPTION (#52): an addition to C.5, so that OverlayRenderer can draw board positions on the camera image.
+        Raises NotCalibratedError without a valid homography."""
+        if not self.is_calibrated:
+            raise NotCalibratedError("the markers are not seen, so there is no board -> pixel mapping")
+        point = np.array([[[x_mm, y_mm]]], dtype=np.float64)
+        u_px, v_px = cv2.perspectiveTransform(point, np.linalg.inv(self._homography))[0, 0]
+        return float(u_px), float(v_px)
+
     def rectify(self, frame: np.ndarray, size_px: tuple[int, int]) -> np.ndarray:
         """The whole plate as a top-down image of size_px = (width, height), the one image EditDetector and MazeReader use.
 
