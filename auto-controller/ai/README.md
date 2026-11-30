@@ -78,6 +78,22 @@ Only the first argument of `BCTrainer` and the first two of `PPOTrainer` are nee
 
 `save` writes the two files of the next section and returns the model_version; the number `n` is the next one of the day. `PPOTrainer.save()` without a folder writes beside the start model.
 
+## Evaluation (`evaluator.py`)
+
+`Evaluator(config)` compares the AI Controller and the PID Controller on fixed scenarios in TrainEnv. `config` is TrainEnv's configuration (`config/train_env.json` when it is not given). A scenario is a `(maze, seed)` pair.
+
+| Method | Returns |
+| --- | --- |
+| `run(controller, scenarios)` | one dict per scenario: `maze_id`, `seed`, `reached_exit`, `time_s`, `wall_hits` (the number of all the wall hits of the run), `tilt_change_deg`; `TypeError` for a controller that is not an `AIController` or a `PIDController` |
+| `report(runs)` | `{"runs", "reached_exit", "success_rate" (a ratio, 0...1), "median_time_s", "mean_wall_hits", "mean_tilt_change_deg"}`; `ValueError` for no runs |
+
+`controller` is an `AIController` with a loaded model or a `PIDController`. Both play the same scenarios with the same TrainEnv configuration and the same time limit, so their reports can be compared. The PID Controller must be built with the `max_tilt_deg` of that configuration; another value is refused with a `ValueError`.
+
+- **Time (#68):** TrainEnv does not report the time, so `time_s` is the number of frames times `step_dt_s`; a dropped frame is not seen, for both controllers. A run that does not reach the exit counts as `time_limit_s` (D-R2).
+- **Tilt smoothness (#68):** D.5 does not define it. `tilt_change_deg` is the mean absolute change between successive commands (first one against the level plate); lower is smoother.
+- **PID `dt` (#68):** the frame period of the episode (`step_dt_s`), as in the PID demonstrations; frame drops stay on, so both controllers play under the same conditions.
+- **AI settings (#68):** the AI plays with the default runtime settings (full tilt scale, no smoothing). With them OutputShaper does not change the command, so it is not called.
+
 ## Model files (`models/`)
 
 | File | Content |
