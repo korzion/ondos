@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import math
+import socket
 import subprocess
 import sys
 import threading
@@ -23,6 +24,7 @@ sys.path.insert(0, str(MODULE_DIR))                # this folder, also when Pyth
 from ai.recording_reader import RecordingReader    # noqa: E402
 from pid_controller import PIDController           # noqa: E402
 from shared import topics as T                     # noqa: E402
+from shared.bus import Bus, now_s                   # noqa: E402
 from shared.interfaces import ValidationError, validate, validate_file  # noqa: E402
 from shared.mazes import MazeGrid                  # noqa: E402
 from shared.testing import TestSuite               # noqa: E402
@@ -40,9 +42,305 @@ def d_t2(t):
     t.not_implemented()
 
 
+# ---------------------------------------------------------------- D-T3
+D_T3_COMMAND_TOPICS = {"ai": T.AI_TARGET_TILT, "simple": T.CONTROL_TARGET_TILT}
+D_T3_PUBLISHERS = ("vision", "game_manager", "bridge")  # one Bus per writer of the inputs (IF-03 envelope)
+D_T3_ANSWER_TIMEOUT_S = 0.5  # a pair without a command after this long counts as missing
+D_T3_GAME_REFRESH_S = 0.1  # game/state stays well inside GAME_STATE_MAX_AGE_MS (300 ms)
+D_T3_SETTLE_S = 0.3  # the retained maze, distance map and spec reach the app before the first pair
+D_T3_FRAME_PERIOD_S = 1.0 / 30.0  # the ball path is sampled as a 30 fps camera would see it
+D_T3_MEAS_NOISE_MM = 0.5  # camera noise on the measured centre (IF-04 meas_x/y_mm)
+D_T3_FRAME_AGE_MS = 15.0
+D_T3_PERCENTILE = 0.99
+D_T3_GAME_ID = "20261204-140500"
+MS_PER_S = 1000.0
+
+
+class _TimingBus(Bus):
+    """The Bus of the AutoControllerApp under test, with the two time stamps of D-R3 per ball_seq:
+    the arrival (t_recv_s, which the Bus takes when the MQTT message comes in) of vision/ball and plan/route,
+    and the moment the publish of the command returns."""
+
+    def __init__(self, host: str, port: int) -> None:
+        super().__init__("auto_controller", host, port)
+        self.arrivals_s: dict[int, list[float]] = {}
+        self.commands: dict[int, tuple[str, float]] = {}  # ball_seq -> (topic, published_s)
+        self.awaited_seq: int | None = None
+        self.answered = threading.Event()
+
+    def subscribe(self, pattern: str, callback, accept_replay: bool = False) -> None:
+        seq_field = {T.VISION_BALL: "seq", T.PLAN_ROUTE: "ball_seq"}.get(pattern)
+        if seq_field is not None:
+            callback = self._timed(seq_field, callback)
+        super().subscribe(pattern, callback, accept_replay)
+
+    def publish(self, topic: str, fields):
+        msg = super().publish(topic, fields)
+        if topic in D_T3_COMMAND_TOPICS.values():
+            ball_seq = int(fields["ball_seq"])
+            self.commands[ball_seq] = (topic, now_s())
+            if ball_seq == self.awaited_seq:
+                self.answered.set()
+        return msg
+
+    def _timed(self, seq_field: str, callback):
+        def timed(topic: str, msg, t_recv_s: float) -> None:
+            self.arrivals_s.setdefault(int(msg[seq_field]), []).append(t_recv_s)
+            callback(topic, msg, t_recv_s)
+        return timed
+
+
+class _NoDelayBus(Bus):
+    """The Bus of a stand-in input (vision, bridge, game_manager): it sends every message at once.
+
+    On Linux a socket with Nagle's algorithm on can hold a small message until the broker ACKs the last one (up to
+    about 40 ms, the delayed ACK): platform/state then arrives after the pair it was sent for, and the app sees
+    the previous one, older than CONTROLLER_INPUT_MAX_AGE_MS (stale_platform). D-T3 measures the decision time
+    of D, not this, so its stand-ins turn Nagle off. Native Windows does not show it.
+
+    TEMPORARY (#71): it reaches the Bus's private paho client. Remove it once the shared Bus sets TCP_NODELAY on
+    its own socket (agreed with Arif in #71)."""
+
+    def connect(self, timeout_s: float = 5.0) -> None:
+        super().connect(timeout_s)
+        self._client.socket().setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+
 @suite.test("D-T3", "Decision time", requirement="D-R3")
 def d_t3(t):
-    t.not_implemented()
+    # Imported here, so the other tests of this file run without PyTorch.
+    from auto_controller_app import AutoControllerApp
+    from shared.mazes import build_distance_map
+
+    params = t.load_json("params.json")
+    maze = _load_fixture_maze(t, params["maze_file"])
+    modes = list(params["modes"])
+    is_valid = maze.validate() and bool(modes) and set(modes) <= set(D_T3_COMMAND_TOPICS)
+    t.check("fixture: a valid maze and the modes ai / simple", is_valid,
+            f"maze {maze.maze_id}, modes {modes}")
+    if not is_valid:
+        return
+    t.require_broker()
+    steps = build_distance_map(maze)
+    with _DT3AiController(params.get("model_version")) as (ai_controller, model_note):
+        try:
+            for mode in modes:
+                app_factory = lambda bus: AutoControllerApp(bus=bus, ai_controller=ai_controller,  # noqa: E731
+                                                            load_default_model=False)
+                latencies_ms, missing = _run_d_t3_mode(t, mode, params, maze, steps, app_factory)
+                _check_d_t3_mode(t, mode, params, latencies_ms, missing, model_note if mode == "ai" else "PID")
+        finally:
+            _clear_d_t4_retained_topics(t.host, t.port)
+
+
+class _DT3AiController:
+    """The AI Controller of the test: the model_version of the fixture, else the newest model in ai/models/, else
+    an untrained PPO model of the same network in a temporary folder.
+
+    ASSUMPTION (#71): the inference time depends on the size of the network, not on its weights, so an untrained
+    model measures the same decision time until trained models are in ai/models/."""
+
+    def __init__(self, model_version: str | None) -> None:
+        self._model_version = model_version
+        self._temp_dir = None
+
+    def __enter__(self):
+        import tempfile
+        from ai.ai_controller import AIController
+        from ai.model_versions import DEFAULT_MODELS_DIR, newest_model_version
+        if self._model_version is not None or newest_model_version(DEFAULT_MODELS_DIR) is not None:
+            controller = AIController(DEFAULT_MODELS_DIR)
+            controller.load(self._model_version)
+            return controller, f"model {controller.model_version}"
+        self._temp_dir = tempfile.TemporaryDirectory()
+        controller = AIController(Path(self._temp_dir.name))
+        controller.load(_save_untrained_model(Path(self._temp_dir.name)))
+        return controller, f"untrained model {controller.model_version} (none in ai/models/)"
+
+    def __exit__(self, *exc) -> None:
+        if self._temp_dir is not None:
+            self._temp_dir.cleanup()
+
+
+def _save_untrained_model(models_dir: Path) -> str:
+    """An untrained model with the default network, saved as the trainers save one; returns its model_version."""
+    import datetime
+    from ai.model_versions import next_model_version
+    from ai.tests.model_helpers import save_model
+    model_version = next_model_version("ppo", datetime.date.today(), models_dir)
+    save_model(models_dir, model_version)
+    return model_version
+
+
+def _run_d_t3_mode(t, mode: str, params: dict, maze: MazeGrid, steps: list[list[int]],
+                   app_factory) -> tuple[list[float], int]:
+    """Latencies (ms) of the counted samples of one mode, and the number of samples without a command."""
+    timing_bus = _TimingBus(t.host, t.port)
+    publishers = {writer: _NoDelayBus(writer, t.host, t.port) for writer in D_T3_PUBLISHERS}
+    for bus in (timing_bus, *publishers.values()):
+        bus.connect()
+    try:
+        app_factory(timing_bus).start()
+        _publish_d_t3_setup(publishers, maze, steps, mode, float(params["max_tilt_deg"]))
+        time.sleep(D_T3_SETTLE_S)
+        return _play_d_t3_samples(publishers, timing_bus, maze, steps, mode, params)
+    finally:
+        for bus in (timing_bus, *publishers.values()):
+            bus.close()
+
+
+def _publish_d_t3_setup(publishers: dict, maze: MazeGrid, steps: list[list[int]], mode: str,
+                        max_tilt_deg: float) -> None:
+    """The retained inputs of a game in progress: the maze, its distance map and the platform's max_tilt_deg."""
+    publishers["vision"].publish(T.VISION_MAZE, _d_t3_maze_fields(maze))
+    publishers["vision"].publish(T.PLAN_DISTANCE_MAP, {"maze_id": maze.maze_id, "rows": maze.rows,
+                                                      "cols": maze.cols, "steps": steps})
+    publishers["bridge"].publish(T.variables_spec("platform"), {"variables": [{
+        "name": "max_tilt_deg", "value": max_tilt_deg, "default": max_tilt_deg, "min": 0.0, "max": 15.0,
+        "step": 0.5, "choices": None, "is_live": True, "description": "Maximum allowed platform tilt angle."}]})
+    _publish_d_t3_game_state(publishers, maze, mode)
+    _publish_d_t3_platform_state(publishers, mode)
+
+
+def _publish_d_t3_game_state(publishers: dict, maze: MazeGrid, mode: str) -> None:
+    publishers["game_manager"].publish(T.GAME_STATE, {
+        "state": "playing", "mode": mode, "game_id": D_T3_GAME_ID, "maze_id": maze.maze_id, "elapsed_s": 0.0,
+        "cell": None, "distance_to_exit_cells": None, "progress_pct": 0.0, "result": "none"})
+
+
+def _publish_d_t3_platform_state(publishers: dict, mode: str) -> None:
+    publishers["bridge"].publish(T.PLATFORM_STATE, {
+        "tilt_x_deg": 0.0, "tilt_y_deg": 0.0, "applied_tilt_x_deg": 0.0, "applied_tilt_y_deg": 0.0,
+        "source": mode, "mode": mode, "mode_button_presses": 0, "is_e_stop": False, "is_laptop_connected": True,
+        "is_glove_connected": False, "fault": "none"})
+
+
+def _play_d_t3_samples(publishers: dict, timing_bus: _TimingBus, maze: MazeGrid, steps: list[list[int]],
+                       mode: str, params: dict) -> tuple[list[float], int]:
+    """Send ball and route pairs one after the other and wait for each command (closed loop: the decision time is
+    measured, not a queue). The first warmup_samples are not counted."""
+    from shared.mazes import plan_route
+    warmup, counted = int(params["warmup_samples"]), int(params["samples_per_mode"])
+    path = _d_t3_ball_path(maze, steps, float(params["ball_speed_mm_s"]), int(params["seed"]))
+    expected_topic = D_T3_COMMAND_TOPICS[mode]
+    last_game_s = now_s()
+    latencies_ms, missing = [], 0
+    for index in range(warmup + counted):
+        # platform/state before every pair: it must be younger than CONTROLLER_INPUT_MAX_AGE_MS (100 ms) when the
+        # pair arrives, also when the broker holds a message back for a while.
+        _publish_d_t3_platform_state(publishers, mode)
+        if now_s() - last_game_s >= D_T3_GAME_REFRESH_S:
+            _publish_d_t3_game_state(publishers, maze, mode)
+            last_game_s = now_s()
+        ball = next(path)
+        route = plan_route(maze, steps, ball["x_mm"], ball["y_mm"])
+        ball_seq = _send_d_t3_pair(publishers["vision"], timing_bus, index, ball, route, maze.maze_id)
+        is_answered = timing_bus.answered.wait(D_T3_ANSWER_TIMEOUT_S)
+        if index < warmup:
+            continue
+        command = timing_bus.commands.get(ball_seq)
+        arrivals_s = timing_bus.arrivals_s.get(ball_seq, [])
+        if not is_answered or command is None or command[0] != expected_topic or len(arrivals_s) != 2:
+            missing += 1
+            continue
+        latencies_ms.append((command[1] - max(arrivals_s)) * MS_PER_S)
+    return latencies_ms, missing
+
+
+def _send_d_t3_pair(vision_bus: Bus, timing_bus: _TimingBus, index: int, ball: dict, route, maze_id: str) -> int:
+    """Publish one vision/ball and its plan/route; returns the ball_seq.
+
+    ASSUMPTION (#71): Vision sends the ball first, but D-R3 counts from the later of the two; every second
+    sample sends the route first, so both orders are measured. The ball's seq is the Bus's own count of
+    vision/ball messages, which starts at 0 and is the sample index."""
+    ball_seq = index
+    timing_bus.awaited_seq = ball_seq
+    timing_bus.answered.clear()
+    route_fields = {"maze_id": maze_id, "ball_seq": ball_seq, "status": route.status,
+                    "ball_cell": None if route.ball_cell is None else {"row": route.ball_cell[0],
+                                                                       "col": route.ball_cell[1]},
+                    "target_points_mm": [list(point) for point in route.target_points_mm],
+                    "distance_to_exit_cells": route.distance_to_exit_cells}
+    is_route_first = index % 2 == 1
+    if is_route_first:
+        vision_bus.publish(T.PLAN_ROUTE, route_fields)
+    ball_msg = vision_bus.publish(T.VISION_BALL, ball)
+    if ball_msg["seq"] != ball_seq:
+        raise RuntimeError(f"vision/ball seq {ball_msg['seq']} is not the sample index {ball_seq}")
+    if not is_route_first:
+        vision_bus.publish(T.PLAN_ROUTE, route_fields)
+    return ball_seq
+
+
+def _d_t3_ball_path(maze: MazeGrid, steps: list[list[int]], speed_mm_s: float, seed: int):
+    """vision/ball fields of a ball rolling from the start cell to the exit along the shortest way, again and
+    again, sampled every D_T3_FRAME_PERIOD_S; the measured centre has camera noise."""
+    import random
+    rng = random.Random(seed)
+    centres = [maze.cell_centre_mm(*cell) for cell in _d_t3_shortest_cells(maze, steps)]
+    step_mm = speed_mm_s * D_T3_FRAME_PERIOD_S
+    while True:
+        for (x0, y0), (x1, y1) in zip(centres, centres[1:]):
+            length_mm = math.dist((x0, y0), (x1, y1))
+            vx, vy = speed_mm_s * (x1 - x0) / length_mm, speed_mm_s * (y1 - y0) / length_mm
+            for along_mm in _d_t3_range(0.0, length_mm, step_mm):
+                x, y = x0 + (x1 - x0) * along_mm / length_mm, y0 + (y1 - y0) * along_mm / length_mm
+                yield {"x_mm": x, "y_mm": y, "vx_mm_s": vx, "vy_mm_s": vy, "is_visible": True,
+                       "is_predicted": False, "is_on_exit": False, "frame_age_ms": D_T3_FRAME_AGE_MS,
+                       "meas_x_mm": x + rng.gauss(0.0, D_T3_MEAS_NOISE_MM),
+                       "meas_y_mm": y + rng.gauss(0.0, D_T3_MEAS_NOISE_MM)}
+
+
+def _d_t3_range(start: float, stop: float, step: float):
+    value = start
+    while value < stop:
+        yield value
+        value += step
+
+
+def _d_t3_shortest_cells(maze: MazeGrid, steps: list[list[int]]) -> list[tuple[int, int]]:
+    """The cells from the start cell to the exit, each one step nearer to the exit than the one before."""
+    from shared.mazes.maze_grid import NEIGHBOUR_STEPS
+    cells = [maze.start_cell or (0, 0)]
+    while cells[-1] != maze.exit_cell:
+        row, col = cells[-1]
+        cells.append(next((row + dr, col + dc) for flag, dr, dc in NEIGHBOUR_STEPS
+                          if not maze.walls[row][col] & flag and steps[row + dr][col + dc] == steps[row][col] - 1))
+    return cells
+
+
+def _d_t3_maze_fields(maze: MazeGrid) -> dict:
+    """vision/maze of a maze file (IF-04: the file fields and source)."""
+    def cell(value):
+        return None if value is None else {"row": value[0], "col": value[1]}
+    return {"maze_id": maze.maze_id, "source": "file_checked", "cell_size_mm": maze.cell_size_mm, "rows": maze.rows,
+            "cols": maze.cols, "origin_x_mm": maze.origin_x_mm, "origin_y_mm": maze.origin_y_mm,
+            "walls": [list(row) for row in maze.walls], "wall_thickness_mm": maze.wall_thickness_mm,
+            "wall_height_mm": maze.wall_height_mm, "start_cell": cell(maze.start_cell),
+            "exit_cell": cell(maze.exit_cell), "exit_x_mm": maze.exit_x_mm, "exit_y_mm": maze.exit_y_mm,
+            "exit_radius_mm": maze.exit_radius_mm, "ball_diameter_mm": maze.ball_diameter_mm}
+
+
+def _check_d_t3_mode(t, mode: str, params: dict, latencies_ms: list[float], missing: int, model_note: str) -> None:
+    counted = int(params["samples_per_mode"])
+    t.check(f"{mode}: a command for every sample", missing == 0 and len(latencies_ms) == counted,
+            f"{len(latencies_ms)} of {counted} answered on {D_T3_COMMAND_TOPICS[mode]}")
+    if not latencies_ms:
+        return
+    limit_ms = float(params["p99_limit_ms"])
+    p99_ms = _nearest_rank(latencies_ms, D_T3_PERCENTILE)
+    t.check(f"{mode}: 99th percentile < {limit_ms} ms (D-R3)", p99_ms < limit_ms,
+            f"n={len(latencies_ms)}, median {_nearest_rank(latencies_ms, 0.5):.2f} ms, p99 {p99_ms:.2f} ms, "
+            f"max {max(latencies_ms):.2f} ms; {model_note}")
+
+
+def _nearest_rank(values: list[float], fraction: float) -> float:
+    """The nearest-rank percentile: the smallest value with at least this fraction of the values at or below it.
+
+    ASSUMPTION (#71): D-R3 does not name the percentile method; nearest rank never interpolates, so the p99 is
+    a time that was really measured."""
+    ordered = sorted(values)
+    return ordered[max(0, math.ceil(fraction * len(ordered)) - 1)]
 
 
 _D_T4_OBSERVE_TAIL_S = 0.6
@@ -608,7 +906,7 @@ D_T7_AXES = ("x", "y")  # D4: a positive tilt_x moves the ball to +x, a positive
 D_T7_SIDEWAYS_AXIS = {"x": "y", "y": "x"}  # the axis that gets no tilt
 
 
-def _load_d_t7_maze(t, name: str) -> MazeGrid:
+def _load_fixture_maze(t, name: str) -> MazeGrid:
     """The maze file: a name in the fixture folder, or a path from the repository root (e.g. shared/mazes/)."""
     for path in (t.fixture_dir / name, MODULE_DIR.parent / name):
         if path.exists():
@@ -662,7 +960,7 @@ def d_t7(t):
 
     params = t.load_json("params.json")
     try:
-        maze = _load_d_t7_maze(t, params["maze_file"])
+        maze = _load_fixture_maze(t, params["maze_file"])
     except ValidationError as exc:
         t.check("maze file matches maze_file.schema.json", False, str(exc))
         return
