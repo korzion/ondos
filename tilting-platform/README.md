@@ -19,6 +19,17 @@ Serial packet headers (IF-02) in `shared/` are owned by A. Firmware and bridge u
 
 The internal folder layout of this module is decided by the module team.
 
+## Firmware unit tests
+
+The Unity tests in `firmware/host_tests/` run on the PC and need no ESP32:
+
+```
+cd firmware
+pio test -e native
+```
+
+MotorController's own tests are separate; the command is at the top of `firmware/test/test_motor_controller.cpp`.
+
 ## Tests and Dec 4 demo
 
 Every test has its inputs in `fixtures/<TEST-ID>/` (input files + a README saying what can be edited) and runs with

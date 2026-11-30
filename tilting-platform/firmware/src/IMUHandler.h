@@ -29,6 +29,7 @@ class IMUHandler {
   bool hasFault() const { return fault_; }
 
   // Captures flat resting angles and gyro zero-rate bias (call when plate is level and still).
+  // Returns false and keeps the old values if the plate moved or is too far from level.
   bool calibrate(uint16_t samples = 50);
 
  private:
@@ -76,6 +77,14 @@ class IMUHandler {
   static constexpr float MAX_DT_S = 0.2f;
   static constexpr float DEFAULT_DT_S = 0.02f;
   static constexpr uint32_t CALIBRATE_SAMPLE_DELAY_MS = 5;
+
+  // ASSUMPTION: not in the spec. A short limit keeps a stuck bus from slowing down loop()
+  // (a normal read takes less than 1 ms).
+  static constexpr uint16_t I2C_TIMEOUT_MS = 10;
+  // ASSUMPTION: not in the spec. Larger offsets mean a tilted plate or a badly mounted
+  // sensor or servo; a larger gyro range between samples means that the plate moved.
+  static constexpr float MAX_LEVEL_OFFSET_DEG = 5.0f;
+  static constexpr float MAX_STILL_RANGE_DEG_S = 3.0f;
 };
 
 }  // namespace ondos
