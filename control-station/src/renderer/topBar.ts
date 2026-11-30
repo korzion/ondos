@@ -102,7 +102,9 @@ export class TopBar {
     }
 
     private on_platform_state(msg: PlatformStateMessage): void {
-        // A replayed is_e_stop must never count as confirming a real E-stop.
+        // ASSUMPTION: not in the design document (rule 9, recorded in #91): IF-09 (line 84) lists who ignores
+        // replayed messages, and the Control Station is not one of them. A replayed is_e_stop must never count as
+        // confirming a real E-stop, so it is ignored here.
         if (msg.writer === "replay" || !msg.is_e_stop) return;
         this.cancel_e_stop_timer();
         this.set_banner("e_stop_not_confirmed", false);

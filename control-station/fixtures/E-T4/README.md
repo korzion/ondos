@@ -88,7 +88,8 @@ If it does not write this log (started without the variable, or for the other te
 writes its UI log": close the app and run the test again.
 
 GameManager, the fixture publisher and the other modules' programs must not run; the test checks their
-`sys/online` flags and names any that are running. The test plays the platform itself.
+`sys/online` flags and names any that are running.
+The test plays the platform itself, with `PretendPlatform` (`../pretend_platform.py`).
 
 Press E-STOP once each time the test asks (`>>> 2/5: press E-STOP`); keep the terminal next to the app window. The
 test prints `OK, got E-STOP` and moves on by itself. A press between two prompts is not counted against the app:

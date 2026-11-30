@@ -29,6 +29,7 @@ from shared.interfaces import ValidationError, validate, validate_file  # noqa: 
 from shared.mazes import MazeGrid, plan_route  # noqa: E402
 from shared.testing import TestSuite  # noqa: E402
 from shared.tools.replay import Replayer  # noqa: E402
+from fixtures.pretend_platform import LIVE_WRITER, REPLAY_WRITER, PretendPlatform  # noqa: E402
 
 suite = TestSuite(__file__)
 
@@ -44,6 +45,9 @@ NODE_STARTUP_TIMEOUT_S = 15  # tsx compiles the .ts program on first start, slow
 
 # Tests that read the app's log start the broker and the app themselves when they are not running (app_session).
 MOSQUITTO_CONF = MODULE_DIR.parent / "shared" / "bus" / "mosquitto.conf"
+BROKER_CONF = MODULE_DIR / "out" / "test-broker.conf"  # MOSQUITTO_CONF plus logging, for a broker the test starts
+BROKER_OUTPUT = MODULE_DIR / "out" / "test-broker-output.txt"  # log of a broker the test started
+BROKER_LOG_TYPES = ("notice", "information")  # client connects and disconnects
 MOSQUITTO_WINDOWS_PATH = Path(r"C:\Program Files\mosquitto\mosquitto.exe")  # the Windows installer's default folder
 LOCAL_HOSTS = ("127.0.0.1", "localhost")  # a broker is started only on this computer
 BROKER_STARTUP_TIMEOUT_S = 5
@@ -188,7 +192,14 @@ def start_broker_if_needed(t) -> subprocess.Popen | None:
     if t.host not in LOCAL_HOSTS or t.port != T.BROKER_TCP_PORT or executable is None:
         raise AssertionError(f"no MQTT broker at {t.host}:{t.port}, and the test cannot start one there "
                              f"(mosquitto not found, or not the default broker of this computer)")
-    process = start_own_process_group([executable, "-c", str(MOSQUITTO_CONF)], MODULE_DIR.parent, subprocess.DEVNULL)
+    # The project's config plus logging: Mosquitto logs nothing without log_type, and with these it logs every client
+    # connect and disconnect with an epoch time stamp, so a dropped connection of the app or a listener can be matched
+    # with the test's times. The broker gets its own handle to its output, as the app does.
+    BROKER_OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    log_lines = "".join(f"log_type {kind}\n" for kind in BROKER_LOG_TYPES)
+    BROKER_CONF.write_text(MOSQUITTO_CONF.read_text(encoding="utf-8") + "\n" + log_lines, encoding="utf-8")
+    with BROKER_OUTPUT.open("w", encoding="utf-8") as output:
+        process = start_own_process_group([executable, "-c", str(BROKER_CONF)], MODULE_DIR.parent, output)
     deadline_s = time.time() + BROKER_STARTUP_TIMEOUT_S
     while not is_broker_running(t):
         if time.time() > deadline_s or process.poll() is not None:
@@ -779,9 +790,13 @@ class CommandListener:
     def __init__(self, t):
         import paho.mqtt.client as mqtt  # needs paho, so not imported for `--list`
         self._received: list[tuple[float, dict]] = []
+        # (time, what): the listener's own connects and disconnects. paho reconnects with a clean session, so a
+        # command sent while it is away is lost; these tell that apart from a command the app never sent.
+        self._connection_events: list[tuple[float, str]] = []
         self._lock = threading.Lock()
         self._client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"ondos-test-e-t3-{id(self):x}")
-        self._client.on_connect = lambda client, *args: client.subscribe(T.CS_COMMAND, qos=1)
+        self._client.on_connect = self._on_connect
+        self._client.on_disconnect = self._on_disconnect
         self._client.on_message = self._on_message
         self._host, self._port = t.host, t.port
 
@@ -796,6 +811,19 @@ class CommandListener:
     def between(self, start_s: float, end_s: float) -> list[tuple[float, dict]]:
         with self._lock:
             return [(received_s, msg) for received_s, msg in self._received if start_s <= received_s <= end_s]
+
+    def connection_events_between(self, start_s: float, end_s: float) -> list[tuple[float, str]]:
+        with self._lock:
+            return [(event_s, what) for event_s, what in self._connection_events if start_s <= event_s <= end_s]
+
+    def _on_connect(self, client, userdata, flags, reason_code, properties) -> None:
+        client.subscribe(T.CS_COMMAND, qos=1)
+        with self._lock:
+            self._connection_events.append((time.time(), f"connected ({reason_code})"))
+
+    def _on_disconnect(self, client, userdata, flags, reason_code, properties) -> None:
+        with self._lock:
+            self._connection_events.append((time.time(), f"disconnected ({reason_code})"))
 
     def _on_message(self, client, userdata, message) -> None:
         received_s = time.time()
@@ -936,52 +964,9 @@ def run_e_t3(t, params: dict, log_path: Path, presses: list[dict], lines: list[d
 
 # E-T4: the TopBar banner of the warning (src/renderer/topBar.ts, E.8).
 E_STOP_BANNER = "e_stop_not_confirmed"
-LIVE_WRITER, REPLAY_WRITER = "bridge", "replay"
 E_STOP_COMMAND_WAIT_S = 1.0  # the e_stop command must be on the bus within this long after the click
 RESET_PHASES = 2  # reset_ms is split into confirmed and released
-
-
-class PretendPlatform:
-    """Publishes platform/state at a steady rate in place of the platform bridge, with the is_e_stop the test sets.
-    A replayed confirmation is sent next to the live messages, as the replay tool would, with writer = replay.
-    ASSUMPTION: E-T4 plays the platform itself instead of the fixture publisher (rule 9, recorded in #91), so it
-    decides per case when the E-stop is confirmed."""
-
-    def __init__(self, t, msg: dict, rate_hz: float):
-        self._msg = dict(msg)
-        self._is_e_stop = False
-        self._is_replaying_e_stop = False
-        self._period_s = 1 / rate_hz
-        self._bus = Bus(LIVE_WRITER, t.host, t.port)
-        self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._publish_until_stopped, daemon=True)
-
-    def start(self) -> None:
-        self._bus.connect()
-        self._thread.start()
-
-    def confirm(self, writer: str) -> None:
-        """From now on the platform (or, for writer = replay, a replay of it) says is_e_stop = true."""
-        if writer == REPLAY_WRITER:
-            self._is_replaying_e_stop = True
-        else:
-            self._is_e_stop = True
-
-    def release(self) -> None:
-        self._is_e_stop = self._is_replaying_e_stop = False
-
-    def stop(self) -> None:
-        self._stop.set()
-        self._thread.join()
-        self._bus.close()
-
-    def _publish_until_stopped(self) -> None:
-        while not self._stop.wait(self._period_s):
-            envelope = self._bus.envelope(T.PLATFORM_STATE)
-            self._bus.publish_raw(T.PLATFORM_STATE, {**envelope, **self._msg, "is_e_stop": self._is_e_stop})
-            if self._is_replaying_e_stop:
-                self._bus.publish_raw(T.PLATFORM_STATE,
-                                      {**envelope, **self._msg, "is_e_stop": True, "writer": REPLAY_WRITER})
+COMMAND_LOOKBACK_S = 2.0  # a missing e_stop command is reported with what the listener saw from this long before
 
 
 def e_t4_case_problems(cases: list[dict], params: dict) -> list[str]:
@@ -1028,6 +1013,19 @@ def answer_case(platform: PretendPlatform, case: dict, click_s: float, watch_end
         answered_s = time.time()
     time.sleep(max(0.0, watch_end_s - time.time()))
     return answered_s
+
+
+def missing_command_detail(listener: CommandListener, click_s: float, watch_end_s: float) -> str:
+    """What the listener saw around a click whose e_stop command it did not get in time: every cs/command and its
+    own connects and disconnects, from COMMAND_LOOKBACK_S before the click to the end of the watch, as offsets from
+    the click. A command just before the click means the clocks differ; a late one or a gap, a dropped connection."""
+    start_s = click_s - COMMAND_LOOKBACK_S
+    seen = [(received_s, msg.get("cmd")) for received_s, msg in listener.between(start_s, watch_end_s)]
+    seen += listener.connection_events_between(start_s, watch_end_s)
+    if not seen:
+        return f"no cs/command from {-COMMAND_LOOKBACK_S * MS_PER_S:.0f} ms to the end of the watch"
+    listed = ", ".join(f"{what} at {(event_s - click_s) * MS_PER_S:+.0f} ms" for event_s, what in sorted(seen))
+    return f"not within {E_STOP_COMMAND_WAIT_S * MS_PER_S:.0f} ms; seen: {listed}"
 
 
 def e_stop_clicks(log_path: Path, after_s: float, until_s: float) -> list[float]:
@@ -1122,7 +1120,7 @@ def e_t4(t):
 
 
 def run_e_t4(t, params: dict, log_path: Path, cases: list[dict], platform_state: dict) -> None:
-    platform = PretendPlatform(t, platform_state["msg"], platform_state["rate_hz"])
+    platform = PretendPlatform(t.host, t.port, platform_state["msg"], platform_state["rate_hz"])
     listener = CommandListener(t)
     before_s = time.time()
     platform.start()
@@ -1158,7 +1156,8 @@ def run_e_t4(t, params: dict, log_path: Path, cases: list[dict], platform_state:
                 continue
             sent = [msg for _, msg in listener.between(click["t_s"], click["t_s"] + E_STOP_COMMAND_WAIT_S)
                     if msg.get("cmd") == "e_stop"]
-            t.check(f"{label}: e_stop command sent", bool(sent))
+            t.check(f"{label}: e_stop command sent", bool(sent),
+                    "" if sent else missing_command_detail(listener, click["t_s"], watch_end_s))
             changes = warning_changes(log_path, click["t_s"], click["t_s"] + params["watch_s"])
             check_case(t, label, case, click["t_s"], answered_s, changes, params)
     finally:
