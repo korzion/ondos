@@ -1639,7 +1639,7 @@ def e_t11(t):
 
 HEARTBEAT_RATE_HZ = 10  # E-R9, IF-05: game/state at 10 Hz
 HEARTBEAT_MAX_GAP_S = 0.2  # E-R9: no gap above 200 ms
-# Our choice (fixtures/E-T12/README.md): the document gives no tolerance for "10 Hz".
+# ASSUMPTION (#99): the document gives no tolerance for "10 Hz" (fixtures/E-T12/README.md).
 HEARTBEAT_RATE_TOLERANCE_HZ = 0.5
 HEARTBEAT_LOG_NAME = "ondos-E-T12-game_state.csv"
 
@@ -1651,7 +1651,8 @@ class StateArrival(NamedTuple):
 
 
 def start_game(run: GameRun) -> bool:
-    """ready -> playing in the healthy world: the GameWorld ball is in the start cell."""
+    """ready -> playing in the healthy world: the GameWorld ball is in the start cell. ASSUMPTION (#99): the game
+    stays in playing while game/state is logged, so every message is a heartbeat under a normal load."""
     send_command(run, "start")
     return wait_for_state(run.states, "playing", run.params["state_timeout_s"])
 

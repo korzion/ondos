@@ -19,7 +19,7 @@ Requirement: E-R9
 | `mode` | The mode of the game. |
 
 The pass values (10 Hz, 200 ms) come from E-R9 and are not in the file. "10 Hz" has no tolerance in the design
-document; the test accepts 10 ± 0.5 Hz (our choice).
+document; the test accepts 10 ± 0.5 Hz (ASSUMPTION (#99)).
 
 ### What can be edited
 
