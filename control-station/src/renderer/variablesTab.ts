@@ -253,6 +253,9 @@ export class VariablesTab extends Tab {
 
     // Records the send first: apply() may rebuild the row, and forget_control() then drops these for the old slider.
     private send_slider(key: ConfigKey, name: string, slider: HTMLInputElement): void {
+        // A slider whose row was rebuilt mid-drag still fires once more; apply() would ignore it, and recording
+        // it here would keep entries for a slider that is gone (#191 review).
+        if (this.key_elements.get(key)!.get(name) !== slider) return;
         this.last_sent_ms.set(slider, performance.now());
         this.last_sent_value.set(slider, slider.valueAsNumber);
         this.apply(key, name, slider.valueAsNumber, slider);
