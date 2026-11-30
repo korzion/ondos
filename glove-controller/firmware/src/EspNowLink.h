@@ -41,7 +41,7 @@ class EspNowLink {
 
   // Thread-safe event consumers for loop()
   bool consumeGameInfo(espnow::GameInfo& out);
-  bool consumeHaptic(espnow::Haptic& out);
+  bool consumeHaptic(espnow::Haptic& out, uint32_t* out_rx_us = nullptr);
   bool consumeDisconnectEvent();
 
   bool isConnected(uint32_t now_ms) const;
@@ -77,6 +77,7 @@ class EspNowLink {
   bool rx_game_info_pending_ = false;
   uint32_t rx_game_info_count_ = 0;
   espnow::Haptic rx_haptic_{};
+  uint32_t rx_haptic_us_ = 0;
   bool rx_haptic_pending_ = false;
 
   // Main-loop connection tracking
