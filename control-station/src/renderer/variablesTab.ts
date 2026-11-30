@@ -53,6 +53,10 @@ export class VariablesTab extends Tab {
     private update(key: ConfigKey, spec: VariableSpec): void {
         const old_spec = this.specs.get(key)!.get(spec.name);
         this.specs.get(key)!.set(spec.name, spec);
+        // A value the user set for another layout, or before the app started, goes out again with every change
+        // to this key, so one that no longer fits is dropped. Values set for this layout are kept even outside
+        // min..max: the module clamps those, and a module that restarts gets them again (IF-07).
+        if (old_spec === undefined || !this.same_layout(old_spec, spec)) this.drop_unfit_user_value(key, spec);
 
         let control = this.key_elements.get(key)!.get(spec.name);
         if (control === undefined) control = this.add_variable(key, spec);
@@ -83,6 +87,14 @@ export class VariablesTab extends Tab {
     // not only the one that changed (IF-07: "a module that restarts gets the values again").
     private apply(key: ConfigKey, name: string, value: VariableValue): void {
         const control = this.key_elements.get(key)!.get(name)!;
+        const spec = this.specs.get(key)!.get(name)!;
+        // A row the user kept editing while its spec changed (needs_rebuild) can still send a value from
+        // the old spec; one that no longer fits is not sent, and the row is built from the new spec now.
+        if (this.needs_rebuild.has(control) && !this.fits(spec, value)) {
+            console.warn(`${key}/${name}: ${JSON.stringify(value)} is from an older spec, not sent`);
+            this.rebuild_variable(key, spec);
+            return;
+        }
         const msg: Message = { ...this.values_to_send(key), [name]: value };
         if (this.bus_client.publish(csVariables(key), msg)) {
             this.user_values.get(key)!.set(name, value);
@@ -108,8 +120,28 @@ export class VariablesTab extends Tab {
         for (const name of VARIABLES[key]) {
             const value = msg[name];
             if (user_values.has(name)) continue;
-            if (typeof value === "number" || typeof value === "boolean" || typeof value === "string") user_values.set(name, value);
+            if (typeof value !== "number" && typeof value !== "boolean" && typeof value !== "string") continue;
+            // Set for an older spec, as in update(); a spec that is not here yet checks the value when it comes.
+            const spec = this.specs.get(key)!.get(name);
+            if (spec !== undefined && !this.fits(spec, value)) continue;
+            user_values.set(name, value);
         }
+    }
+
+    private drop_unfit_user_value(key: ConfigKey, spec: VariableSpec): void {
+        const user_values = this.user_values.get(key)!;
+        const value = user_values.get(spec.name);
+        if (value === undefined || this.fits(spec, value)) return;
+        user_values.delete(spec.name);
+        console.warn(`${key}/${spec.name}: dropped ${JSON.stringify(value)}, it does not fit the new spec`);
+    }
+
+    // Whether the module can take this value as it is: one of the choices, or the same type within min..max.
+    private fits(spec: VariableSpec, value: VariableValue): boolean {
+        if (spec.choices !== null) return spec.choices.includes(value as number | string);
+        if (typeof value !== typeof spec.value) return false;
+        if (typeof value !== "number") return true;
+        return (spec.min === null || value >= spec.min) && (spec.max === null || value <= spec.max);
     }
 
     private confirmed_value(key: ConfigKey, name: string): VariableValue {
@@ -214,10 +246,11 @@ export class VariablesTab extends Tab {
         return element;
     }
 
+    // Records the send first: apply() may rebuild the row, and forget_control() then drops these for the old slider.
     private send_slider(key: ConfigKey, name: string, slider: HTMLInputElement): void {
-        this.apply(key, name, slider.valueAsNumber);
         this.last_sent_ms.set(slider, performance.now());
         this.last_sent_value.set(slider, slider.valueAsNumber);
+        this.apply(key, name, slider.valueAsNumber);
     }
 
     private ms_since_sent(slider: HTMLInputElement): number {
