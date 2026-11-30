@@ -565,10 +565,13 @@ def play_clip_with_overlay(tmp_path, image_rate_hz: int, window: FakeWindow | No
 
 
 def test_images_are_published_at_image_rate_hz(tmp_path):
-    """30 frames per second and 10 images per second: about every third frame has an image."""
+    """10 images per second of the time the clip really took (a slow computer needs longer than 45 frames at 30 Hz),
+    and not every frame has one."""
+    started_s = time.monotonic()
     images = play_clip_with_overlay(tmp_path, image_rate_hz=10).messages(T.VISION_IMAGE)
-    expected = IMAGE_CLIP_FRAMES * FRAME_PERIOD_S * 10
-    assert expected * 0.6 <= len(images) <= expected * 1.2
+    expected = (time.monotonic() - started_s) * 10
+    assert expected * 0.6 <= len(images) <= expected * 1.2 + 1  # the first image comes with the first frame
+    assert len(images) < IMAGE_CLIP_FRAMES
     decoded = cv2.imdecode(np.frombuffer(images[0], np.uint8), cv2.IMREAD_COLOR)
     assert decoded.shape[1] == IMAGE_WIDTH_PX
 
