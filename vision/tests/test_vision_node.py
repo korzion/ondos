@@ -13,11 +13,12 @@ import pytest
 from shared import topics as T
 from shared.bus import now_s
 from shared.interfaces import validate
-from vision.board_calibrator import LAST_HOMOGRAPHY_HOLD_FRAMES, BoardCalibrator
+from vision.board_calibrator import LAST_HOMOGRAPHY_HOLD_FRAMES, BoardCalibrator, NotCalibratedError
 from vision.maze_scan_path import NO_MAZE_MATCH, SOURCE_FILE_CHECKED, SOURCE_SCAN, ScanOutcome
 from vision.overlay_renderer import IMAGE_WIDTH_PX, OverlayRenderer
 from vision.path_planner import PathPlanner
 from vision.tests.message_helpers import with_envelope
+from vision.tests.test_board_calibrator import board_to_pixel_matrix, draw_frame
 from vision.tests.test_ball_tracker import (
     BALL_DIAMETER_MM,
     POSITION_TOLERANCE_MM,
@@ -255,6 +256,9 @@ def test_status_shows_the_calibrator_values():
 
         def update(self, frame):
             return True
+
+        def calibrate(self, frame):  # the start-up calibration asks for it
+            return self.reprojection_error_mm, 500.0
 
         def to_board_mm(self, u_px, v_px):  # BallTracker asks for it; a blob at one point is no ball
             return 0.0, 0.0
@@ -565,10 +569,13 @@ def play_clip_with_overlay(tmp_path, image_rate_hz: int, window: FakeWindow | No
 
 
 def test_images_are_published_at_image_rate_hz(tmp_path):
-    """30 frames per second and 10 images per second: about every third frame has an image."""
+    """10 images per second of the time the clip really took (a slow computer needs longer than 45 frames at 30 Hz),
+    and not every frame has one."""
+    started_s = time.monotonic()
     images = play_clip_with_overlay(tmp_path, image_rate_hz=10).messages(T.VISION_IMAGE)
-    expected = IMAGE_CLIP_FRAMES * FRAME_PERIOD_S * 10
-    assert expected * 0.6 <= len(images) <= expected * 1.2
+    expected = (time.monotonic() - started_s) * 10
+    assert expected * 0.6 <= len(images) <= expected * 1.2 + 1  # the first image comes with the first frame
+    assert len(images) < IMAGE_CLIP_FRAMES
     decoded = cv2.imdecode(np.frombuffer(images[0], np.uint8), cv2.IMREAD_COLOR)
     assert decoded.shape[1] == IMAGE_WIDTH_PX
 
@@ -590,3 +597,80 @@ def test_the_window_shows_every_published_image_and_is_closed_at_the_end(tmp_pat
     assert len(window.shown_shapes) == len(bus.messages(T.VISION_IMAGE)) > 0
     assert window.shown_shapes[0][1] == IMAGE_WIDTH_PX
     assert window.is_closed
+
+
+# ------------------------------------------------------------ calibration at start-up (#117)
+class CountingCalibrator:
+    """Sees all 4 markers on every frame; calibrate() fails for the first `failures` calls."""
+
+    is_calibrated, markers_found, reprojection_error_mm, camera_height_mm = True, 4, 0.3, None
+
+    def __init__(self, failures: int = 0) -> None:
+        self.calibrate_calls = 0
+        self._failures = failures
+
+    def update(self, frame):
+        return True
+
+    def to_board_mm(self, u_px, v_px):
+        return 0.0, 0.0
+
+    def calibrate(self, frame):
+        self.calibrate_calls += 1
+        if self.calibrate_calls <= self._failures:
+            raise NotCalibratedError("test: not all markers seen")
+        return 0.3, 500.0
+
+
+def run_clip_with(calibrator, tmp_path, frame_count: int) -> None:
+    node = VisionNode(ball_variables(), FakeGrabber(clip_frame_count=frame_count), FakeBus(), calibrator,
+                      clip_dir=tmp_path)
+    node.run()
+
+
+def test_calibrate_runs_once_by_itself_at_start_up(tmp_path):
+    calibrator = CountingCalibrator()
+    run_clip_with(calibrator, tmp_path, frame_count=20)
+    assert calibrator.calibrate_calls == 1
+
+
+def test_a_failed_start_up_calibration_is_tried_again_on_a_later_frame(tmp_path, monkeypatch):
+    monkeypatch.setattr("vision.vision_node.START_UP_CALIBRATION_RETRY_S", 0.1)  # 3 frames
+    calibrator = CountingCalibrator(failures=2)
+    run_clip_with(calibrator, tmp_path, frame_count=30)
+    assert calibrator.calibrate_calls == 3  # two failures, then one success, then no more
+
+
+def test_a_failing_start_up_calibration_does_not_try_on_every_frame(tmp_path):
+    calibrator = CountingCalibrator(failures=1000)
+    run_clip_with(calibrator, tmp_path, frame_count=20)  # about 0.7 s, shorter than the retry period
+    assert calibrator.calibrate_calls == 1
+
+
+def test_no_start_up_calibration_while_markers_are_missing(tmp_path):
+    calibrator = CountingCalibrator()
+    calibrator.markers_found = 3
+    run_clip_with(calibrator, tmp_path, frame_count=10)
+    assert calibrator.calibrate_calls == 0
+
+
+def test_status_shows_a_reprojection_error_without_any_command(tmp_path):
+    """A frame with the 4 markers: the first vision/status after it already has the error of the calibration."""
+    config = load_vision_config()
+    frame = cv2.cvtColor(draw_frame(config, board_to_pixel_matrix()), cv2.COLOR_GRAY2BGR)
+    calibrator = BoardCalibrator(config)
+    bus = FakeBus()
+    node = VisionNode(ball_variables(), FakeGrabber(clip_frames=[frame] * 40), bus, calibrator, clip_dir=tmp_path)
+    node.run()
+    assert calibrator.camera_height_mm is not None
+    assert bus.messages(T.VISION_STATUS)[-1]["reprojection_error_mm"] > 0.0
+
+
+def test_a_calibrate_camera_command_counts_as_the_calibration_at_start_up():
+    calibrator = CountingCalibrator()
+    node = VisionNode(ball_variables(), FakeGrabber(), FakeBus(), calibrator)
+    frame = np.zeros((48, 64, 3), dtype=np.uint8)
+    node._last_frame = frame
+    node._handle_calibrate_camera()
+    node._calibrate_at_start_up(frame)
+    assert calibrator.calibrate_calls == 1
