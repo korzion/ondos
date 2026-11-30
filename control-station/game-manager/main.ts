@@ -65,9 +65,11 @@ function start_heartbeat(gm: GameManager): () => void {
   let timer: NodeJS.Timeout;
   const run_tick = (): void => {
     gm.tick(nowS());
+    // The clock is read once, so the delay below is never negative (Node warns on a negative timeout).
+    const now_ms = performance.now();
     // After a long stall, carry on from now instead of sending the missed ticks at once.
-    next_tick_ms = Math.max(next_tick_ms + HEARTBEAT_PERIOD_MS, performance.now());
-    timer = setTimeout(run_tick, next_tick_ms - performance.now());
+    next_tick_ms = Math.max(next_tick_ms + HEARTBEAT_PERIOD_MS, now_ms);
+    timer = setTimeout(run_tick, next_tick_ms - now_ms);
   };
   timer = setTimeout(run_tick, HEARTBEAT_PERIOD_MS);
   return () => clearTimeout(timer);
