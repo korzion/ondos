@@ -10,7 +10,10 @@ from __future__ import annotations
 
 import json
 import math
+import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 MODULE_DIR = Path(__file__).resolve().parent
@@ -43,6 +46,26 @@ def d_t3(t):
 
 
 _D_T4_OBSERVE_TAIL_S = 0.6
+_D_T4_CASE_PRE_WINDOW_S = 0.04
+_D_T4_CASE_POST_WINDOW_S = 0.18
+_D_T4_APP_STARTUP_TIMEOUT_S = 10.0
+_D_T4_APP_SHUTDOWN_TIMEOUT_S = 3.0
+_D_T4_BROKER_CONNECT_TIMEOUT_S = 3.0
+_D_T4_PUBLISH_WAIT_S = 2.0
+_D_T4_ONLINE_POLL_S = 0.1
+_D_T4_POST_ONLINE_SETTLE_S = 0.2
+_D_T4_RETAINED_TOPICS = (
+    T.GAME_STATE,
+    T.VISION_MAZE,
+    T.PLAN_DISTANCE_MAP,
+    T.variables_spec("platform"),
+    T.variables_spec("ai"),
+    T.variables_spec("pid"),
+    T.cs_variables("ai"),
+    T.cs_variables("pid"),
+    T.sys_online("vision"),
+    T.sys_online("auto_controller"),
+)
 _MODE_TO_TARGET_TOPIC = {
     "ai": T.AI_TARGET_TILT,
     "simple": T.CONTROL_TARGET_TILT,
@@ -53,7 +76,7 @@ def _is_finite_number(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def _load_d_t4_expected(t) -> tuple[dict[int, tuple[str, str, float]], set[int], set[str]]:
+def _load_d_t4_expected(t) -> tuple[dict[int, tuple[str, str, float]], set[int], set[str], list[dict]]:
     data = t.load_json("expected.json")
     max_tilt_deg = float(data["max_tilt_deg"])
     expected = {
@@ -62,7 +85,8 @@ def _load_d_t4_expected(t) -> tuple[dict[int, tuple[str, str, float]], set[int],
     }
     blocked = {int(seq) for seq in data["blocked_ball_seqs"]}
     statuses = set(data.get("expected_statuses", []))
-    return expected, blocked, statuses
+    case_statuses = list(data.get("expected_case_statuses", []))
+    return expected, blocked, statuses, case_statuses
 
 
 def _validate_d_t4_fixture(lines: list[dict]) -> tuple[bool, str]:
@@ -140,6 +164,144 @@ def _find_d_t4_fixture_path(t) -> Path:
     return candidates[0]
 
 
+def _check_d_t4_case_statuses(
+    observed: list[tuple[str, object, float]],
+    case_statuses: list[dict],
+    has_model: bool,
+) -> list[str]:
+    ball_times: dict[int, float] = {}
+    route_times: dict[int, float] = {}
+    status_events: list[tuple[float, str | None]] = []
+    for topic, msg, t_recv_s in observed:
+        if not isinstance(msg, dict) or msg.get("writer") == "replay":
+            continue
+        if topic == T.VISION_BALL and "seq" in msg:
+            ball_times[int(msg["seq"])] = t_recv_s
+        elif topic == T.PLAN_ROUTE and "ball_seq" in msg:
+            route_times[int(msg["ball_seq"])] = t_recv_s
+        elif topic == T.AI_STATUS:
+            status_events.append((t_recv_s, msg.get("status")))
+
+    errors: list[str] = []
+    for case in case_statuses:
+        seq = int(case["ball_seq"])
+        want = "no_model" if (not has_model and case.get("mode") == "ai" and case["status"] == "active") else case["status"]
+        times = [t_s for t_s in (ball_times.get(seq), route_times.get(seq)) if t_s is not None]
+        if not times:
+            errors.append(f"seq {seq}: missing input arrival timing")
+            continue
+        t_anchor = max(times)
+        seen = [
+            st for t_s, st in status_events
+            if t_anchor - _D_T4_CASE_PRE_WINDOW_S <= t_s <= t_anchor + _D_T4_CASE_POST_WINDOW_S
+        ]
+        if want not in seen:
+            errors.append(f"seq {seq}: expected {want!r}, got {seen}")
+    return errors
+
+
+def _verify_d_t4_results(
+    t,
+    observed: list[tuple[str, object, float]],
+    expected: dict[int, tuple[str, str, float]],
+    expected_statuses: set[str],
+    case_statuses: list[dict],
+) -> None:
+    status_msgs = [msg for topic, msg, _ in observed if topic == T.AI_STATUS and isinstance(msg, dict)]
+    t.check("auto_controller runtime published ai/status", len(status_msgs) > 0, f"{len(status_msgs)} status msgs")
+
+    has_model = _has_loaded_ai_model(observed)
+    active_expected = expected if has_model else {seq: val for seq, val in expected.items() if val[0] != T.AI_TARGET_TILT}
+    cmd_msgs = [(topic, msg) for topic, msg, _ in observed if topic in (T.AI_TARGET_TILT, T.CONTROL_TARGET_TILT)]
+    schema_err, bound_err, forbidden_hits, wrong_topic, answered = _inspect_d_t4_commands(cmd_msgs, active_expected)
+
+    t.check("published commands pass IF-06 schemas", not schema_err, str(schema_err[:3]))
+    t.check("published tilts finite and within +/-max_tilt_deg", not bound_err, str(bound_err[:3]))
+    t.check("zero commands on blocked/stale/invalid/wrong-mode cases", not forbidden_hits and not wrong_topic,
+            f"forbidden={forbidden_hits[:3]}, wrong_topic={wrong_topic[:3]}")
+    missing = sorted(set(active_expected) - set(answered))
+    t.check("all valid samples answered on the selected mode topic", not missing, f"missing={missing}, model_loaded={has_model}")
+    required_statuses = expected_statuses | (set() if has_model else {"no_model"})
+    seen_statuses = {msg.get("status") for msg in status_msgs}
+    missing_statuses = sorted(required_statuses - seen_statuses)
+    t.check("ai/status reported every expected reason", not missing_statuses, f"missing={missing_statuses}, seen={sorted(seen_statuses)}")
+    case_errors = _check_d_t4_case_statuses(observed, case_statuses, has_model)
+    t.check("each D-T4 case reported its expected ai/status", not case_errors, str(case_errors[:3]))
+
+
+def _clear_d_t4_retained_topics(host: str, port: int) -> None:
+    import paho.mqtt.client as mqtt
+
+    connected = threading.Event()
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"ondos-dt4-clear-{id(connected):x}")
+    client.on_connect = lambda *args: connected.set()
+    client.connect(host, port)
+    client.loop_start()
+    try:
+        if not connected.wait(_D_T4_BROKER_CONNECT_TIMEOUT_S):
+            raise RuntimeError(f"failed to connect to MQTT broker at {host}:{port}")
+        for topic in _D_T4_RETAINED_TOPICS:
+            client.publish(topic, b"", qos=1, retain=True).wait_for_publish(_D_T4_PUBLISH_WAIT_S)
+    finally:
+        client.loop_stop()
+        client.disconnect()
+
+
+def _wait_for_auto_controller_online(
+    host: str, port: int, process: subprocess.Popen[str], timeout_s: float
+) -> bool | None:
+    import paho.mqtt.client as mqtt
+
+    online = threading.Event()
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"ondos-dt4-wait-{process.pid}")
+    client.on_connect = lambda c, *a: c.subscribe(T.sys_online("auto_controller"), qos=1)
+    client.on_message = lambda c, u, m: online.set() if m.payload == b"true" else None
+    client.connect(host, port)
+    client.loop_start()
+    try:
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            if online.wait(_D_T4_ONLINE_POLL_S):
+                return True
+            if process.poll() is not None:
+                return None
+        return online.is_set()
+    finally:
+        client.loop_stop()
+        client.disconnect()
+
+
+def _stop_d_t4_app(process: subprocess.Popen[str]) -> str:
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=_D_T4_APP_SHUTDOWN_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+    err_output = process.stderr.read() if process.stderr is not None else ""
+    if process.stderr is not None:
+        process.stderr.close()
+    return err_output
+
+
+def _start_d_t4_app(host: str, port: int) -> subprocess.Popen[str]:
+    process = subprocess.Popen(
+        [sys.executable, str(MODULE_DIR / "auto_controller_app.py"), "--host", host, "--port", str(port)],
+        cwd=MODULE_DIR.parent,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    online = _wait_for_auto_controller_online(host, port, process, _D_T4_APP_STARTUP_TIMEOUT_S)
+    if online is True:
+        time.sleep(_D_T4_POST_ONLINE_SETTLE_S)
+        return process
+    err_output = _stop_d_t4_app(process)
+    reason = "exited during startup" if online is None else "did not come online"
+    raise RuntimeError(f"auto_controller_app.py {reason}: {err_output.strip()}")
+
+
 @suite.test("D-T4", "Only valid commands", requirement="D-R4")
 def d_t4(t):
     fixture_path = _find_d_t4_fixture_path(t)
@@ -149,36 +311,24 @@ def d_t4(t):
     if not lines or not schema_ok:
         return
 
-    expected, blocked, expected_statuses = _load_d_t4_expected(t)
+    expected, blocked, expected_statuses, case_statuses = _load_d_t4_expected(t)
     t.check("fixture covers valid and blocked cases", bool(expected) and bool(blocked),
             f"{len(expected)} expected, {len(blocked)} blocked")
 
     t.require_broker()
     duration_s = max(float(entry["t_s"]) for entry in lines) + _D_T4_OBSERVE_TAIL_S
-    observed = t.observe(
-        [T.AI_TARGET_TILT, T.CONTROL_TARGET_TILT, T.AI_STATUS, T.variables_spec("ai")],
-        duration_s,
-        start=lambda: t.play_fixture(fixture_path.name),
-    )
-
-    status_msgs = [msg for topic, msg, _ in observed if topic == T.AI_STATUS and isinstance(msg, dict)]
-    t.check("auto_controller runtime published ai/status", len(status_msgs) > 0, f"{len(status_msgs)} status msgs")
-
-    has_model = _has_loaded_ai_model(observed)
-    active_expected = expected if has_model else {seq: val for seq, val in expected.items() if val[0] != T.AI_TARGET_TILT}
-    cmd_msgs = [(topic, msg) for topic, msg, _ in observed if topic in (T.AI_TARGET_TILT, T.CONTROL_TARGET_TILT)]
-    schema_errors, bound_errors, forbidden_hits, wrong_topic_hits, answered = _inspect_d_t4_commands(cmd_msgs, active_expected)
-
-    t.check("published commands pass IF-06 schemas", not schema_errors, str(schema_errors[:3]))
-    t.check("published tilts finite and within +/-max_tilt_deg", not bound_errors, str(bound_errors[:3]))
-    t.check("zero commands on blocked/stale/invalid/wrong-mode cases", not forbidden_hits and not wrong_topic_hits,
-            f"forbidden={forbidden_hits[:3]}, wrong_topic={wrong_topic_hits[:3]}")
-    missing = sorted(set(active_expected) - set(answered))
-    t.check("all valid samples answered on the selected mode topic", not missing, f"missing={missing}, model_loaded={has_model}")
-    required_statuses = expected_statuses | (set() if has_model else {"no_model"})
-    seen_statuses = {msg.get("status") for msg in status_msgs}
-    missing_statuses = sorted(required_statuses - seen_statuses)
-    t.check("ai/status reported every expected reason", not missing_statuses, f"missing={missing_statuses}, seen={sorted(seen_statuses)}")
+    _clear_d_t4_retained_topics(t.host, t.port)
+    app_proc = _start_d_t4_app(t.host, t.port)
+    try:
+        observed = t.observe(
+            [T.AI_TARGET_TILT, T.CONTROL_TARGET_TILT, T.AI_STATUS, T.variables_spec("ai"), T.VISION_BALL, T.PLAN_ROUTE],
+            duration_s,
+            start=lambda: t.play_fixture(fixture_path.name),
+        )
+    finally:
+        _stop_d_t4_app(app_proc)
+        _clear_d_t4_retained_topics(t.host, t.port)
+    _verify_d_t4_results(t, observed, expected, expected_statuses, case_statuses)
 
 
 # ---------------------------------------------------------------- D-T5
