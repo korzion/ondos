@@ -1649,14 +1649,16 @@ def e_t12(t):
 
 
 WARNING_MAX_DELAY_S = 0.5  # E-R10: a warning within 0.5 s of its threshold
-# The test sees a warning a few ms after GameManager sends it, so a repeat (previous warning + cooldown) can come
-# just before the test's own previous arrival + cooldown.
+# ASSUMPTION (#100): the test sees a warning a few ms after GameManager sends it, so a repeat (previous warning +
+# cooldown) can come just before the test's own previous arrival + cooldown.
 WARNING_EARLY_S = 0.05
-# GameManager checks the warnings on every message and at 10 Hz: a threshold this close to the end of a hold may
-# or may not give a warning, so there the test accepts both.
+# ASSUMPTION (#100): GameManager checks the warnings on every message and at 10 Hz, so a threshold this close to
+# the end of a hold may or may not give a warning; there the test accepts both.
 WARNING_EDGE_S = 0.15
 INTENSITY_START_PCT = 50  # IF-05: intensity_pct = 50 + 50 × min(1, time over the threshold / threshold time)
 INTENSITY_RAMP_PCT = 50
+# GameManager computes intensity_pct when it sends the warning and the test when it arrives, a few ms later.
+INTENSITY_TIME_TOLERANCE_S = 0.1
 
 
 class Frame(NamedTuple):
@@ -1692,10 +1694,12 @@ def step_frames(start_mm: tuple[float, float], end_mm: tuple[float, float], dist
 
 
 def game_frames(game: dict, rate_hz: float) -> list[Frame]:
-    """The frames of a games.json game: each step moves to to_mm (or stays) with its distance (or the last one)."""
+    """The frames of a games.json game: first the ball at start_mm, then each step moves to to_mm (or stays) with
+    its distance (or the last one). GameManager opens the first still window on its first check after start, at
+    the last ball it has; with the first frame at start_mm that ball is start_mm whichever message comes first."""
     position_mm = tuple(game["start_mm"])
     distance = game["start_distance"]
-    frames = []
+    frames = [Frame(position_mm, distance)]
     for step in game["steps"]:
         end_mm = tuple(step.get("to_mm", position_mm))
         distance = step.get("distance", distance)
@@ -1704,9 +1708,19 @@ def game_frames(game: dict, rate_hz: float) -> list[Frame]:
     return frames
 
 
-def publish_frame(run: GameRun, frame: Frame) -> None:
-    run.world.publish_ball_frame(position_mm=frame.position_mm, distance_to_exit_cells=frame.distance_to_exit_cells)
-    time.sleep(1.0 / run.params["world_rate_hz"])
+def publish_frames_on_time(run: GameRun, frames: list[Frame]) -> list[float]:
+    """Each frame at its planned time (first frame + n / world_rate_hz), not after a fixed sleep, so a step lasts
+    as long as in games.json. Returns the send times; it ends one frame period after the last frame."""
+    period_s = 1.0 / run.params["world_rate_hz"]
+    first_s = time.monotonic()
+    sent_s = []
+    for number, frame in enumerate(frames):
+        time.sleep(max(0.0, first_s + number * period_s - time.monotonic()))
+        sent_s.append(time.monotonic())
+        run.world.publish_ball_frame(position_mm=frame.position_mm, distance_to_exit_cells=frame.distance_to_exit_cells)
+    end_s = first_s + len(frames) * period_s
+    time.sleep(max(0.0, end_s - time.monotonic()))
+    return sent_s
 
 
 def play_warning_game(run: GameRun, game: dict, frames: list[Frame], warnings: list) -> WarningGamePlay | None:
@@ -1719,14 +1733,10 @@ def play_warning_game(run: GameRun, game: dict, frames: list[Frame], warnings: l
     first_warning = len(warnings)
     first_state = len(run.states)
     start_frame = Frame(tuple(game["start_mm"]), game["start_distance"])
-    for _ in range(max(1, round(game.get("ready_s", 0) * rate_hz))):
-        publish_frame(run, start_frame)
+    publish_frames_on_time(run, [start_frame] * max(1, round(game.get("ready_s", 0) * rate_hz)))
     start_s = time.monotonic()
     send_command(run, "start")
-    sent_s = []
-    for frame in frames:
-        sent_s.append(time.monotonic())
-        publish_frame(run, frame)
+    sent_s = publish_frames_on_time(run, frames)
     stop_s = time.monotonic()
     send_command(run, "stop")
     wait_for_state(run.states, "finished", run.params["state_timeout_s"])
@@ -1734,12 +1744,13 @@ def play_warning_game(run: GameRun, game: dict, frames: list[Frame], warnings: l
     return WarningGamePlay(start_s, sent_s, stop_s, warnings[first_warning:], state_changes(run.states, first_state))
 
 
-def still_holds(play: WarningGamePlay, frames: list[Frame], radius_mm: float) -> list[tuple[float, float]]:
+def still_holds(play: WarningGamePlay, start_mm: tuple[float, float], frames: list[Frame],
+                radius_mm: float) -> list[tuple[float, float]]:
     """Reference (IF-05 not_moving): the (since, until) times the ball stays within radius_mm of the position at
-    the start of its window. A frame outside the radius starts a new window. GameManager opens the first window
-    on its first check in playing, which is normally the first frame after start."""
+    the start of its window. A frame outside the radius starts a new window. The first window starts at start_mm
+    (see game_frames)."""
     holds = []
-    since_s, anchor_mm = play.start_s, frames[0].position_mm
+    since_s, anchor_mm = play.start_s, start_mm
     for frame, sent_s in zip(frames, play.sent_s):
         if math.dist(frame.position_mm, anchor_mm) > radius_mm:
             holds.append((since_s, sent_s))
@@ -1779,7 +1790,9 @@ def take_arrival(arrivals: list[float], expected_s: float) -> float | None:
 def match_warnings(holds: list[tuple[float, float]], threshold_s: float, cooldown_s: float,
                    arrivals: list[float], start_s: float) -> tuple[list[WarningMatch], list[str]]:
     """Reference: a warning is due threshold_s into a hold, again every cooldown_s while it lasts (IF-05). Returns
-    the matched warnings and what is missing or unexpected, as times from the start command."""
+    the matched warnings and what is missing or unexpected, as times from the start command.
+    ASSUMPTION (#100): IF-05 says "repeated at most every warning_cooldown_s"; a warning repeats each cooldown
+    while the hold lasts."""
     unused = sorted(arrivals)
     matches, problems = [], []
     last_s = None
@@ -1802,9 +1815,8 @@ def match_warnings(holds: list[tuple[float, float]], threshold_s: float, cooldow
 
 
 def intensity_problems(matches: list[WarningMatch], intensities: dict[float, float], threshold_s: float) -> list[str]:
-    """IF-05 intensity_pct from the hold time at arrival. GameManager computes it up to WARNING_MAX_DELAY_S
-    earlier, so the same 0.5 s is allowed here."""
-    tolerance_pct = INTENSITY_RAMP_PCT * WARNING_MAX_DELAY_S / threshold_s
+    """IF-05 intensity_pct from the hold time at arrival, within INTENSITY_TIME_TOLERANCE_S of the ramp."""
+    tolerance_pct = INTENSITY_RAMP_PCT * INTENSITY_TIME_TOLERANCE_S / threshold_s
     problems = []
     for match in matches:
         time_over_s = max(0.0, match.arrival_s - match.since_s - threshold_s)
@@ -1821,7 +1833,7 @@ def check_warning_kind(t, name: str, kind: str, play: WarningGamePlay, holds: li
     intensities = dict(received)
     matches, problems = match_warnings(holds, threshold_s, cooldown_s, list(intensities), play.start_s)
     delays = ", ".join(f"{m.arrival_s - play.start_s:.2f} s" for m in matches) or "none"
-    t.check(f"{name}: {kind} ({len(matches)} on time)", not problems, f"at {delays}; " + "; ".join(problems))
+    t.check(f"{name}: {kind} ({len(matches)} on time)", not problems, "; ".join([f"at {delays}"] + problems))
     if matches:
         problems = intensity_problems(matches, intensities, threshold_s)
         t.check(f"{name}: {kind} intensity_pct", not problems, "; ".join(problems))
@@ -1839,7 +1851,7 @@ def check_warning_game(t, run: GameRun, game: dict, warnings: list) -> None:
     if not t.check(f"{name}: playing until stop", play.state_changes == ["playing", "finished"],
                    f"states {play.state_changes}"):
         return
-    still = still_holds(play, frames, variables["not_moving_radius_mm"])
+    still = still_holds(play, tuple(game["start_mm"]), frames, variables["not_moving_radius_mm"])
     away = away_holds(play, game["start_distance"], frames)
     cooldown_s = variables["warning_cooldown_s"]
     check_warning_kind(t, name, "not_moving", play, still, variables["not_moving_time_s"], cooldown_s)
