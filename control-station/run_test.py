@@ -951,9 +951,442 @@ def e_t4(t):
     t.not_implemented()
 
 
+# E-T5: a spec for a made-up module, played by the test on an existing config key (fixtures/E-T5/README.md).
+# ASSUMPTION: the made-up module uses an existing key and its variable names from variables.json, because the shared
+# bus drops a key or a name it does not know (rule 9, recorded in #92). Everything else in the spec is made up.
+APPLY_ANSWER, NO_ANSWER = "apply", "none"  # cases.json: how the module answers; any other answer is a fixed value
+# The app puts the confirmed value back when the module has not answered within this long
+# (MODULE_ANSWER_TIMEOUT_MS in src/renderer/variablesTab.ts, #78). The test reads the panel only after it.
+APP_ANSWER_WAIT_MS = 1000
+ANSWER_MARGIN_MS = 500  # time between a module answer and the test reading the panel
+EMPTY_SPEC_WAIT_S = 0.5  # time for the app to remove the rows of an earlier run
+
+
+def as_json(value) -> str:
+    """A value as the spec files write it: true, 25, "low"."""
+    return json.dumps(value)
+
+
+def variable_control(spec: dict) -> str | None:
+    """The control IF-07 asks for: a choice, a switch for a bool, a slider for a number. None for anything else."""
+    if spec.get("choices") is not None:
+        return "choice"
+    if isinstance(spec.get("value"), bool):
+        return "switch"
+    if isinstance(spec.get("value"), (int, float)):
+        return "slider"
+    return None
+
+
+def value_problem(spec: dict, value) -> str | None:
+    """Why value cannot be a value of the variable (and be shown by its control), or None."""
+    control = variable_control(spec)
+    if control == "choice":
+        return None if value in spec["choices"] else f"{as_json(value)} is not one of {as_json(spec['choices'])}"
+    if control == "switch":
+        return None if isinstance(value, bool) else f"{as_json(value)} is not true or false"
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return f"{as_json(value)} is not a number"
+    if not spec["min"] <= value <= spec["max"]:
+        return f"{value} is outside {spec['min']}..{spec['max']}"
+    steps = (value - spec["min"]) / spec["step"] if spec.get("step") else 0
+    # A slider can only stand on min + n * step: the browser moves any other value to the nearest one.
+    if not math.isclose(steps, round(steps), abs_tol=1e-9):
+        return f"{value} is not on the slider's steps ({spec['min']} + n * {spec['step']})"
+    return None
+
+
+def variable_problems(spec: dict) -> list[str]:
+    """What IF-07 and the test need of one variable beyond its schema."""
+    name, control = spec["name"], variable_control(spec)
+    if control is None:
+        return [f"{name}: neither a number, a bool nor a choice (a text needs choices)"]
+    if control == "slider":
+        if not isinstance(spec["min"], (int, float)) or not isinstance(spec["max"], (int, float)):
+            return [f"{name}: a number needs min and max"]
+        if spec["min"] >= spec["max"]:
+            return [f"{name}: min {spec['min']} is not below max {spec['max']}"]
+        if spec.get("step") is not None and spec["step"] <= 0:
+            return [f"{name}: step {spec['step']} is not above 0"]
+    elif spec["min"] is not None or spec["max"] is not None:
+        return [f"{name}: min and max must be null for a {control}"]
+    elif control == "choice" and not spec["choices"]:
+        return [f"{name}: choices is empty"]
+    problems = []
+    for field in ("value", "default"):
+        problem = value_problem(spec, spec[field])
+        if problem:
+            problems.append(f"{name}: {field} {problem}")
+    return problems
+
+
+def spec_problems(key: str, variables: list[dict], file: str) -> list[str]:
+    """Edits of a spec file the test cannot use, named before the app is started."""
+    try:
+        validate(T.variables_spec(key), {"timestamp_s": time.time(), "seq": 0, "version": 1,
+                                         "writer": T.KEY_OWNER[key], "variables": variables})
+    except ValidationError as error:
+        return [f"{file}: {error}"]
+    names = [spec["name"] for spec in variables]
+    problems = [f"{file}: {name} is listed twice" for name in sorted({n for n in names if names.count(n) > 1})]
+    return problems + [f"{file}: {problem}" for spec in variables for problem in variable_problems(spec)]
+
+
+def e_t5_input_problems(key: str, spec: list[dict], changed_spec: list[dict], cases: list[dict],
+                        params: dict) -> list[str]:
+    owner = T.KEY_OWNER.get(key)
+    if owner is None:
+        return [f"spec.json: unknown key {as_json(key)}; allowed: {sorted(T.KEY_OWNER)}"]
+    if owner == "cs_app":
+        return [f"spec.json: key {as_json(key)} is the app's own; pick the key of another module"]
+    problems = spec_problems(key, spec, "spec.json") + spec_problems(key, changed_spec, "changed_spec.json")
+    if problems:
+        return problems
+    missing = {"slider", "switch", "choice"} - {variable_control(variable) for variable in spec}
+    if missing:
+        problems.append(f"spec.json: E-T5 needs a number, a bool and a choice variable; "
+                        f"no {', '.join(sorted(missing))}")
+    by_name = {variable["name"]: variable for variable in spec}
+    for i, case in enumerate(cases, 1):
+        if not isinstance(case, dict) or "answer" not in case:
+            problems.append(f"case {i}: needs a variable and an answer")
+            continue
+        variable, answer = by_name.get(case.get("variable")), case["answer"]
+        if variable is None:
+            problems.append(f"case {i}: variable {as_json(case.get('variable'))} is not in spec.json")
+            continue
+        if answer not in (APPLY_ANSWER, NO_ANSWER):
+            problem = value_problem(variable, answer)
+            if problem:
+                problems.append(f"case {i}: answer must be {as_json(APPLY_ANSWER)}, {as_json(NO_ANSWER)} or a value "
+                                f"of {variable['name']}: {problem}")
+        after_ms = case.get("answer_after_ms", 0)
+        if not isinstance(after_ms, (int, float)) or isinstance(after_ms, bool) or after_ms < 0:
+            problems.append(f"case {i}: answer_after_ms must be a time in ms, got {as_json(after_ms)}")
+        elif after_ms + ANSWER_MARGIN_MS > params["settle_ms"]:
+            problems.append(f"case {i}: answer_after_ms {after_ms} leaves less than {ANSWER_MARGIN_MS} ms "
+                            f"before the panel is read at settle_ms {params['settle_ms']}")
+    if params["settle_ms"] < APP_ANSWER_WAIT_MS + ANSWER_MARGIN_MS:
+        problems.append(f"settle_ms {params['settle_ms']} must be at least {APP_ANSWER_WAIT_MS + ANSWER_MARGIN_MS}: "
+                        f"the app waits {APP_ANSWER_WAIT_MS} ms for an answer before it shows the old value again")
+    return problems
+
+
+def checked_value(spec: dict, value):
+    """What a module does with a value it receives (IF-07): a number is clamped to min..max; a wrong type, or a
+    choice that is not in the list, is refused and the old value kept."""
+    control = variable_control(spec)
+    if control == "slider" and isinstance(value, (int, float)) and not isinstance(value, bool):
+        return min(max(value, spec["min"]), spec["max"])
+    if control == "switch" and isinstance(value, bool):
+        return value
+    if control == "choice" and value in spec["choices"]:
+        return value
+    return spec["value"]
+
+
+class PretendModule:
+    """Plays the owner of a config key: publishes its variables_spec and answers cs/variables/<key> as each variable's
+    rule says: apply (IF-07's check and clamp), a fixed value of its own, or no answer; at once or after a delay.
+    Every cs/variables/<key> it receives is kept with its time, so the test can see what the app sent.
+    ASSUMPTION: E-T5 plays the module itself instead of the fixture publisher (rule 9, recorded in #92), so it decides
+    per case how the module answers."""
+
+    def __init__(self, t, key: str, variables: list[dict]):
+        self._key = key
+        self._spec_topic = T.variables_spec(key)
+        self._variables = [dict(variable) for variable in variables]
+        self._rules: dict[str, tuple[object, float]] = {}  # name: (answer, answer_after_ms); none means apply at once
+        self._received: list[tuple[float, dict]] = []
+        self._timers: list[threading.Timer] = []
+        self._lock = threading.Lock()
+        self._bus = Bus(T.KEY_OWNER[key], t.host, t.port)
+
+    def start(self) -> None:
+        self._bus.connect()
+        self._bus.subscribe(T.cs_variables(self._key), self._on_values)
+
+    def stop(self) -> None:
+        with self._lock:
+            for timer in self._timers:
+                timer.cancel()
+        self._bus.close()
+
+    def publish_spec(self, variables: list[dict]) -> float:
+        """Publishes a new spec, as the module does after a change of its own. Returns when (wall clock)."""
+        with self._lock:
+            self._variables = [dict(variable) for variable in variables]
+            self._publish()
+        return time.time()
+
+    def set_rule(self, name: str, answer, answer_after_ms: float) -> None:
+        with self._lock:
+            self._rules[name] = (answer, answer_after_ms)
+
+    def value(self, name: str):
+        """The value the module reports now."""
+        with self._lock:
+            return next(variable["value"] for variable in self._variables if variable["name"] == name)
+
+    def received_since(self, start_s: float) -> list[tuple[float, dict]]:
+        with self._lock:
+            return [(received_s, msg) for received_s, msg in self._received if received_s >= start_s]
+
+    def _on_values(self, topic: str, msg: dict, t_recv_s: float) -> None:
+        with self._lock:
+            self._received.append((time.time(), msg))
+            now = {}
+            for name, value in msg.items():
+                if name in ENVELOPE_FIELDS:
+                    continue
+                answer, after_ms = self._rules.get(name, (APPLY_ANSWER, 0))
+                if answer == NO_ANSWER:
+                    continue
+                if after_ms:
+                    timer = threading.Timer(after_ms / MS_PER_S, self._answer_later, (name, answer, value))
+                    self._timers.append(timer)
+                    timer.start()
+                else:
+                    now[name] = (answer, value)
+            for name, (answer, value) in now.items():
+                self._set_value(name, answer, value)
+            if now:
+                self._publish()
+
+    def _answer_later(self, name: str, answer, value) -> None:
+        with self._lock:
+            self._set_value(name, answer, value)
+            self._publish()
+
+    def _set_value(self, name: str, answer, value) -> None:
+        for variable in self._variables:
+            if variable["name"] == name:
+                variable["value"] = checked_value(variable, value) if answer == APPLY_ANSWER else answer
+
+    def _publish(self) -> None:
+        self._bus.publish(self._spec_topic, {"variables": [dict(variable) for variable in self._variables]})
+
+
+def variable_lines(log_path: Path, key: str) -> list[dict]:
+    return [line for line in read_test_log(log_path, UI_LOG_ENV)
+            if line.get("kind", "").startswith("variable_") and line.get("key") == key]
+
+
+def shown_value(lines: list[dict], name: str, until_s: float):
+    """The value the variable's control showed at until_s; None when it had no row, or a new row showed nothing yet."""
+    shown = None
+    for line in lines:
+        if line["name"] != name or line["t_s"] > until_s:
+            continue
+        shown = line["value"] if line["kind"] == "variable_value" else None
+    return shown
+
+
+def is_same_value(shown, expected) -> bool:
+    """A switch shows true or false, a slider a number, a choice its option text."""
+    if isinstance(expected, bool) or isinstance(shown, bool):
+        return shown is expected
+    if isinstance(expected, (int, float)) and isinstance(shown, (int, float)):
+        return math.isclose(shown, expected, abs_tol=1e-9)
+    return shown == option_text(expected)
+
+
+def option_text(choice) -> str:
+    """A choice as the app writes it on its option (JavaScript's String()): 1.0 is "1"."""
+    if isinstance(choice, float) and choice.is_integer():
+        return str(int(choice))
+    return str(choice)
+
+
+def layout(spec: dict) -> dict:
+    """What a row offers, in the UI log's terms: everything but the value."""
+    control = variable_control(spec)
+    return {"control": control,
+            "min": spec["min"] if control == "slider" else None,
+            "max": spec["max"] if control == "slider" else None,
+            "step": spec.get("step") if control == "slider" else None,
+            "choices": [option_text(choice) for choice in spec["choices"]] if control == "choice" else None,
+            "is_live": spec["is_live"],
+            "description": spec["description"]}
+
+
+def layout_differences(spec: dict, built: dict) -> dict:
+    """Fields of the built row that do not match the spec. A slider without step may use any step (IF-07)."""
+    expected = layout(spec)
+    if expected["step"] is None:
+        expected.pop("step")
+    return {field: (built.get(field), value) for field, value in expected.items() if built.get(field) != value}
+
+
+def check_spec_shown(t, label: str, log_path: Path, key: str, variables: list[dict], old: list[dict],
+                     published_s: float, params: dict) -> None:
+    """After a spec was published: a row of the right kind for each variable showing the module's value, built again
+    if its layout changed, and no row for a variable that is not in the spec."""
+    deadline_s = published_s + params["appear_timeout_ms"] / MS_PER_S
+    time.sleep(max(0.0, deadline_s - time.time()))
+    lines = variable_lines(log_path, key)
+    new_lines = [line for line in lines if published_s <= line["t_s"] <= deadline_s]
+    old_layouts = {variable["name"]: layout(variable) for variable in old}
+    for variable in variables:
+        name, control = variable["name"], variable_control(variable)
+        built = [line for line in new_lines if line["kind"] == "variable_built" and line["name"] == name]
+        if old_layouts.get(name) != layout(variable):
+            if not t.check(f"{label}: {name} appears as a {control}", bool(built),
+                           "" if built else f"no row built within {params['appear_timeout_ms']} ms"):
+                continue
+            differences = layout_differences(variable, built[-1])
+            t.check(f"{label}: {name} offers what the spec says", not differences,
+                    "; ".join(f"{field} is {as_json(shown)}, spec says {as_json(wanted)}"
+                              for field, (shown, wanted) in differences.items())
+                    if differences else f"built after {(built[0]['t_s'] - published_s) * MS_PER_S:.0f} ms")
+        else:
+            t.check(f"{label}: {name} keeps its row (same layout)", not built,
+                    "built again although nothing but the value changed" if built else "")
+        shown = shown_value(lines, name, deadline_s)
+        t.check(f"{label}: {name} shows the module's value {as_json(variable['value'])}",
+                is_same_value(shown, variable["value"]), f"shows {as_json(shown)}")
+    names = {variable["name"] for variable in variables}
+    for name in sorted({line["name"] for line in lines if line["t_s"] <= deadline_s} - names):
+        removed = [line for line in new_lines if line["kind"] == "variable_removed" and line["name"] == name]
+        shown = shown_value(lines, name, deadline_s)
+        if removed or old_layouts.get(name) is not None:
+            t.check(f"{label}: {name} (not in the spec) has no row", bool(removed),
+                    "" if removed else "its row is still there")
+        else:
+            t.check(f"{label}: no row for {name} (not in the spec)", shown is None, f"shows {as_json(shown)}")
+
+
+def describe_answer(answer, after_ms: float) -> str:
+    if answer == NO_ANSWER:
+        return "no answer"
+    text = "module applies it" if answer == APPLY_ANSWER else f"module answers {as_json(answer)}"
+    return f"{text} after {after_ms:.0f} ms" if after_ms else text
+
+
+def on_off(value: bool) -> str:
+    return "on" if value else "off"
+
+
+def ask_for_change(i: int, count: int, spec: dict, current, answer) -> None:
+    """The prompt of a case. With a fixed answer the person must set another value, so the answer can be told from
+    what was set."""
+    name, control = spec["name"], variable_control(spec)
+    is_fixed = answer not in (APPLY_ANSWER, NO_ANSWER)
+    if control == "switch":
+        target = not answer if is_fixed else not current
+        what = (f"switch {name} {on_off(not current)} and back {on_off(target)}" if current == target
+                else f"switch {name} {on_off(target)}")
+    elif control == "choice":
+        what = f"pick another {name} (now {option_text(current)})"
+        what += f", not {option_text(answer)}" if is_fixed else ""
+    else:
+        what = f"move the {name} slider (now {option_text(current)})"
+        what += f" to anything but {option_text(answer)}" if is_fixed else ""
+    print(PROMPT_SEPARATOR, flush=True)
+    print(f"  >>> {i}/{count}: on the Variables tab, {what}, then wait", flush=True)
+
+
+def wait_for_change(log_path: Path, key: str, name: str, answer, after_s: float, params: dict) -> dict | None:
+    """The person's last change of the variable, once they have left it alone for settle_ms; None if they did not
+    change it within press_timeout_s. Changes of other variables are reported and skipped. With a fixed answer,
+    a change to that same value does not count, since the panel would then show it whatever the app does."""
+    settle_s = params["settle_ms"] / MS_PER_S
+    deadline_s = time.time() + params["press_timeout_s"]
+    reported, last = 0, None
+    while True:
+        now_s = time.time()
+        changes = [line for line in variable_lines(log_path, key)
+                   if line["kind"] == "variable_value" and line["by"] == "user" and line["t_s"] > after_s]
+        for change in changes[reported:]:
+            if change["name"] != name:
+                print(f"      that was {change['name']}, still waiting for {name}", flush=True)
+                continue
+            last = change
+            if answer not in (APPLY_ANSWER, NO_ANSWER) and is_same_value(change["value"], answer):
+                print(f"      {as_json(change['value'])} is what the module will answer: set another value",
+                      flush=True)
+                last = None
+                deadline_s = now_s + params["press_timeout_s"]
+        reported = len(changes)
+        if last is not None and now_s >= last["t_s"] + settle_s:
+            print(f"      OK, set to {as_json(last['value'])}", flush=True)
+            return last
+        if last is None and now_s > deadline_s:
+            print(f"      {name} was not changed within {params['press_timeout_s']} s, going on", flush=True)
+            return None
+        time.sleep(LOG_POLL_INTERVAL_S)
+
+
+def check_variable_case(t, label: str, module: PretendModule, log_path: Path, key: str, spec: dict, answer,
+                        asked_s: float, change: dict | None, params: dict) -> None:
+    """E-R3 for one change: the app sends what the person set, and the panel ends on the value the module reports."""
+    name = spec["name"]
+    if not t.check(f"{label}: changed", change is not None,
+                   "" if change else f"not changed within {params['press_timeout_s']} s"):
+        return
+    sent = [msg for _, msg in module.received_since(asked_s) if name in msg]
+    sent_value = sent[-1][name] if sent else None
+    t.check(f"{label}: app sent the value that was set on cs/variables/{key}",
+            bool(sent) and is_same_value(change["value"], sent_value),
+            f"set {as_json(change['value'])}, sent {as_json(sent_value)}" if sent else "nothing sent")
+    reported = module.value(name)
+    shown = shown_value(variable_lines(log_path, key), name, time.time())
+    detail = f"shows {as_json(shown)}, module reports {as_json(reported)}"
+    if answer not in (APPLY_ANSWER, NO_ANSWER) or not is_same_value(change["value"], reported):
+        detail += f", person set {as_json(change['value'])}"
+    t.check(f"{label}: panel shows the module's value", is_same_value(shown, reported), detail)
+
+
 @suite.test("E-T5", "Variables", requirement="E-R3")
 def e_t5(t):
-    t.not_implemented()
+    params = t.load_json("params.json")
+    log_path = MODULE_DIR / params["ui_log_path"]
+    spec_file, changed_file = t.load_json("spec.json"), t.load_json("changed_spec.json")
+    cases_file = t.load_json("cases.json")
+    key, spec = spec_file.get("key"), spec_file.get("variables")
+    changed_spec, cases = changed_file.get("variables"), cases_file.get("cases")
+    problems = [f"{file}: {field} must be a list" for file, field, value in
+                (("spec.json", "variables", spec), ("changed_spec.json", "variables", changed_spec),
+                 ("cases.json", "cases", cases)) if not isinstance(value, list)]
+    problems = problems or e_t5_input_problems(key, spec, changed_spec, cases, params)
+    if not t.check("the spec files and the cases can be used", not problems, "; ".join(problems)):
+        return
+    with app_session(t, UI_LOG_ENV, log_path) as ready:
+        if ready:
+            run_e_t5(t, params, log_path, key, spec, changed_spec, cases)
+
+
+def run_e_t5(t, params: dict, log_path: Path, key: str, spec: list[dict], changed_spec: list[dict],
+             cases: list[dict]) -> None:
+    # What the app sent in an earlier run would come back to it as values the person set.
+    clear_retained(t, T.cs_variables(key))
+    module = PretendModule(t, key, spec)
+    module.start()
+    try:
+        before_s = module.publish_spec([])  # removes the rows of an earlier run, so every row is built anew
+        time.sleep(EMPTY_SPEC_WAIT_S)
+        published_s = module.publish_spec(spec)
+        if not check_app_writes_log(t, log_path, before_s):
+            return
+        check_spec_shown(t, "spec", log_path, key, spec, [], published_s, params)
+        by_name = {variable["name"]: variable for variable in spec}
+        for i, case in enumerate(cases, 1):
+            variable, answer, after_ms = by_name[case["variable"]], case["answer"], case.get("answer_after_ms", 0)
+            label = f"case {i} ({variable['name']}, {describe_answer(answer, after_ms)})"
+            module.set_rule(variable["name"], answer, after_ms)
+            asked_s = time.time()
+            ask_for_change(i, len(cases), variable, module.value(variable["name"]), answer)
+            change = wait_for_change(log_path, key, variable["name"], answer, asked_s, params)
+            check_variable_case(t, label, module, log_path, key, variable, answer, asked_s, change, params)
+        old = [{**variable, "value": module.value(variable["name"])} for variable in spec]
+        published_s = module.publish_spec(changed_spec)
+        check_spec_shown(t, "changed spec", log_path, key, changed_spec, old, published_s, params)
+    finally:
+        # The running app must not keep the made-up controls, nor a later app or module get this run's values.
+        module.publish_spec([])
+        module.stop()
+        clear_retained(t, T.variables_spec(key))
+        clear_retained(t, T.cs_variables(key))
 
 
 def e_t6_silences(params: dict) -> list[tuple[str, float, float]]:
