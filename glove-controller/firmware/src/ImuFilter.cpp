@@ -41,11 +41,19 @@ bool ImuFilter::readRawSample(RawSample& out) {
     return false;
   }
 
-  out.ax_g = ax_raw / ACCEL_LSB_PER_G;
-  out.ay_g = ay_raw / ACCEL_LSB_PER_G;
+  const float sensor_ax_g = ax_raw / ACCEL_LSB_PER_G;
+  const float sensor_ay_g = ay_raw / ACCEL_LSB_PER_G;
+  const float sensor_gx_deg_s = gx_raw / GYRO_LSB_PER_DEG_S;
+  const float sensor_gy_deg_s = gy_raw / GYRO_LSB_PER_DEG_S;
+
+  // ASSUMPTION (B.4, B-T4 bench 2026-12-01): the IMU sits on the back of the hand turned 90 deg about z, so the
+  // board frame (D4) is x = -sensor y, y = sensor x (right side down gave sensor y < 0, fingers down sensor x > 0).
+  // Accel and gyro turn together, so the filter and the GloveData values stay in the board frame.
+  out.ax_g = -sensor_ay_g;
+  out.ay_g = sensor_ax_g;
   out.az_g = az_raw / ACCEL_LSB_PER_G;
-  out.gx_deg_s = gx_raw / GYRO_LSB_PER_DEG_S;
-  out.gy_deg_s = gy_raw / GYRO_LSB_PER_DEG_S;
+  out.gx_deg_s = -sensor_gy_deg_s;
+  out.gy_deg_s = sensor_gx_deg_s;
   out.gz_deg_s = gz_raw / GYRO_LSB_PER_DEG_S;
   return true;
 }

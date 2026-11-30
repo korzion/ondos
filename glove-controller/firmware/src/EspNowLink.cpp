@@ -10,6 +10,9 @@ bool EspNowLink::begin(const uint8_t peer_mac[MAC_LEN]) {
 
   WiFi.mode(WIFI_STA);
   WiFi.disconnect();
+  // ASSUMPTION (B.4, B-R1): the ESP32-C3 Super Mini loses ESP-NOW packets at full TX power (board antenna
+  // design); bench 2026-11-30: 1.5-30 % loss at full power, 0 % at 8.5 dBm, also while the motor runs.
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
 
   if (esp_now_init() != ESP_OK) {
     return false;

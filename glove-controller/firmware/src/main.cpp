@@ -14,6 +14,7 @@ constexpr int CAL_BUTTON_PIN = 5;
 constexpr uint32_t SERIAL_BAUD_RATE = 115200;
 constexpr uint32_t BUTTON_DEBOUNCE_MS = 50;
 constexpr uint16_t FIRMWARE_VERSION = 1;
+// ASSUMPTION (B.5): the glove does not measure its battery yet, so GloveStatus always reports 100 %.
 constexpr uint8_t DEFAULT_BATTERY_PCT = 100;
 constexpr uint8_t CAL_HAPTIC_INTENSITY_PCT = 80;
 constexpr uint16_t FULL_PATTERN_DURATION_MS = 0;
@@ -27,6 +28,19 @@ bool vibration_enabled = true;
 bool last_btn_reading = HIGH;
 bool stable_btn_state = HIGH;
 uint32_t last_btn_change_ms = 0;
+bool has_calibrate_request = false;
+uint8_t last_calibrate_request = 0;
+
+// IF-01: calibrate_request is a counter and the glove calibrates whenever it changes.
+// ASSUMPTION (IF-01 calibrate_request): the first GameInfo after start only sets the reference (the glove already
+// calibrates in setup()), and a change to 0 does not calibrate: the receiver board drops its request back to 0
+// after 1 s, and the counter reaches 0 again only when it wraps.
+bool isNewCalibrateRequest(uint8_t calibrate_request) {
+  const bool is_new = has_calibrate_request && calibrate_request != last_calibrate_request && calibrate_request != 0;
+  has_calibrate_request = true;
+  last_calibrate_request = calibrate_request;
+  return is_new;
+}
 }  // namespace
 
 void setup() {
@@ -43,7 +57,11 @@ void setup() {
 
   glove_link.setStatus(DEFAULT_BATTERY_PCT, FIRMWARE_VERSION);
   if (!glove_link.begin(ondos::PLATFORM_MAC)) {
+#ifdef ONDOS_B_T1_LOG
+    Serial.println(ondos::BT1_ERROR_ESP_NOW_INIT);  // the line the B-T1 script reads (Bt1Log.h)
+#else
     Serial.println("ERR: EspNowLink::begin() failed");
+#endif
   }
 }
 
@@ -82,7 +100,7 @@ void loop() {
   ondos::espnow::GameInfo game_info{};
   if (glove_link.consumeGameInfo(game_info)) {
     vibration_enabled = (game_info.is_vibration_enabled != 0);
-    if (game_info.calibrate_request != 0 && !imu.isCalibrating()) {
+    if (isNewCalibrateRequest(game_info.calibrate_request) && !imu.isCalibrating()) {
       imu.startCalibration();
     }
   }
