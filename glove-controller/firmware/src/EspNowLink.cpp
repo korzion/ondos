@@ -109,13 +109,12 @@ bool EspNowLink::sendGloveData(const GloveImuSample& imu_sample) {
 
 #ifdef ONDOS_B_T1_LOG
   // Test build only (B-T1, #41): the time is taken just before the send; the line is printed after it.
+  // Every seq gets one line (tx or txfail), so a refused send is counted as lost by the script.
   const uint32_t send_us = micros();
   const bool is_sent = esp_now_send(peer_mac_, reinterpret_cast<const uint8_t*>(&pkt), sizeof(pkt)) == ESP_OK;
-  if (is_sent) {
-    char line[BT1_LINE_CAPACITY];
-    if (formatBt1Line(line, sizeof(line), BT1_KIND_TX, pkt.seq, send_us) > 0) {
-      Serial.println(line);
-    }
+  char line[BT1_LINE_CAPACITY];
+  if (formatBt1Line(line, sizeof(line), is_sent ? BT1_KIND_TX : BT1_KIND_TX_FAIL, pkt.seq, send_us) > 0) {
+    Serial.println(line);
   }
   return is_sent;
 #else
@@ -191,12 +190,20 @@ void EspNowLink::printEchoLines() {
     const bool has_entry = echo_queue_.pop(entry);
     portEXIT_CRITICAL(&mux_);
     if (!has_entry) {
-      return;
+      break;
     }
     char line[BT1_LINE_CAPACITY];
     if (formatBt1Line(line, sizeof(line), BT1_KIND_ECHO, entry.seq, entry.t_us) > 0) {
       Serial.println(line);
     }
+  }
+
+  portENTER_CRITICAL(&mux_);
+  const uint32_t dropped_count = echo_queue_.droppedCount();
+  portEXIT_CRITICAL(&mux_);
+  if (dropped_count != reported_echo_drop_count_) {
+    reported_echo_drop_count_ = dropped_count;
+    Serial.println(BT1_ERROR_ECHO_QUEUE_FULL);
   }
 }
 #endif

@@ -19,7 +19,9 @@ const ondos::GloveImuSample EMPTY_SAMPLE;
 void setup() {
   Serial.begin(SERIAL_BAUD_RATE);
 #ifdef ONDOS_B_T1_LOG
-  g_glove_link.begin();
+  if (!g_glove_link.begin()) {
+    Serial.println(ondos::BT1_ERROR_ESP_NOW_INIT);  // update() then does nothing, so this is the only line
+  }
 #endif
 }
 

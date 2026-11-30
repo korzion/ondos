@@ -33,6 +33,10 @@ bool lineIs(const char* kind, uint16_t seq, uint32_t t_us, const char* expected)
 void testLines() {
   check("tx line", lineIs(BT1_KIND_TX, 12, 345678, "tx,12,345678"));
   check("echo line", lineIs(BT1_KIND_ECHO, 10, 99, "echo,10,99"));
+  check("txfail line", lineIs(BT1_KIND_TX_FAIL, 7, 1234, "txfail,7,1234"));
+  check("longest txfail line", lineIs(BT1_KIND_TX_FAIL, 65535, 4294967295u, "txfail,65535,4294967295"));
+  check("error lines", std::strcmp(BT1_ERROR_ECHO_QUEUE_FULL, "err,echo_queue_full") == 0 &&
+                           std::strcmp(BT1_ERROR_ESP_NOW_INIT, "err,esp_now_init") == 0);
   check("largest seq and time", lineIs(BT1_KIND_ECHO, 65535, 4294967295u, "echo,65535,4294967295"));
   check("seq 0 and time 0", lineIs(BT1_KIND_TX, 0, 0, "tx,0,0"));
   char line[BT1_LINE_CAPACITY];

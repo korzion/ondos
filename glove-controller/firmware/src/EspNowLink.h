@@ -89,6 +89,7 @@ class EspNowLink {
 
 #ifdef ONDOS_B_T1_LOG
   EchoQueue echo_queue_;  // protected by mux_, like the other events of the receive callback
+  uint32_t reported_echo_drop_count_ = 0;  // loop() only: drops already reported with an err line
 #endif
 };
 
