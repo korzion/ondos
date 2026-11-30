@@ -55,9 +55,27 @@ function subscribe_inputs(bus: Bus, gm: GameManager): void {
   bus.subscribe(sysOnline(VISION_PROGRAM), (_topic, is_online) => gm.on_online(VISION_PROGRAM, is_online === true));
 }
 
-function stop_on_signal(bus: Bus, timer: NodeJS.Timeout): void {
+/**
+ * Runs gm.tick every HEARTBEAT_PERIOD_MS on average (E-R9: 10 Hz). setInterval drifts on Windows: its ~15.6 ms
+ * timer steps make each 100 ms period about 111 ms (9 Hz). So every tick is planned from the previous planned time,
+ * not from when the last tick ran. Returns the function that stops it.
+ */
+function start_heartbeat(gm: GameManager): () => void {
+  let next_tick_ms = performance.now() + HEARTBEAT_PERIOD_MS;
+  let timer: NodeJS.Timeout;
+  const run_tick = (): void => {
+    gm.tick(nowS());
+    // After a long stall, carry on from now instead of sending the missed ticks at once.
+    next_tick_ms = Math.max(next_tick_ms + HEARTBEAT_PERIOD_MS, performance.now());
+    timer = setTimeout(run_tick, next_tick_ms - performance.now());
+  };
+  timer = setTimeout(run_tick, HEARTBEAT_PERIOD_MS);
+  return () => clearTimeout(timer);
+}
+
+function stop_on_signal(bus: Bus, stop_heartbeat: () => void): void {
   const stop = async () => {
-    clearInterval(timer);
+    stop_heartbeat();
     await bus.close();
     process.exit(0);
   };
@@ -71,8 +89,7 @@ async function main(): Promise<void> {
   const previous_state = await connect_and_read_previous_state(bus);
   const game_manager = new GameManager(bus, nowS, previous_state);
   subscribe_inputs(bus, game_manager);
-  const timer = setInterval(() => game_manager.tick(nowS()), HEARTBEAT_PERIOD_MS);
-  stop_on_signal(bus, timer);
+  stop_on_signal(bus, start_heartbeat(game_manager));
 }
 
 main().catch((error: Error) => {
