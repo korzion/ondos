@@ -10,15 +10,45 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root, for `import shared`
+sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))  # analysis of the serial logs
 
+from bt1_analysis import analyse, parse_glove_log, parse_receiver_log  # noqa: E402
 from shared.testing import TestSuite  # noqa: E402
 
 suite = TestSuite(__file__)
 
 
+# B-R1 / B-T1: 50 ± 2 Hz, at most 2 % loss, 95th percentile of RTT/2 at most 30 ms.
+B_T1_RATE_HZ = 50.0
+B_T1_RATE_TOLERANCE_HZ = 2.0
+B_T1_MAX_LOSS_PERCENT = 2.0
+B_T1_MAX_DELAY_P95_MS = 30.0
+# ASSUMPTION (#41): the method says "60 s" and "the receiver echoes every 10th one", but not how much a capture may
+# differ from that. A person stops the logs by hand, so 58 s still counts; 5 echoes per second give 290 delays in
+# 58 s, and 100 are enough for a 95th percentile. STARTING VALUES.
+B_T1_MIN_DURATION_S = 58.0
+B_T1_MIN_DELAY_SAMPLES = 100
+
+
 @suite.test("B-T1", "Rate and delay", requirement="B-R1")
 def b_t1(t):
-    t.not_implemented()
+    result = analyse(parse_glove_log(t.path("glove.log").read_text(encoding="utf-8", errors="replace")),
+                     parse_receiver_log(t.path("receiver.log").read_text(encoding="utf-8", errors="replace")))
+    t.check("no error lines in the logs", not result.errors, ", ".join(sorted(set(result.errors))))
+    t.check(f"the capture lasts at least {B_T1_MIN_DURATION_S:.0f} s", result.duration_s >= B_T1_MIN_DURATION_S,
+            f"{result.duration_s:.1f} s")
+    rate_text = "no packets" if result.rate_hz is None else f"{result.rate_hz:.2f} Hz"
+    t.check(f"rate {B_T1_RATE_HZ:.0f} ± {B_T1_RATE_TOLERANCE_HZ:.0f} Hz",
+            result.rate_hz is not None and abs(result.rate_hz - B_T1_RATE_HZ) <= B_T1_RATE_TOLERANCE_HZ, rate_text)
+    t.check(f"loss at most {B_T1_MAX_LOSS_PERCENT:.0f} %", result.loss_percent <= B_T1_MAX_LOSS_PERCENT,
+            f"{result.loss_percent:.2f} % ({result.sent_count - result.received_count} of {result.sent_count} lost)")
+    t.check("no seq arrives twice (one run, not two captures mixed)", result.duplicate_count == 0,
+            f"{result.duplicate_count} repeated rx lines")
+    t.check(f"at least {B_T1_MIN_DELAY_SAMPLES} delay samples", len(result.delay_ms) >= B_T1_MIN_DELAY_SAMPLES,
+            f"{len(result.delay_ms)} echoes, {result.unmatched_echo_count} without a tx line")
+    t.check(f"95th percentile of RTT/2 at most {B_T1_MAX_DELAY_P95_MS:.0f} ms",
+            result.delay_p95_ms is not None and result.delay_p95_ms <= B_T1_MAX_DELAY_P95_MS,
+            "no echoes" if result.delay_p95_ms is None else f"{result.delay_p95_ms:.1f} ms")
 
 
 @suite.test("B-T2", "Vibration patterns", requirement="B-R2")
