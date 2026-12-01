@@ -19,15 +19,15 @@ python run_test.py C-T5 --input <folder with your own params.json and clips>
 | --- | --- |
 | `lost_within_ms` | C-R5: the ball must be reported lost (`is_visible = false`) this long after its last detection (200). |
 | `back_within_frames` | C-R5: tracking must be back within this many frames after the hand is gone (3). |
-| `variables` | Vision control variables to change from their defaults, for example `{"lost_timeout_ms": 150}`; `{}` uses the defaults of `vision/config/variables.json` (`lost_timeout_ms` 200). |
+| `variables` | Vision control variables to change from their defaults, for example `{"lost_timeout_ms": 150}`; `{}` uses the defaults of `vision/config/variables.json` (`lost_timeout_ms` 200). A name Vision does not know, or a value it does not take as given (out of range), is a FAIL. |
 | `vision_config` | The Vision configuration the clips were recorded with (a name in the input folder or a path from the repository root); `null` is `vision/config/vision_config.json`. |
 | `maze_file` | The plate the synthetic clips show (only the picture under the ball). |
 | `synthetic` | How the clips are made (below); `null` reads recorded clips from the input folder instead. |
-| `clips` | The clips, one entry each (below). |
+| `clips` | The clips, at least one, each with its own `name` (below). |
 
 `synthetic`: `seed`, `jitter_ms` (each frame arrives up to this much earlier or later than planned), the light (`gain`, `offset`, `noise_sigma`, `blur_sigma_px`) and `hand_bgr` (the skin colour of the hand).
 
-A synthetic clip: `name`, `fps_hz`, `frames`, `ball_mm` (start) and `ball_speed_mm_s`, and the hand: it comes in at `cover_from_frame`, slides over the ball in `slide_frames` frames, stays `cover_frames` frames and slides out the same way.
+A synthetic clip: `name`, `fps_hz`, `frames`, `ball_mm` (start) and `ball_speed_mm_s`, and the hand: it comes in at `cover_from_frame` (at least 1, so the ball is seen first), slides over the ball in `slide_frames` frames, stays `cover_frames` frames (at least 1) and slides out the same way; it must be gone before the last frame.
 
 | Clip | What it shows |
 | --- | --- |
@@ -55,6 +55,7 @@ Every clip is played through Vision as `python -m vision --clip` does (BoardCali
 - **Not lost too early:** while the last detection is younger than `lost_timeout_ms`, the ball is visible, and `is_predicted` when it is not detected (C.8).
 - **Lost in time** (a cover longer than `lost_within_ms` and one frame): the first `is_visible = false` comes at most `lost_within_ms` plus one frame period after the last detection, and stays false until the ball is detected again.
 - **Short cover** (shorter than `lost_timeout_ms`): `is_visible` never becomes false.
+- **Inputs:** an input the test cannot use (broken JSON, a missing field, a value of the wrong type or below its lower limit, an unknown Vision variable) is one FAILed check, not a traceback. A recorded clip that is missing from the input folder is a FAIL.
 - **Back:** within `back_within_frames` frames after the first frame without the hand, the ball is detected again (visible, not predicted, with a measurement), and stays visible to the end of the clip.
 
 The output gives the frame numbers and the times, e.g. "last detection frame 14, lost in frame 20: +200.6 ms (limit 233.7 ms)".
