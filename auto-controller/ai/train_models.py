@@ -22,7 +22,7 @@ from ai.ai_controller import AIController
 from ai.bc_trainer import BCTrainer
 from ai.common.observation_builder import ObservationBuilder
 from ai.evaluator import Evaluator, Scenario
-from ai.model_metadata import load_model_metadata
+from ai.model_metadata import ModelLoadError, load_model_metadata
 from ai.model_versions import DEFAULT_MODELS_DIR, metadata_file, newest_model_version
 from ai.ppo_trainer import DEFAULT_ENV_COUNT, PPOTrainer
 from ai.train_env import MAZES_DIR, TrainEnv
@@ -180,7 +180,10 @@ def main(argv: Sequence[str] | None = None) -> None:
                              "MODEL_VERSION the newest model (a bc model has no curve)")
     arguments = parser.parse_args(argv)
     if arguments.curve is not None:
-        print(saved_curve_table(DEFAULT_MODELS_DIR, None if arguments.curve == NEWEST else arguments.curve))
+        try:
+            print(saved_curve_table(DEFAULT_MODELS_DIR, None if arguments.curve == NEWEST else arguments.curve))
+        except (ValueError, ModelLoadError) as error:
+            parser.error(str(error))
         return
     logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
     train_models(load_mazes())
