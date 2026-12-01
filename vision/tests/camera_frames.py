@@ -2,7 +2,8 @@
 above the plate sees them, under a given light.
 
 maze_layouts.scene() gives the rectified top-down image that MazeReader reads; this file puts it into a whole camera
-frame, so BoardCalibrator, MazeReader and VisionNode run on it as on a real frame (C-T3 in run_test.py).
+frame, so BoardCalibrator, MazeReader and VisionNode run on it as on a real frame (C-T3 in run_test.py). A hand can be
+drawn over the plate (C-T5, C-T8).
 """
 from __future__ import annotations
 
@@ -125,3 +126,56 @@ def apply_lighting(frame: np.ndarray, lighting: Lighting) -> np.ndarray:
     if lighting.blur_sigma_px > 0:
         lit = cv2.GaussianBlur(lit, (0, 0), lighting.blur_sigma_px)
     return lit
+
+
+# ------------------------------------------------------------ a hand over the plate (C-T5, C-T8)
+# The hand seen from above, in board mm around the palm centre: the palm, four fingers towards -x and the arm towards
+# +x (it comes in from the right edge of the plate).
+HAND_PALM_HALF_LENGTH_MM = 45.0
+HAND_PALM_HALF_WIDTH_MM = 50.0
+HAND_FINGER_COUNT = 4
+HAND_FINGER_WIDTH_MM = 16.0
+HAND_FINGER_LENGTH_MM = 65.0
+HAND_FINGER_ROOT_FRACTION = 0.6  # the fingers start this part of the palm half length away from the palm centre
+HAND_ARM_HALF_WIDTH_MM = 30.0
+HAND_ARM_LENGTH_MM = 250.0  # past the plate edge
+# how far the fingertips reach towards -x from the palm centre
+HAND_REACH_MM = HAND_FINGER_ROOT_FRACTION * HAND_PALM_HALF_LENGTH_MM + HAND_FINGER_LENGTH_MM
+OUTLINE_POINTS = 32  # a round outline (palm, ball) is drawn as a polygon, so it is projected like the plate
+FULL_TURN_RAD = 2 * math.pi
+
+
+def outline_mm(centre_mm: tuple[float, float], half_x_mm: float, half_y_mm: float) -> np.ndarray:
+    """An ellipse around centre_mm as a polygon of board points."""
+    angles = np.linspace(0.0, FULL_TURN_RAD, OUTLINE_POINTS, endpoint=False)
+    return np.stack([centre_mm[0] + half_x_mm * np.cos(angles), centre_mm[1] + half_y_mm * np.sin(angles)], axis=1)
+
+
+def hand_polygons_mm(centre_mm: tuple[float, float]) -> list[np.ndarray]:
+    """The polygons of the hand (palm, fingers, arm) with the palm centre at centre_mm."""
+    x_mm, y_mm = centre_mm
+    finger_right_mm = x_mm - HAND_FINGER_ROOT_FRACTION * HAND_PALM_HALF_LENGTH_MM
+    finger_step_mm = 2 * HAND_PALM_HALF_WIDTH_MM / HAND_FINGER_COUNT
+    fingers = []
+    for finger in range(HAND_FINGER_COUNT):
+        finger_centre_y_mm = y_mm - HAND_PALM_HALF_WIDTH_MM + (finger + HALF) * finger_step_mm
+        fingers.append(_box_mm(finger_right_mm - HAND_FINGER_LENGTH_MM, finger_right_mm,
+                               finger_centre_y_mm - HAND_FINGER_WIDTH_MM * HALF,
+                               finger_centre_y_mm + HAND_FINGER_WIDTH_MM * HALF))
+    arm = _box_mm(x_mm, x_mm + HAND_ARM_LENGTH_MM, y_mm - HAND_ARM_HALF_WIDTH_MM, y_mm + HAND_ARM_HALF_WIDTH_MM)
+    return [outline_mm(centre_mm, HAND_PALM_HALF_LENGTH_MM, HAND_PALM_HALF_WIDTH_MM), *fingers, arm]
+
+
+def polygon_mask(polygons_mm: list[np.ndarray], config: VisionConfig, frame_shape: tuple[int, ...],
+                 pose: CameraPose = CameraPose()) -> np.ndarray:
+    """The frame pixels (1) that the board polygons cover."""
+    board_to_pixel = board_to_pixel_matrix(config, pose)
+    mask = np.zeros(frame_shape[:2], dtype=np.uint8)
+    for polygon_mm in polygons_mm:
+        polygon_px = cv2.perspectiveTransform(polygon_mm.reshape(1, -1, 2).astype(np.float64), board_to_pixel)
+        cv2.fillPoly(mask, [np.round(polygon_px[0]).astype(np.int32)], 1)
+    return mask
+
+
+def _box_mm(left_mm: float, right_mm: float, bottom_mm: float, top_mm: float) -> np.ndarray:
+    return np.array([[left_mm, bottom_mm], [right_mm, bottom_mm], [right_mm, top_mm], [left_mm, top_mm]])
