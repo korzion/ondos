@@ -8,19 +8,18 @@ A small Python program that plays the platform ESP32 over TCP instead of USB. Th
 
 ### Run
 
-Three terminals, the broker running (`mosquitto -c shared/bus/mosquitto.conf` from the repository root, or the Mosquitto Windows service):
+The broker must be running (`mosquitto -c shared/bus/mosquitto.conf` from the repository root, or the Mosquitto Windows service). From `tilting-platform/`:
 
 ```
-cd tilting-platform
-python tools/pretend_esp32.py                      # 1: the pretend board on port 7000
-python -m bridge --port socket://localhost:7000    # 2: the real bridge
-python run_test.py A-T3                            # 3: your test
+python tools/pretend_esp32.py                      # terminal 1: the pretend board on port 7000
+python run_test.py A-T3                            # terminal 2: the test starts the bridge itself
 ```
 
-The bridge takes about 3 s to start; the pretend board prints `bridge connected` when it is ready. Watch the bus with
+To work with the bridge by hand instead, start it yourself in terminal 2: `python -m bridge --port socket://localhost:7000`.
+It takes about 3 s to start; the pretend board prints `bridge connected` when it is ready. Watch the bus with
 `mosquitto_sub -t "platform/state" -t "glove/state" -v`.
 
-On the board, only terminal 2 changes: `python -m bridge --port COM5`.
+On the board, the port changes and nothing else: `serial_port` in `fixtures/A-T3/params.json`, or `--port COM5`.
 
 ### What it does
 
