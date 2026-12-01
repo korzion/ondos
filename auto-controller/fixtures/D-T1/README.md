@@ -36,3 +36,5 @@ ASSUMPTION (#68): D-T1 says "fixed seeds" but not which. The seeds count up from
 ### What can be edited
 
 Every value in `params.json`, for example another `model_version` (such as the bc model), other seeds or fewer runs, or use another folder with `--input DIR`.
+
+**To see a FAIL:** copy this folder, set `min_reached_exit` to `101`, and run with `--input <copy>`.

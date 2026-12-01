@@ -40,3 +40,5 @@ ASSUMPTION (#68): D-T2 does not name its maze. Step 5 of the demo says "on the d
 ### What can be edited
 
 Every value in `params.json`, for example another `model_version` (such as the bc model), other seeds, fewer cases or other PID gains, or use another folder with `--input DIR`.
+
+**To see a FAIL:** copy this folder, set `model_version` to `bc-20261201-1`, `pid_kp_deg_per_mm` to `0.2`, `pid_ki_deg_per_mm_per_s` to `0.0` and `pid_kd_deg_per_mm_s` to `0.05`, and run with `--input <copy>`. The bc model is then slower than this PID, so the median time check fails.
