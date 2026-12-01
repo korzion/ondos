@@ -142,10 +142,12 @@ class PlatformBridge:
         the port, so no other packet can go first."""
         if not (self.is_e_stop_pending or self.is_e_stop_for_new_port):
             return
-        if self._write_packet("Command", {"cmd": "e_stop"}):
-            self.is_e_stop_pending = False
-            self.is_e_stop_for_new_port = False
-            log.warning("sent the saved e_stop to the new serial port")
+        if not self._write_packet("Command", {"cmd": "e_stop"}):
+            self.is_e_stop_pending = True  # the new port failed too: it goes first after reconnecting
+            return
+        self.is_e_stop_pending = False
+        self.is_e_stop_for_new_port = False
+        log.warning("sent the saved e_stop to the new serial port")
 
     # ---- ESP32 -> bus
     def handle_serial_message(self, payload: bytes) -> None:
@@ -310,14 +312,14 @@ class PlatformBridge:
 
     def is_port_choice(self, timestamp_s: float, values: dict, last_values: dict | None) -> bool:
         """The Control Station sends every value it keeps with each change (IF-07), so a serial_port saved
-        earlier comes again with every slider move. It is a choice only if it differs from the last message,
-        or if nothing else changed: then the user picked that port on purpose. A retained message from before
-        the bridge started is never a choice: the port starts from --port or the config file."""
+        earlier comes again with every slider move, and a released slider or an MQTT reconnect can send the
+        same message again. It is a choice only if it differs from the last message. A retained message from
+        before the bridge started is never a choice: the port starts from --port or the config file."""
         if "serial_port" not in values or timestamp_s < self.started_s:
             return False
         if last_values is None:
             return True
-        return values["serial_port"] != last_values.get("serial_port") or values == last_values
+        return values["serial_port"] != last_values.get("serial_port")
 
     def is_switch_pending(self) -> bool:
         return self.requested_port is not None or self.is_switching

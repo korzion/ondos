@@ -289,7 +289,7 @@ class TestPortSwitch(BridgeTestCase):
         self.assertEqual(self.ports.events.count(("open", "COM5")), 1)  # only the open in setUp
         self.wait_until_uses_only("COM7")
 
-    def test_a_saved_port_sent_again_is_not_a_choice_but_picking_it_is(self):
+    def test_a_saved_port_sent_again_is_not_a_choice(self):
         before_start_s = self.bridge.started_s - 60
         self.platform_vars(timestamp_s=before_start_s, serial_port="COM7", max_tilt_deg=10.0)  # retained, earlier run
         self.assertIsNone(self.bridge.requested_port)  # the port stays the one from --port or the config file
@@ -298,8 +298,9 @@ class TestPortSwitch(BridgeTestCase):
         self.platform_vars(serial_port="COM7", max_tilt_deg=11.0)  # a slider move sends the saved port again
         self.assertIsNone(self.bridge.requested_port)
 
-        self.platform_vars(serial_port="COM7", max_tilt_deg=11.0)  # the user picks COM7: nothing else changed
-        self.assertEqual(self.bridge.requested_port, "COM7")
+        self.platform_vars(serial_port="COM7", max_tilt_deg=11.0)  # the same message again: a released slider
+        self.platform_vars(serial_port="COM7", max_tilt_deg=11.0)  # or an MQTT reconnect
+        self.assertIsNone(self.bridge.requested_port)
 
     def test_another_port_is_a_choice(self):
         self.platform_vars(serial_port="COM5", max_tilt_deg=10.0)  # the current port: nothing to do
@@ -319,6 +320,33 @@ class TestPortSwitch(BridgeTestCase):
         self.wait_until_uses_only("COM7")
         self.assertEqual(self.ports.opened["COM7"].names()[:1], ["Command:e_stop"])
         self.assertFalse(self.bridge.is_e_stop_for_new_port)
+
+    def test_an_e_stop_the_new_port_fails_to_take_goes_first_after_reconnecting(self):
+        is_first_com7 = [True]
+
+        def open_with_a_failing_first_com7(url):
+            port = open_serial_port(url)  # writes 0x00 first, as in the bridge
+            if url == "COM7" and is_first_com7[0]:
+                is_first_com7[0] = False
+                port.write_error = serial.SerialException("device disconnected")  # lost right after the open
+            return port
+
+        p = mock.patch.object(pb, "open_serial_port", open_with_a_failing_first_com7)
+        p.start()
+        self.addCleanup(p.stop)
+        self.start_reader()
+        started, release = self.ports.block_open("COM7")
+        self.platform_vars(serial_port="COM7")
+        self.assertTrue(started.wait(WAIT_S), "the reader did not start the switch")
+        self.bridge.send_command("e_stop")  # reaches COM5; COM7 must get it too
+        release.set()
+
+        # the reconnect opens COM7 again; FakePorts keeps the newest handle
+        self.assertTrue(wait_until(lambda: self.ports.events.count(("open", "COM7")) == 2), "no reconnect")
+        second_com7 = self.ports.opened["COM7"]
+        self.assertTrue(wait_until(lambda: len(second_com7.names()) > 0))
+        self.assertEqual(second_com7.names()[0], "Command:e_stop")
+        self.assertFalse(self.bridge.is_e_stop_pending)
 
     def test_an_e_stop_during_a_failed_switch_is_not_sent_again_later(self):
         self.start_reader()
