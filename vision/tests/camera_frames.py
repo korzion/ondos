@@ -58,7 +58,7 @@ def camera_frame(maze: MazeGrid, config: VisionConfig, pose: CameraPose = Camera
     _paste(frame, plate, board_to_pixel @ _rectified_to_board())
     for marker in config.markers:
         _draw_marker(frame, config, marker, board_to_pixel)
-    return _lit(frame, lighting)
+    return apply_lighting(frame, lighting)
 
 
 def board_to_pixel_matrix(config: VisionConfig, pose: CameraPose) -> np.ndarray:
@@ -115,8 +115,9 @@ def _square_to_board(marker: MarkerConfig, half_side_mm: float) -> np.ndarray:
     return cv2.getPerspectiveTransform(source, board)
 
 
-def _lit(frame: np.ndarray, lighting: Lighting) -> np.ndarray:
-    """The frame under this light: gain and offset, camera noise, then focus blur."""
+def apply_lighting(frame: np.ndarray, lighting: Lighting) -> np.ndarray:
+    """The frame under this light: gain and offset, camera noise, then focus blur. camera_frame() applies it; a test
+    that draws more on a frame (a hand) makes the frame with Lighting() and applies its light afterwards."""
     levels = frame.astype(np.float64) * lighting.gain + lighting.offset
     if lighting.noise_sigma > 0:
         levels += np.random.default_rng(lighting.seed).normal(0.0, lighting.noise_sigma, levels.shape)
