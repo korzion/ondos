@@ -48,6 +48,7 @@ python -m bridge --port COM5
 
 - `--port` is the ESP32's serial port (`COM5`, `/dev/ttyUSB0`, ...); a wrong name prints the ports found.
 - `--port loop://` runs without the board: whatever the bridge writes comes back on the same port.
+- `--broker-host` / `--broker-port` point the bridge at another broker (default `127.0.0.1:1883`, from `shared/topics.py`).
 - Watch the output with `mosquitto_sub -t "platform/state" -t "glove/state" -v`.
 ## Tests and Dec 4 demo
 
