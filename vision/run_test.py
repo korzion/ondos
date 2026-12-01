@@ -550,6 +550,8 @@ C_T5_OUTLINE_POINTS = 32  # a round outline (palm, ball) is drawn as a polygon, 
 C_T5_FULL_TURN_RAD = 2 * math.pi
 C_T5_COLOUR_CHANNELS = 3  # hand_bgr: blue, green, red
 C_T5_MAX_LEVEL = 255
+C_T5_PATH_SEPARATORS = ("/", "\\")  # both, so a name is checked the same way on Windows and Linux
+C_T5_NOT_FOLDER_NAMES = ("", ".", "..")
 
 
 def _c_t5_outline_mm(centre_mm, half_x_mm: float, half_y_mm: float):
@@ -641,9 +643,9 @@ def _c_t5_arrival_times_s(clip: dict, synthetic: dict, rng) -> list[float]:
     return times_s
 
 
-def _c_t5_write_synthetic_clip(clip: dict, maze, config, synthetic: dict, clip_dir: Path) -> list[int]:
+def _c_t5_write_synthetic_clip(clip: dict, maze, config, synthetic: dict, clip_dir: Path) -> list[int] | None:
     """One clip of the ball covered by the hand. Returns [first, last] frame where the hand hides any part of the
-    ball: the test's own record of the cover."""
+    ball: the test's own record of the cover; None when the hand never hides it (the ball left the frame, say)."""
     import random
 
     from vision.tests.camera_frames import CameraPose, Lighting, apply_lighting, board_to_pixel_matrix, camera_frame
@@ -668,7 +670,7 @@ def _c_t5_write_synthetic_clip(clip: dict, maze, config, synthetic: dict, clip_d
                          blur_sigma_px=synthetic["blur_sigma_px"], seed=synthetic["seed"] + frame_index)
         frames.append(apply_lighting(frame, light))
     write_clip(clip_dir, frames, clip["fps_hz"], times_s)
-    return [hidden[0], hidden[-1]]
+    return [hidden[0], hidden[-1]] if hidden else None
 
 
 def _c_t5_play_clip(clip_dir: Path, inputs: dict) -> list[dict]:
@@ -767,34 +769,49 @@ def _check_c_t5_back(t, name: str, balls: list[dict], hidden: list[int], back_wi
             + (f"; lost again in frames {dropped}" if dropped else ""))
 
 
-def _check_c_t5_clip(t, name: str, clip_dir: Path, hidden: list[int], inputs: dict) -> None:
+def _check_c_t5_clip(t, name: str, clip_dir: Path, hidden: list[int] | None, inputs: dict) -> bool:
+    """The checks of one clip; True when its cover was long enough for the "lost in time" check.
+
+    hidden is None for a synthetic clip in which the hand never hides the ball (it left the frame, say)."""
+    usable_check = f"{name}: clip usable (one vision/ball per frame, ball detected before the hand)"
     if not clip_dir.is_dir():
-        t.check(f"{name}: clip usable (one vision/ball per frame, ball detected before the hand)", False,
-                f"no {name}/ clip in the input")
-        return
+        t.check(usable_check, False, f"no {name}/ clip in the input")
+        return False
+    if hidden is None:
+        t.check(usable_check, False, "the hand never hides the ball")
+        return False
     balls = _c_t5_play_clip(clip_dir, inputs)
     times_s = _c_t5_arrival_times_from_clip(clip_dir)
     first_hidden, last_hidden = hidden
     is_usable = (len(balls) == len(times_s) and last_hidden < len(times_s) - 1
                  and all(_c_t5_is_measured(ball) for ball in balls[:first_hidden]))
-    t.check(f"{name}: clip usable (one vision/ball per frame, ball detected before the hand)", is_usable,
-            f"{len(balls)} vision/ball for {len(times_s)} frames, hand over the ball in frames "
+    t.check(usable_check, is_usable, f"{len(balls)} vision/ball for {len(times_s)} frames, hand over the ball in frames "
             f"{first_hidden}..{last_hidden}")
     if not is_usable:
-        return
+        return False
     lost_timeout_ms = inputs["variables"].get("lost_timeout_ms")
     lost_within_ms = inputs["lost_within_ms"]
     _check_c_t5_no_early_loss(t, name, balls, times_s, lost_timeout_ms)
     # From the last frame the ball was fully seen to the last frame it was hidden.
     cover_ms = _c_t5_ms(times_s, first_hidden - 1, last_hidden)
     longest_gap_ms = max(_c_t5_ms(times_s, frame - 1, frame) for frame in range(1, len(times_s)))
-    if cover_ms >= lost_within_ms + longest_gap_ms:
+    is_long_cover = cover_ms >= lost_within_ms + longest_gap_ms
+    if is_long_cover:
         _check_c_t5_lost_in_time(t, name, balls, times_s, hidden, lost_within_ms)
     elif cover_ms < lost_timeout_ms:
         _check_c_t5_never_lost(t, name, balls)
     else:
         print(f"  {name}: the cover ({cover_ms:.0f} ms) is too close to the timeout to say whether it must be lost")
     _check_c_t5_back(t, name, balls, hidden, inputs["back_within_frames"])
+    return is_long_cover
+
+
+def _check_c_t5_loss_checked(t, long_cover_clips: list[str], lost_within_ms: float) -> None:
+    """C-R5 "is_visible = false within 200 ms" must be checked on at least one clip, as exit-hidden/ in C-T3: a clip
+    list with only short covers would leave out half of the pass criterion."""
+    t.check(f"at least one clip covers the ball long enough to check \"lost within {lost_within_ms:g} ms\"",
+            bool(long_cover_clips), ", ".join(long_cover_clips) if long_cover_clips
+            else f"no usable clip covers the ball for {lost_within_ms:g} ms and one frame")
 
 
 def _c_t5_check_synthetic(synthetic: dict) -> None:
@@ -822,10 +839,16 @@ def _c_t5_check_synthetic_clip(clip: dict) -> None:
 
 def _c_t5_hidden_frames(clip: dict) -> list[int]:
     """[first, last] frame of a recorded clip in which the hand hides any part of the ball."""
-    first, last = whole_numbers(clip, "hidden_frames", 2, 1, sys.maxsize)
+    first, last = whole_numbers(clip, "hidden_frames", 2, 1)
     if first > last:
         raise InputError(f"{clip['name']}: hidden_frames must be [first, last], got {[first, last]}")
     return [first, last]
+
+
+def _c_t5_is_folder_name(name) -> bool:
+    """A clip name is a folder in the input (or the temporary) folder, never a path out of it ("../x")."""
+    return (isinstance(name, str) and name not in C_T5_NOT_FOLDER_NAMES
+            and not any(separator in name for separator in C_T5_PATH_SEPARATORS))
 
 
 def _c_t5_clips(params: dict) -> list[dict]:
@@ -834,8 +857,8 @@ def _c_t5_clips(params: dict) -> list[dict]:
     if not isinstance(clips, list) or not clips or not all(isinstance(clip, dict) for clip in clips):
         raise InputError(f"clips must be a list of at least one clip, got {clips!r}")
     names = [clip["name"] for clip in clips]
-    if not all(isinstance(name, str) and name for name in names) or len(set(names)) != len(names):
-        raise InputError(f"every clip needs a name of its own, got {names}")
+    if not all(_c_t5_is_folder_name(name) for name in names) or len(set(names)) != len(names):
+        raise InputError(f"every clip needs a name of its own, a folder name without / or \\, got {names}")
     for clip in clips:
         if params["synthetic"] is None:
             _c_t5_hidden_frames(clip)
@@ -876,6 +899,7 @@ def c_t5(t):
     if inputs is None:
         return
     logging.getLogger("vision").setLevel(logging.ERROR)
+    long_cover_clips = []
     with tempfile.TemporaryDirectory() as work:
         for clip in inputs["clips"]:
             if inputs["synthetic"] is None:
@@ -884,7 +908,9 @@ def c_t5(t):
                 clip_dir = Path(work) / clip["name"]
                 hidden = _c_t5_write_synthetic_clip(clip, inputs["maze"], inputs["config"], inputs["synthetic"],
                                                     clip_dir)
-            _check_c_t5_clip(t, clip["name"], clip_dir, hidden, inputs)
+            if _check_c_t5_clip(t, clip["name"], clip_dir, hidden, inputs):
+                long_cover_clips.append(clip["name"])
+    _check_c_t5_loss_checked(t, long_cover_clips, inputs["lost_within_ms"])
 
 
 # ------------------------------------------------------------ C-T6

@@ -38,7 +38,7 @@ A synthetic clip: `name`, `fps_hz`, `frames`, `ball_mm` (start) and `ball_speed_
 
 ### Recorded clips
 
-With `"synthetic": null` every clip is a folder made by `python -m vision --record <folder>` (`video.avi`, `arrival_times.csv`), and its entry in `clips` gives `name` and `hidden_frames`: `[first, last]`, the frames in which the hand hides any part of the ball (noted by the person who recorded it, frame numbers from 0).
+With `"synthetic": null` every clip is a folder made by `python -m vision --record <folder>` (`video.avi`, `arrival_times.csv`), and its entry in `clips` gives `name` and `hidden_frames`: `[first, last]`, the frames in which the hand hides any part of the ball (noted by the person who recorded it, frame numbers from 0, the first at least 1). The last frame must be exact: "back" counts from the frame after it, so a value given too late would hide a slow return.
 
 ```
 <input>/params.json
@@ -55,7 +55,8 @@ Every clip is played through Vision as `python -m vision --clip` does (BoardCali
 - **Not lost too early:** while the last detection is younger than `lost_timeout_ms`, the ball is visible, and `is_predicted` when it is not detected (C.8).
 - **Lost in time** (a cover longer than `lost_within_ms` and one frame): the first `is_visible = false` comes at most `lost_within_ms` plus one frame period after the last detection, and stays false until the ball is detected again.
 - **Short cover** (shorter than `lost_timeout_ms`): `is_visible` never becomes false.
-- **Inputs:** an input the test cannot use (broken JSON, a missing field, a value of the wrong type or below its lower limit, an unknown Vision variable) is one FAILed check, not a traceback. A recorded clip that is missing from the input folder is a FAIL.
+- **The loss is checked at all:** at least one usable clip must reach the "lost in time" check; a clip list with only short covers (or covers too close to the timeout) is a FAIL, as a missing `exit-hidden/` is in C-T3.
+- **Inputs:** an input the test cannot use (broken JSON, a missing field, a value of the wrong type or below its lower limit, an unknown Vision variable) is one FAILed check, not a traceback. A recorded clip that is missing from the input folder, or a synthetic clip in which the hand never hides the ball, is a FAIL. A clip `name` is a folder name, without `/` or `\`.
 - **Back:** within `back_within_frames` frames after the first frame without the hand, the ball is detected again (visible, not predicted, with a measurement), and stays visible to the end of the clip.
 
 The output gives the frame numbers and the times, e.g. "last detection frame 14, lost in frame 20: +200.6 ms (limit 233.7 ms)".

@@ -46,11 +46,12 @@ def number_range(fields: dict, name: str) -> list[float]:
     return [lowest, highest]
 
 
-def whole_numbers(fields: dict, name: str, count: int, lowest: int, highest: int) -> list[int]:
-    """fields[name], a list of count whole numbers from lowest to highest."""
+def whole_numbers(fields: dict, name: str, count: int, lowest: int, highest: int | None = None) -> list[int]:
+    """fields[name], a list of count whole numbers from lowest (to highest, when given)."""
     value = fields[name]
-    is_whole = [isinstance(item, int) and not isinstance(item, bool) and lowest <= item <= highest
-                for item in value] if isinstance(value, list) else []
+    is_whole = [isinstance(item, int) and not isinstance(item, bool) and lowest <= item
+                and (highest is None or item <= highest) for item in value] if isinstance(value, list) else []
     if len(is_whole) != count or not all(is_whole):
-        raise InputError(f"{name} must be {count} whole numbers from {lowest} to {highest}, got {value!r}")
+        limits = f"from {lowest}" if highest is None else f"from {lowest} to {highest}"
+        raise InputError(f"{name} must be {count} whole numbers {limits}, got {value!r}")
     return value
