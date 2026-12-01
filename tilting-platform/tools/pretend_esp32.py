@@ -107,6 +107,7 @@ class PretendPlatform:
 
     def apply_settings(self, s: dict) -> None:
         """PlatformController::onSettings: ignore a non-finite or negative value, keep the hardware limits."""
+        before = (self.max_tilt_deg, self.max_tilt_speed_deg_s)  # the bridge resends Settings every second
         if math.isfinite(s["max_tilt_deg"]) and s["max_tilt_deg"] >= 0:
             self.max_tilt_deg = min(s["max_tilt_deg"], HW_MAX_TILT_DEG)
         if math.isfinite(s["max_tilt_speed_deg_s"]) and s["max_tilt_speed_deg_s"] > 0:
@@ -115,7 +116,8 @@ class PretendPlatform:
             self.glove_gain = s["glove_gain"]
         if math.isfinite(s["glove_deadzone_deg"]) and s["glove_deadzone_deg"] >= 0:
             self.glove_deadzone_deg = s["glove_deadzone_deg"]
-        log.info("settings max_tilt_deg=%.1f max_tilt_speed_deg_s=%.0f", self.max_tilt_deg, self.max_tilt_speed_deg_s)
+        if (self.max_tilt_deg, self.max_tilt_speed_deg_s) != before or self.received["Settings"] == 1:
+            log.info("settings max_tilt_deg=%.1f max_tilt_speed_deg_s=%.0f", self.max_tilt_deg, self.max_tilt_speed_deg_s)
 
     # ---- one control step
     def is_laptop_connected(self, now_s: float) -> bool:
