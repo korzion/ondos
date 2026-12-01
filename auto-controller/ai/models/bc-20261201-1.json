@@ -1,0 +1,206 @@
+{
+  "model_version": "bc-20261201-1",
+  "policy": "imitation",
+  "observation_scales": {
+    "velocity_mm_s": 500.0,
+    "tilt_deg": 15.0,
+    "target_offset_mm": 100.0
+  },
+  "training": {
+    "method": "bc",
+    "source": {
+      "kind": "pid_demonstrations",
+      "episodes": 300,
+      "kept_episodes": 300,
+      "seed": 0,
+      "mazes": [
+        "demo"
+      ],
+      "pid_settings": {
+        "pid_kp_deg_per_mm": 0.05,
+        "pid_ki_deg_per_mm_per_s": 0.05,
+        "pid_kd_deg_per_mm_s": 0.02,
+        "pid_integral_limit_deg": 2.0
+      },
+      "train_env": {
+        "max_tilt_deg": 4.0,
+        "max_tilt_speed_deg_s": 60.0,
+        "plate_width_mm": 208.0,
+        "plate_height_mm": 208.0,
+        "ball_mass_g": 11.3,
+        "friction_coeff": {
+          "nominal": 0.003,
+          "random_min": 0.002,
+          "random_max": 0.005
+        },
+        "restitution": {
+          "nominal": 0.3,
+          "random_min": 0.24,
+          "random_max": 0.36
+        },
+        "latency_ms": {
+          "nominal": 100.0,
+          "random_min": 70.0,
+          "random_max": 130.0
+        },
+        "noise_std_mm": {
+          "nominal": 1.0,
+          "random_min": 0.5,
+          "random_max": 2.0
+        },
+        "tilt_offset_deg": {
+          "nominal": 0.0,
+          "random_min": -0.5,
+          "random_max": 0.5
+        },
+        "step_dt_s": {
+          "nominal": 0.0333333,
+          "random_min": 0.0166667,
+          "random_max": 0.0333333
+        },
+        "start_offset_cells": {
+          "nominal": 0.0,
+          "random_min": -0.25,
+          "random_max": 0.25
+        },
+        "filter_noise": 1.0,
+        "lost_timeout_ms": 200.0,
+        "occlusion_rate_per_s": 0.5,
+        "occlusion_wall_gap_mm": 3.0,
+        "occlusion_min_ms": 30.0,
+        "occlusion_max_ms": 300.0,
+        "frame_drop_chance": 0.0,
+        "time_limit_s": 120.0,
+        "exit_hold_frames": 15,
+        "wall_hit_min_speed_mm_s": 30.0,
+        "progress_reward_per_mm": 0.01,
+        "time_penalty_per_s": 0.1,
+        "wall_hit_penalty": 0.1,
+        "tilt_change_penalty_per_deg2": 0.001
+      }
+    },
+    "rows": 355574,
+    "validation_rows": 35557,
+    "validation_loss": 0.005166048649698496,
+    "epochs": 30,
+    "batch_size": 256,
+    "learning_rate": 0.001,
+    "seed": 0,
+    "net_arch": {
+      "pi": [
+        64,
+        64
+      ],
+      "vf": [
+        64,
+        64
+      ]
+    }
+  },
+  "evaluation": {
+    "train_env": {
+      "max_tilt_deg": 4.0,
+      "max_tilt_speed_deg_s": 60.0,
+      "plate_width_mm": 208.0,
+      "plate_height_mm": 208.0,
+      "ball_mass_g": 11.3,
+      "friction_coeff": {
+        "nominal": 0.003,
+        "random_min": 0.002,
+        "random_max": 0.005
+      },
+      "restitution": {
+        "nominal": 0.3,
+        "random_min": 0.24,
+        "random_max": 0.36
+      },
+      "latency_ms": {
+        "nominal": 100.0,
+        "random_min": 70.0,
+        "random_max": 130.0
+      },
+      "noise_std_mm": {
+        "nominal": 1.0,
+        "random_min": 0.5,
+        "random_max": 2.0
+      },
+      "tilt_offset_deg": {
+        "nominal": 0.0,
+        "random_min": -0.5,
+        "random_max": 0.5
+      },
+      "step_dt_s": {
+        "nominal": 0.0333333,
+        "random_min": 0.0166667,
+        "random_max": 0.0333333
+      },
+      "start_offset_cells": {
+        "nominal": 0.0,
+        "random_min": -0.25,
+        "random_max": 0.25
+      },
+      "filter_noise": 1.0,
+      "lost_timeout_ms": 200.0,
+      "occlusion_rate_per_s": 0.5,
+      "occlusion_wall_gap_mm": 3.0,
+      "occlusion_min_ms": 30.0,
+      "occlusion_max_ms": 300.0,
+      "frame_drop_chance": 0.01,
+      "time_limit_s": 120.0,
+      "exit_hold_frames": 15,
+      "wall_hit_min_speed_mm_s": 30.0,
+      "progress_reward_per_mm": 0.01,
+      "time_penalty_per_s": 0.1,
+      "wall_hit_penalty": 0.1,
+      "tilt_change_penalty_per_deg2": 0.001
+    },
+    "pid_settings": {
+      "pid_kp_deg_per_mm": 0.05,
+      "pid_ki_deg_per_mm_per_s": 0.05,
+      "pid_kd_deg_per_mm_s": 0.02,
+      "pid_integral_limit_deg": 2.0
+    },
+    "d_r1": {
+      "scenarios": {
+        "mazes": [
+          "demo"
+        ],
+        "first_seed": 1000,
+        "runs": 100
+      },
+      "ai": {
+        "runs": 100,
+        "reached_exit": 100,
+        "success_rate": 1.0,
+        "median_time_s": 26.697916666666664,
+        "mean_wall_hits": 35.06,
+        "mean_tilt_change_deg": 0.24288514235771078
+      }
+    },
+    "d_r2": {
+      "scenarios": {
+        "mazes": [
+          "demo"
+        ],
+        "first_seed": 1000,
+        "runs": 20
+      },
+      "ai": {
+        "runs": 20,
+        "reached_exit": 20,
+        "success_rate": 1.0,
+        "median_time_s": 26.3375,
+        "mean_wall_hits": 35.25,
+        "mean_tilt_change_deg": 0.24910254085909506
+      },
+      "pid": {
+        "runs": 20,
+        "reached_exit": 20,
+        "success_rate": 1.0,
+        "median_time_s": 27.866666666666667,
+        "mean_wall_hits": 34.0,
+        "mean_tilt_change_deg": 0.37052158534414137
+      }
+    }
+  }
+}

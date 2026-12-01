@@ -1,0 +1,7 @@
+{
+  "maze_file": "shared/mazes/demo.json",
+  "model_version": null,
+  "first_seed": 1000,
+  "runs": 100,
+  "min_reached_exit": 95
+}

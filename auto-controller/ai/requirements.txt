@@ -7,4 +7,6 @@ torch==2.15.0
 stable-baselines3==2.9.2
 gymnasium==1.4.0
 numpy==2.4.6
+# Windows: PyPI has no wheel for this pybullet version, so pip builds it from source. Install the Microsoft C++
+# Build Tools ("Desktop development with C++") first; see README.md.
 pybullet==3.2.7  # TrainEnv physics (IF-08)

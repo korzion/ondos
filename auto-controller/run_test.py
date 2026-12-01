@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from statistics import fmean, median
 
 MODULE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(MODULE_DIR.parent))         # repo root, for `import shared`
@@ -30,14 +31,148 @@ from shared.testing import TestSuite               # noqa: E402
 suite = TestSuite(__file__)
 
 
+def _load_params(t, integer_names: tuple[str, ...], other_names: tuple[str, ...]) -> dict | None:
+    """The named fields of params.json, the first group as whole numbers; None after a failed check."""
+    try:
+        params = t.load_json("params.json")
+        return {**{name: _whole_number(params, name) for name in integer_names},
+                **{name: params[name] for name in other_names}}
+    except (KeyError, TypeError, ValueError) as exc:  # a missing field, a wrong type, or JSON that cannot be read
+        t.check("params.json has the inputs of the test", False, f"{type(exc).__name__}: {exc}")
+        return None
+
+
+def _whole_number(params: dict, name: str) -> int:
+    """params[name]; TypeError when it is not an integer (int() would take 99.7 as 99 and true as 1)."""
+    value = params[name]
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{name} must be a whole number, got {value!r}")
+    return value
+
+
+def _load_scenarios(t, params: dict, count: int) -> list[tuple[MazeGrid, int]] | None:
+    """The `count` maze/seed scenarios of the fixture; None after a failed check."""
+    if count < 1:  # no runs have no median time
+        t.check("at least one scenario is played", False, f"{count} scenarios")
+        return None
+    if params["first_seed"] < 0:  # Gymnasium refuses a seed below 0
+        t.check("first_seed is 0 or more", False, f"first_seed {params['first_seed']}")
+        return None
+    try:
+        maze = _load_fixture_maze(t, params["maze_file"])
+    except ValidationError as exc:
+        t.check("maze file matches maze_file.schema.json", False, str(exc))
+        return None
+    # ASSUMPTION (#68): D-T1 says "fixed seeds" and D-T2 "same 20 maze/seed cases" without naming them. The seeds
+    # count up from first_seed, the same cases as the evaluation that the training script saves in the model's JSON.
+    # D-T2 names no maze either; the demo step 5 says "on the demo maze", and params.json points to it.
+    return [(maze, params["first_seed"] + number) for number in range(count)]
+
+
+def _load_saved_model(t, model_version: str | None):
+    """The AI Controller with the model loaded (None: the newest model); None after a failed check."""
+    # Imported here, so the other tests of this file run without torch and PyBullet.
+    from ai.ai_controller import AIController
+    from ai.model_metadata import ModelLoadError
+
+    controller = AIController()
+    try:
+        controller.load(model_version)
+    except ModelLoadError as exc:
+        t.check("a saved model is loaded", False, str(exc))
+        return None
+    return controller
+
+
+def _evaluate(t, config, controller, scenarios: list[tuple[MazeGrid, int]]) -> dict | None:
+    """The report of the controller's runs of the scenarios; None after a failed check."""
+    from ai.evaluator import Evaluator
+
+    try:
+        runs = Evaluator(config).run(controller, scenarios)
+    except ValueError as exc:  # TrainEnv refuses the maze (not valid, larger than the plate)
+        t.check(f"TrainEnv accepts maze {scenarios[0][0].maze_id}", False, str(exc))
+        return None
+    return _report(runs)
+
+
+def _report(runs: list[dict]) -> dict:
+    """The numbers of D-R1 and D-R2, computed here from the single runs and not taken from Evaluator.report:
+    the test computes its result itself."""
+    reached_exit = sum(1 for run in runs if run["reached_exit"])
+    return {"runs": len(runs), "reached_exit": reached_exit, "success_rate": reached_exit / len(runs),
+            "median_time_s": median(run["time_s"] for run in runs),
+            "mean_wall_hits": fmean(run["wall_hits"] for run in runs),
+            "mean_tilt_change_deg": fmean(run["tilt_change_deg"] for run in runs)}
+
+
+def _describe_scenarios(scenarios: list[tuple[MazeGrid, int]]) -> str:
+    return f"maze {scenarios[0][0].maze_id}, seeds {scenarios[0][1]}...{scenarios[-1][1]}"
+
+
+def _describe_report(report: dict) -> str:
+    return (f"success rate {report['success_rate']:.2f} ({report['reached_exit']}/{report['runs']}), "
+            f"median time {report['median_time_s']:.2f} s, mean wall hits {report['mean_wall_hits']:.1f}, "
+            f"mean tilt change {report['mean_tilt_change_deg']:.2f} deg")
+
+
 @suite.test("D-T1", "AI in training environment", requirement="D-R1")
 def d_t1(t):
-    t.not_implemented()
+    from ai.train_env_config import load_train_env_config
+
+    params = _load_params(t, ("first_seed", "runs", "min_reached_exit"), ("maze_file", "model_version"))
+    if params is None:
+        return
+    scenarios = _load_scenarios(t, params, params["runs"])
+    if scenarios is None:
+        return
+    controller = _load_saved_model(t, params["model_version"])
+    if controller is None:
+        return
+    config = load_train_env_config()
+    report = _evaluate(t, config, controller, scenarios)
+    if report is None:
+        return
+    min_reached_exit = params["min_reached_exit"]
+    t.check(f"at least {min_reached_exit} of {report['runs']} runs reach the exit within {config.time_limit_s:g} s",
+            report["reached_exit"] >= min_reached_exit,
+            f"{report['reached_exit']} reached, median time {report['median_time_s']:.2f} s, "
+            f"model {controller.model_version}, {_describe_scenarios(scenarios)}")
 
 
 @suite.test("D-T2", "AI vs PID", requirement="D-R2")
 def d_t2(t):
-    t.not_implemented()
+    from ai.train_env_config import load_train_env_config
+
+    params = _load_params(t, ("first_seed", "cases"), ("maze_file", "model_version", "pid_settings"))
+    if params is None:
+        return
+    scenarios = _load_scenarios(t, params, params["cases"])
+    if scenarios is None:
+        return
+    controller = _load_saved_model(t, params["model_version"])
+    if controller is None:
+        return
+    config = load_train_env_config()
+    try:
+        pid = PIDController(params["pid_settings"], config.max_tilt_deg)
+    except (TypeError, ValueError) as exc:  # a missing gain, or pid_settings or a gain that is not a number
+        t.check("PID settings are valid", False, str(exc))
+        return
+    ai_report = _evaluate(t, config, controller, scenarios)
+    if ai_report is None:
+        return
+    pid_report = _evaluate(t, config, pid, scenarios)
+    if pid_report is None:
+        return
+    print(f"  {_describe_scenarios(scenarios)}, the same cases for both")
+    print(f"  AI {controller.model_version}: {_describe_report(ai_report)}")
+    print(f"  PID: {_describe_report(pid_report)}")
+    t.check("AI success rate >= PID success rate", ai_report["success_rate"] >= pid_report["success_rate"],
+            f"AI {ai_report['success_rate']:.2f} ({ai_report['reached_exit']}/{ai_report['runs']}), "
+            f"PID {pid_report['success_rate']:.2f} ({pid_report['reached_exit']}/{pid_report['runs']})")
+    t.check("AI median time < PID median time", ai_report["median_time_s"] < pid_report["median_time_s"],
+            f"AI {ai_report['median_time_s']:.2f} s, PID {pid_report['median_time_s']:.2f} s")
 
 
 @suite.test("D-T3", "Decision time", requirement="D-R3")
@@ -608,7 +743,7 @@ D_T7_AXES = ("x", "y")  # D4: a positive tilt_x moves the ball to +x, a positive
 D_T7_SIDEWAYS_AXIS = {"x": "y", "y": "x"}  # the axis that gets no tilt
 
 
-def _load_d_t7_maze(t, name: str) -> MazeGrid:
+def _load_fixture_maze(t, name: str) -> MazeGrid:
     """The maze file: a name in the fixture folder, or a path from the repository root (e.g. shared/mazes/)."""
     for path in (t.fixture_dir / name, MODULE_DIR.parent / name):
         if path.exists():
@@ -662,7 +797,7 @@ def d_t7(t):
 
     params = t.load_json("params.json")
     try:
-        maze = _load_d_t7_maze(t, params["maze_file"])
+        maze = _load_fixture_maze(t, params["maze_file"])
     except ValidationError as exc:
         t.check("maze file matches maze_file.schema.json", False, str(exc))
         return
