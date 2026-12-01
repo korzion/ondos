@@ -19,17 +19,17 @@ The files here are a **synthetic example** (60 s, 50 Hz, 0.7 % loss, delays of 3
 
 ## Taking the real capture
 
-1. Put the glove and the receiver 1 m apart. Flash the glove with `esp32-c3-bt1`, the receiver with its normal firmware (`glove-controller/receiver`). `pip install pyserial` once.
-2. Reset the glove (RST button) **first**. The seq of the glove starts at 0 after a reset, so a log that holds packets from before the reset mixes two runs: the old arrivals count as received and the loss looks smaller.
-3. Start the receiver log, then, within 5 s, the glove log (the capture port is opened with DTR and RTS off, so it does not reset the glove). The glove log ends first, the receiver log after it:
+1. Put the glove and the receiver 1 m apart. Flash the glove with `esp32-c3-bt1`, the receiver with its normal firmware (`glove-controller/receiver`). `pip install pyserial` once. Keep both ports free (no monitor open).
+2. From `glove-controller/`:
 
 ```
-python tools/capture_serial.py RECEIVER_PORT fixtures/B-T1/receiver.log --seconds 75
-python tools/capture_serial.py GLOVE_PORT fixtures/B-T1/glove.log --seconds 65
+python tools/bench_session.py B-T1 --glove GLOVE_PORT --receiver RECEIVER_PORT
+python run_test.py B-T1
 ```
 
-   Do not press RST while the logs run. If a seq arrives twice in `receiver.log` the test fails (`no seq arrives twice`): take the capture again.
-4. `python run_test.py B-T1`.
+The script reads both ports for 65 s and then writes `glove.log` and `receiver.log` (the lines of each board, as printed) next to `capture.log` (both together, with the time of the PC). Both ports are opened with DTR and RTS off, so the glove is not reset.
+
+Both ports must be read **the whole time**, from one script. The B-T1 build of the glove prints a line for every packet; when nobody reads its port it waits on `Serial` and sends a packet only every 4–6 s (bench 2026-12-01, with two separate `capture_serial.py` runs: 45.5 Hz over the receiver log, 50.00 Hz over the seqs of the glove log). Do not press RST while the script runs: a seq that arrives twice fails the test (`no seq arrives twice`).
 
 ## What the instructor can edit
 

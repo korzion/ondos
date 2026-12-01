@@ -1,10 +1,15 @@
 """Runs a bench test with the glove and the receiver board on USB and writes capture.log (see session_log.py).
 
+    python bench_session.py B-T1 --glove GLOVE_PORT --receiver RECEIVER_PORT [--out FILE]
     python bench_session.py B-T2 --glove GLOVE_PORT --receiver RECEIVER_PORT [--out FILE] [--cases FILE]
     python bench_session.py B-T3 --glove GLOVE_PORT --receiver RECEIVER_PORT [--out FILE]
     python bench_session.py B-T4 --glove GLOVE_PORT --receiver RECEIVER_PORT [--out FILE]
 
-Then: python run_test.py B-T2 (or B-T3) from glove-controller/. Needs pyserial: pip install pyserial
+Then: python run_test.py B-T1 (or B-T2, B-T3, B-T4) from glove-controller/. Needs pyserial: pip install pyserial
+
+B-T1 reads both ports for 65 s and then writes the glove lines to glove.log and the receiver lines to receiver.log, next
+to capture.log. Both ports are read the whole time: the B-T1 build of the glove prints a line for every packet and,
+when nobody reads its port, it waits on Serial and sends only every few seconds (bench 2026-12-01).
 
 B-T2 sends the receiver `vibration on|off` and `haptic,<id>,<pct>,<ms>` for every row of
 fixtures/B-T2/haptic_cases.csv. B-T3 sends `gameinfo on`, waits, `gameinfo off`, waits. B-T4 asks you to hold the glove
@@ -25,7 +30,7 @@ from typing import Callable
 from bt2_analysis import CASE_MARKER, HapticCase, parse_cases
 from serial_port import DEFAULT_BAUD_RATE, open_port
 from line_joiner import LineJoiner
-from session_log import SOURCE_GLOVE, SOURCE_PC, SOURCE_RECEIVER, LogEntry, format_entry
+from session_log import SOURCE_GLOVE, SOURCE_PC, SOURCE_RECEIVER, LogEntry, format_entry, split_by_source
 
 MODULE_DIR = Path(__file__).resolve().parents[1]
 
@@ -40,6 +45,9 @@ CASE_TAIL_S = 0.5
 # this long after `gameinfo off` (1 s limit + time to see GloveData go on).
 CONNECTED_SETTLE_S = 3.0
 AFTER_OFF_S = 3.0
+# B-T1: 60 s of the test (B-T1 needs at least 58 s) plus a margin for the start and the end.
+B_T1_CAPTURE_S = 65.0
+B_T1_LOG_NAMES = {SOURCE_GLOVE: "glove.log", SOURCE_RECEIVER: "receiver.log"}
 
 
 class Bench:
@@ -56,6 +64,26 @@ class Bench:
 
     def wait(self, seconds: float) -> None:
         raise NotImplementedError
+
+
+def run_b_t1(bench: Bench) -> None:
+    """Both ports are read for B_T1_CAPTURE_S; the glove sends GloveData by itself, nothing is sent to the receiver."""
+    bench.ask("Put the glove and the receiver 1 m apart (glove flashed with esp32-c3-bt1). Do not press RST while the "
+              f"capture runs. Press Enter to start the {B_T1_CAPTURE_S:.0f} s capture.")
+    bench.note("b_t1_start")
+    bench.wait(B_T1_CAPTURE_S)
+    bench.note("b_t1_end")
+
+
+def write_b_t1_logs(capture_file: Path) -> dict[str, Path]:
+    """Writes glove.log and receiver.log (what run_test.py B-T1 reads) next to capture_file; returns their paths."""
+    texts = split_by_source(capture_file.read_text(encoding="utf-8"))
+    paths = {}
+    for source, name in B_T1_LOG_NAMES.items():
+        path = capture_file.parent / name
+        path.write_text("".join(text + "\n" for text in texts[source]), encoding="utf-8")
+        paths[source] = path
+    return paths
 
 
 def run_b_t2(bench: Bench, cases: list[HapticCase]) -> None:
@@ -182,7 +210,7 @@ class SerialBench(Bench):
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run a bench test with the glove and the receiver and log it.")
-    parser.add_argument("test_id", choices=("B-T2", "B-T3", "B-T4"))
+    parser.add_argument("test_id", choices=("B-T1", "B-T2", "B-T3", "B-T4"))
     parser.add_argument("--glove", required=True, help="serial port of the glove, e.g. /dev/cu.usbmodem1101 or COM5")
     parser.add_argument("--receiver", required=True, help="serial port of the receiver board")
     parser.add_argument("--out", type=Path, help="default: fixtures/<TEST-ID>/capture.log")
@@ -198,7 +226,9 @@ def main(argv: list[str] | None = None) -> int:
     bench = SerialBench(glove, receiver, out_file)
     bench.start()
     try:
-        if cases is not None:
+        if args.test_id == "B-T1":
+            run_b_t1(bench)
+        elif cases is not None:
             run_b_t2(bench, cases)
         elif args.test_id == "B-T3":
             run_b_t3(bench)
@@ -213,6 +243,9 @@ def main(argv: list[str] | None = None) -> int:
         receiver.close()
     print(f"{bench.line_counts[SOURCE_GLOVE]} glove lines and {bench.line_counts[SOURCE_RECEIVER]} receiver lines "
           f"written to {out_file}")
+    if args.test_id == "B-T1":
+        for path in write_b_t1_logs(out_file).values():
+            print(f"written: {path}")
     return 0 if bench.line_counts[SOURCE_GLOVE] and bench.line_counts[SOURCE_RECEIVER] else 1
 
 

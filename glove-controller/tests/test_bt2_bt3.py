@@ -14,7 +14,7 @@ import bench_session  # noqa: E402
 import bt2_analysis  # noqa: E402
 import bt3_analysis  # noqa: E402
 from bt2_analysis import CLOCK_MODULO_US, HapticCase  # noqa: E402
-from session_log import LogEntry, format_entry, parse_log  # noqa: E402
+from session_log import LogEntry, format_entry, parse_log, split_by_source  # noqa: E402
 
 CASES_CSV = ("pattern_id,intensity_pct,duration_ms,vibration_enabled\n"
              "1,100,0,1\n3,60,300,1\n2,100,0,0\n9,100,0,1\n4,0,0,1\n")
@@ -434,3 +434,39 @@ def test_b_t3_gap_limit_is_300_ms(tmp_path, removed_s, passes):
     """Removing the lines of 4.005 s + removed_s leaves a gap of about removed_s + 0.01 s."""
     write_b_t3(tmp_path, disconnect_log(rx_gap=(4.005, 4.005 + removed_s)))
     assert (run_test("B-T3", tmp_path)[0] == 0) is passes
+
+
+def test_the_glove_and_receiver_texts_are_split_in_the_order_of_the_file():
+    text = "\n".join([
+        format_entry(LogEntry(0.0, "pc", "b_t1_start")),
+        format_entry(LogEntry(0.02, "receiver", "rx,2,100,0.00,0.00,1")),
+        format_entry(LogEntry(0.01, "glove", "tx,1,50")),  # written later than a newer line: the file order is kept
+        format_entry(LogEntry(0.03, "glove", "tx,2,70")),
+        "0.04\tglove",  # cut off
+        "0.045\tusb\tnoise",  # not a source of the log
+        format_entry(LogEntry(0.05, "receiver", "rx,1,300,0.00,0.00,1")),
+    ])
+    texts = split_by_source(text)
+    assert texts == {"glove": ["tx,1,50", "tx,2,70"], "receiver": ["rx,2,100,0.00,0.00,1", "rx,1,300,0.00,0.00,1"]}
+
+
+def test_b_t1_asks_then_only_waits_for_the_capture():
+    bench = FakeBench()
+    bench.ask = lambda message: bench.calls.append(("ask", message))
+    bench_session.run_b_t1(bench)
+    assert [kind for kind, _ in bench.calls] == ["ask", "note", "wait", "note"]
+    assert ("wait", bench_session.B_T1_CAPTURE_S) in bench.calls
+    assert bench_session.B_T1_CAPTURE_S >= 58 + 5  # the test needs 58 s; the rest is for the start and the end
+
+
+def test_the_b_t1_session_writes_the_two_logs_that_run_test_reads(tmp_path):
+    capture = tmp_path / "capture.log"
+    glove_text, receiver_text = "tx,1,1000\ntx,2,21000\necho,1,4000\n", "rx,1,500,0.00,0.00,1\nrx,2,20500,0.00,0.00,1\n"
+    entries = [LogEntry(0.0, "pc", "b_t1_start")]
+    entries += [LogEntry(0.1 + i / 100, "glove", line) for i, line in enumerate(glove_text.splitlines())]
+    entries += [LogEntry(0.2 + i / 100, "receiver", line) for i, line in enumerate(receiver_text.splitlines())]
+    capture.write_text("".join(format_entry(e) + "\n" for e in entries), encoding="utf-8")
+    paths = bench_session.write_b_t1_logs(capture)
+    assert paths["glove"].read_text(encoding="utf-8") == glove_text
+    assert paths["receiver"].read_text(encoding="utf-8") == receiver_text
+    assert {p.name for p in paths.values()} == {"glove.log", "receiver.log"}
