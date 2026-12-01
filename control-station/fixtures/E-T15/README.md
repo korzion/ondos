@@ -51,7 +51,7 @@ described here. Every line must stay valid for its schema. The replay tool check
 | 1 | – | header | The recorded game: `game_id` `20261204-120000`, `maze_id` `demo`, `mode` `simple`. | `game_id` (format `YYYYMMDD-HHMMSS`) must not be today's live game. `mode`: `glove`, `ai` or `simple`. |
 | 2–4 | 0.0 | vision/maze, plan/distance_map, vision/edit_state | Maze A (`demo`), its distance map, playfield `clear`. | `maze_id` of all three together. `state`: `clear`, `hand_present`, `occluded`, `rescanning`. |
 | 5 | 0.1 | game/state | The recorded state `playing`. The replay tool never plays game/state. | Any valid state; it has no effect, which is what is tested. |
-| 6–7 | 0.2 | vision/ball, plan/route | A ball sample and its route, ball in cell (1,0), 2 cells from the exit. | Position, `ball_cell`, `distance_to_exit_cells`. A leak shows as a changed `cell` in game/state, so keep `ball_cell` different from the live (0,0). |
+| 6–7 | 0.2 | vision/ball, plan/route | A ball sample at (−20, 20), the centre of cell (1,0), and its route, 2 cells from the exit. | Position, `ball_cell`, `distance_to_exit_cells`, `target_points_mm`. A leak shows as a changed `cell` in game/state, so keep `ball_cell` different from the live (0,0). |
 | 8 | 0.2 | control/target_tilt | Simple-mode command 7.5° / −7.5° for maze `demo`. | Angles. `maze_id` = the live maze makes the bridge's gate pass it if it were taken. |
 | 9 | 0.2 | ai/target_tilt | AI command −7.5° / 7.5° for maze `demo`. | As line 8. |
 | 10 | 0.2 | platform/state | Platform sample, `mode` `simple`, no E-stop. | `fault`: `none` or a fault name. `is_e_stop`: `true` would put GameManager in e_stop if taken. |
@@ -65,7 +65,9 @@ described here. Every line must stay valid for its schema. The replay tool check
 | 22 | 1.3 | platform/state | Platform reports E-stop (`is_e_stop` `true`). | `false` makes this line a plain sample. |
 | 23 | 1.4 | game/warning | `away_from_exit` warning. | As line 12. |
 
-Lines can be added or removed; the expected counts follow the file.
+Lines can be added or removed; the expected counts follow the file. The test does not check that a ball, its
+route and the distance map agree, but keep them consistent. The values here are what the shared route planner
+(`shared/mazes`, `build_distance_map` and `plan_route`) gives for each maze and ball position.
 
 ### `params.json`
 
