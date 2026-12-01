@@ -13,6 +13,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root, for `import shared`
 
 from shared.testing import TestSuite  # noqa: E402
+from vision.tests.input_fields import (InputError, number, number_range, numbers, whole_number,  # noqa: E402
+                                       whole_numbers)
 
 suite = TestSuite(__file__)
 
@@ -27,8 +29,8 @@ def c_t2(t):
     t.not_implemented()
 
 
-# ------------------------------------------------------------ helpers of the clip tests (C-T3, C-T5)
-CLIP_PLAYBACK_START_S = 0.0
+# ------------------------------------------------------------ inputs of the clip tests (C-T3, C-T5)
+INPUTS_CHECK = "inputs: params.json and the files it names can be used"
 
 
 def _input_path(t, name: str) -> Path:
@@ -37,45 +39,49 @@ def _input_path(t, name: str) -> Path:
     return path if path.exists() else Path(__file__).resolve().parents[1] / name
 
 
-class _RecordingBus:
-    """Stands in for the shared Bus of VisionNode: keeps what it publishes (with the seq of the envelope, which
-    VisionNode reads back), delivers nothing."""
+def _vision_config(t, name: str | None):
+    """The Vision configuration of the input: vision/config/vision_config.json for null."""
+    from vision.vision_config import load_vision_config
 
-    def __init__(self) -> None:
-        self.published: list[tuple[str, dict | bytes]] = []
-        self._next_seq: dict[str, int] = {}
-
-    def subscribe(self, pattern: str, callback) -> None:
-        pass
-
-    def connect(self) -> None:
-        pass
-
-    def close(self) -> None:
-        pass
-
-    def publish(self, topic: str, fields: dict | bytes) -> dict | bytes:
-        seq = self._next_seq.get(topic, 0)
-        self._next_seq[topic] = seq + 1
-        msg = {**fields, "seq": seq} if isinstance(fields, dict) else fields
-        self.published.append((topic, msg))
-        return msg
-
-    def messages(self, topic: str) -> list[dict]:
-        return [fields for published_topic, fields in self.published if published_topic == topic]
+    if name is None:
+        return load_vision_config()
+    if not isinstance(name, str):
+        raise InputError(f"vision_config must be a file name or null, got {name!r}")
+    return load_vision_config(_input_path(t, name))
 
 
-def _write_clip(clip_dir: Path, frames: list, fps_hz: float, arrival_times_s: list[float] | None = None) -> None:
-    """A clip folder in the format of `python -m vision --record` (video.avi, arrival_times.csv). Without arrival
-    times the frames come exactly every 1 / fps_hz."""
-    from vision.clip_writer import ClipWriter
+def _vision_variables(changes: dict):
+    """Vision's control variables with the changes of the input. Every change must be taken as given: VisionVariables
+    ignores an unknown name and clamps a value, so a typo or a value out of range would go unseen."""
+    from vision.vision_variables import VisionVariables
 
-    if arrival_times_s is None:
-        arrival_times_s = [CLIP_PLAYBACK_START_S + index / fps_hz for index in range(len(frames))]
-    writer = ClipWriter(clip_dir, fps_hz)
-    for frame, t_arrival_s in zip(frames, arrival_times_s):
-        writer.write(frame, t_arrival_s)
-    writer.close()
+    if not isinstance(changes, dict):
+        raise InputError(f"variables must be an object of Vision variables, got {changes!r}")
+    variables = VisionVariables.load()
+    variables.apply(changes)
+    for name, requested in changes.items():
+        try:
+            used = variables.get(name)
+        except KeyError:
+            raise InputError(f"variables: {name!r} is not a Vision variable") from None
+        if used != requested:
+            raise InputError(f"variables: {name} = {requested!r} is not taken, Vision uses {used!r}")
+    return variables
+
+
+def _checked_inputs(t, read, summary):
+    """read(); one passed check with summary(inputs), or one failed check (and None) for an input that cannot be
+    used: broken JSON, a missing field, a wrong type, a file that cannot be read."""
+    from shared.interfaces import ValidationError
+
+    try:
+        inputs = read()
+    except (InputError, KeyError, TypeError, ValueError, IndexError, OSError, ValidationError) as exc:
+        problem = f"missing field {exc}" if isinstance(exc, KeyError) else f"{type(exc).__name__}: {exc}"
+        t.check(INPUTS_CHECK, False, problem)
+        return None
+    t.check(INPUTS_CHECK, True, summary(inputs))
+    return inputs
 
 
 # ------------------------------------------------------------ C-T3
@@ -83,11 +89,16 @@ C_T3_READ_MAZE = {"cmd": "read_maze", "mode": None, "file": None, "speed": None}
 C_T3_SCAN_CLIP_PREFIX = "scan-"
 C_T3_EXIT_HIDDEN_CLIP = "exit-hidden"
 C_T3_UNSTABLE_CLIP = "unstable"
+C_T3_DIFFERS_CLIP = "differs"
 C_T3_REASON_EXIT_HIDDEN = "exit_hidden"  # IF-04 edit_state reasons
 C_T3_REASON_SCAN_DIFFERS = "scan_differs"
 C_T3_SOURCE_FILE_CHECKED = "file_checked"  # IF-04 vision/maze source: a maze file confirmed by the scan
-C_T3_CHANGED_WALL_CELL = (3, 3)  # the unstable clip moves the E wall of this inner cell in every second frame
+C_T3_SOURCE_SCAN = "scan"  # IF-04 vision/maze source: a scan that is no maze file
+C_T3_CHANGED_WALL_CELL = (3, 3)  # the unstable and differs clips move the E wall of this inner cell
 C_T3_NOISE_SEEDS = 2**31  # each synthetic clip draws the seed of its camera noise from this range
+C_T3_FRAMES_PER_SCAN = 2  # IF-04: two scans in a row must agree, one per frame
+# D4 wall flags, written out here so that the test's validity rule does not come from the code it checks.
+C_T3_WALL_N, C_T3_WALL_E, C_T3_WALL_S, C_T3_WALL_W = 1, 2, 4, 8
 
 
 class _CT3ReadMazeGrabber:
@@ -127,6 +138,9 @@ class _CT3OutcomeRecorder:
     def start(self) -> None:
         self._scan_path.start()
 
+    def cancel(self) -> None:
+        self._scan_path.cancel()
+
     def feed(self, frame):
         outcome = self._scan_path.feed(frame)
         if outcome is not None:
@@ -137,22 +151,25 @@ class _CT3OutcomeRecorder:
 def _c_t3_scan_clip(clip_dir: Path, setup: dict) -> tuple[list[dict], list]:
     """Play one clip through Vision as `python -m vision --clip` does, with read_maze after the first frames.
     Returns the vision/maze messages and the scan outcomes."""
+    from shared import topics as T
     from vision.board_calibrator import BoardCalibrator
     from vision.frame_grabber import FrameGrabber
     from vision.maze_reader import MazeReader
     from vision.maze_scan_path import MazeScanPath
+    from vision.tests.clip_helpers import RecordingBus
     from vision.vision_node import VisionNode
 
     config, variables = setup["config"], setup["variables"]
     calibrator = BoardCalibrator(config)
     scan_path = _CT3OutcomeRecorder(MazeScanPath(MazeReader(config.maze_grid, variables, calibrator),
-                                                   setup["maze_files_dir"]))
+                                                   is_plate_level=lambda: calibrator.is_plate_level,
+                                                   maze_files_dir=setup["maze_files_dir"]))
     grabber = _CT3ReadMazeGrabber(FrameGrabber(config.frame_width_px, config.frame_height_px,
                                                  config.camera_fps_hz), setup["read_maze_after_frames"])
-    bus = _RecordingBus()
+    bus = RecordingBus()
     grabber.node = VisionNode(variables, grabber, bus, calibrator, clip_dir=clip_dir, maze_scan_path=scan_path)
     grabber.node.run()
-    return bus.messages("vision/maze"), scan_path.outcomes
+    return bus.messages(T.VISION_MAZE), scan_path.outcomes
 
 
 def _c_t3_cell(cell) -> dict | None:
@@ -170,19 +187,18 @@ def _c_t3_is_fully_correct(fields: dict, maze) -> bool:
 def _c_t3_layout_problems(fields: dict) -> list[str]:
     """What makes a published maze invalid, by the test's own rule (D4): the outer borders are closed and every
     inner wall is on both of its cells."""
-    from shared.mazes.maze_grid import WALL_E, WALL_N, WALL_S, WALL_W
-
     walls, rows, cols = fields["walls"], fields["rows"], fields["cols"]
     problems = []
     for row in range(rows):
         for col in range(cols):
             flags = walls[row][col]
-            border = ((row == 0, WALL_S), (row == rows - 1, WALL_N), (col == 0, WALL_W), (col == cols - 1, WALL_E))
+            border = ((row == 0, C_T3_WALL_S), (row == rows - 1, C_T3_WALL_N), (col == 0, C_T3_WALL_W),
+                      (col == cols - 1, C_T3_WALL_E))
             if any(is_on_border and not flags & side for is_on_border, side in border):
                 problems.append(f"open border at {row},{col}")
-            if col + 1 < cols and bool(flags & WALL_E) != bool(walls[row][col + 1] & WALL_W):
+            if col + 1 < cols and bool(flags & C_T3_WALL_E) != bool(walls[row][col + 1] & C_T3_WALL_W):
                 problems.append(f"E/W walls disagree at {row},{col}")
-            if row + 1 < rows and bool(flags & WALL_N) != bool(walls[row + 1][col] & WALL_S):
+            if row + 1 < rows and bool(flags & C_T3_WALL_N) != bool(walls[row + 1][col] & C_T3_WALL_S):
                 problems.append(f"N/S walls disagree at {row},{col}")
     return problems
 
@@ -225,12 +241,23 @@ def _check_c_t3_maze(t, maze, clips_dir: Path, setup: dict, published_all: list[
 
 def _check_c_t3_not_published(t, name: str, clip_dir: Path, setup: dict, reason: str) -> None:
     """A scan that must not be published: nothing on vision/maze, and the reason of IF-04."""
-    if not clip_dir.exists():
-        print(f"  no {clip_dir.name}/ clip in the input: \"{name}\" is not checked")
+    if not clip_dir.is_dir():
+        t.check(f"{name}: {reason}, nothing published", False, f"no {clip_dir.name}/ clip in the input")
         return
     published, outcomes = _c_t3_scan_clip(clip_dir, setup)
     reasons = [outcome.reason for outcome in outcomes]
     t.check(f"{name}: {reason}, nothing published", not published and reasons == [reason],
+            _c_t3_outcome_text(published, outcomes))
+
+
+def _check_c_t3_differs(t, clip_dir: Path, setup: dict, mazes: list, published_all: list[dict]) -> None:
+    """C-R3: a scan that differs from every maze file is published, marked as a scan with an id of its own."""
+    published, outcomes = _c_t3_scan_clip(clip_dir, setup)
+    published_all.extend(published)
+    file_ids = {maze.maze_id for maze in mazes}
+    is_marked = (len(published) == 1 and published[0]["source"] == C_T3_SOURCE_SCAN
+                 and published[0]["maze_id"] not in file_ids)
+    t.check("a scan that is no maze file: published as a scan with an id of its own", is_marked,
             _c_t3_outcome_text(published, outcomes))
 
 
@@ -283,56 +310,102 @@ def _c_t3_with_moved_wall(maze):
     """The maze with the E wall of C_T3_CHANGED_WALL_CELL (and so the W wall of its neighbour) toggled."""
     import dataclasses
 
-    from shared.mazes.maze_grid import WALL_E, WALL_W
-
     row, col = C_T3_CHANGED_WALL_CELL
     walls = [list(cells) for cells in maze.walls]
-    walls[row][col] ^= WALL_E
-    walls[row][col + 1] ^= WALL_W
+    walls[row][col] ^= C_T3_WALL_E
+    walls[row][col + 1] ^= C_T3_WALL_W
     return dataclasses.replace(maze, walls=tuple(tuple(cells) for cells in walls))
 
 
-def _c_t3_write_synthetic_clips(mazes: list, config, params: dict, clips_dir: Path) -> None:
-    """The clips of the input folder layout, from the maze files: <maze_id>/scan-NN for every maze, exit-hidden
-    (the ball on the exit marker of the first maze) and unstable (a wall that moves between two frames)."""
+def _c_t3_write_synthetic_clips(inputs: dict, clips_dir: Path) -> None:
+    """The clips of the input folder layout, from the maze files: <maze_id>/scan-NN for every maze; with the first
+    maze: exit-hidden (the ball on the exit marker), unstable (a wall that moves between two frames) and differs
+    (that wall moved in every frame, a layout that is in no maze file)."""
     import random
 
     from vision.tests.camera_frames import CameraPose, Lighting
+    from vision.tests.clip_helpers import write_clip
 
-    synthetic = params["synthetic"]
+    mazes, config, synthetic = inputs["mazes"], inputs["config"], inputs["synthetic"]
     rng = random.Random(synthetic["seed"])
     frame_count, fps_hz = synthetic["frames_per_clip"], synthetic["fps_hz"]
     for maze in mazes:
-        for number in range(1, params["scans_per_maze"] + 1):
+        for number in range(1, inputs["scans_per_maze"] + 1):
             pose, light = _c_t3_pose_and_light(rng, synthetic)
-            _write_clip(clips_dir / maze.maze_id / f"{C_T3_SCAN_CLIP_PREFIX}{number:02d}",
-                        _c_t3_frames([maze] * frame_count, config, pose, light), fps_hz)
-    first = mazes[0]
-    _write_clip(clips_dir / C_T3_EXIT_HIDDEN_CLIP,
-                _c_t3_frames([first] * frame_count, config, CameraPose(), Lighting(),
-                             (first.exit_x_mm, first.exit_y_mm)), fps_hz)
-    alternating = [first if index % 2 == 0 else _c_t3_with_moved_wall(first) for index in range(frame_count)]
-    _write_clip(clips_dir / C_T3_UNSTABLE_CLIP, _c_t3_frames(alternating, config, CameraPose(), Lighting()),
-                fps_hz)
+            write_clip(clips_dir / maze.maze_id / f"{C_T3_SCAN_CLIP_PREFIX}{number:02d}",
+                       _c_t3_frames([maze] * frame_count, config, pose, light), fps_hz)
+    first, moved = mazes[0], _c_t3_with_moved_wall(mazes[0])
+    write_clip(clips_dir / C_T3_EXIT_HIDDEN_CLIP,
+               _c_t3_frames([first] * frame_count, config, CameraPose(), Lighting(),
+                            (first.exit_x_mm, first.exit_y_mm)), fps_hz)
+    alternating = [first if index % 2 == 0 else moved for index in range(frame_count)]
+    write_clip(clips_dir / C_T3_UNSTABLE_CLIP, _c_t3_frames(alternating, config, CameraPose(), Lighting()), fps_hz)
+    write_clip(clips_dir / C_T3_DIFFERS_CLIP, _c_t3_frames([moved] * frame_count, config, CameraPose(), Lighting()),
+               fps_hz)
 
 
-def _c_t3_setup(t, params: dict, mazes: list, work_dir: Path) -> dict:
-    """What every scan of the run shares: the Vision configuration and variables, and a folder with the maze
-    files of the input, which the scan is matched with (as shared/mazes/ in a game)."""
-    from vision.vision_config import load_vision_config
-    from vision.vision_variables import VisionVariables
+def _c_t3_maze_files(t, names) -> list:
+    """The test mazes: at least one, each valid, each with its own maze_id."""
+    from shared.mazes import MazeGrid
 
-    config = (load_vision_config() if params["vision_config"] is None
-              else load_vision_config(_input_path(t, params["vision_config"])))
-    variables = VisionVariables.load()
-    variables.apply(params["variables"])
+    if not isinstance(names, list) or not names or not all(isinstance(name, str) for name in names):
+        raise InputError(f"maze_files must be a list of at least one maze file name, got {names!r}")
+    mazes = [MazeGrid.load(str(_input_path(t, name))) for name in names]
+    invalid = [name for name, maze in zip(names, mazes) if not maze.validate()]
+    if invalid:
+        raise InputError(f"maze files that are not valid: {invalid}")
+    if len({maze.maze_id for maze in mazes}) != len(mazes):
+        raise InputError("two maze files have the same maze_id")
+    return mazes
+
+
+def _c_t3_check_synthetic(synthetic: dict, read_maze_after_frames: int) -> None:
+    """The fields of `synthetic`: every clip must reach the two frames of the scan after read_maze."""
+    whole_number(synthetic, "frames_per_clip", read_maze_after_frames + C_T3_FRAMES_PER_SCAN)
+    number(synthetic, "fps_hz", minimum=1.0)
+    whole_number(synthetic, "seed", 0)
+    for name in ("gain", "offset", "noise_sigma", "blur_sigma_px"):
+        number_range(synthetic, name)
+    for name in ("shift_px", "rotation_deg", "perspective_per_mm"):
+        number(synthetic, name, minimum=0.0)
+
+
+def _c_t3_read_inputs(t) -> dict:
+    params = t.load_json("params.json")
+    scans_per_maze = whole_number(params, "scans_per_maze", 1)
+    min_correct_scans = whole_number(params, "min_correct_scans", 1)
+    if min_correct_scans > scans_per_maze:
+        raise InputError(f"min_correct_scans {min_correct_scans} is more than scans_per_maze {scans_per_maze}")
+    read_maze_after_frames = whole_number(params, "read_maze_after_frames", 0)
+    synthetic = params["synthetic"]
+    if synthetic is not None:
+        _c_t3_check_synthetic(synthetic, read_maze_after_frames)
+    return {"mazes": _c_t3_maze_files(t, params["maze_files"]), "config": _vision_config(t, params["vision_config"]),
+            "variables": _vision_variables(params["variables"]), "synthetic": synthetic,
+            "scans_per_maze": scans_per_maze, "min_correct_scans": min_correct_scans,
+            "read_maze_after_frames": read_maze_after_frames}
+
+
+def _c_t3_summary(inputs: dict) -> str:
+    return (f"{', '.join(maze.maze_id for maze in inputs['mazes'])}; {inputs['min_correct_scans']} of "
+            f"{inputs['scans_per_maze']} scans")
+
+
+def _c_t3_maze_files_dir(mazes: list, work_dir: Path) -> Path:
+    """A folder with the maze files of the input, which a scan is matched with (as shared/mazes/ in a game)."""
     maze_files_dir = work_dir / "maze_files"
     maze_files_dir.mkdir()
     for maze in mazes:
         maze.save(str(maze_files_dir / f"{maze.maze_id}.json"))
-    return {"config": config, "variables": variables, "maze_files_dir": maze_files_dir,
-            "read_maze_after_frames": params["read_maze_after_frames"], "scans_per_maze": params["scans_per_maze"],
-            "min_correct_scans": params["min_correct_scans"]}
+    return maze_files_dir
+
+
+def _c_t3_has_optional_clip(clip_dir: Path) -> bool:
+    """unstable/ and differs/ may be left out of recorded inputs (the pass criterion of C-T3 does not name them)."""
+    if clip_dir.is_dir():
+        return True
+    print(f"  no {clip_dir.name}/ clip in the input (optional): not checked")
+    return False
 
 
 @suite.test("C-T3", "Maze scan", requirement="C-R3")
@@ -340,29 +413,31 @@ def c_t3(t):
     import logging
     import tempfile
 
-    from shared.mazes import MazeGrid
-
-    params = t.load_json("params.json")
-    mazes = [MazeGrid.load(str(_input_path(t, name))) for name in params["maze_files"]]
-    t.check("fixture: valid maze files with their own maze_id", all(maze.validate() for maze in mazes)
-            and len({maze.maze_id for maze in mazes}) == len(mazes), ", ".join(maze.maze_id for maze in mazes))
+    inputs = _checked_inputs(t, lambda: _c_t3_read_inputs(t), _c_t3_summary)
+    if inputs is None:
+        return
+    mazes = inputs["mazes"]
     # VisionNode logs every failed scan as a warning; the checks below report them.
     logging.getLogger("vision").setLevel(logging.ERROR)
     with tempfile.TemporaryDirectory() as work:
-        setup = _c_t3_setup(t, params, mazes, Path(work))
+        setup = {**inputs, "maze_files_dir": _c_t3_maze_files_dir(mazes, Path(work))}
         clips_dir = t.fixture_dir
-        if params["synthetic"] is not None:
+        if inputs["synthetic"] is not None:
             clips_dir = Path(work) / "clips"
-            _c_t3_write_synthetic_clips(mazes, setup["config"], params, clips_dir)
-            print(f"  synthetic clips of the maze files (seed {params['synthetic']['seed']})")
+            _c_t3_write_synthetic_clips(inputs, clips_dir)
+            print(f"  synthetic clips of the maze files (seed {inputs['synthetic']['seed']})")
         published = []
         for maze in mazes:
             _check_c_t3_maze(t, maze, clips_dir / maze.maze_id, setup, published)
-        _check_c_t3_published_mazes(t, published, mazes)
         _check_c_t3_not_published(t, "ball on the exit marker", clips_dir / C_T3_EXIT_HIDDEN_CLIP, setup,
                                   C_T3_REASON_EXIT_HIDDEN)
-        _check_c_t3_not_published(t, "a wall moves between the two frames of a scan",
-                                  clips_dir / C_T3_UNSTABLE_CLIP, setup, C_T3_REASON_SCAN_DIFFERS)
+        unstable_clip, differs_clip = clips_dir / C_T3_UNSTABLE_CLIP, clips_dir / C_T3_DIFFERS_CLIP
+        if _c_t3_has_optional_clip(unstable_clip):
+            _check_c_t3_not_published(t, "a wall moves between the two frames of a scan", unstable_clip, setup,
+                                      C_T3_REASON_SCAN_DIFFERS)
+        if _c_t3_has_optional_clip(differs_clip):
+            _check_c_t3_differs(t, differs_clip, setup, mazes, published)
+        _check_c_t3_published_mazes(t, published, mazes)
 
 
 # ------------------------------------------------------------ C-T4
@@ -473,6 +548,8 @@ C_T5_ARM_LENGTH_MM = 250.0  # past the plate edge
 C_T5_START_GAP_MM = 5.0  # gap between the fingertips and the ball before the hand slides in
 C_T5_OUTLINE_POINTS = 32  # a round outline (palm, ball) is drawn as a polygon, so it is projected like the plate
 C_T5_FULL_TURN_RAD = 2 * math.pi
+C_T5_COLOUR_CHANNELS = 3  # hand_bgr: blue, green, red
+C_T5_MAX_LEVEL = 255
 
 
 def _c_t5_outline_mm(centre_mm, half_x_mm: float, half_y_mm: float):
@@ -553,6 +630,8 @@ def _c_t5_hand_offset_mm(clip: dict, frame: int) -> float | None:
 
 def _c_t5_arrival_times_s(clip: dict, synthetic: dict, rng) -> list[float]:
     """Frame arrival times every 1 / fps_hz, each moved by up to jitter_ms (and never before the previous one)."""
+    from vision.tests.clip_helpers import CLIP_PLAYBACK_START_S
+
     period_s = 1.0 / clip["fps_hz"]
     jitter_s = synthetic["jitter_ms"] / C_T5_MS_PER_S
     times_s = [CLIP_PLAYBACK_START_S]
@@ -568,6 +647,7 @@ def _c_t5_write_synthetic_clip(clip: dict, maze, config, synthetic: dict, clip_d
     import random
 
     from vision.tests.camera_frames import CameraPose, Lighting, apply_lighting, board_to_pixel_matrix, camera_frame
+    from vision.tests.clip_helpers import write_clip
 
     rng = random.Random(synthetic["seed"])
     times_s = _c_t5_arrival_times_s(clip, synthetic, rng)
@@ -587,21 +667,23 @@ def _c_t5_write_synthetic_clip(clip: dict, maze, config, synthetic: dict, clip_d
         light = Lighting(gain=synthetic["gain"], offset=synthetic["offset"], noise_sigma=synthetic["noise_sigma"],
                          blur_sigma_px=synthetic["blur_sigma_px"], seed=synthetic["seed"] + frame_index)
         frames.append(apply_lighting(frame, light))
-    _write_clip(clip_dir, frames, clip["fps_hz"], times_s)
+    write_clip(clip_dir, frames, clip["fps_hz"], times_s)
     return [hidden[0], hidden[-1]]
 
 
-def _c_t5_play_clip(clip_dir: Path, setup: dict) -> list[dict]:
+def _c_t5_play_clip(clip_dir: Path, inputs: dict) -> list[dict]:
     """Play one clip through Vision as `python -m vision --clip` does; the vision/ball messages in order."""
+    from shared import topics as T
     from vision.board_calibrator import BoardCalibrator
     from vision.frame_grabber import FrameGrabber
+    from vision.tests.clip_helpers import RecordingBus
     from vision.vision_node import VisionNode
 
-    config, variables = setup["config"], setup["variables"]
+    config, variables = inputs["config"], inputs["variables"]
     grabber = FrameGrabber(config.frame_width_px, config.frame_height_px, config.camera_fps_hz)
-    bus = _RecordingBus()
+    bus = RecordingBus()
     VisionNode(variables, grabber, bus, BoardCalibrator(config), clip_dir=clip_dir).run()
-    return bus.messages("vision/ball")
+    return bus.messages(T.VISION_BALL)
 
 
 def _c_t5_arrival_times_from_clip(clip_dir: Path) -> list[float]:
@@ -685,41 +767,101 @@ def _check_c_t5_back(t, name: str, balls: list[dict], hidden: list[int], back_wi
             + (f"; lost again in frames {dropped}" if dropped else ""))
 
 
-def _check_c_t5_clip(t, name: str, clip_dir: Path, hidden: list[int], setup: dict, params: dict) -> None:
-    balls = _c_t5_play_clip(clip_dir, setup)
+def _check_c_t5_clip(t, name: str, clip_dir: Path, hidden: list[int], inputs: dict) -> None:
+    if not clip_dir.is_dir():
+        t.check(f"{name}: clip usable (one vision/ball per frame, ball detected before the hand)", False,
+                f"no {name}/ clip in the input")
+        return
+    balls = _c_t5_play_clip(clip_dir, inputs)
     times_s = _c_t5_arrival_times_from_clip(clip_dir)
     first_hidden, last_hidden = hidden
-    is_usable = (len(balls) == len(times_s) and 1 <= first_hidden <= last_hidden < len(times_s) - 1
+    is_usable = (len(balls) == len(times_s) and last_hidden < len(times_s) - 1
                  and all(_c_t5_is_measured(ball) for ball in balls[:first_hidden]))
     t.check(f"{name}: clip usable (one vision/ball per frame, ball detected before the hand)", is_usable,
             f"{len(balls)} vision/ball for {len(times_s)} frames, hand over the ball in frames "
             f"{first_hidden}..{last_hidden}")
     if not is_usable:
         return
-    lost_timeout_ms = setup["variables"].get("lost_timeout_ms")
+    lost_timeout_ms = inputs["variables"].get("lost_timeout_ms")
+    lost_within_ms = inputs["lost_within_ms"]
     _check_c_t5_no_early_loss(t, name, balls, times_s, lost_timeout_ms)
     # From the last frame the ball was fully seen to the last frame it was hidden.
     cover_ms = _c_t5_ms(times_s, first_hidden - 1, last_hidden)
     longest_gap_ms = max(_c_t5_ms(times_s, frame - 1, frame) for frame in range(1, len(times_s)))
-    if cover_ms >= params["lost_within_ms"] + longest_gap_ms:
-        _check_c_t5_lost_in_time(t, name, balls, times_s, hidden, params["lost_within_ms"])
+    if cover_ms >= lost_within_ms + longest_gap_ms:
+        _check_c_t5_lost_in_time(t, name, balls, times_s, hidden, lost_within_ms)
     elif cover_ms < lost_timeout_ms:
         _check_c_t5_never_lost(t, name, balls)
     else:
         print(f"  {name}: the cover ({cover_ms:.0f} ms) is too close to the timeout to say whether it must be lost")
-    _check_c_t5_back(t, name, balls, hidden, params["back_within_frames"])
+    _check_c_t5_back(t, name, balls, hidden, inputs["back_within_frames"])
 
 
-def _c_t5_setup(t, params: dict) -> dict:
-    """The Vision configuration and variables every clip is played with."""
-    from vision.vision_config import load_vision_config
-    from vision.vision_variables import VisionVariables
+def _c_t5_check_synthetic(synthetic: dict) -> None:
+    """The fields of `synthetic`."""
+    whole_number(synthetic, "seed", 0)
+    number(synthetic, "jitter_ms", minimum=0.0)
+    number(synthetic, "gain", minimum=0.0)
+    number(synthetic, "offset")
+    number(synthetic, "noise_sigma", minimum=0.0)
+    number(synthetic, "blur_sigma_px", minimum=0.0)
+    whole_numbers(synthetic, "hand_bgr", C_T5_COLOUR_CHANNELS, 0, C_T5_MAX_LEVEL)
 
-    config = (load_vision_config() if params["vision_config"] is None
-              else load_vision_config(_input_path(t, params["vision_config"])))
-    variables = VisionVariables.load()
-    variables.apply(params["variables"])
-    return {"config": config, "variables": variables}
+
+def _c_t5_check_synthetic_clip(clip: dict) -> None:
+    """A synthetic clip: the ball is seen before the hand comes, and the hand is gone before the last frame."""
+    frames = whole_number(clip, "frames", 1)
+    number(clip, "fps_hz", minimum=1.0)
+    numbers(clip, "ball_mm", 2)
+    numbers(clip, "ball_speed_mm_s", 2)
+    hand_end = (whole_number(clip, "cover_from_frame", 1) + whole_number(clip, "cover_frames", 1)
+                + 2 * whole_number(clip, "slide_frames", 0))
+    if hand_end >= frames:
+        raise InputError(f"{clip['name']}: the hand must be gone before the last of its {frames} frames")
+
+
+def _c_t5_hidden_frames(clip: dict) -> list[int]:
+    """[first, last] frame of a recorded clip in which the hand hides any part of the ball."""
+    first, last = whole_numbers(clip, "hidden_frames", 2, 1, sys.maxsize)
+    if first > last:
+        raise InputError(f"{clip['name']}: hidden_frames must be [first, last], got {[first, last]}")
+    return [first, last]
+
+
+def _c_t5_clips(params: dict) -> list[dict]:
+    """The clips of the input, at least one, each with its own name and the fields of its kind."""
+    clips = params["clips"]
+    if not isinstance(clips, list) or not clips or not all(isinstance(clip, dict) for clip in clips):
+        raise InputError(f"clips must be a list of at least one clip, got {clips!r}")
+    names = [clip["name"] for clip in clips]
+    if not all(isinstance(name, str) and name for name in names) or len(set(names)) != len(names):
+        raise InputError(f"every clip needs a name of its own, got {names}")
+    for clip in clips:
+        if params["synthetic"] is None:
+            _c_t5_hidden_frames(clip)
+        else:
+            _c_t5_check_synthetic_clip(clip)
+    return clips
+
+
+def _c_t5_read_inputs(t) -> dict:
+    from shared.mazes import MazeGrid
+
+    params = t.load_json("params.json")
+    synthetic = params["synthetic"]
+    maze = None
+    if synthetic is not None:
+        _c_t5_check_synthetic(synthetic)
+        maze = MazeGrid.load(str(_input_path(t, params["maze_file"])))
+    return {"lost_within_ms": number(params, "lost_within_ms", minimum=0.0),
+            "back_within_frames": whole_number(params, "back_within_frames", 0),
+            "clips": _c_t5_clips(params), "synthetic": synthetic, "maze": maze,
+            "config": _vision_config(t, params["vision_config"]), "variables": _vision_variables(params["variables"])}
+
+
+def _c_t5_summary(inputs: dict) -> str:
+    return (f"lost within {inputs['lost_within_ms']:g} ms, back within {inputs['back_within_frames']} frames, "
+            f"{len(inputs['clips'])} clips; Vision lost_timeout_ms {inputs['variables'].get('lost_timeout_ms'):g}")
 
 
 # ASSUMPTION (#57): until the ball is recorded under a hand, the clips are synthetic camera frames
@@ -730,27 +872,19 @@ def c_t5(t):
     import logging
     import tempfile
 
-    from shared.mazes import MazeGrid
-
-    params = t.load_json("params.json")
-    clips = params["clips"]
-    t.check("fixture: limits and clips", params["lost_within_ms"] > 0 and params["back_within_frames"] >= 0
-            and len(clips) > 0 and len({clip["name"] for clip in clips}) == len(clips),
-            f"lost within {params['lost_within_ms']:g} ms, back within {params['back_within_frames']} frames, "
-            f"{len(clips)} clips")
+    inputs = _checked_inputs(t, lambda: _c_t5_read_inputs(t), _c_t5_summary)
+    if inputs is None:
+        return
     logging.getLogger("vision").setLevel(logging.ERROR)
-    setup = _c_t5_setup(t, params)
-    print(f"  Vision lost_timeout_ms: {setup['variables'].get('lost_timeout_ms'):g}")
-    synthetic = params["synthetic"]
     with tempfile.TemporaryDirectory() as work:
-        for clip in clips:
-            if synthetic is None:
+        for clip in inputs["clips"]:
+            if inputs["synthetic"] is None:
                 clip_dir, hidden = t.fixture_dir / clip["name"], clip["hidden_frames"]
             else:
-                maze = MazeGrid.load(str(_input_path(t, params["maze_file"])))
                 clip_dir = Path(work) / clip["name"]
-                hidden = _c_t5_write_synthetic_clip(clip, maze, setup["config"], synthetic, clip_dir)
-            _check_c_t5_clip(t, clip["name"], clip_dir, hidden, setup, params)
+                hidden = _c_t5_write_synthetic_clip(clip, inputs["maze"], inputs["config"], inputs["synthetic"],
+                                                    clip_dir)
+            _check_c_t5_clip(t, clip["name"], clip_dir, hidden, inputs)
 
 
 # ------------------------------------------------------------ C-T6
