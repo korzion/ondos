@@ -30,6 +30,16 @@ from shared.testing import TestSuite               # noqa: E402
 suite = TestSuite(__file__)
 
 
+def _load_params(t, integer_names: tuple[str, ...], other_names: tuple[str, ...]) -> dict | None:
+    """The named fields of params.json, the first group as integers; None after a failed check."""
+    try:
+        params = t.load_json("params.json")
+        return {**{name: int(params[name]) for name in integer_names}, **{name: params[name] for name in other_names}}
+    except (KeyError, TypeError, ValueError) as exc:  # a missing field, a wrong type, or JSON that cannot be read
+        t.check("params.json has the inputs of the test", False, f"{type(exc).__name__}: {exc}")
+        return None
+
+
 def _load_scenarios(t, params: dict, count: int) -> list[tuple[MazeGrid, int]] | None:
     """The `count` maze/seed scenarios of the fixture; None after a failed check."""
     if count < 1:  # Evaluator.report refuses an empty list
@@ -43,7 +53,7 @@ def _load_scenarios(t, params: dict, count: int) -> list[tuple[MazeGrid, int]] |
     # ASSUMPTION (#68): D-T1 says "fixed seeds" and D-T2 "same 20 maze/seed cases" without naming them. The seeds
     # count up from first_seed, the same cases as the evaluation that the training script saves in the model's JSON.
     # D-T2 names no maze either; the demo step 5 says "on the demo maze", and params.json points to it.
-    return [(maze, int(params["first_seed"]) + number) for number in range(count)]
+    return [(maze, params["first_seed"] + number) for number in range(count)]
 
 
 def _load_saved_model(t, model_version: str | None):
@@ -87,8 +97,10 @@ def _describe_report(report: dict) -> str:
 def d_t1(t):
     from ai.train_env_config import load_train_env_config
 
-    params = t.load_json("params.json")
-    scenarios = _load_scenarios(t, params, int(params["runs"]))
+    params = _load_params(t, ("first_seed", "runs", "min_reached_exit"), ("maze_file", "model_version"))
+    if params is None:
+        return
+    scenarios = _load_scenarios(t, params, params["runs"])
     if scenarios is None:
         return
     controller = _load_saved_model(t, params["model_version"])
@@ -98,7 +110,7 @@ def d_t1(t):
     report = _evaluate(t, config, controller, scenarios)
     if report is None:
         return
-    min_reached_exit = int(params["min_reached_exit"])
+    min_reached_exit = params["min_reached_exit"]
     t.check(f"at least {min_reached_exit} of {report['runs']} runs reach the exit within {config.time_limit_s:g} s",
             report["reached_exit"] >= min_reached_exit,
             f"{report['reached_exit']} reached, median time {report['median_time_s']:.2f} s, "
@@ -109,8 +121,10 @@ def d_t1(t):
 def d_t2(t):
     from ai.train_env_config import load_train_env_config
 
-    params = t.load_json("params.json")
-    scenarios = _load_scenarios(t, params, int(params["cases"]))
+    params = _load_params(t, ("first_seed", "cases"), ("maze_file", "model_version", "pid_settings"))
+    if params is None:
+        return
+    scenarios = _load_scenarios(t, params, params["cases"])
     if scenarios is None:
         return
     controller = _load_saved_model(t, params["model_version"])
