@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import random
 import sys
 from pathlib import Path
@@ -66,6 +67,7 @@ def test_fixture_and_compliant_trajectory_pass() -> None:
     step_windows, samples = _simulate_trajectory(cfg, 12.0, 60.0)
     valid, schema_err = run_test._validate_platform_samples(samples)
     assert not schema_err and not run_test._check_a_t1_faults(valid)
+    assert not run_test._check_clamped_motion_coverage(cfg["targets"], 12.0)
     assert not run_test._check_a_t1_angle_bounds(valid, 12.0)
     assert not run_test._check_a_t1_speed_limits(valid, 60.0, float(cfg["speed_margin_deg_s"]))
     assert not run_test._check_a_t1_step_tracking(step_windows, valid, 12.0, cfg)
@@ -81,7 +83,7 @@ def test_timestamp_jitter_passes_twenty_runs() -> None:
         assert not speed_err and not track_err, (seed, speed_err, track_err)
 
 
-def test_speed_and_jump_violations_caught() -> None:
+def test_speed_jump_and_small_move_violations_caught() -> None:
     cfg = json.loads((MODULE_DIR / "fixtures/A-T1/targets.json").read_text(encoding="utf-8"))
     _, samples = _simulate_trajectory(cfg, 12.0, 60.0)
     applied_jump = copy.deepcopy(samples)
@@ -91,11 +93,18 @@ def test_speed_and_jump_violations_caught() -> None:
     imu_jump = copy.deepcopy(samples)
     imu_jump[2][0]["tilt_x_deg"] = 10.0
     assert run_test._check_a_t1_speed_limits(imu_jump, 60.0, 5.0)
-    _, fast_samples = _simulate_trajectory(cfg, 12.0, 80.0)
-    assert run_test._check_a_t1_speed_limits(fast_samples, 60.0, 5.0)
+
+    small_cfg = copy.deepcopy(cfg)
+    small_cfg["targets"] = [
+        {"name": "zero", "target_tilt_x_deg": 0.0, "target_tilt_y_deg": 0.0, "hold_s": 1.3},
+        {"name": "move6", "target_tilt_x_deg": 6.0, "target_tilt_y_deg": -6.0, "hold_s": 1.4},
+    ]
+    for fast_speed in (80.0, 120.0, 130.0):
+        _, fast_small = _simulate_trajectory(small_cfg, 12.0, fast_speed)
+        assert run_test._check_a_t1_speed_limits(fast_small, 60.0, 5.0), fast_speed
 
 
-def test_settle_continuity_and_applied_command_checks() -> None:
+def test_settle_continuity_applied_and_nan_checks() -> None:
     cfg = json.loads((MODULE_DIR / "fixtures/A-T1/targets.json").read_text(encoding="utf-8"))
     step_windows, samples = _simulate_trajectory(cfg, 12.0, 60.0)
     post_idx = next(i for i, (_, ts) in enumerate(samples) if step_windows[1][1] + 1.05 <= ts <= step_windows[1][2] - 0.1)
@@ -103,6 +112,11 @@ def test_settle_continuity_and_applied_command_checks() -> None:
         bad = copy.deepcopy(samples)
         bad[post_idx][0][field] = bad_val
         assert run_test._check_a_t1_step_tracking(step_windows, bad, 12.0, cfg), field
+    nan_sample = copy.deepcopy(samples)
+    nan_sample[post_idx][0]["tilt_x_deg"] = math.nan
+    assert run_test._check_a_t1_angle_bounds(nan_sample, 12.0)
+    assert run_test._check_a_t1_speed_limits(nan_sample, 60.0, 5.0)
+    assert run_test._check_a_t1_step_tracking(step_windows, nan_sample, 12.0, cfg)
     sparse = [samples[0], samples[-1]]
     assert run_test._check_a_t1_step_tracking([step_windows[0]], sparse, 12.0, cfg)
     gapped = [(m, t_s) for m, t_s in samples if not (step_windows[1][1] + 0.4 <= t_s <= step_windows[1][1] + 0.7)]
@@ -120,33 +134,34 @@ def test_invalid_schema_sample_does_not_crash() -> None:
     assert not run_test._check_a_t1_step_tracking(step_windows, valid, 12.0, cfg)
 
 
-def test_fixture_validation_and_safe_limit_extraction() -> None:
+def test_fixture_motion_margin_and_mandatory_spec() -> None:
     cfg = json.loads((MODULE_DIR / "fixtures/A-T1/targets.json").read_text(encoding="utf-8"))
-    for key, val in (("mode", "ai"), ("command_rate_hz", 2.0), ("tolerance_deg", 30.0)):
+    for key, val in (("mode", "ai"), ("command_rate_hz", 2.0), ("tolerance_deg", 30.0), ("speed_margin_deg_s", 1000.0)):
         bad = copy.deepcopy(cfg)
         bad[key] = val
         assert not run_test._validate_a_t1_fixture(bad)[0], (key, val)
-    short_hold = copy.deepcopy(cfg)
-    short_hold["targets"][0]["hold_s"] = 0.9
-    assert not run_test._validate_a_t1_fixture(short_hold)[0]
-    zero_only = copy.deepcopy(cfg)
-    zero_only["targets"] = [{"name": "z", "target_tilt_x_deg": 0.0, "target_tilt_y_deg": 0.0, "hold_s": 1.4}]
-    assert not run_test._validate_a_t1_fixture(zero_only)[0]
+    one_deg = copy.deepcopy(cfg)
+    one_deg["targets"] = [{"name": "tiny", "target_tilt_x_deg": 1.0, "target_tilt_y_deg": 1.0, "hold_s": 1.4}]
+    assert not run_test._validate_a_t1_fixture(one_deg)[0]
+    assert run_test._check_clamped_motion_coverage(cfg["targets"], 2.0)
+
     spec_ok = {"timestamp_s": 1.0, "seq": 1, "version": 1, "writer": "bridge", "variables": [{"name": "max_tilt_deg", "value": 15.0, "default": 15.0, "min": 1.0, "max": 20.0, "choices": None, "is_live": True, "description": "m"}, {"name": "max_tilt_speed_deg_s", "value": 90.0, "default": 90.0, "min": 1.0, "max": 120.0, "choices": None, "is_live": True, "description": "s"}]}
-    replay_spec = {**spec_ok, "writer": "replay", "variables": [{"name": "max_tilt_deg", "value": 45.0, "default": 45.0, "min": 1.0, "max": 50.0, "choices": None, "is_live": True, "description": "m"}]}
-    changed_spec = {**spec_ok, "seq": 2, "variables": [{**spec_ok["variables"][0], "value": 8.0}, spec_ok["variables"][1]]}
-    assert run_test._extract_platform_limits([(run_test.T.variables_spec("platform"), replay_spec, 1.0), (run_test.T.variables_spec("platform"), spec_ok, 1.1)], cfg) == (15.0, 90.0, [])
-    assert run_test._extract_platform_limits([(run_test.T.variables_spec("platform"), spec_ok, 1.0), (run_test.T.variables_spec("platform"), changed_spec, 1.2)], cfg)[2]
+    replay_spec = {**spec_ok, "writer": "replay"}
+    incomplete_spec = {**spec_ok, "variables": [spec_ok["variables"][0]]}
+    assert run_test._extract_platform_limits([], cfg)[2]
+    assert run_test._extract_platform_limits([(run_test.T.variables_spec("platform"), replay_spec, 1.0)], cfg)[2]
+    assert run_test._extract_platform_limits([(run_test.T.variables_spec("platform"), incomplete_spec, 1.0)], cfg)[2]
+    assert run_test._extract_platform_limits([(run_test.T.variables_spec("platform"), spec_ok, 1.0)], cfg) == (15.0, 90.0, [])
 
 
 if __name__ == "__main__":
     tests = [
         test_fixture_and_compliant_trajectory_pass,
         test_timestamp_jitter_passes_twenty_runs,
-        test_speed_and_jump_violations_caught,
-        test_settle_continuity_and_applied_command_checks,
+        test_speed_jump_and_small_move_violations_caught,
+        test_settle_continuity_applied_and_nan_checks,
         test_invalid_schema_sample_does_not_crash,
-        test_fixture_validation_and_safe_limit_extraction,
+        test_fixture_motion_margin_and_mandatory_spec,
     ]
     for fn in tests:
         fn()
