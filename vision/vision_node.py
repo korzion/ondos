@@ -30,6 +30,7 @@ from vision.maze_scan_path import NO_MAZE_MATCH, DifferingWall, MazeScanPath, Sc
 from vision.overlay_renderer import OverlayExtras, OverlayRenderer
 from vision.overlay_window import OverlayWindow
 from vision.path_planner import PathPlanner
+from vision.vision_config import MARKER_COUNT
 from vision.vision_variables import CONFIG_KEY, VisionVariables
 
 log = logging.getLogger(__name__)
@@ -37,6 +38,9 @@ log = logging.getLogger(__name__)
 STATUS_PERIOD_S = 1.0        # vision/status is published at 1 Hz (IF-04)
 CAMERA_LOST_TIMEOUT_S = 1.0  # no frame for 1 s: the camera is lost (C.8)
 CAMERA_RETRY_PERIOD_S = 1.0  # a lost camera is opened again every 1 s (C.8)
+# ASSUMPTION (#117): a start-up calibration that fails is tried again on a frame at least this long after the last try,
+# so that a failing one neither blocks the loop nor fills the log. STARTING VALUE.
+START_UP_CALIBRATION_RETRY_S = 1.0
 # ASSUMPTION (#47): C.8 keeps publishing vision/ball while the camera is lost, but gives no rate. The lowest camera
 # frame rate is used (C.4: 30 fps). STARTING VALUE.
 LOST_CAMERA_BALL_PERIOD_S = 1.0 / 30.0
@@ -78,6 +82,8 @@ class VisionNode:
         self._differing_walls: tuple[DifferingWall, ...] = ()
         self._scan_failure_reason: str | None = None
         self._has_seen_markers = False
+        self._is_calibrated_once = False  # calibrate() ran, at start-up or by the command
+        self._next_start_up_calibration_s = 0.0
         self._last_ball: BallState | None = None
         self._next_lost_ball_s = 0.0
         self._last_frame: np.ndarray | None = None
@@ -228,6 +234,7 @@ class VisionNode:
         self._last_frame_s = t_arrival_s
         self._last_frame = frame
         self._calibrator.update(frame)
+        self._calibrate_at_start_up(frame)
         # The per-frame parts plug in here, in the order of C.5: calibration, ball state, events,
         # edit state, then the route for this ball sample. A running maze scan comes right after the
         # calibration, so that a new maze and ball size already apply to the ball and route of this frame.
@@ -354,6 +361,28 @@ class VisionNode:
         self._ball_tracker.set_ball_diameter_mm(maze.ball_diameter_mm)
         log.info("maze %s published (source %s, maze_match %s)", maze.maze_id, outcome.source, outcome.maze_match)
 
+    def _calibrate_at_start_up(self, frame: np.ndarray) -> None:
+        """IF-04: "Vision also runs it once by itself at start-up." On the first frame with all 4 markers; a failed try
+        is logged and repeated on a later frame, without blocking the loop."""
+        now = now_s()
+        if self._is_calibrated_once or now < self._next_start_up_calibration_s:
+            return
+        if self._calibrator.markers_found != MARKER_COUNT:
+            return
+        self._next_start_up_calibration_s = now + START_UP_CALIBRATION_RETRY_S
+        if self._calibrate(frame, "start-up calibration"):
+            self._is_calibrated_once = True
+
+    def _calibrate(self, frame: np.ndarray, name: str) -> bool:
+        """calibrate() on this frame; False (and a warning) when it fails."""
+        try:
+            error_mm, camera_height_mm = self._calibrator.calibrate(frame)
+        except NotCalibratedError as error:
+            log.warning("%s failed: %s", name, error)
+            return False
+        log.info("%s done: reprojection_error_mm=%.2f camera_height_mm=%.0f", name, error_mm, camera_height_mm)
+        return True
+
     # ------------------------------------------------------------ commands
     def _handle_read_maze(self) -> None:
         self._start_maze_scan()
@@ -362,13 +391,8 @@ class VisionNode:
         if self._last_frame is None:
             log.warning("calibrate_camera accepted, but there is no frame yet")
             return
-        try:
-            error_mm, camera_height_mm = self._calibrator.calibrate(self._last_frame)
-        except NotCalibratedError as error:
-            log.warning("calibrate_camera failed: %s", error)
-            return
-        log.info("calibrate_camera done: reprojection_error_mm=%.2f camera_height_mm=%.0f",
-                 error_mm, camera_height_mm)
+        if self._calibrate(self._last_frame, "calibrate_camera"):
+            self._is_calibrated_once = True
 
 
 def _ball_fields(ball: BallState, age_ms: float, is_on_exit: bool) -> dict:
