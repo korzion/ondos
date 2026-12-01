@@ -2,14 +2,14 @@
 SERIAL_BAUD = 921600
 
 VARIABLES_range = {
-    # Defaults and hard limits match the firmware (PlatformSettings and HW_MAX_* in PlatformController.h).
+    # Defaults and hard limits match the firmware (PlatformSettings, HW_MAX_* and MIN_TILT_SPEED_DEG_S in PlatformController.h).
     # Descriptions are from the design document: A.7 (platform) and B.7 (glove).
     "max_tilt_deg": {
         "type": float, "min": 0.0, "max": 15.0, "default": 12.0, "step": 0.5, "choices": None, "is_live": True,
         "description": "Maximum allowed platform tilt angle.",
     },
     "max_tilt_speed_deg_s": {
-        "type": float, "min": 0.0, "max": 120.0, "default": 60.0, "step": 5.0, "choices": None, "is_live": True,
+        "type": float, "min": 20.0, "max": 120.0, "default": 60.0, "step": 5.0, "choices": None, "is_live": True,
         "description": "Maximum platform tilt speed.",
     },
     "glove_gain": {
