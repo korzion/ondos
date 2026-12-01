@@ -23,7 +23,7 @@ The test runs the AutoControllerApp in its own process with the real Bus, and pl
 - The decision time is the difference, in ms. The Bus work on the way in, the AI or PID decision, OutputShaper and the publish are in it; the time the message spends in the broker is not (D-R3 counts from the arrival).
 - The next pair is sent only after the command of the last one, so a queue never adds to the time.
 
-For every mode the test checks that every sample was answered on the topic of that mode and that the 99th percentile is below `p99_limit_ms`. It prints the median, the 99th percentile and the largest time, and which model the AI used.
+For every mode the test checks that every command came on the topic of that mode and that the 99th percentile is below `p99_limit_ms`. A sample without a command (none within 0.5 s) counts as slower than any limit. The test prints how many samples were answered, the median, the 99th percentile, the largest measured time, and which model the AI used.
 
 ## Inputs
 
@@ -51,6 +51,7 @@ For every mode the test checks that every sample was answered on the topic of th
 - Vision sends the ball first, but D-R3 counts from the later of the two: every second sample sends the route first.
 - The first `warmup_samples` are not counted.
 - The 99th percentile is the nearest rank (no interpolation), so it is a time that was really measured.
+- D-R3 does not say what a sample without a command counts as. Such a sample counts as slower than any limit: more than 1 % of them fail the p99, and a rare one does not. For example, when the computer pauses the process for about 100 ms, `platform/state` gets older than 100 ms and the app rightly sends nothing (`stale_platform`).
 
 ## Run time
 

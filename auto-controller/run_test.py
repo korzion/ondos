@@ -16,6 +16,7 @@ import subprocess
 import sys
 import threading
 import time
+from dataclasses import dataclass, field
 from pathlib import Path
 
 MODULE_DIR = Path(__file__).resolve().parent
@@ -28,6 +29,7 @@ from shared import topics as T                     # noqa: E402
 from shared.bus import Bus, now_s                   # noqa: E402
 from shared.interfaces import ValidationError, validate, validate_file  # noqa: E402
 from shared.mazes import MazeGrid                  # noqa: E402
+from shared.mazes.planning import UNREACHABLE_STEPS  # noqa: E402
 from shared.testing import TestSuite               # noqa: E402
 
 suite = TestSuite(__file__)
@@ -54,7 +56,6 @@ D_T3_MEAS_NOISE_MM = 0.5  # camera noise on the measured centre (IF-04 meas_x/y_
 D_T3_FRAME_AGE_MS = 15.0
 D_T3_PERCENTILE = 0.99
 D_T3_GAME_ID = "20261204-140500"
-UNREACHABLE_STEPS = -1  # plan/distance_map: the cell cannot reach the exit (IF-04)
 MS_PER_S = 1000.0
 
 
@@ -134,8 +135,8 @@ def d_t3(t):
             for mode in modes:
                 app_factory = lambda bus: AutoControllerApp(bus=bus, ai_controller=ai_controller,  # noqa: E731
                                                             load_default_model=False)
-                latencies_ms, missing = _run_d_t3_mode(t, mode, params, maze, steps, app_factory)
-                _check_d_t3_mode(t, mode, params, latencies_ms, missing, model_note if mode == "ai" else "PID")
+                samples = _run_d_t3_mode(t, mode, params, maze, steps, app_factory)
+                _check_d_t3_mode(t, mode, params, samples, model_note if mode == "ai" else "PID")
         finally:
             _clear_retained_topics(t.host, t.port)
 
@@ -180,8 +181,8 @@ def _save_untrained_model(models_dir: Path) -> str:
 
 
 def _run_d_t3_mode(t, mode: str, params: dict, maze: MazeGrid, steps: list[list[int]],
-                   app_factory) -> tuple[list[float], int]:
-    """Latencies (ms) of the counted samples of one mode, and the number of samples without a command."""
+                   app_factory) -> _DT3Samples:
+    """The counted samples of one mode."""
     timing_bus = _TimingBus(t.host, t.port)
     publishers = {writer: _NoDelayBus(writer, t.host, t.port) for writer in D_T3_PUBLISHERS}
     for bus in (timing_bus, *publishers.values()):
@@ -223,7 +224,7 @@ def _publish_d_t3_platform_state(publishers: dict, mode: str) -> None:
 
 
 def _play_d_t3_samples(publishers: dict, timing_bus: _TimingBus, maze: MazeGrid, steps: list[list[int]],
-                       mode: str, params: dict) -> tuple[list[float], int]:
+                       mode: str, params: dict) -> _DT3Samples:
     """Send ball and route pairs one after the other and wait for each command (closed loop: the decision time is
     measured, not a queue). The first warmup_samples are not counted."""
     from shared.mazes import plan_route
@@ -231,7 +232,7 @@ def _play_d_t3_samples(publishers: dict, timing_bus: _TimingBus, maze: MazeGrid,
     path = _d_t3_ball_path(maze, steps, float(params["ball_speed_mm_s"]), int(params["seed"]))
     expected_topic = D_T3_COMMAND_TOPICS[mode]
     last_game_s = now_s()
-    latencies_ms, missing = [], 0
+    samples = _DT3Samples()
     for index in range(warmup + counted):
         # platform/state before every pair: it must be younger than CONTROLLER_INPUT_MAX_AGE_MS (100 ms) when the
         # pair arrives, also when the broker holds a message back for a while.
@@ -247,11 +248,13 @@ def _play_d_t3_samples(publishers: dict, timing_bus: _TimingBus, maze: MazeGrid,
             continue
         command = timing_bus.commands.get(ball_seq)
         arrivals_s = timing_bus.arrivals_s.get(ball_seq, [])
-        if not is_answered or command is None or command[0] != expected_topic or len(arrivals_s) != 2:
-            missing += 1
-            continue
-        latencies_ms.append((command[1] - max(arrivals_s)) * MS_PER_S)
-    return latencies_ms, missing
+        if not is_answered or command is None or len(arrivals_s) != 2:
+            samples.unanswered += 1
+        elif command[0] != expected_topic:
+            samples.wrong_topic += 1
+        else:
+            samples.latencies_ms.append((command[1] - max(arrivals_s)) * MS_PER_S)
+    return samples
 
 
 def _send_d_t3_pair(vision_bus: Bus, timing_bus: _TimingBus, index: int, ball: dict, route, maze_id: str) -> int:
@@ -333,17 +336,30 @@ def _d_t3_maze_fields(maze: MazeGrid) -> dict:
             "exit_radius_mm": maze.exit_radius_mm, "ball_diameter_mm": maze.ball_diameter_mm}
 
 
-def _check_d_t3_mode(t, mode: str, params: dict, latencies_ms: list[float], missing: int, model_note: str) -> None:
-    counted = int(params["samples_per_mode"])
-    t.check(f"{mode}: a command for every sample", missing == 0 and len(latencies_ms) == counted,
-            f"{len(latencies_ms)} of {counted} answered on {D_T3_COMMAND_TOPICS[mode]}")
-    if not latencies_ms:
-        return
+@dataclass
+class _DT3Samples:
+    """The counted samples of one mode: decision times of the answered ones, and how many were not answered or
+    answered on the other mode's topic."""
+    latencies_ms: list[float] = field(default_factory=list)
+    unanswered: int = 0
+    wrong_topic: int = 0
+
+
+def _check_d_t3_mode(t, mode: str, params: dict, samples: _DT3Samples, model_note: str) -> None:
+    topic = D_T3_COMMAND_TOPICS[mode]
+    t.check(f"{mode}: every command on {topic}", samples.wrong_topic == 0,
+            f"{samples.wrong_topic} on the other mode's topic")
     limit_ms = float(params["p99_limit_ms"])
-    p99_ms = _nearest_rank(latencies_ms, D_T3_PERCENTILE)
-    t.check(f"{mode}: 99th percentile < {limit_ms} ms (D-R3)", p99_ms < limit_ms,
-            f"n={len(latencies_ms)}, median {_nearest_rank(latencies_ms, 0.5):.2f} ms, p99 {p99_ms:.2f} ms, "
-            f"max {max(latencies_ms):.2f} ms; {model_note}")
+    # ASSUMPTION (#71): D-R3 does not say what a sample without a command counts as. It counts as slower than any
+    # limit, so more than 1 % of them fail the p99, and a rare one (e.g. the process paused, stale_platform) does not.
+    times_ms = samples.latencies_ms + [math.inf] * samples.unanswered
+    p99_ms = _nearest_rank(times_ms, D_T3_PERCENTILE)
+    largest = f"{max(samples.latencies_ms):.2f} ms" if samples.latencies_ms else "none"
+    t.check(f"{mode}: 99th percentile < {limit_ms} ms (D-R3), a sample without a command counts as slower",
+            p99_ms < limit_ms,
+            f"{len(samples.latencies_ms)} of {len(times_ms)} answered ({samples.unanswered} without a command), "
+            f"median {_nearest_rank(times_ms, 0.5):.2f} ms, p99 {p99_ms:.2f} ms, largest answered {largest}; "
+            f"{model_note}")
 
 
 def _nearest_rank(values: list[float], fraction: float) -> float:
