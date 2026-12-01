@@ -6,6 +6,35 @@ Requirement: D-R2
 
 **Pass if:** AI success rate ≥ PID success rate and AI median time < PID median time on the same 20 cases (both reported).
 
+```
+python run_test.py D-T2
+python run_test.py D-T2 --input <folder with your own params.json>
+```
+
 ## Inputs
 
-_To be added by the module team: the input files of this test and what the instructor can edit in them._
+`params.json`
+
+| Field | Meaning |
+| --- | --- |
+| `maze_file` | Maze file (`maze_file.schema.json`): a name in this folder, or a path from the repository root such as `shared/mazes/demo.json` |
+| `model_version` | A model of `ai/models/`, for example `ppo-20261201-2`; `null` is the newest model |
+| `first_seed` | Seed of the first case; the next cases count up by one |
+| `cases` | How many cases both controllers play |
+| `pid_settings` | The four gains of the PID Controller: `pid_kp_deg_per_mm`, `pid_ki_deg_per_mm_per_s`, `pid_kd_deg_per_mm_s` and `pid_integral_limit_deg` |
+
+## What the test does
+
+The test loads the saved model and builds the PID Controller from `pid_settings`. Both play the same cases in TrainEnv with `Evaluator` (the same code that evaluates the models after training), and the test compares their success rates and median times. The time limit and `max_tilt_deg` come from `ai/config/train_env.json` and are the same for both; a run that does not reach the exit in time counts as the time limit (D-R2). The test needs no broker and no other module. It needs torch, stable-baselines3 and PyBullet (`ai/requirements.txt`). With the default values it takes about 20 s on a laptop.
+
+The output shows a report for each controller: success rate, median time, mean wall hits and mean tilt change, with the model version, the maze and the seeds that were used, so an edited `params.json` can be seen in the result.
+
+ASSUMPTION (#68): D-T2 says "same 20 maze/seed cases" but not which. The seeds count up from `first_seed`. With the default values they are the first 20 seeds of the evaluation that `ai/train_models.py` saves in the JSON of the models (`ai/README.md`, "Training script"). `first_seed` is 1000, above every seed that the training uses.
+
+ASSUMPTION (#68): `pid_settings` are the default gains of `AutoControllerApp` at the time the models were trained. If those defaults change later, this file does not change with them.
+
+ASSUMPTION (#68): D-T2 does not name its maze. Step 5 of the demo says "on the demo maze", and `maze_file` points to it.
+
+### What can be edited
+
+Every value in `params.json`, for example another `model_version` (such as the bc model), other seeds, fewer cases or other PID gains, or use another folder with `--input DIR`.

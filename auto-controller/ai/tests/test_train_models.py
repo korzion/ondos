@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
+import ai.train_models as train_models_module
 from ai._model_saving import save_evaluation
 from ai._pid_demonstrations import collect_pid_demonstrations
 from ai.ai_controller import AIController
@@ -22,8 +23,10 @@ from ai.train_env_config import load_train_env_config
 from ai.train_models import (CURVE_TABLE_ROWS, DEMONSTRATION_SEED, EVALUATION_FIRST_SEED, PID_SETTINGS, PPO_SEED,
                              curve_table, load_mazes, main, saved_curve_table, train_models)
 from pid_controller import PIDController
+from shared.mazes import MazeGrid
 
 MAZES_DIR = Path(__file__).resolve().parents[3] / "shared" / "mazes"
+FIXTURES_DIR = Path(__file__).resolve().parents[2] / "fixtures"
 ENV_COUNT = 2
 DEMO_EPISODES = 4
 EVALUATION_RUNS = 3
@@ -78,6 +81,30 @@ def test_mazes_are_all_the_files_of_shared_mazes_sorted_by_name():
     maze_ids = [maze.maze_id for maze in load_mazes()]
     assert maze_ids == sorted(path.stem for path in MAZES_DIR.glob("*.json"))
     assert "demo" in maze_ids
+
+
+def fixture_params(test_id: str) -> dict:
+    return json.loads((FIXTURES_DIR / test_id / "params.json").read_text(encoding="utf-8"))
+
+
+def assert_fixture_plays_the_demo_maze_of_the_evaluation(params: dict) -> None:
+    [demo] = [maze for maze in load_mazes() if maze.maze_id == "demo"]
+    assert MazeGrid.load(str(MAZES_DIR.parents[1] / params["maze_file"])) == demo
+    assert params["model_version"] is None  # the newest model, the one the script has just evaluated
+    assert params["first_seed"] == EVALUATION_FIRST_SEED
+
+
+def test_d_t1_fixture_has_the_runs_that_the_training_script_evaluates_on_the_demo_maze():
+    params = fixture_params("D-T1")
+    assert_fixture_plays_the_demo_maze_of_the_evaluation(params)
+    assert params["runs"] == train_models_module.EVALUATION_RUNS
+
+
+def test_d_t2_fixture_has_the_cases_and_the_pid_settings_that_the_training_script_evaluates():
+    params = fixture_params("D-T2")
+    assert_fixture_plays_the_demo_maze_of_the_evaluation(params)
+    assert params["cases"] == train_models_module.COMPARISON_RUNS
+    assert params["pid_settings"] == PID_SETTINGS
 
 
 def curve_point(steps: int, mean_reward, mean_episode_steps, exit_rate) -> dict:

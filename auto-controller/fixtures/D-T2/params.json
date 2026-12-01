@@ -1,0 +1,12 @@
+{
+  "maze_file": "shared/mazes/demo.json",
+  "model_version": null,
+  "first_seed": 1000,
+  "cases": 20,
+  "pid_settings": {
+    "pid_kp_deg_per_mm": 0.05,
+    "pid_ki_deg_per_mm_per_s": 0.05,
+    "pid_kd_deg_per_mm_s": 0.02,
+    "pid_integral_limit_deg": 2.0
+  }
+}
