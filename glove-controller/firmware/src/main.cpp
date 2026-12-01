@@ -13,7 +13,7 @@ constexpr int I2C_SCL_PIN = 9;
 constexpr int CAL_BUTTON_PIN = 5;
 constexpr uint32_t SERIAL_BAUD_RATE = 115200;
 constexpr uint32_t BUTTON_DEBOUNCE_MS = 50;
-// ASSUMPTION (B-R4 / #36): wait 750 ms after button release before starting calibration so the hand settles.
+// ASSUMPTION (B-R3 / #36): wait 750 ms after button release before starting calibration so the hand settles.
 constexpr uint32_t CAL_RELEASE_DELAY_MS = 750;
 constexpr uint16_t FIRMWARE_VERSION = 1;
 // ASSUMPTION (B.5): the glove does not measure its battery yet, so GloveStatus always reports 100 %.
@@ -26,6 +26,7 @@ ondos::EspNowLink glove_link;
 ondos::HapticController haptic;
 
 bool imu_ok = false;
+bool was_imu_fault = false;
 bool was_calibrating = false;
 bool vibration_enabled = true;
 bool last_btn_reading = HIGH;
@@ -103,9 +104,19 @@ void loop() {
     }
   }
 
-  // Update IMU filter and trigger calibration-complete haptic only when calibration succeeds
+  // Update IMU filter, signal runtime I2C faults, and play calibration-complete haptic
   if (imu_ok) {
     imu.update();
+
+    // B.8 / IF-01: play one long pulse on a runtime IMU fault (even if vibration is disabled).
+    const bool imu_fault_now = imu.hasFault();
+    if (!was_imu_fault && imu_fault_now) {
+      haptic.play_pattern(ondos::HapticController::PATTERN_DISCONNECTED,
+                          ondos::HapticController::DISCONNECTED_INTENSITY_PCT,
+                          FULL_PATTERN_DURATION_MS);
+    }
+    was_imu_fault = imu_fault_now;
+
     const bool calibrating_now = imu.isCalibrating();
     if (was_calibrating && !calibrating_now && imu.lastCalibrationSucceeded() && vibration_enabled) {
       haptic.play_pattern(static_cast<uint8_t>(ondos::HapticPattern::Calibrated),
