@@ -39,7 +39,7 @@ Not modelled: the IMU (measured tilt = applied tilt), IMU calibration (the board
 | --- | --- |
 | `--port 7000` | TCP port to listen on |
 | `--rate-hz 50` | PlatformState / GloveDataFwd rate; e.g. `40` to see A-T4 FAIL on the rate |
-| `--gap-every-s 2 --gap-ms 100` | Go quiet for 100 ms every 2 s, to see A-T4 FAIL on the gap |
+| `--gap-every-s 5 --gap-ms 80` | Go quiet for 80 ms every 5 s, to see A-T4 FAIL on the gap only (100 ms every 2 s fails the rate too) |
 | `--no-glove` | No glove packets, like the firmware today (GloveHandler is not wired yet, so glove/state never comes from the board) |
 | `-v` | Log every packet the bridge sends |
 

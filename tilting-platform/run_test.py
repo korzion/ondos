@@ -14,8 +14,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root, for `
 
 from shared import topics as T  # noqa: E402
 from shared.bus import now_s  # noqa: E402
+from shared.interfaces import ValidationError, validate  # noqa: E402
 from shared.testing import TestSuite  # noqa: E402
 from fixtures.laptop_stand_in import BridgeProcess, LaptopStandIn  # noqa: E402
+from fixtures.state_monitor import StateMonitor  # noqa: E402
 
 suite = TestSuite(__file__)
 
@@ -35,9 +37,7 @@ def a_t3(t):
     params = t.load_json("params.json")
     cases_file = t.load_json("cases.json")
     cases = [{**cases_file["defaults"], **case} for case in cases_file["cases"]]
-    t.require_broker()
-    if t.observe([T.PLATFORM_STATE], 0.5):
-        raise AssertionError("platform/state is already on the bus: stop the running bridge, the test starts its own")
+    require_no_bridge(t)
 
     laptop = LaptopStandIn(t.host, t.port, params["game_state_rate_hz"])
     bridge = BridgeProcess(params["serial_port"], t.host, t.port, t.test_id)
@@ -54,13 +54,24 @@ def a_t3(t):
         laptop.close()
 
 
+def require_no_bridge(t) -> None:
+    """The test starts its own bridge, so none may run already."""
+    t.require_broker()
+    if t.observe([T.PLATFORM_STATE], 0.5):
+        raise AssertionError("platform/state is already on the bus: stop the running bridge, the test starts its own")
+
+
+def bridge_silent(bridge, params) -> str:
+    """Why no platform/state came from the bridge the test started."""
+    if bridge.has_exited():
+        return f"the bridge stopped, see {bridge.log_path}"
+    return f"no platform/state from the bridge: is the board (or tools/pretend_esp32.py) on {params['serial_port']}?"
+
+
 def wait_until_platform_ready(laptop, bridge, params) -> float:
     """The bridge publishes platform/state and its spec, and the board follows commands (no E-stop, no fault)."""
     if not laptop.wait_for(lambda msg: True, params["bridge_start_timeout_s"]):
-        if bridge.has_exited():
-            raise AssertionError(f"the bridge stopped, see {bridge.log_path}")
-        raise AssertionError(f"no platform/state from the bridge: is the board (or tools/pretend_esp32.py) "
-                             f"on {params['serial_port']}?")
+        raise AssertionError(bridge_silent(bridge, params))
     max_tilt_deg = laptop.platform_variable("max_tilt_deg")
     if max_tilt_deg is None:
         raise AssertionError("no platform/variables_spec from the bridge")
@@ -136,9 +147,82 @@ def clamp(value, limit):
     return max(-limit, min(limit, value))
 
 
+STATE_TOPICS = (T.PLATFORM_STATE, T.GLOVE_STATE)
+
+
 @suite.test("A-T4", "State publishing", requirement="A-R4")
 def a_t4(t):
-    t.not_implemented()
+    params = t.load_json("params.json")
+    require_no_bridge(t)
+
+    monitor = StateMonitor(t.host, t.port, STATE_TOPICS, f"ondos-test-{t.test_id}")
+    bridge = BridgeProcess(params["serial_port"], t.host, t.port, t.test_id)
+    monitor.start()
+    bridge.start()
+    print(f"  bridge on {params['serial_port']}, its log: {bridge.log_path}")
+    try:
+        if not monitor.wait_for_first(T.PLATFORM_STATE, params["bridge_start_timeout_s"]):
+            raise AssertionError(bridge_silent(bridge, params))
+        time.sleep(params["warmup_s"])  # the bridge's first messages come while it is still starting
+        print(f"  watching {', '.join(STATE_TOPICS)} for {params['monitor_s']:g} s")
+        window = monitor.record(params["monitor_s"])
+        for topic in STATE_TOPICS:
+            arrivals = monitor.arrivals_between(topic, *window)
+            check_fields(t, topic, arrivals)
+            check_rate(t, topic, arrivals, window, params["min_rate_hz"])
+            check_gaps(t, topic, arrivals, window, params["max_gap_ms"])
+    finally:
+        bridge.stop()
+        monitor.close()
+
+
+def check_fields(t, topic, arrivals) -> None:
+    """Every message has the IF-02 fields (schema of the topic, envelope included) and comes from the bridge."""
+    if not arrivals:
+        t.check(f"{topic}: IF-02 fields", False, f"no {topic} at all{NO_MESSAGES_HINT.get(topic, '')}")
+        return
+    writer = T.topic_info(topic)["writer"]
+    errors = []
+    for _, msg in arrivals:
+        try:
+            validate(topic, msg)
+            if msg["writer"] != writer:
+                raise ValidationError(f"{topic}: writer is {msg['writer']}, not {writer}")
+        except ValidationError as e:
+            errors.append(e)
+    t.check(f"{topic}: IF-02 fields", not errors,
+            f"{len(arrivals)} messages, {len(errors)} wrong" + (f"; first: {errors[0].message}" if errors else ""))
+
+
+NO_MESSAGES_HINT = {
+    T.GLOVE_STATE: " (is the glove on and paired with the board? see fixtures/A-T4/README.md)",
+}
+
+
+def check_rate(t, topic, arrivals, window, min_rate_hz) -> None:
+    """Messages per second over the whole window, so a topic that stops early counts as slow."""
+    duration_s = window[1] - window[0]
+    rate_hz = len(arrivals) / duration_s
+    t.check(f"{topic}: rate", rate_hz >= min_rate_hz,
+            f"{len(arrivals)} messages in {duration_s:.2f} s = {rate_hz:.1f} Hz (need >= {min_rate_hz:g} Hz)")
+
+
+def check_gaps(t, topic, arrivals, window, max_gap_ms) -> None:
+    """No gap above max_gap_ms between two arrivals, counting from the start and up to the end of the window.
+
+    The detail also says where a gap came from: the bridge's own timestamps (timestamp_s) show a gap the bridge
+    made (or the board, before it); missing seq numbers are messages lost between the bridge and the test.
+    """
+    times = [window[0]] + [arrived for arrived, _ in arrivals] + [window[1]]
+    gaps_ms = [(b - a) * 1000 for a, b in zip(times, times[1:])]
+    over = [g for g in gaps_ms if g > max_gap_ms]
+    stamped = [msg for _, msg in arrivals if isinstance(msg, dict) and "timestamp_s" in msg and "seq" in msg]
+    stamp_gap_ms = max(((b["timestamp_s"] - a["timestamp_s"]) * 1000 for a, b in zip(stamped, stamped[1:])),
+                       default=0.0)
+    missing_seq = sum(max(0, b["seq"] - a["seq"] - 1) for a, b in zip(stamped, stamped[1:]))
+    t.check(f"{topic}: gaps", not over,
+            f"largest {max(gaps_ms):.0f} ms (allowed {max_gap_ms:g} ms), {len(over)} above; "
+            f"in the bridge's timestamp_s: largest {stamp_gap_ms:.0f} ms; {missing_seq} seq missing")
 
 
 @suite.test("A-T5", "Safe state", requirement="A-R5")
