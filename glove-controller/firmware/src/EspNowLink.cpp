@@ -10,6 +10,9 @@ bool EspNowLink::begin(const uint8_t peer_mac[MAC_LEN]) {
 
   WiFi.mode(WIFI_STA);
   WiFi.disconnect();
+  // ASSUMPTION (B.4, B-R1): the ESP32-C3 Super Mini loses ESP-NOW packets at full TX power (board antenna
+  // design); bench 2026-11-30: 1.5-30 % loss at full power, 0 % at 8.5 dBm, also while the motor runs.
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
 
   if (esp_now_init() != ESP_OK) {
     return false;
@@ -67,8 +70,10 @@ void EspNowLink::handleRecv(const uint8_t* src_mac, const uint8_t* data, int len
   } else if (msg_type == espnow::MSG_HAPTIC && len == static_cast<int>(sizeof(espnow::Haptic))) {
     espnow::Haptic pkt{};
     std::memcpy(&pkt, data, sizeof(pkt));
+    const uint32_t rx_us = micros();
     portENTER_CRITICAL(&mux_);
     rx_haptic_ = pkt;
+    rx_haptic_us_ = rx_us;
     rx_haptic_pending_ = true;
     portEXIT_CRITICAL(&mux_);
 #ifdef ONDOS_B_T1_LOG
@@ -224,15 +229,21 @@ bool EspNowLink::consumeGameInfo(espnow::GameInfo& out) {
   return pending;
 }
 
-bool EspNowLink::consumeHaptic(espnow::Haptic& out) {
+bool EspNowLink::consumeHaptic(espnow::Haptic& out, uint32_t* out_rx_us) {
   bool pending = false;
+  uint32_t rx_us = 0;
   portENTER_CRITICAL(&mux_);
   if (rx_haptic_pending_) {
     out = rx_haptic_;
+    rx_us = rx_haptic_us_;
     rx_haptic_pending_ = false;
     pending = true;
   }
   portEXIT_CRITICAL(&mux_);
+
+  if (pending && out_rx_us != nullptr) {
+    *out_rx_us = rx_us;
+  }
   return pending;
 }
 
