@@ -94,6 +94,7 @@ class VisionNode:
         self._is_calibrated_once = False  # calibrate() ran, at start-up or by the command
         self._next_start_up_calibration_s = 0.0
         self._last_ball: BallState | None = None
+        self._last_visible_ball: BallState | None = None  # where the ball was last seen, for no_path (#50)
         self._next_lost_ball_s = 0.0
         self._last_frame: np.ndarray | None = None
         self._game_state_lock = threading.Lock()
@@ -291,6 +292,8 @@ class VisionNode:
     def _publish_ball_sample(self, ball: BallState, age_ms: float, is_on_exit: bool) -> None:
         """vision/ball for a ball sample whose frame is age_ms old, then the plan/route that answers it."""
         self._last_ball = ball
+        if ball.is_visible:
+            self._last_visible_ball = ball
         if self._calibrator.is_calibrated:
             self._has_seen_markers = True
         if not self._has_seen_markers:
@@ -344,6 +347,7 @@ class VisionNode:
         return OverlayExtras(route_points_mm=self._route_points_mm, distance_steps=self._distance_steps,
                              is_on_exit=is_on_exit, differing_walls=self._differing_walls,
                              scan_failure_reason=self._scan_failure_reason)
+
     # ------------------------------------------------------------ edit state
     def _submit_edit_frame(self, frame: np.ndarray, ball: BallState) -> None:
         """Give the edit detector a rectified copy of this frame when one is due (edit_rate_hz)."""
@@ -359,11 +363,14 @@ class VisionNode:
         self._edit_monitor.submit(rectified, markers_found, ball_xy_mm, now)
 
     # ------------------------------------------------------------ maze scan
-    def _start_maze_scan(self) -> None:
-        """Begin the scan path of read_maze and of the automatic rescan (5.5); it runs on the next frames."""
+    def _start_maze_scan(self, is_manual: bool = False) -> None:
+        """Begin the scan path of read_maze (is_manual) and of the automatic rescan (5.5); it runs on the next
+        frames."""
         if self._maze_scan_path is None:
             log.warning("no maze scan path: the maze cannot be read")
             return
+        if is_manual:
+            self._edit_monitor.begin_manual_scan()
         self._maze_scan_path.start()
 
     def _cancel_maze_scan(self) -> None:
@@ -400,8 +407,14 @@ class VisionNode:
                                                 "steps": steps})
         self._ball_tracker.set_ball_diameter_mm(maze.ball_diameter_mm)
         self._edit_monitor.set_maze(maze)
-        self._edit_monitor.scan_finished(outcome, has_path=_has_path(maze, steps))
+        has_path = _has_path(maze, steps, self._last_visible_ball_cell(maze))
+        self._edit_monitor.scan_finished(outcome, has_path=has_path)
         log.info("maze %s published (source %s, maze_match %s)", maze.maze_id, outcome.source, outcome.maze_match)
+
+    def _last_visible_ball_cell(self, maze: MazeGrid) -> tuple[int, int] | None:
+        """Cell of the new maze where the ball was last seen; None before the ball has been seen."""
+        ball = self._last_visible_ball
+        return None if ball is None else maze.cell_of(ball.x_mm, ball.y_mm)
 
     def _calibrate_at_start_up(self, frame: np.ndarray) -> None:
         """IF-04: "Vision also runs it once by itself at start-up." On the first frame with all 4 markers; a failed try
@@ -427,11 +440,7 @@ class VisionNode:
 
     # ------------------------------------------------------------ commands
     def _handle_read_maze(self) -> None:
-        if self._maze_scan_path is None:
-            log.warning("no maze scan path: the maze cannot be read")
-            return
-        self._edit_monitor.begin_manual_scan()
-        self._maze_scan_path.start()
+        self._start_maze_scan(is_manual=True)
 
     def _handle_calibrate_camera(self) -> None:
         if self._last_frame is None:
@@ -479,14 +488,19 @@ def _maze_fields(maze: MazeGrid, source: str) -> dict:
     }
 
 
-def _has_path(maze: MazeGrid, steps: list[list[int]] | None) -> bool:
-    """False when the start cell cannot reach the exit (edit_state reason no_path).
+def _has_path(maze: MazeGrid, steps: list[list[int]] | None, ball_cell: tuple[int, int] | None) -> bool:
+    """False when the maze has no path to the exit (edit_state reason no_path, C-R8 "closing the exit gives no_path").
 
-    ASSUMPTION (#50): the design gives no rule for "a valid maze without a path"; it is read from the start cell. A
-    maze file without a start cell has a path as long as the distance map exists."""
-    if steps is None or maze.start_cell is None:
-        return True
-    return steps[maze.start_cell[0]][maze.start_cell[1]] != UNREACHABLE_STEPS
+    ASSUMPTION (#50): the design gives no rule for "a valid maze without a path". It is read, in this order, from the
+    cell where the ball was last seen (as plan/route does), from the start cell, and, when there is neither (a scanned
+    maze has no start cell, IF-04), as "no cell other than the exit cell reaches the exit"."""
+    if steps is None:
+        return True  # no distance map: the planner has no maze, plan/route is invalid anyway
+    cell = ball_cell if ball_cell is not None else maze.start_cell
+    if cell is not None:
+        return steps[cell[0]][cell[1]] != UNREACHABLE_STEPS
+    return any(steps[row][col] != UNREACHABLE_STEPS
+               for row in range(maze.rows) for col in range(maze.cols) if (row, col) != maze.exit_cell)
 
 
 def _cell_fields(cell: tuple[int, int] | None) -> dict | None:

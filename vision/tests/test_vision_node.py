@@ -32,7 +32,7 @@ from vision.tests.test_path_planner import example_maze, planner_with_example_ma
 from vision.edit_monitor import EditMonitor
 from vision.edit_state_flow import EDIT_STATE_REPEAT_S
 from vision.vision_config import load_vision_config
-from vision.vision_node import CAMERA_LOST_TIMEOUT_S, CAMERA_RETRY_PERIOD_S, VisionNode
+from vision.vision_node import CAMERA_LOST_TIMEOUT_S, CAMERA_RETRY_PERIOD_S, VisionNode, _has_path
 from vision.vision_variables import CONFIG_KEY, VisionVariables
 
 SPEC_TOPIC = T.variables_spec(CONFIG_KEY)
@@ -718,7 +718,8 @@ def edit_states(bus: FakeBus) -> list[tuple]:
 def test_edit_state_is_published_at_start_without_a_maze_and_without_a_game(running_node):
     _, bus = running_node(FakeGrabber())
     first = bus.messages(T.VISION_EDIT_STATE)[0]
-    assert (first["state"], first["reason"], first["maze_id"], first["game_id"]) == ("occluded", "markers_hidden", None, None)
+    assert (first["state"], first["reason"], first["maze_id"], first["game_id"]) == \
+        ("occluded", "markers_hidden", None, None)
 
 
 def test_edit_state_carries_the_game_id_of_the_game_state(running_node):
@@ -740,6 +741,43 @@ def test_a_maze_without_a_path_is_clear_with_the_reason_no_path(tmp_path):
     bus = play_clip(ball_frames(2), tmp_path, maze_scan_path=FakeScanPath(valid_outcome(closed)),
                     read_maze_before_frames=(0,))
     assert edit_states(bus)[-1] == ("clear", "no_path", "closed-exit")
+
+
+EXIT_CELL_CENTRE_MM = (20.0, -20.0)  # centre of the exit cell {row 0, col 1} of the example maze
+
+
+def test_a_scanned_maze_with_a_closed_exit_is_clear_with_the_reason_no_path(tmp_path):
+    """C-R8: a scanned maze has no start cell (IF-04); with the exit closed it must still give no_path."""
+    closed = dataclasses.replace(example_maze(), maze_id="closed-exit", walls=CLOSED_EXIT_WALLS, start_cell=None)
+    bus = play_clip(ball_frames(2), tmp_path, maze_scan_path=FakeScanPath(valid_outcome(closed)),
+                    read_maze_before_frames=(0,))
+    assert edit_states(bus)[-1] == ("clear", "no_path", "closed-exit")
+
+
+def test_no_path_is_read_from_the_cell_where_the_ball_was_last_seen(tmp_path):
+    """The ball sits in the exit cell, so it has a path even though no other cell reaches the exit.
+
+    The scan ends on the second frame, so the ball of the first frame has been seen."""
+    closed = dataclasses.replace(example_maze(), maze_id="closed-exit", walls=CLOSED_EXIT_WALLS, start_cell=None)
+    frames = [scene(load_vision_config(), (*EXIT_CELL_CENTRE_MM, BALL_DIAMETER_MM))] * 3
+    scan_path = FakeScanPath(None, valid_outcome(closed))
+    bus = play_clip(frames, tmp_path, maze_scan_path=scan_path, read_maze_before_frames=(0,))
+    assert edit_states(bus)[-1] == ("clear", None, "closed-exit")
+
+
+@pytest.mark.parametrize("start_cell, ball_cell, steps, expected", [
+    (None, None, CLOSED_EXIT_STEPS, False),  # scanned maze, exit closed: no cell but the exit reaches it
+    (None, None, EXAMPLE_STEPS, True),
+    ((0, 0), None, CLOSED_EXIT_STEPS, False),  # from the start cell of a maze file
+    ((0, 0), None, EXAMPLE_STEPS, True),
+    ((0, 0), (0, 1), CLOSED_EXIT_STEPS, True),  # the ball's cell comes first: the ball is in the exit cell
+    (None, (1, 0), [[3, 0], [-1, 1]], False),  # the ball's cell cannot reach the exit, other cells can
+    ((1, 0), (0, 0), [[3, 0], [-1, 1]], True),  # the start cell cannot, but the ball's cell can
+    ((0, 0), None, None, True),  # no distance map: plan/route is invalid anyway
+])
+def test_has_path(start_cell, ball_cell, steps, expected):
+    maze = dataclasses.replace(example_maze(), start_cell=start_cell)
+    assert _has_path(maze, steps, ball_cell) is expected
 
 
 def test_a_failed_scan_is_published_as_not_clear_with_its_reason(tmp_path):
