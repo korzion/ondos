@@ -15,11 +15,28 @@ Run: `python run_test.py B-T2` (from `glove-controller/`), or with a new capture
 | `haptic_cases.csv` | One Haptic per row: `pattern_id,intensity_pct,duration_ms,vibration_enabled` (0/1). |
 | `capture.log` | What `tools/bench_session.py B-T2` wrote: the lines of the glove and of the receiver with the time of the PC (`<t_s>`, TAB, `glove`/`receiver`/`pc`, TAB, text). |
 
-The glove (firmware env of the #198 main loop) prints `haptic_rx,<pattern_id>,<t_us>` when the packet arrives and
+The glove (firmware of `main`, #198 or later) prints `haptic_rx,<pattern_id>,<t_us>` when the packet arrives and
 `motor_on,<pattern_id>,<t_us>` when the motor is switched on, both with its own `micros()`.
 
-The files here are a **synthetic example** (10 cases, delays of 0.3–0.8 ms), so the test runs without the boards. Replace
-`capture.log` with the real capture before the demo.
+## The real capture (2026-12-01)
+
+Glove: ESP32-C3 with the firmware of `main` after #198; receiver: the demo board (classic ESP32). Taken by Arif with
+`tools/bench_session.py B-T2`.
+
+| File | Run | `run_test.py B-T2` |
+| --- | --- | --- |
+| `capture.log` | run 2 | PASS 21/21, motor-on delays 0.3–1.0 ms |
+| `other-runs/run1-capture.log` | run 1 | FAIL 19/21: case 3 (pattern 4) has no `haptic_rx`, the Haptic did not reach the glove |
+| `other-runs/run3-capture.log` | run 3 | FAIL 19/21: the same case 3 |
+
+So 2 of the 30 Haptics of the three runs were lost. GloveData had no loss at those times, and 60 more Haptics sent on
+purpose afterwards (pattern 4 and 1 in turn, and 3 then 4 as in B-T2) all arrived. The receiver prints `ok,haptic` when
+`esp_now_send` takes the packet, not when it is delivered, and the Haptic is sent only once: when it is lost, the warning
+is not felt. Follow-up (after the demo): check the send status and send the Haptic once more when it failed, on the
+receiver and on the platform. The test limits are not changed for this.
+
+Run `python run_test.py B-T2 --input DIR` on a folder with one of the other runs (renamed to `capture.log`, with
+`haptic_cases.csv`) to see the FAIL.
 
 ## Taking the real capture
 

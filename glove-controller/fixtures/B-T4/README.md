@@ -14,9 +14,17 @@ Run: `python run_test.py B-T4` (from `glove-controller/`), or with a new capture
 | --- | --- |
 | `capture.log` | What `tools/bench_session.py B-T4` wrote: the receiver lines (`rx,<seq>,<t_us>,<tilt_x_deg>,<tilt_y_deg>,<is_calibrated>`, `ok,calibrate,...`) and the glove lines (`motor_on,4,<t_us>`) with the time of the PC (`<t_s>`, TAB, `glove`/`receiver`/`pc`, TAB, text), and the markers of the script (`pc phase,<name>` ... `pc phase_end`). |
 
-The file here is a **synthetic example**, so the test runs without the boards. Replace it with the real capture.
+## The real capture (2026-12-01)
 
-**Needs the #198 firmware on the glove:** `motor_on,4` (the Calibrated pattern after a calibration) comes with the main loop of #198. Do not run the bench before #198 is merged.
+Glove: ESP32-C3 with the firmware of `main` after #198; receiver: the demo board (classic ESP32). Taken by Arif with
+`tools/bench_session.py B-T4`.
+
+| File | Run | `run_test.py B-T4` |
+| --- | --- | --- |
+| `capture.log` | run 2 | PASS 23/23: `hold_a` (+0.43°, +0.07°), `hold_b` (+0.38°, +0.25°) |
+| `other-runs/run1-capture.log` | run 1 | FAIL 22/23: `hold_b` y +1.15°. Position B was very steep (x −23°, y +27°) and the glove most likely moved (USB cable) after the calibration. |
+
+**Needs the firmware of `main` (#198 or later) on the glove:** `motor_on,4` (the Calibrated pattern after a calibration) comes with the main loop of #198.
 
 ## Taking the real capture
 
