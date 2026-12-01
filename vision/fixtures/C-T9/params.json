@@ -1,0 +1,5 @@
+{
+  "recording": "recording.jsonl",
+  "min_duration_s": 300,
+  "max_edit_state_gap_s": 2.0
+}
