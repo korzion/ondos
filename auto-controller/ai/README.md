@@ -20,7 +20,7 @@ pip install -r auto-controller/ai/requirements.txt
 python -m pytest auto-controller/ai/tests                                     # unit tests of the AI part
 ```
 
-On Windows `pip` builds `pybullet` (the physics of TrainEnv) from source, which needs the C++ build tools; WSL works without them.
+On Windows PyPI has no wheel for this `pybullet` version (the physics of TrainEnv), so `pip` builds it from source. Install the Microsoft C++ Build Tools with the workload "Desktop development with C++" before the `pip install` above; WSL works without them.
 
 ## Observation (`common/`, used in training and at runtime)
 

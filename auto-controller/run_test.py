@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from statistics import fmean, median
 
 MODULE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(MODULE_DIR.parent))         # repo root, for `import shared`
@@ -31,18 +32,27 @@ suite = TestSuite(__file__)
 
 
 def _load_params(t, integer_names: tuple[str, ...], other_names: tuple[str, ...]) -> dict | None:
-    """The named fields of params.json, the first group as integers; None after a failed check."""
+    """The named fields of params.json, the first group as whole numbers; None after a failed check."""
     try:
         params = t.load_json("params.json")
-        return {**{name: int(params[name]) for name in integer_names}, **{name: params[name] for name in other_names}}
+        return {**{name: _whole_number(params, name) for name in integer_names},
+                **{name: params[name] for name in other_names}}
     except (KeyError, TypeError, ValueError) as exc:  # a missing field, a wrong type, or JSON that cannot be read
         t.check("params.json has the inputs of the test", False, f"{type(exc).__name__}: {exc}")
         return None
 
 
+def _whole_number(params: dict, name: str) -> int:
+    """params[name]; TypeError when it is not an integer (int() would take 99.7 as 99 and true as 1)."""
+    value = params[name]
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{name} must be a whole number, got {value!r}")
+    return value
+
+
 def _load_scenarios(t, params: dict, count: int) -> list[tuple[MazeGrid, int]] | None:
     """The `count` maze/seed scenarios of the fixture; None after a failed check."""
-    if count < 1:  # Evaluator.report refuses an empty list
+    if count < 1:  # no runs have no median time
         t.check("at least one scenario is played", False, f"{count} scenarios")
         return None
     try:
@@ -72,15 +82,25 @@ def _load_saved_model(t, model_version: str | None):
 
 
 def _evaluate(t, config, controller, scenarios: list[tuple[MazeGrid, int]]) -> dict | None:
-    """The Evaluator's report of the controller on the scenarios; None after a failed check."""
+    """The report of the controller's runs of the scenarios; None after a failed check."""
     from ai.evaluator import Evaluator
 
-    evaluator = Evaluator(config)
     try:
-        return evaluator.report(evaluator.run(controller, scenarios))
+        runs = Evaluator(config).run(controller, scenarios)
     except ValueError as exc:  # TrainEnv refuses the maze (not valid, larger than the plate)
         t.check(f"TrainEnv accepts maze {scenarios[0][0].maze_id}", False, str(exc))
         return None
+    return _report(runs)
+
+
+def _report(runs: list[dict]) -> dict:
+    """The numbers of D-R1 and D-R2, computed here from the single runs and not taken from Evaluator.report:
+    the test computes its result itself."""
+    reached_exit = sum(1 for run in runs if run["reached_exit"])
+    return {"runs": len(runs), "reached_exit": reached_exit, "success_rate": reached_exit / len(runs),
+            "median_time_s": median(run["time_s"] for run in runs),
+            "mean_wall_hits": fmean(run["wall_hits"] for run in runs),
+            "mean_tilt_change_deg": fmean(run["tilt_change_deg"] for run in runs)}
 
 
 def _describe_scenarios(scenarios: list[tuple[MazeGrid, int]]) -> str:

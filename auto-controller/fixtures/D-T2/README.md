@@ -25,9 +25,11 @@ python run_test.py D-T2 --input <folder with your own params.json>
 
 ## What the test does
 
-The test loads the saved model and builds the PID Controller from `pid_settings`. Both play the same cases in TrainEnv with `Evaluator` (the same code that evaluates the models after training), and the test compares their success rates and median times. The time limit and `max_tilt_deg` come from `ai/config/train_env.json` and are the same for both; a run that does not reach the exit in time counts as the time limit (D-R2). The test needs no broker and no other module. It needs torch, stable-baselines3 and PyBullet (`ai/requirements.txt`). With the default values it takes about 20 s on a laptop.
+The test loads the saved model and builds the PID Controller from `pid_settings`. Both play the same cases in TrainEnv with `Evaluator` (the same code that evaluates the models after training), and the test computes their success rates and median times itself, from the result of each run, and compares them. The time limit and `max_tilt_deg` come from `ai/config/train_env.json` and are the same for both; a run that does not reach the exit in time counts as the time limit (D-R2). The test needs no broker and no other module. It needs torch, stable-baselines3 and PyBullet (`ai/requirements.txt`). With the default values it takes about 20 s on a laptop.
 
 The output shows a report for each controller: success rate, median time, mean wall hits and mean tilt change, with the model version, the maze and the seeds that were used, so an edited `params.json` can be seen in the result.
+
+The numbers differ a little between machines (measured: an AI median time of 11.27 s, 11.19 s and 10.40 s on three machines, with the PID at 27.87 s, 27.70 s and 27.87 s), so they need not equal the report in the model's JSON, which has the numbers of the machine that trained the model.
 
 ASSUMPTION (#68): D-T2 says "same 20 maze/seed cases" but not which. The seeds count up from `first_seed`. With the default values they are the first 20 seeds of the evaluation that `ai/train_models.py` saves in the JSON of the models (`ai/README.md`, "Training script"). `first_seed` is 1000, above every seed that the training uses.
 
