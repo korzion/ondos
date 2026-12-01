@@ -27,17 +27,8 @@ def c_t2(t):
     t.not_implemented()
 
 
-# ------------------------------------------------------------ C-T3
-C_T3_READ_MAZE = {"cmd": "read_maze", "mode": None, "file": None, "speed": None}
-C_T3_SCAN_CLIP_PREFIX = "scan-"
-C_T3_EXIT_HIDDEN_CLIP = "exit-hidden"
-C_T3_UNSTABLE_CLIP = "unstable"
-C_T3_REASON_EXIT_HIDDEN = "exit_hidden"  # IF-04 edit_state reasons
-C_T3_REASON_SCAN_DIFFERS = "scan_differs"
-C_T3_SOURCE_FILE_CHECKED = "file_checked"  # IF-04 vision/maze source: a maze file confirmed by the scan
-C_T3_CHANGED_WALL_CELL = (3, 3)  # the unstable clip moves the E wall of this inner cell in every second frame
-C_T3_PLAYBACK_START_S = 0.0
-C_T3_NOISE_SEEDS = 2**31  # each synthetic clip draws the seed of its camera noise from this range
+# ------------------------------------------------------------ helpers of the clip tests (C-T3, C-T5)
+CLIP_PLAYBACK_START_S = 0.0
 
 
 def _input_path(t, name: str) -> Path:
@@ -46,7 +37,7 @@ def _input_path(t, name: str) -> Path:
     return path if path.exists() else Path(__file__).resolve().parents[1] / name
 
 
-class _CT3RecordingBus:
+class _RecordingBus:
     """Stands in for the shared Bus of VisionNode: keeps what it publishes (with the seq of the envelope, which
     VisionNode reads back), delivers nothing."""
 
@@ -72,6 +63,31 @@ class _CT3RecordingBus:
 
     def messages(self, topic: str) -> list[dict]:
         return [fields for published_topic, fields in self.published if published_topic == topic]
+
+
+def _write_clip(clip_dir: Path, frames: list, fps_hz: float, arrival_times_s: list[float] | None = None) -> None:
+    """A clip folder in the format of `python -m vision --record` (video.avi, arrival_times.csv). Without arrival
+    times the frames come exactly every 1 / fps_hz."""
+    from vision.clip_writer import ClipWriter
+
+    if arrival_times_s is None:
+        arrival_times_s = [CLIP_PLAYBACK_START_S + index / fps_hz for index in range(len(frames))]
+    writer = ClipWriter(clip_dir, fps_hz)
+    for frame, t_arrival_s in zip(frames, arrival_times_s):
+        writer.write(frame, t_arrival_s)
+    writer.close()
+
+
+# ------------------------------------------------------------ C-T3
+C_T3_READ_MAZE = {"cmd": "read_maze", "mode": None, "file": None, "speed": None}
+C_T3_SCAN_CLIP_PREFIX = "scan-"
+C_T3_EXIT_HIDDEN_CLIP = "exit-hidden"
+C_T3_UNSTABLE_CLIP = "unstable"
+C_T3_REASON_EXIT_HIDDEN = "exit_hidden"  # IF-04 edit_state reasons
+C_T3_REASON_SCAN_DIFFERS = "scan_differs"
+C_T3_SOURCE_FILE_CHECKED = "file_checked"  # IF-04 vision/maze source: a maze file confirmed by the scan
+C_T3_CHANGED_WALL_CELL = (3, 3)  # the unstable clip moves the E wall of this inner cell in every second frame
+C_T3_NOISE_SEEDS = 2**31  # each synthetic clip draws the seed of its camera noise from this range
 
 
 class _CT3ReadMazeGrabber:
@@ -133,7 +149,7 @@ def _c_t3_scan_clip(clip_dir: Path, setup: dict) -> tuple[list[dict], list]:
                                                    setup["maze_files_dir"]))
     grabber = _CT3ReadMazeGrabber(FrameGrabber(config.frame_width_px, config.frame_height_px,
                                                  config.camera_fps_hz), setup["read_maze_after_frames"])
-    bus = _CT3RecordingBus()
+    bus = _RecordingBus()
     grabber.node = VisionNode(variables, grabber, bus, calibrator, clip_dir=clip_dir, maze_scan_path=scan_path)
     grabber.node.run()
     return bus.messages("vision/maze"), scan_path.outcomes
@@ -253,16 +269,6 @@ def _c_t3_pose_and_light(rng, synthetic: dict):
     return pose, light
 
 
-def _c_t3_write_clip(clip_dir: Path, frames: list, fps_hz: float) -> None:
-    """A clip folder in the format of `python -m vision --record` (video.avi, arrival_times.csv)."""
-    from vision.clip_writer import ClipWriter
-
-    writer = ClipWriter(clip_dir, fps_hz)
-    for index, frame in enumerate(frames):
-        writer.write(frame, C_T3_PLAYBACK_START_S + index / fps_hz)
-    writer.close()
-
-
 def _c_t3_frames(mazes: list, config, pose, light, ball_mm=None) -> list:
     """One frame per maze in turn, each with its own camera noise."""
     import dataclasses
@@ -299,15 +305,15 @@ def _c_t3_write_synthetic_clips(mazes: list, config, params: dict, clips_dir: Pa
     for maze in mazes:
         for number in range(1, params["scans_per_maze"] + 1):
             pose, light = _c_t3_pose_and_light(rng, synthetic)
-            _c_t3_write_clip(clips_dir / maze.maze_id / f"{C_T3_SCAN_CLIP_PREFIX}{number:02d}",
-                             _c_t3_frames([maze] * frame_count, config, pose, light), fps_hz)
+            _write_clip(clips_dir / maze.maze_id / f"{C_T3_SCAN_CLIP_PREFIX}{number:02d}",
+                        _c_t3_frames([maze] * frame_count, config, pose, light), fps_hz)
     first = mazes[0]
-    _c_t3_write_clip(clips_dir / C_T3_EXIT_HIDDEN_CLIP,
-                     _c_t3_frames([first] * frame_count, config, CameraPose(), Lighting(),
-                                  (first.exit_x_mm, first.exit_y_mm)), fps_hz)
+    _write_clip(clips_dir / C_T3_EXIT_HIDDEN_CLIP,
+                _c_t3_frames([first] * frame_count, config, CameraPose(), Lighting(),
+                             (first.exit_x_mm, first.exit_y_mm)), fps_hz)
     alternating = [first if index % 2 == 0 else _c_t3_with_moved_wall(first) for index in range(frame_count)]
-    _c_t3_write_clip(clips_dir / C_T3_UNSTABLE_CLIP, _c_t3_frames(alternating, config, CameraPose(), Lighting()),
-                     fps_hz)
+    _write_clip(clips_dir / C_T3_UNSTABLE_CLIP, _c_t3_frames(alternating, config, CameraPose(), Lighting()),
+                fps_hz)
 
 
 def _c_t3_setup(t, params: dict, mazes: list, work_dir: Path) -> dict:
@@ -452,9 +458,299 @@ def c_t4(t):
             _c_t4_is_on_exit(maze, _c_t4_ball(maze, 0.0, 0.0, is_visible=False)) is False)
 
 
+# ------------------------------------------------------------ C-T5
+C_T5_MS_PER_S = 1000.0
+# The hand seen from above, in board mm around its centre: the palm, four fingers towards -x and the arm towards +x
+# (it comes in from the right edge of the plate).
+C_T5_PALM_HALF_LENGTH_MM = 45.0
+C_T5_PALM_HALF_WIDTH_MM = 50.0
+C_T5_FINGER_COUNT = 4
+C_T5_FINGER_WIDTH_MM = 16.0
+C_T5_FINGER_LENGTH_MM = 65.0
+C_T5_FINGER_ROOT_FRACTION = 0.6  # the fingers start this part of the palm half length away from the palm centre
+C_T5_ARM_HALF_WIDTH_MM = 30.0
+C_T5_ARM_LENGTH_MM = 250.0  # past the plate edge
+C_T5_START_GAP_MM = 5.0  # gap between the fingertips and the ball before the hand slides in
+C_T5_OUTLINE_POINTS = 32  # a round outline (palm, ball) is drawn as a polygon, so it is projected like the plate
+C_T5_FULL_TURN_RAD = 2 * math.pi
+
+
+def _c_t5_outline_mm(centre_mm, half_x_mm: float, half_y_mm: float):
+    """An ellipse around centre_mm as a polygon of board points."""
+    import numpy as np
+
+    angles = np.linspace(0.0, C_T5_FULL_TURN_RAD, C_T5_OUTLINE_POINTS, endpoint=False)
+    return np.stack([centre_mm[0] + half_x_mm * np.cos(angles), centre_mm[1] + half_y_mm * np.sin(angles)], axis=1)
+
+
+def _c_t5_box_mm(left_mm: float, right_mm: float, bottom_mm: float, top_mm: float):
+    import numpy as np
+
+    return np.array([[left_mm, bottom_mm], [right_mm, bottom_mm], [right_mm, top_mm], [left_mm, top_mm]])
+
+
+def _c_t5_hand_mm(centre_mm) -> list:
+    """The polygons of the hand (palm, fingers, arm) with the palm centre at centre_mm."""
+    x_mm, y_mm = centre_mm
+    finger_right_mm = x_mm - C_T5_FINGER_ROOT_FRACTION * C_T5_PALM_HALF_LENGTH_MM
+    finger_step_mm = 2 * C_T5_PALM_HALF_WIDTH_MM / C_T5_FINGER_COUNT
+    fingers = []
+    for finger in range(C_T5_FINGER_COUNT):
+        finger_centre_y_mm = y_mm - C_T5_PALM_HALF_WIDTH_MM + (finger + 0.5) * finger_step_mm
+        fingers.append(_c_t5_box_mm(finger_right_mm - C_T5_FINGER_LENGTH_MM, finger_right_mm,
+                                    finger_centre_y_mm - C_T5_FINGER_WIDTH_MM / 2,
+                                    finger_centre_y_mm + C_T5_FINGER_WIDTH_MM / 2))
+    arm = _c_t5_box_mm(x_mm, x_mm + C_T5_ARM_LENGTH_MM, y_mm - C_T5_ARM_HALF_WIDTH_MM, y_mm + C_T5_ARM_HALF_WIDTH_MM)
+    return [_c_t5_outline_mm(centre_mm, C_T5_PALM_HALF_LENGTH_MM, C_T5_PALM_HALF_WIDTH_MM), *fingers, arm]
+
+
+def _c_t5_hand_reach_mm() -> float:
+    """How far the fingertips reach towards -x from the palm centre."""
+    return C_T5_FINGER_ROOT_FRACTION * C_T5_PALM_HALF_LENGTH_MM + C_T5_FINGER_LENGTH_MM
+
+
+def _c_t5_mask(polygons_mm: list, board_to_pixel, frame_shape):
+    """The frame pixels the polygons cover."""
+    import cv2
+    import numpy as np
+
+    mask = np.zeros(frame_shape[:2], dtype=np.uint8)
+    for polygon_mm in polygons_mm:
+        polygon_px = cv2.perspectiveTransform(polygon_mm.reshape(1, -1, 2).astype(np.float64), board_to_pixel)
+        cv2.fillPoly(mask, [np.round(polygon_px[0]).astype(np.int32)], 1)
+    return mask
+
+
+def _c_t5_ball_mm(clip: dict, t_s: float) -> tuple[float, float]:
+    """Where the ball is at t_s: it starts at ball_mm and rolls at ball_speed_mm_s."""
+    (x_mm, y_mm), (vx_mm_s, vy_mm_s) = clip["ball_mm"], clip["ball_speed_mm_s"]
+    return x_mm + vx_mm_s * t_s, y_mm + vy_mm_s * t_s
+
+
+def _c_t5_ball_radius_mm() -> float:
+    """Radius of the ball as the synthetic frames draw it."""
+    from vision.tests import maze_layouts
+
+    return maze_layouts.BALL_DIAMETER_MM / 2
+
+
+def _c_t5_hand_offset_mm(clip: dict, frame: int) -> float | None:
+    """How far right of the ball the palm centre is in this frame (0 = right above it); None without a hand.
+
+    The hand slides in over slide_frames frames, stays for cover_frames frames and slides out the same way."""
+    slide, start = clip["slide_frames"], clip["cover_from_frame"]
+    end = start + 2 * slide + clip["cover_frames"]  # first frame without the hand
+    if not start <= frame < end:
+        return None
+    frames_in = frame - start + 1
+    frames_out = end - frame
+    slid_fraction = min(frames_in, frames_out) / (slide + 1)
+    if slid_fraction >= 1.0 or slide == 0:
+        return 0.0
+    out_offset_mm = _c_t5_hand_reach_mm() + _c_t5_ball_radius_mm() + C_T5_START_GAP_MM
+    return (1.0 - slid_fraction) * out_offset_mm
+
+
+def _c_t5_arrival_times_s(clip: dict, synthetic: dict, rng) -> list[float]:
+    """Frame arrival times every 1 / fps_hz, each moved by up to jitter_ms (and never before the previous one)."""
+    period_s = 1.0 / clip["fps_hz"]
+    jitter_s = synthetic["jitter_ms"] / C_T5_MS_PER_S
+    times_s = [CLIP_PLAYBACK_START_S]
+    for frame in range(1, clip["frames"]):
+        planned_s = CLIP_PLAYBACK_START_S + frame * period_s + rng.uniform(-jitter_s, jitter_s)
+        times_s.append(max(planned_s, times_s[-1]))
+    return times_s
+
+
+def _c_t5_write_synthetic_clip(clip: dict, maze, config, synthetic: dict, clip_dir: Path) -> list[int]:
+    """One clip of the ball covered by the hand. Returns [first, last] frame where the hand hides any part of the
+    ball: the test's own record of the cover."""
+    import random
+
+    from vision.tests.camera_frames import CameraPose, Lighting, apply_lighting, board_to_pixel_matrix, camera_frame
+
+    rng = random.Random(synthetic["seed"])
+    times_s = _c_t5_arrival_times_s(clip, synthetic, rng)
+    board_to_pixel = board_to_pixel_matrix(config, CameraPose())
+    frames, hidden = [], []
+    for frame_index, t_s in enumerate(times_s):
+        ball_mm = _c_t5_ball_mm(clip, t_s)
+        frame = camera_frame(maze, config, CameraPose(), Lighting(), ball_mm)
+        offset_mm = _c_t5_hand_offset_mm(clip, frame_index)
+        if offset_mm is not None:
+            hand = _c_t5_mask(_c_t5_hand_mm((ball_mm[0] + offset_mm, ball_mm[1])), board_to_pixel, frame.shape)
+            ball = _c_t5_mask([_c_t5_outline_mm(ball_mm, _c_t5_ball_radius_mm(), _c_t5_ball_radius_mm())],
+                              board_to_pixel, frame.shape)
+            frame[hand > 0] = synthetic["hand_bgr"]
+            if (hand & ball).any():
+                hidden.append(frame_index)
+        light = Lighting(gain=synthetic["gain"], offset=synthetic["offset"], noise_sigma=synthetic["noise_sigma"],
+                         blur_sigma_px=synthetic["blur_sigma_px"], seed=synthetic["seed"] + frame_index)
+        frames.append(apply_lighting(frame, light))
+    _write_clip(clip_dir, frames, clip["fps_hz"], times_s)
+    return [hidden[0], hidden[-1]]
+
+
+def _c_t5_play_clip(clip_dir: Path, setup: dict) -> list[dict]:
+    """Play one clip through Vision as `python -m vision --clip` does; the vision/ball messages in order."""
+    from vision.board_calibrator import BoardCalibrator
+    from vision.frame_grabber import FrameGrabber
+    from vision.vision_node import VisionNode
+
+    config, variables = setup["config"], setup["variables"]
+    grabber = FrameGrabber(config.frame_width_px, config.frame_height_px, config.camera_fps_hz)
+    bus = _RecordingBus()
+    VisionNode(variables, grabber, bus, BoardCalibrator(config), clip_dir=clip_dir).run()
+    return bus.messages("vision/ball")
+
+
+def _c_t5_arrival_times_from_clip(clip_dir: Path) -> list[float]:
+    """The arrival time of every frame, read from the clip's arrival_times.csv."""
+    import csv
+
+    from vision.clip_format import ARRIVAL_TIME_COLUMN, ARRIVAL_TIMES_FILE_NAME
+
+    with open(clip_dir / ARRIVAL_TIMES_FILE_NAME, newline="", encoding="utf-8") as times_file:
+        return [float(row[ARRIVAL_TIME_COLUMN]) for row in csv.DictReader(times_file)]
+
+
+def _c_t5_is_measured(ball: dict) -> bool:
+    """The ball was detected in this frame: visible, not predicted, with a measurement."""
+    return ball["is_visible"] and not ball["is_predicted"] and ball["meas_x_mm"] is not None
+
+
+def _c_t5_last_measured(balls: list[dict], frame: int) -> int | None:
+    """The last frame up to this one in which the ball was detected."""
+    return next((index for index in range(frame, -1, -1) if _c_t5_is_measured(balls[index])), None)
+
+
+def _c_t5_ms(times_s: list[float], first: int, second: int) -> float:
+    return (times_s[second] - times_s[first]) * C_T5_MS_PER_S
+
+
+def _check_c_t5_no_early_loss(t, name: str, balls: list[dict], times_s: list[float], lost_timeout_ms: float) -> None:
+    """While the last detection is younger than lost_timeout_ms, the ball is visible, and predicted when it is not
+    detected (C.8: the filter bridges the gap)."""
+    early = []
+    for frame, ball in enumerate(balls):
+        last = _c_t5_last_measured(balls, frame)
+        if last is None or _c_t5_ms(times_s, last, frame) >= lost_timeout_ms:
+            continue
+        if not ball["is_visible"] or (ball["meas_x_mm"] is None and not ball["is_predicted"]):
+            early.append(f"frame {frame} ({_c_t5_ms(times_s, last, frame):.0f} ms after the detection)")
+    t.check(f"{name}: not lost while the last detection is younger than {lost_timeout_ms:g} ms", not early,
+            "; ".join(early) if early else f"{len(balls)} frames")
+
+
+def _check_c_t5_lost_in_time(t, name: str, balls: list[dict], times_s: list[float], hidden: list[int],
+                             lost_within_ms: float) -> None:
+    """C-R5: is_visible = false within lost_within_ms of the last detection. ASSUMPTION (#57, #151): a frame only
+    comes every frame period, so the loss may come in the first frame at or after that time: up to one frame period
+    later, the gap of that frame in arrival_times.csv. Once lost, the ball stays lost until it is detected again."""
+    first_hidden, last_hidden = hidden
+    lost = next((frame for frame in range(first_hidden, len(balls)) if not balls[frame]["is_visible"]), None)
+    if lost is None:
+        t.check(f"{name}: is_visible false within {lost_within_ms:g} ms", False, "the ball was never lost")
+        return
+    last = _c_t5_last_measured(balls, lost)
+    delay_ms = _c_t5_ms(times_s, last, lost)
+    limit_ms = lost_within_ms + _c_t5_ms(times_s, lost - 1, lost)
+    back = next((frame for frame in range(lost, len(balls)) if _c_t5_is_measured(balls[frame])), len(balls))
+    flickers = [frame for frame in range(lost, back) if balls[frame]["is_visible"]]
+    t.check(f"{name}: is_visible false within {lost_within_ms:g} ms (+ one frame period), and stays false",
+            delay_ms <= limit_ms and not flickers,
+            f"last detection frame {last}, lost in frame {lost}: +{delay_ms:.1f} ms (limit {limit_ms:.1f} ms)"
+            + (f"; visible again without a detection in frames {flickers}" if flickers else ""))
+
+
+def _check_c_t5_never_lost(t, name: str, balls: list[dict]) -> None:
+    """A cover shorter than lost_timeout_ms is bridged: the ball is never reported lost."""
+    lost = [frame for frame, ball in enumerate(balls) if not ball["is_visible"]]
+    t.check(f"{name}: a short cover is bridged, is_visible stays true", not lost,
+            f"lost in frames {lost}" if lost else f"{len(balls)} frames visible")
+
+
+def _check_c_t5_back(t, name: str, balls: list[dict], hidden: list[int], back_within_frames: int) -> None:
+    """C-R5: tracking is back within back_within_frames frames after the hand is gone, and stays."""
+    uncovered = hidden[1] + 1
+    window = range(uncovered, min(uncovered + back_within_frames, len(balls)))
+    back = next((frame for frame in window if _c_t5_is_measured(balls[frame])), None)
+    if back is None:
+        t.check(f"{name}: tracking back within {back_within_frames} frames", False,
+                f"no detection in frames {uncovered}..{uncovered + back_within_frames - 1}")
+        return
+    dropped = [frame for frame in range(back, len(balls)) if not balls[frame]["is_visible"]]
+    t.check(f"{name}: tracking back within {back_within_frames} frames", not dropped,
+            f"hand gone in frame {uncovered}, ball detected in frame {back} ({back - uncovered + 1}. frame)"
+            + (f"; lost again in frames {dropped}" if dropped else ""))
+
+
+def _check_c_t5_clip(t, name: str, clip_dir: Path, hidden: list[int], setup: dict, params: dict) -> None:
+    balls = _c_t5_play_clip(clip_dir, setup)
+    times_s = _c_t5_arrival_times_from_clip(clip_dir)
+    first_hidden, last_hidden = hidden
+    is_usable = (len(balls) == len(times_s) and 1 <= first_hidden <= last_hidden < len(times_s) - 1
+                 and all(_c_t5_is_measured(ball) for ball in balls[:first_hidden]))
+    t.check(f"{name}: clip usable (one vision/ball per frame, ball detected before the hand)", is_usable,
+            f"{len(balls)} vision/ball for {len(times_s)} frames, hand over the ball in frames "
+            f"{first_hidden}..{last_hidden}")
+    if not is_usable:
+        return
+    lost_timeout_ms = setup["variables"].get("lost_timeout_ms")
+    _check_c_t5_no_early_loss(t, name, balls, times_s, lost_timeout_ms)
+    # From the last frame the ball was fully seen to the last frame it was hidden.
+    cover_ms = _c_t5_ms(times_s, first_hidden - 1, last_hidden)
+    longest_gap_ms = max(_c_t5_ms(times_s, frame - 1, frame) for frame in range(1, len(times_s)))
+    if cover_ms >= params["lost_within_ms"] + longest_gap_ms:
+        _check_c_t5_lost_in_time(t, name, balls, times_s, hidden, params["lost_within_ms"])
+    elif cover_ms < lost_timeout_ms:
+        _check_c_t5_never_lost(t, name, balls)
+    else:
+        print(f"  {name}: the cover ({cover_ms:.0f} ms) is too close to the timeout to say whether it must be lost")
+    _check_c_t5_back(t, name, balls, hidden, params["back_within_frames"])
+
+
+def _c_t5_setup(t, params: dict) -> dict:
+    """The Vision configuration and variables every clip is played with."""
+    from vision.vision_config import load_vision_config
+    from vision.vision_variables import VisionVariables
+
+    config = (load_vision_config() if params["vision_config"] is None
+              else load_vision_config(_input_path(t, params["vision_config"])))
+    variables = VisionVariables.load()
+    variables.apply(params["variables"])
+    return {"config": config, "variables": variables}
+
+
+# ASSUMPTION (#57): until the ball is recorded under a hand, the clips are synthetic camera frames
+# (vision/tests/camera_frames.py) with a hand drawn over the ball; the test knows from its own drawing in which frames
+# the hand hides the ball. Recorded clips give these frames in params.json (hidden_frames).
 @suite.test("C-T5", "Lost ball", requirement="C-R5")
 def c_t5(t):
-    t.not_implemented()
+    import logging
+    import tempfile
+
+    from shared.mazes import MazeGrid
+
+    params = t.load_json("params.json")
+    clips = params["clips"]
+    t.check("fixture: limits and clips", params["lost_within_ms"] > 0 and params["back_within_frames"] >= 0
+            and len(clips) > 0 and len({clip["name"] for clip in clips}) == len(clips),
+            f"lost within {params['lost_within_ms']:g} ms, back within {params['back_within_frames']} frames, "
+            f"{len(clips)} clips")
+    logging.getLogger("vision").setLevel(logging.ERROR)
+    setup = _c_t5_setup(t, params)
+    print(f"  Vision lost_timeout_ms: {setup['variables'].get('lost_timeout_ms'):g}")
+    synthetic = params["synthetic"]
+    with tempfile.TemporaryDirectory() as work:
+        for clip in clips:
+            if synthetic is None:
+                clip_dir, hidden = t.fixture_dir / clip["name"], clip["hidden_frames"]
+            else:
+                maze = MazeGrid.load(str(_input_path(t, params["maze_file"])))
+                clip_dir = Path(work) / clip["name"]
+                hidden = _c_t5_write_synthetic_clip(clip, maze, setup["config"], synthetic, clip_dir)
+            _check_c_t5_clip(t, clip["name"], clip_dir, hidden, setup, params)
 
 
 # ------------------------------------------------------------ C-T6
