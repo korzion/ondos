@@ -11,7 +11,7 @@ python run_test.py C-T1
 python run_test.py C-T1 --input <folder with your own params.json and sheet.json>
 ```
 
-The clips play in real time: the default input takes about half a minute (two clips of 11.7 s each, plus the time to write them).
+The clips play in real time: the default input takes under a minute (two clips of 11.7 s each, plus the time to write them).
 
 ## Inputs
 
