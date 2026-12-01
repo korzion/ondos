@@ -15,30 +15,24 @@ import sys
 import time
 from pathlib import Path
 
-DEFAULT_BAUD_RATE = 115200  # the same as SERIAL_BAUD_RATE of both firmwares
+from line_joiner import LineJoiner
+from serial_port import DEFAULT_BAUD_RATE, open_port
+
 DEFAULT_SECONDS = 70.0  # 60 s of the test plus time to start and stop
-READ_TIMEOUT_S = 0.2  # how often the time limit is looked at while the port is quiet
 
 
 def capture(port: str, out_file: Path, seconds: float, baud: int) -> int:
     """Copies the lines of the port to out_file until `seconds` have passed (or Ctrl+C); returns the line count."""
-    import serial  # imported here so that the analysis and its tests do not need pyserial
-
     line_count = 0
     deadline_s = time.monotonic() + seconds
-    # DTR and RTS are set low BEFORE the port is opened: serial.Serial(port, baud) opens it with both on, and the
-    # native USB of the ESP32-C3/S3 treats that as a reset (or holds the board in reset).
-    device = serial.Serial()
-    device.port, device.baudrate, device.timeout = port, baud, READ_TIMEOUT_S
-    device.dtr = False
-    device.rts = False
-    device.open()
+    device = open_port(port, baud)  # DTR and RTS off: see serial_port.py
+    joiner = LineJoiner()  # the 0.2 s timeout can hit in the middle of a line: the rest comes with the next read
     with device, open(out_file, "w", encoding="utf-8") as out:
         try:
             while time.monotonic() < deadline_s:
-                raw = device.readline()
-                if not raw.endswith(b"\n"):
-                    continue  # nothing yet, or a line that is not finished when the time is over
+                raw = joiner.add(device.readline())
+                if raw is None:
+                    continue  # nothing yet, or a line that is not finished (dropped if the time is over)
                 out.write(raw.decode("utf-8", errors="replace").rstrip("\r\n") + "\n")
                 out.flush()
                 line_count += 1
