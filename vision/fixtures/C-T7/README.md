@@ -75,12 +75,13 @@ The positions are the 64 cell centres and six special points: off the centre of 
 
 ## What the test does
 
-For each maze in `params.json` the test makes four checks (the fourth only when the maze has no path from its start cell):
+For each maze in `params.json` the test makes up to four checks (the fourth only when the maze has no path from its start cell). After all mazes it makes one more check on the list (check 5).
 
-1. **The expected distance map fits the maze file.** The test checks the expected file itself, with rules that do not use the planner: the `maze_id` is the same; `steps` is a rows x cols grid of whole numbers; the exit cell is 0 and no other cell is; every cell with n > 0 has an open neighbour with n - 1 and none smaller (among the cells with a path); a cell with -1 has no open neighbour with a path; nothing is below -1. If a rule is broken, the first broken one is shown and the other checks of this maze are not made. This is because the expected result is made by the test and not by the module: when a wall is changed and the expected file is not, the error is written against the file, not against the planner.
+1. **The expected file fits the maze file.** The test checks the expected file itself, with rules that do not use the planner. For the distance map: the `maze_id` is the same; `steps` is a rows x cols grid of whole numbers; the exit cell is 0 and no other cell is; every cell with n > 0 has an open neighbour with n - 1 and none smaller (among the cells with a path); a cell with -1 has no open neighbour with a path; nothing is below -1. For every route, against `steps`: `ball_cell` is `null` (then `invalid`, no points, no distance) or a cell of the grid; on a cell with -1 the status is `no_path`, with no points and no distance; on a cell with n >= 0 the status is `valid`, `distance_to_exit_cells` is n, and the first target point is the exit marker (n = 0) or the centre of an open neighbour with n - 1. Which of two equally near neighbours comes first is not checked here; that is the rule of the planner and the "routes" check has it. If a rule is broken, the first broken one is shown and the other checks of this maze are not made. This is because the expected result is made by the test and not by the module: when a wall is changed and the expected file is not, or a route is edited by hand, the error is written against the file, not against the planner. These rules do not use the planning code of `shared/mazes`: the four directions, the value -1 and the status names are written in the test.
 2. **Distance map.** `PathPlanner.build` gives the same map as `steps`.
 3. **Routes.** For every route of the expected file the test gives `PathPlanner.route` a visible ball at rest at `x_mm`, `y_mm` and compares `status`, `ball_cell`, `distance_to_exit_cells` and every point of `target_points_mm` (within 0.000001 mm).
 4. **No path.** For a maze whose start cell has -1 in `steps`, a ball on the start cell gives `no_path`.
+5. **The list has a maze without a path from its start cell.** At least one maze in the list must make check 4, or the test FAILs (C-R7: one maze without a path).
 
 A maze file that is not valid (`MazeGrid.validate`), a maze or expected file that is missing or cannot be read, or an expected file without routes is one failed check, and the test goes on with the next maze. No camera, broker or other module is needed.
 
@@ -94,8 +95,13 @@ ASSUMPTIONs (#59):
 
 ### What can be edited
 
-- `params.json`: add your own maze file and its expected file to the list. For a new maze write `steps` by hand: the exit cell is 0, every cell with a path is one more than its nearest open neighbour, and a cell without a path is -1. The first check names the first cell that breaks these rules. `routes` needs at least one position and can be as short as that.
+- `params.json`: add your own maze file and its expected file to the list. For a new maze write `steps` by hand: the exit cell is 0, every cell with a path is one more than its nearest open neighbour, and a cell without a path is -1. The first check names the first cell or route that breaks the rules. `routes` needs at least one position and can be as short as that. At least one maze in the list must have no path from its start cell: when you give your own list, keep `c-t7-no-path.json` and its expected file, or add a maze of your own with -1 at its start cell in `steps`.
 - The maze files: a wall is a flag of two cells, so change it in both cells. When a wall changes, the expected file must change with it, or the first check FAILs.
-- The expected files: other ball positions in `routes`.
+- The expected files: other ball positions in `routes`. The `distance_to_exit_cells` and the first target point of a route must fit `steps`.
 
-**To see a FAIL:** copy this folder, change `steps[7][0]` in `c-t7-demo.expected.json` from 52 to 51 (the "fits the maze file" check of that maze FAILs), or change a coordinate in `target_points_mm` of one route (the "routes" check FAILs), and run with `--input <copy>`.
+**To see a FAIL:** copy this folder and run with `--input <copy>` after one of these changes:
+
+- Change `steps[7][0]` in `c-t7-demo.expected.json` from 52 to 51: the "fits the maze file" check of that maze FAILs.
+- Delete the `c-t7-no-path.json` entry from `params.json`: the "the list has a maze without a path from its start cell" check FAILs.
+- Change `distance_to_exit_cells` of one route in `c-t7-demo.expected.json`: the "fits the maze file" check FAILs, with the route and the `steps` value (the file is wrong, not the planner).
+- Change the second or third point in `target_points_mm` of one route: the "routes" check FAILs.

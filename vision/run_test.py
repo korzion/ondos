@@ -236,6 +236,13 @@ def c_t6(t):
 # ------------------------------------------------------------ C-T7
 C_T7_AT_REST_MM_S = 0.0  # the route does not use the speed of the ball
 C_T7_POSITION_TOLERANCE_MM = 1e-6  # the expected points are written with a few decimals
+# The wall flags of the maze file format, written here so that the fit check does not depend on the planning code.
+# Each entry is (wall flag, row step, col step), in the order N, E, S, W.
+C_T7_NEIGHBOURS = ((1, 1, 0), (2, 0, 1), (4, -1, 0), (8, 0, -1))
+C_T7_NO_PATH_STEPS = -1  # plan/distance_map: no path from this cell to the exit
+C_T7_STATUS_VALID = "valid"  # plan/route
+C_T7_STATUS_NO_PATH = "no_path"
+C_T7_STATUS_INVALID = "invalid"
 
 
 # ASSUMPTION (#59): the design document does not give the format of an expected file. `steps` is written with the
@@ -270,30 +277,26 @@ def _c_t7_read(t, entry: dict):
 
 def _c_t7_open_neighbours(maze, cell: tuple[int, int]) -> list[tuple[int, int]]:
     """The cells next to this one with no wall between them; the maze is valid, so its outer borders are closed."""
-    from shared.mazes.maze_grid import NEIGHBOUR_STEPS
-
     row, col = cell
-    return [(row + row_step, col + col_step) for flag, row_step, col_step in NEIGHBOUR_STEPS
+    return [(row + row_step, col + col_step) for flag, row_step, col_step in C_T7_NEIGHBOURS
             if not maze.walls[row][col] & flag]
 
 
 def _c_t7_cell_problem(maze, steps: list[list[int]], cell: tuple[int, int]) -> str | None:
     """The first rule of a distance map that this cell breaks, or None."""
-    from shared.mazes.planning import UNREACHABLE_STEPS
-
     row, col = cell
     value = steps[row][col]
     neighbour_values = [steps[r][c] for r, c in _c_t7_open_neighbours(maze, cell)]
     reachable_values = [n for n in neighbour_values if n >= 0]
-    if value < UNREACHABLE_STEPS:
-        return f"cell ({row}, {col}) is {value}, less than {UNREACHABLE_STEPS}"
+    if value < C_T7_NO_PATH_STEPS:
+        return f"cell ({row}, {col}) is {value}, less than {C_T7_NO_PATH_STEPS}"
     if (cell == maze.exit_cell) != (value == 0):
         return f"cell ({row}, {col}) is {value}; only the exit cell {maze.exit_cell} is 0"
     if value > 0 and (not reachable_values or min(reachable_values) != value - 1):
         nearest = min(reachable_values) if reachable_values else "none with a path"
         return f"cell ({row}, {col}) is {value}, but its nearest open neighbour is {nearest}, not {value - 1}"
-    if value == UNREACHABLE_STEPS and reachable_values:
-        return f"cell ({row}, {col}) is {UNREACHABLE_STEPS}, but an open neighbour has a path"
+    if value == C_T7_NO_PATH_STEPS and reachable_values:
+        return f"cell ({row}, {col}) is {C_T7_NO_PATH_STEPS}, but an open neighbour has a path"
     return None
 
 
@@ -307,10 +310,74 @@ def _c_t7_is_steps_grid(maze, steps) -> bool:
                     for row in steps))
 
 
+def _c_t7_is_cell_in_grid(maze, cell: tuple) -> bool:
+    row, col = cell
+    return _c_t7_is_whole_number(row) and _c_t7_is_whole_number(col) and 0 <= row < maze.rows and 0 <= col < maze.cols
+
+
+def _c_t7_same_point(got: tuple[float, float], expected: tuple[float, float]) -> bool:
+    return all(math.isclose(g, e, rel_tol=0.0, abs_tol=C_T7_POSITION_TOLERANCE_MM) for g, e in zip(got, expected))
+
+
+def _c_t7_first_points(maze, steps: list[list[int]], cell: tuple[int, int]) -> list[tuple[float, float]]:
+    """Where a route from this cell may start: the exit marker, or the centre of an open neighbour one step nearer."""
+    row, col = cell
+    if steps[row][col] == 0:
+        return [(maze.exit_x_mm, maze.exit_y_mm)]
+    nearer = steps[row][col] - 1
+    return [maze.cell_centre_mm(r, c) for r, c in _c_t7_open_neighbours(maze, cell) if steps[r][c] == nearer]
+
+
+def _c_t7_no_points_problem(route: dict, status: str) -> str | None:
+    """The first way a route without target points breaks its rules, or None."""
+    if route["status"] != status:
+        return f"status is {route['status']!r}, but it must be {status!r}"
+    if route["target_points_mm"]:
+        return f"status is {status!r}, but there are target points"
+    if route["distance_to_exit_cells"] is not None:
+        return f"status is {status!r}, but distance_to_exit_cells is {route['distance_to_exit_cells']}"
+    return None
+
+
+# Which of two equally near neighbours comes first (N, E, S, W) is the rule of the planner: the "routes" check has it.
+def _c_t7_valid_route_problem(maze, steps: list[list[int]], route: dict, cell: tuple[int, int]) -> str | None:
+    """The first way a route from a cell with a path breaks its rules, or None; only the first point is checked."""
+    row, col = cell
+    value = steps[row][col]
+    if route["status"] != C_T7_STATUS_VALID:
+        return f"status is {route['status']!r}, but steps[{row}][{col}] is {value}"
+    if route["distance_to_exit_cells"] != value:
+        return f"distance_to_exit_cells is {route['distance_to_exit_cells']!r}, but steps[{row}][{col}] is {value}"
+    points = route["target_points_mm"]
+    if not points:
+        return "there is no target point"
+    if not any(_c_t7_same_point(points[0], first) for first in _c_t7_first_points(maze, steps, cell)):
+        return f"the first target point {points[0]} is not the next point towards the exit from steps[{row}][{col}]"
+    return None
+
+
+def _c_t7_route_cell_problem(maze, steps: list[list[int]], route: dict) -> str | None:
+    cell = route["ball_cell"]
+    if cell is None:
+        return _c_t7_no_points_problem(route, C_T7_STATUS_INVALID)
+    if not _c_t7_is_cell_in_grid(maze, cell):
+        return f"ball_cell {cell} is not a cell of the grid"
+    if steps[cell[0]][cell[1]] == C_T7_NO_PATH_STEPS:
+        return _c_t7_no_points_problem(route, C_T7_STATUS_NO_PATH)
+    return _c_t7_valid_route_problem(maze, steps, route, cell)
+
+
+def _c_t7_route_problem(maze, steps: list[list[int]], route: dict) -> str | None:
+    """Why an expected route does not belong to the distance map, or None."""
+    problem = _c_t7_route_cell_problem(maze, steps, route)
+    return f"route at ({route['x_mm']:g}, {route['y_mm']:g}) mm: {problem}" if problem else None
+
+
 # The rules below are checked here and not by the planning helper of shared/mazes, so the test decides itself
 # whether an expected file belongs to its maze (shared/testing/README.md: the expected result is not the module's).
+# They cover the distance map and, against it, the distance and the first point of every route.
 def _c_t7_fit_problem(maze, expected: dict) -> str | None:
-    """Why the expected distance map does not belong to the maze file, or None when it fits."""
+    """Why the expected file does not belong to the maze file, or None when it fits."""
     if expected["maze_id"] != maze.maze_id:
         return f"the expected file is for maze {expected['maze_id']!r}"
     steps = expected["steps"]
@@ -321,12 +388,14 @@ def _c_t7_fit_problem(maze, expected: dict) -> str | None:
             problem = _c_t7_cell_problem(maze, steps, (row, col))
             if problem:
                 return problem
+    for route in expected["routes"]:
+        problem = _c_t7_route_problem(maze, steps, route)
+        if problem:
+            return problem
     return None
 
 
 def _c_t7_distance_map_detail(planner_steps, expected_steps: list[list[int]]) -> str:
-    from shared.mazes.planning import UNREACHABLE_STEPS
-
     cells = [(row, col) for row in range(len(expected_steps)) for col in range(len(expected_steps[row]))]
     if planner_steps is None:
         return "the planner gave no distance map"
@@ -335,7 +404,7 @@ def _c_t7_distance_map_detail(planner_steps, expected_steps: list[list[int]]) ->
         row, col = different[0]
         return (f"{len(different)} cells differ; first ({row}, {col}): expected {expected_steps[row][col]}, "
                 f"got {planner_steps[row][col]}")
-    unreachable = sum(expected_steps[row][col] == UNREACHABLE_STEPS for row, col in cells)
+    unreachable = sum(expected_steps[row][col] == C_T7_NO_PATH_STEPS for row, col in cells)
     return f"{len(cells)} cells, {unreachable} cannot reach the exit"
 
 
@@ -365,8 +434,6 @@ def _c_t7_same_route(got: dict, expected: dict) -> bool:
 
 def _check_c_t7_routes(t, planner, maze, expected_routes: list[dict]) -> None:
     """The planner's route for a ball at every expected position."""
-    from shared.mazes.route import ROUTE_INVALID, ROUTE_NO_PATH, ROUTE_VALID
-
     if not expected_routes:  # nothing to compare would pass without trying the planner
         t.check(f"maze {maze.maze_id}: routes", False, "the expected file has no routes")
         return
@@ -377,7 +444,7 @@ def _check_c_t7_routes(t, planner, maze, expected_routes: list[dict]) -> None:
         if not _c_t7_same_route(got, expected):
             wrong.append((expected, got))
     statuses = ", ".join(f"{sum(r['status'] == status for r in expected_routes)} {status}"
-                         for status in (ROUTE_VALID, ROUTE_NO_PATH, ROUTE_INVALID))
+                         for status in (C_T7_STATUS_VALID, C_T7_STATUS_NO_PATH, C_T7_STATUS_INVALID))
     detail = f"{len(expected_routes) - len(wrong)} of {len(expected_routes)} routes match ({statuses})"
     if wrong:
         expected, got = wrong[0]
@@ -386,22 +453,21 @@ def _check_c_t7_routes(t, planner, maze, expected_routes: list[dict]) -> None:
     t.check(f"maze {maze.maze_id}: routes", not wrong, detail)
 
 
-def _check_c_t7_no_path(t, planner, maze, expected_steps: list[list[int]]) -> None:
-    """A ball on the start cell of a maze whose start cannot reach the exit gets no_path."""
-    from shared.mazes.planning import UNREACHABLE_STEPS
-    from shared.mazes.route import ROUTE_NO_PATH
-
-    if maze.start_cell is None or expected_steps[maze.start_cell[0]][maze.start_cell[1]] != UNREACHABLE_STEPS:
-        return
+def _check_c_t7_no_path(t, planner, maze, expected_steps: list[list[int]]) -> bool:
+    """A ball on the start cell of a maze whose start cannot reach the exit gets no_path; False when not checked."""
+    if maze.start_cell is None or expected_steps[maze.start_cell[0]][maze.start_cell[1]] != C_T7_NO_PATH_STEPS:
+        return False
     route = planner.route(_c_t7_ball_at(*maze.cell_centre_mm(*maze.start_cell)))
-    t.check(f"maze {maze.maze_id} has no path from the start cell: status {ROUTE_NO_PATH}",
-            route.status == ROUTE_NO_PATH, f"got {route.status}")
+    t.check(f"maze {maze.maze_id} has no path from the start cell: status {C_T7_STATUS_NO_PATH}",
+            route.status == C_T7_STATUS_NO_PATH, f"got {route.status}")
+    return True
 
 
 # ASSUMPTION (#59): the design document does not say which ball positions are tried. Every position in the expected
 # file is tried: the centre of every cell and a few special points (off centre, on a cell border, outside the grid).
 # The ball is visible and at rest, and a route point matches within C_T7_POSITION_TOLERANCE_MM.
-def _check_c_t7_maze(t, entry: dict) -> None:
+def _check_c_t7_maze(t, entry: dict) -> bool:
+    """All checks of one maze; True when the no-path check was made."""
     from shared.interfaces import ValidationError
     from vision.path_planner import PathPlanner
 
@@ -410,20 +476,20 @@ def _check_c_t7_maze(t, entry: dict) -> None:
     except (OSError, ValidationError, KeyError, TypeError, ValueError) as error:  # a bad file is one failed check
         name = entry.get("maze_file", entry) if isinstance(entry, dict) else entry
         t.check(f"{name} and its expected file can be read", False, f"{type(error).__name__}: {error}")
-        return
+        return False
     if not maze.validate():
         t.check(f"maze {maze.maze_id} is a valid maze", False, "see the warning above")
-        return
+        return False
     problem = _c_t7_fit_problem(maze, expected)
-    t.check(f"maze {maze.maze_id}: the expected distance map fits the maze file", problem is None, problem or "")
+    t.check(f"maze {maze.maze_id}: the expected file fits the maze file", problem is None, problem or "")
     if problem:
-        return  # the planner is not judged with a file that does not belong to this maze
+        return False  # the planner is not judged with a file that does not belong to this maze
     planner = PathPlanner()
     steps = planner.build(maze)
     t.check(f"maze {maze.maze_id}: distance map", steps == expected["steps"],
             _c_t7_distance_map_detail(steps, expected["steps"]))
     _check_c_t7_routes(t, planner, maze, expected["routes"])
-    _check_c_t7_no_path(t, planner, maze, expected["steps"])
+    return _check_c_t7_no_path(t, planner, maze, expected["steps"])
 
 
 @suite.test("C-T7", "Route", requirement="C-R7")
@@ -433,8 +499,12 @@ def c_t7(t):
     except (KeyError, TypeError, ValueError) as error:  # broken JSON or no list of mazes
         t.check("params.json can be read", False, f"{type(error).__name__}: {error}")
         return
+    no_path_mazes = 0
     for entry in entries:
-        _check_c_t7_maze(t, entry)
+        no_path_mazes += _check_c_t7_maze(t, entry)
+    detail = (f"{no_path_mazes} in the list" if no_path_mazes
+              else "none: add a maze whose start cell has -1 in steps (C-R7: one maze without a path)")
+    t.check("the list has a maze without a path from its start cell", no_path_mazes > 0, detail)
 
 
 @suite.test("C-T8", "Maze change", requirement="C-R8")
