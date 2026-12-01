@@ -35,6 +35,16 @@ class SafetyManager {
     Fault fault = Fault::None;  // highest active fault
     bool is_e_stop = false;
     bool is_laptop_connected = false;
+    // Off while the E-stop button is latched, or when the plate did not become
+    // level (A.8). A software E-stop, a timeout or another fault does not turn it
+    // off: the servos need power to hold level.
+    bool is_servo_power_allowed = false;
+  };
+
+  // The E-stops that must stay active over a restart.
+  struct EStopLatches {
+    bool is_button = false;
+    bool is_software = false;
   };
 
   // ASSUMPTION: not in the spec. Half of COMMAND_TIMEOUT_MS, so a slow loop is
@@ -49,12 +59,14 @@ class SafetyManager {
   static constexpr float LEVEL_TILT_DEG = 1.0f;
 
   // ASSUMPTION: not in the spec. Twice the 1 s of A-R5. A plate that is still
-  // not level this long after an E-stop was cleared is a motor fault (A.8).
+  // not level this long after an E-stop was cleared is a motor fault (A.8). It
+  // stays until the next E-stop is cleared: without servo power the plate could
+  // swing through level, which must not turn the power on again.
   static constexpr uint32_t LEVEL_TIMEOUT_MS = 2000;
 
   // Call at the end of setup(): the loop-stall check starts here.
-  // had_software_e_stop: it was active before the restart, so it stays active.
-  void begin(uint32_t now_ms, bool was_reset_by_watchdog, bool had_software_e_stop = false);
+  // saved_latches: the E-stops from before the restart.
+  void begin(uint32_t now_ms, bool was_reset_by_watchdog, EStopLatches saved_latches);
 
   // --- Inputs from SerialHandler (IF-02) ---
 
@@ -100,7 +112,7 @@ class SafetyManager {
 
   bool isLaptopConnected(uint32_t now_ms) const;
   bool isEStopActive() const { return is_button_latched_ || is_software_e_stop_; }
-  bool isSoftwareEStopActive() const { return is_software_e_stop_; }
+  EStopLatches getEStopLatches() const { return {is_button_latched_, is_software_e_stop_}; }
 
  private:
   void updateLaptopLink(uint32_t now_ms);
@@ -109,6 +121,7 @@ class SafetyManager {
   void updateLevelAfterClear(uint32_t now_ms);
   void forgetStandaloneGlove();
   bool clearEStop();
+  void startLevelAfterClear();
 
   Output decide(uint32_t now_ms);
   Output decideWithLaptop(uint32_t now_ms);
@@ -137,8 +150,11 @@ class SafetyManager {
   bool was_pressed_offline_ = false;
 
   // E-stop: without the laptop a button release clears only the button latch;
-  // a software E-stop always needs clear_e_stop (decision in #27).
+  // a software E-stop always needs clear_e_stop (decision in #27). A release
+  // before the laptop was lost does not count: the servo power must not come
+  // back without a new action at the button.
   bool is_button_pressed_ = false;
+  bool was_button_released_ = false;  // since the last update()
   bool is_button_latched_ = false;
   bool is_software_e_stop_ = false;
   bool must_level_first_ = false;
@@ -149,7 +165,7 @@ class SafetyManager {
 
   // Faults
   bool has_motor_fault_ = false;
-  bool has_level_fault_ = false;  // reported as a motor fault
+  bool has_level_fault_ = false;  // reported as a motor fault, latched
   bool has_imu_fault_ = false;
   bool is_imu_calibrated_ = false;
   bool has_watchdog_fault_ = false;

@@ -120,7 +120,7 @@ void setUp() {
   motors = MotorController{};
   motors.begin(MotorController::DEFAULT_SERVO_X_PIN, MotorController::DEFAULT_SERVO_Y_PIN,
                ignorePwm);
-  safety.begin(now_ms, false);
+  safety.begin(now_ms, false, {});
   safety.setImuCalibrated(true);
   safety.setPlateTilt(0.0f, 0.0f, true);
   safety.setGloveConnected(true);
