@@ -188,16 +188,35 @@ def test_params_and_cleanup() -> None:
 
     class FakeBus:
         def publish(self, topic: str, payload: dict) -> None:
-            events.append(("publish", (topic, payload["state"])))
+            full_msg = {
+                "timestamp_s": 1000.0,
+                "seq": 1,
+                "version": 1,
+                "writer": "game_manager",
+                **payload,
+            }
+            run_test.validate(topic, full_msg)
+            events.append(("publish", (topic, payload["state"], payload["mode"], payload["game_id"])))
 
         def clear_retained(self, topic: str) -> None:
             events.append(("clear_retained", topic))
 
     run_test._cleanup_a_t2_game_state(FakeBus(), "demo", wait_s=0.0)
     assert events == [
-        ("publish", (run_test.T.GAME_STATE, "setup")),
+        ("publish", (run_test.T.GAME_STATE, "setup", "glove", None)),
         ("clear_retained", run_test.T.GAME_STATE),
     ]
+
+    class NoClearBus:
+        def publish(self, topic: str, payload: dict) -> None:
+            pass
+
+    raised = False
+    try:
+        run_test._cleanup_a_t2_game_state(NoClearBus(), "demo", wait_s=0.0)
+    except RuntimeError:
+        raised = True
+    assert raised
 
 
 if __name__ == "__main__":

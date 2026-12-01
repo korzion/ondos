@@ -126,8 +126,8 @@ def _cleanup_a_t2_game_state(game_bus: Any, maze_id: str, wait_s: float = _A_T2_
         T.GAME_STATE,
         {
             "state": "setup",
-            "mode": "simple",
-            "game_id": "",
+            "mode": "glove",
+            "game_id": None,
             "maze_id": maze_id,
             "elapsed_s": 0.0,
             "cell": {"row": 0, "col": 0},
@@ -138,10 +138,9 @@ def _cleanup_a_t2_game_state(game_bus: Any, maze_id: str, wait_s: float = _A_T2_
     )
     if wait_s > 0.0:
         time.sleep(wait_s)
-    if hasattr(game_bus, "clear_retained"):
-        game_bus.clear_retained(T.GAME_STATE)
-    elif hasattr(game_bus, "_client"):
-        game_bus._client.publish(T.GAME_STATE, payload="", retain=True)
+    if not hasattr(game_bus, "clear_retained"):
+        raise RuntimeError("Bus does not implement clear_retained()")
+    game_bus.clear_retained(T.GAME_STATE)
 
 
 def _stream_a_t2_inputs(
@@ -366,6 +365,7 @@ def a_t2(t):
     stream_errors: list[str] = []
     total_duration_s = sum(float(s["hold_s"]) for s in cfg["steps"]) + _A_T2_OBSERVE_TAIL_S
     stream_thread = threading.Thread(
+        # TODO (#31, #201): pass inject_fn once Platform Bridge injection path is finalized.
         target=_stream_a_t2_inputs,
         args=(cfg, t.host, t.port, step_windows, stream_errors),
         daemon=True,
