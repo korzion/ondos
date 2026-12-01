@@ -11,6 +11,8 @@ constexpr uint16_t LONG_PULSE_MS = 1000;
 constexpr uint16_t PULSE_GAP_MS = 100;
 
 // analogWrite() uses 8-bit duty by default on the ESP32 Arduino core.
+// ASSUMPTION (#38): coin motor barely spins below ~47 % duty, so non-zero intensities map to [120..255].
+constexpr uint32_t MIN_ACTIVE_DUTY = 120;
 constexpr uint32_t MAX_DUTY = 255;
 }  // namespace
 
@@ -111,7 +113,12 @@ void HapticController::startPulse(uint32_t now_ms) {
 }
 
 void HapticController::setMotorDuty(uint8_t intensity_pct) {
-  const uint32_t duty = static_cast<uint32_t>(intensity_pct) * MAX_DUTY / MAX_INTENSITY_PCT;
+  if (intensity_pct == 0) {
+    analogWrite(motor_pin_, 0);
+    return;
+  }
+  const uint32_t duty =
+      MIN_ACTIVE_DUTY + (static_cast<uint32_t>(intensity_pct) * (MAX_DUTY - MIN_ACTIVE_DUTY)) / MAX_INTENSITY_PCT;
   analogWrite(motor_pin_, static_cast<int>(duty));
 }
 

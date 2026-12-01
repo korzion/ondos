@@ -13,6 +13,8 @@ constexpr int I2C_SCL_PIN = 9;
 constexpr int CAL_BUTTON_PIN = 5;
 constexpr uint32_t SERIAL_BAUD_RATE = 115200;
 constexpr uint32_t BUTTON_DEBOUNCE_MS = 50;
+// ASSUMPTION (B-R4 / #36): wait 750 ms after button release before starting calibration so the hand settles.
+constexpr uint32_t CAL_RELEASE_DELAY_MS = 750;
 constexpr uint16_t FIRMWARE_VERSION = 1;
 // ASSUMPTION (B.5): the glove does not measure its battery yet, so GloveStatus always reports 100 %.
 constexpr uint8_t DEFAULT_BATTERY_PCT = 100;
@@ -23,11 +25,14 @@ ondos::ImuFilter imu;
 ondos::EspNowLink glove_link;
 ondos::HapticController haptic;
 
+bool imu_ok = false;
 bool was_calibrating = false;
 bool vibration_enabled = true;
 bool last_btn_reading = HIGH;
 bool stable_btn_state = HIGH;
 uint32_t last_btn_change_ms = 0;
+bool button_cal_pending = false;
+uint32_t button_cal_start_ms = 0;
 bool has_calibrate_request = false;
 uint8_t last_calibrate_request = 0;
 
@@ -46,11 +51,17 @@ bool isNewCalibrateRequest(uint8_t calibrate_request) {
 void setup() {
   Serial.begin(SERIAL_BAUD_RATE);
   pinMode(CAL_BUTTON_PIN, INPUT_PULLUP);
+  // ASSUMPTION (B.8): on-board LED on ESP32-C3 Super Mini shares GPIO8 with I2C SDA, so it is not driven as an LED.
 
   haptic.begin(ondos::HapticController::DEFAULT_MOTOR_PIN);
 
-  if (!imu.begin(I2C_SDA_PIN, I2C_SCL_PIN)) {
+  imu_ok = imu.begin(I2C_SDA_PIN, I2C_SCL_PIN);
+  if (!imu_ok) {
     Serial.println("ERR: ImuFilter::begin() failed");
+    // B.8 / IF-01: play a long pulse to signal an IMU fault.
+    haptic.play_pattern(ondos::HapticController::PATTERN_DISCONNECTED,
+                        ondos::HapticController::DISCONNECTED_INTENSITY_PCT,
+                        FULL_PATTERN_DURATION_MS);
   } else {
     imu.startCalibration();
   }
@@ -71,27 +82,37 @@ void loop() {
   // Non-blocking haptic pulse update on every loop iteration
   haptic.update(now_ms);
 
-  // Debounced calibration button on GPIO5 (active-low)
+  // Debounced calibration button on GPIO5 (active-low): schedule calibration after release
   const bool reading = digitalRead(CAL_BUTTON_PIN);
   if (reading != last_btn_reading) {
     last_btn_change_ms = now_ms;
     last_btn_reading = reading;
   }
   if ((now_ms - last_btn_change_ms) >= BUTTON_DEBOUNCE_MS && reading != stable_btn_state) {
+    const bool prev_state = stable_btn_state;
     stable_btn_state = reading;
-    if (stable_btn_state == LOW && !imu.isCalibrating()) {
+    if (prev_state == LOW && stable_btn_state == HIGH && imu_ok && !imu.isCalibrating()) {
+      button_cal_pending = true;
+      button_cal_start_ms = now_ms + CAL_RELEASE_DELAY_MS;
+    }
+  }
+  if (button_cal_pending && static_cast<int32_t>(now_ms - button_cal_start_ms) >= 0) {
+    button_cal_pending = false;
+    if (imu_ok && !imu.isCalibrating()) {
       imu.startCalibration();
     }
   }
 
   // Update IMU filter and trigger calibration-complete haptic only when calibration succeeds
-  imu.update();
-  const bool calibrating_now = imu.isCalibrating();
-  if (was_calibrating && !calibrating_now && imu.lastCalibrationSucceeded() && vibration_enabled) {
-    haptic.play_pattern(static_cast<uint8_t>(ondos::HapticPattern::Calibrated),
-                        CAL_HAPTIC_INTENSITY_PCT, FULL_PATTERN_DURATION_MS);
+  if (imu_ok) {
+    imu.update();
+    const bool calibrating_now = imu.isCalibrating();
+    if (was_calibrating && !calibrating_now && imu.lastCalibrationSucceeded() && vibration_enabled) {
+      haptic.play_pattern(static_cast<uint8_t>(ondos::HapticPattern::Calibrated),
+                          CAL_HAPTIC_INTENSITY_PCT, FULL_PATTERN_DURATION_MS);
+    }
+    was_calibrating = calibrating_now;
   }
-  was_calibrating = calibrating_now;
 
   // Run ESP-NOW 50 Hz GloveData, 1 Hz GloveStatus, and 1 s disconnect watchdog
   glove_link.update(now_ms, imu.getSample());
@@ -100,7 +121,7 @@ void loop() {
   ondos::espnow::GameInfo game_info{};
   if (glove_link.consumeGameInfo(game_info)) {
     vibration_enabled = (game_info.is_vibration_enabled != 0);
-    if (isNewCalibrateRequest(game_info.calibrate_request) && !imu.isCalibrating()) {
+    if (isNewCalibrateRequest(game_info.calibrate_request) && imu_ok && !imu.isCalibrating()) {
       imu.startCalibration();
     }
   }
