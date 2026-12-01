@@ -139,7 +139,13 @@ def test_a_case_that_was_never_run_has_nothing():
 def test_error_lines_of_the_glove_belong_to_the_running_case():
     case = HapticCase(1, 100, 0, True)
     entries = case_entries(0, case, extra=[LogEntry(0.3, "glove", "err,echo_queue_full")])
-    assert bt2_analysis.analyse([case], entries)[0].error_lines == ["err,echo_queue_full"]
+    assert bt2_analysis.analyse([case], entries)[0].error_lines == ["glove: err,echo_queue_full"]
+
+
+def test_error_lines_of_the_receiver_belong_to_the_running_case():
+    case = HapticCase(1, 100, 0, True)
+    entries = case_entries(0, case, extra=[LogEntry(0.3, "receiver", "err,haptic_send")])
+    assert bt2_analysis.analyse([case], entries)[0].error_lines == ["receiver: err,haptic_send"]
 
 
 def test_receiver_lines_do_not_count_as_glove_lines():
@@ -280,7 +286,8 @@ def test_b_t3_passes_the_limit_with_the_margin(tmp_path):
     assert run_test("B-T3", tmp_path)[0] == 0
 
 
-def b_t2_directory(tmp_path, motor_delay_us=500, drop_haptic_rx=False, motor_when_off=False, error=False):
+def b_t2_directory(tmp_path, motor_delay_us=500, drop_haptic_rx=False, motor_when_off=False, error=False,
+                   receiver_error=False):
     cases = bt2_analysis.parse_cases(CASES_CSV)
     (tmp_path / "haptic_cases.csv").write_text(CASES_CSV, encoding="utf-8")
     entries = []
@@ -293,6 +300,8 @@ def b_t2_directory(tmp_path, motor_delay_us=500, drop_haptic_rx=False, motor_whe
             entries.append(LogEntry(t_s + 0.1, "glove", f"motor_on,{case.pattern_id},{1000 + motor_delay_us}"))
         if error and index == 1:
             entries.append(LogEntry(t_s + 0.2, "glove", "err,echo_queue_full"))
+        if receiver_error and index == 1:
+            entries.append(LogEntry(t_s + 0.2, "receiver", "err,haptic_send"))
     (tmp_path / "capture.log").write_text("\n".join(format_entry(e) for e in entries) + "\n", encoding="utf-8")
     return tmp_path
 
@@ -306,6 +315,7 @@ def test_b_t2_passes_a_good_capture(tmp_path):
     ("packet lost", {"drop_haptic_rx": True}, "the glove got the packet"),
     ("motor with vibration off", {"motor_when_off": True}, "the motor stays off"),
     ("error line", {"error": True}, "no error lines"),
+    ("error line of the receiver", {"receiver_error": True}, "no error lines"),
 ])
 def test_b_t2_fails_a_bad_capture_on_the_right_check(tmp_path, name, kwargs, failing_check):
     code, output = run_test("B-T2", b_t2_directory(tmp_path, **kwargs))
@@ -407,7 +417,7 @@ def test_the_serial_bench_logs_every_line_with_the_pc_time_and_the_commands_it_s
     by_source = {}
     for entry in entries:
         by_source.setdefault(entry.source, []).append(entry.text)
-    assert by_source["glove"] == ["haptic_rx,1,100", "x"]  # the line without an end is cut off and skipped
+    assert by_source["glove"] == ["haptic_rx,1,100", "motor_on,1,6x"]  # a line cut by the timeout is joined
     assert by_source["receiver"] == ["ok,haptic,5"]
     assert by_source["pc"] == ["haptic,1,100,0"]
     assert receiver.written == [b"haptic,1,100,0\n"] and glove.written == []

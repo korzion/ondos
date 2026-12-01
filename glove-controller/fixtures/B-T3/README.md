@@ -14,6 +14,8 @@ Run: `python run_test.py B-T3` (from `glove-controller/`), or with a new capture
 | --- | --- |
 | `capture.log` | What `tools/bench_session.py B-T3` wrote: the lines of the glove and of the receiver with the time of the PC (`<t_s>`, TAB, `glove`/`receiver`/`pc`, TAB, text). |
 
+**Needs the #198 firmware on the glove:** the "disconnected" pattern and the `motor_on` line come with the main loop of #198. Do not run the bench before #198 is merged.
+
 The glove prints `motor_on,0,<t_us>` when it plays its own "disconnected" pattern (pattern id 0). The receiver prints
 `rx,...` for every GloveData and `ok,gameinfo_off,...` when it has stopped GameInfo.
 

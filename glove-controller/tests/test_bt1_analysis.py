@@ -297,3 +297,33 @@ def test_capture_opens_the_port_with_dtr_and_rts_off(tmp_path, monkeypatch):
     monkeypatch.setattr(serial, "Serial", FakePort)
     capture_serial.capture("/dev/test", tmp_path / "x.log", seconds=0.1, baud=115200)
     assert states_at_open == [(False, False, "/dev/test", 115200)]
+
+
+def test_capture_joins_a_line_that_the_timeout_cut_in_two(tmp_path, monkeypatch):
+    """readline() returns 'tx,1,' when its 0.2 s timeout hits in the middle of a line; the rest comes next."""
+    serial = pytest.importorskip("serial")
+    import capture_serial
+
+    pieces = [b"tx,1,", b"100\r\n", b"echo,1,", b"2100\n", b"unfinished"]
+
+    class FakePort:
+        def __init__(self):
+            self.dtr = self.rts = True
+            self.port = self.baudrate = self.timeout = None
+
+        def open(self):
+            pass
+
+        def readline(self):
+            return pieces.pop(0) if pieces else b""
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(serial, "Serial", FakePort)
+    out_file = tmp_path / "x.log"
+    assert capture_serial.capture("/dev/test", out_file, seconds=0.1, baud=115200) == 2
+    assert out_file.read_text(encoding="utf-8") == "tx,1,100\necho,1,2100\n"

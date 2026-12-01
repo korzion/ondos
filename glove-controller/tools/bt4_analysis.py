@@ -7,9 +7,15 @@ position started and `pc phase_end` when it ended; the receiver printed `rx,<seq
 Phases, in this order:  hold_a (after the first calibrate), right, left, forward, back (each tilted from position A),
 position_b (another position, before the second calibrate), hold_b (after it).
 
-Signs (D4, IF-01): hand_tilt_x_deg > 0 and hand_tilt_y_deg > 0 roll the ball to +x and +y.
+Calibration is also seen on the glove: after each `pc calibrate` and before the next phase it must print
+`motor_on,4,<t_us>` (the Calibrated pattern, vibration on). The glove calibrates in setup() too, so a calibrate that
+fails would still leave `hold_a` at 0 and `is_calibrated` at 1; the pattern shows that the new calibration happened.
+
+Signs: the Board frame of the design document ("+x to the right edge as seen by the player, +y to the far edge") and
+"hand_tilt_x_deg > 0 -> the ball should roll to +x" (same for y) give the expected signs.
 ASSUMPTION (#44): "right" is the right side of the hand down (tilt_x_deg > 0), "left" the left side down (< 0),
-"forward" the fingers down (tilt_y_deg > 0) and "back" the fingers up (< 0), as found at the bench on 2026-12-01.
+"forward" the fingers down (tilt_y_deg > 0) and "back" the fingers up (< 0). The IMU mounting on the glove (#198) is
+what the bench shows; it is not where the expected signs come from.
 """
 from __future__ import annotations
 
@@ -17,6 +23,9 @@ from dataclasses import dataclass, field
 
 from session_log import SOURCE_GLOVE, SOURCE_PC, SOURCE_RECEIVER, LogEntry
 
+CALIBRATE_MARKER = "calibrate"  # `pc calibrate`: the bench script sent the command
+MOTOR_ON_LINE = "motor_on"
+CALIBRATED_PATTERN_ID = 4  # HapticPattern::Calibrated (IF-01)
 PHASE_MARKER = "phase"
 PHASE_END_MARKER = "phase_end"
 
@@ -59,6 +68,8 @@ class PhaseReading:
 class Bt4Result:
     readings: dict[str, PhaseReading] = field(default_factory=dict)  # only the phases that are in the capture
     calibrate_ack_count: int = 0  # ok,calibrate lines of the receiver
+    # one entry per calibrate command: did the glove print motor_on,4 before the next phase started?
+    calibrate_motor_on: list[bool] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
 
 
@@ -70,14 +81,21 @@ def analyse(entries: list[LogEntry]) -> Bt4Result:
                                      if entry.source == SOURCE_RECEIVER and entry.text.startswith("ok,calibrate"))
     samples: dict[str, list[tuple[float, float, bool]]] = {}
     phase = None
+    is_waiting_for_motor = False  # after a calibrate command, until the next phase
     for entry in entries:
         if entry.source == SOURCE_PC:
             fields = entry.text.split(",")
-            if fields[0] == PHASE_MARKER and len(fields) >= 2:
+            if entry.text == CALIBRATE_MARKER:
+                result.calibrate_motor_on.append(False)
+                is_waiting_for_motor = True
+            elif fields[0] == PHASE_MARKER and len(fields) >= 2:
+                is_waiting_for_motor = False
                 phase = fields[1]
                 samples.setdefault(phase, [])
             elif fields[0] == PHASE_END_MARKER:
                 phase = None
+        elif is_waiting_for_motor and entry.source == SOURCE_GLOVE and _is_calibrated_motor_on(entry.text):
+            result.calibrate_motor_on[-1] = True
         elif phase is not None and entry.source == SOURCE_RECEIVER:
             sample = _rx_sample(entry.text)
             if sample is not None:
@@ -117,3 +135,8 @@ def _rx_sample(text: str) -> tuple[float, float, bool] | None:
         return float(fields[3]), float(fields[4]), int(fields[5]) != 0
     except ValueError:
         return None
+
+
+def _is_calibrated_motor_on(text: str) -> bool:
+    fields = text.split(",")
+    return len(fields) >= 2 and fields[0] == MOTOR_ON_LINE and fields[1] == str(CALIBRATED_PATTERN_ID)

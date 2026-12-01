@@ -24,6 +24,7 @@ from typing import Callable
 
 from bt2_analysis import CASE_MARKER, HapticCase, parse_cases
 from serial_port import DEFAULT_BAUD_RATE, open_port
+from line_joiner import LineJoiner
 from session_log import SOURCE_GLOVE, SOURCE_PC, SOURCE_RECEIVER, LogEntry, format_entry
 
 MODULE_DIR = Path(__file__).resolve().parents[1]
@@ -92,7 +93,11 @@ B_T4_TILT_PROMPTS = (
 
 
 def run_b_t4(bench: Bench) -> None:
-    """Calibrate in position A; tilt right, left, forward, back; go to position B (not calibrated yet) and calibrate."""
+    """Calibrate in position A; tilt right, left, forward, back; go to position B (not calibrated yet) and calibrate.
+
+    Vibration is switched on first: the glove plays the Calibrated pattern (`motor_on,4`) after each calibration."""
+    bench.send("vibration on")
+    bench.wait(VIBRATION_SETTLE_S)
     bench.ask("Rest the glove still in position A (on a fixed surface, not in the hand). Press Enter to calibrate")
     bench.send("calibrate")
     bench.wait(CALIBRATE_SETTLE_S)
@@ -157,10 +162,11 @@ class SerialBench(Bench):
         input(f"\n>>> {message}\n")
 
     def _read_loop(self, source: str, port) -> None:
+        joiner = LineJoiner()  # the 0.2 s timeout can hit in the middle of a line: the rest comes with the next read
         while self._is_running.is_set():
-            raw = port.readline()
-            if not raw.endswith(b"\n"):
-                continue  # nothing yet, or a line that is cut off
+            raw = joiner.add(port.readline())
+            if raw is None:
+                continue  # nothing yet, or a line that is not finished
             received_s = self._clock()  # taken as soon as the line is there
             text = raw.decode("utf-8", errors="replace").strip()
             if text:

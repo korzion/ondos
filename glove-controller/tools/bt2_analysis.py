@@ -17,7 +17,7 @@ import csv
 import io
 from dataclasses import dataclass, field
 
-from session_log import SOURCE_GLOVE, SOURCE_PC, LogEntry
+from session_log import SOURCE_GLOVE, SOURCE_PC, SOURCE_RECEIVER, LogEntry
 
 CLOCK_MODULO_US = 1 << 32
 US_PER_MS = 1000.0
@@ -81,11 +81,13 @@ def analyse(cases: list[HapticCase], entries: list[LogEntry]) -> list[CaseResult
             current = results[marker_index] if 0 <= marker_index < len(results) else None
             first_haptic_rx_us = {}
             continue
-        if current is None or entry.source != SOURCE_GLOVE:
+        if current is None or entry.source not in (SOURCE_GLOVE, SOURCE_RECEIVER):
             continue
         fields = entry.text.split(",")
         if fields[0] == "err":
-            current.error_lines.append(entry.text)
+            current.error_lines.append(f"{entry.source}: {entry.text}")  # e.g. the receiver's err,haptic_send
+            continue
+        if entry.source != SOURCE_GLOVE:
             continue
         parsed = _pattern_and_time(fields)
         if parsed is None:

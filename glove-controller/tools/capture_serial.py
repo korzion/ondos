@@ -15,6 +15,7 @@ import sys
 import time
 from pathlib import Path
 
+from line_joiner import LineJoiner
 from serial_port import DEFAULT_BAUD_RATE, open_port
 
 DEFAULT_SECONDS = 70.0  # 60 s of the test plus time to start and stop
@@ -25,12 +26,13 @@ def capture(port: str, out_file: Path, seconds: float, baud: int) -> int:
     line_count = 0
     deadline_s = time.monotonic() + seconds
     device = open_port(port, baud)  # DTR and RTS off: see serial_port.py
+    joiner = LineJoiner()  # the 0.2 s timeout can hit in the middle of a line: the rest comes with the next read
     with device, open(out_file, "w", encoding="utf-8") as out:
         try:
             while time.monotonic() < deadline_s:
-                raw = device.readline()
-                if not raw.endswith(b"\n"):
-                    continue  # nothing yet, or a line that is not finished when the time is over
+                raw = joiner.add(device.readline())
+                if raw is None:
+                    continue  # nothing yet, or a line that is not finished (dropped if the time is over)
                 out.write(raw.decode("utf-8", errors="replace").rstrip("\r\n") + "\n")
                 out.flush()
                 line_count += 1

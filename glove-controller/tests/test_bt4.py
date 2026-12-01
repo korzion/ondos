@@ -30,7 +30,9 @@ def good_capture(**overrides):
               "back": (-1.0, -15.0), "position_b": (9.0, -6.0), "hold_b": (-0.4, 0.5)}
     values.update(overrides)
     entries = [LogEntry(0.1, "pc", "calibrate"), LogEntry(0.11, "receiver", "ok,calibrate,1000"),
-               LogEntry(20.1, "pc", "calibrate"), LogEntry(20.11, "receiver", "ok,calibrate,2000")]
+               LogEntry(0.5, "glove", "motor_on,4,7000"),
+               LogEntry(18.5, "pc", "calibrate"), LogEntry(18.51, "receiver", "ok,calibrate,2000"),
+               LogEntry(18.9, "glove", "motor_on,4,9000")]
     for index, phase in enumerate(bt4_analysis.PHASES):
         value = values[phase]
         if value is None:
@@ -163,6 +165,33 @@ def test_the_smallest_tilt_is_ten_degrees(tmp_path, tilt, passes):
     assert (run_b_t4(write_capture(tmp_path, good_capture(right=(tilt, 0.0))))[0] == 0) is passes
 
 
+def test_the_glove_must_play_the_calibrated_pattern_after_each_calibrate(tmp_path):
+    without_first = [e for e in good_capture() if e.text != "motor_on,4,7000"]
+    without_second = [e for e in good_capture() if e.text != "motor_on,4,9000"]
+    for entries in (without_first, without_second):
+        code, output = run_b_t4(write_capture(tmp_path, entries))
+        assert code == 1 and any("Calibrated pattern" in line for line in failed_lines(output)), output
+
+
+def test_a_motor_on_of_another_pattern_is_not_the_calibrated_pattern():
+    entries = [LogEntry(e.t_s, e.source, "motor_on,1,7000") if e.text == "motor_on,4,7000" else e
+               for e in good_capture()]
+    assert bt4_analysis.analyse(entries).calibrate_motor_on == [False, True]
+
+
+def test_the_calibrated_pattern_must_come_after_the_command_and_before_the_next_phase():
+    early = [LogEntry(0.05, "glove", "motor_on,4,1")]  # before any calibrate: belongs to nothing
+    late = [LogEntry(1.5, "glove", "motor_on,4,2")]  # hold_a has started at 1.0
+    entries = [e for e in good_capture() if e.text != "motor_on,4,7000"] + early + late
+    entries.sort(key=lambda e: e.t_s)
+    assert bt4_analysis.analyse(entries).calibrate_motor_on == [False, True]
+
+
+def test_the_motor_lines_of_the_receiver_do_not_count():
+    entries = [LogEntry(e.t_s, "receiver", e.text) if e.text == "motor_on,4,7000" else e for e in good_capture()]
+    assert bt4_analysis.analyse(entries).calibrate_motor_on == [False, True]
+
+
 def test_one_calibrate_command_is_not_enough(tmp_path):
     entries = [e for e in good_capture() if e.text != "ok,calibrate,2000"]
     code, output = run_b_t4(write_capture(tmp_path, entries))
@@ -201,7 +230,7 @@ def test_the_b_t4_driver_runs_the_phases_in_the_order_of_the_analysis():
     bench_session.run_b_t4(bench)
     notes = [text for kind, text in bench.calls if kind == "note" and text != "phase_end"]
     assert notes == [f"phase,{phase}" for phase in bt4_analysis.PHASES]
-    assert [text for kind, text in bench.calls if kind == "send"] == ["calibrate", "calibrate"]
+    assert [text for kind, text in bench.calls if kind == "send"] == ["vibration on", "calibrate", "calibrate"]
     assert sum(1 for kind, _ in bench.calls if kind == "ask") == 6  # A, right, left, forward, back, B
 
 
@@ -221,3 +250,12 @@ def test_the_calibration_gets_time_to_settle_before_a_held_position_is_measured(
     first_send = bench.calls.index(("send", "calibrate"))
     assert bench.calls[first_send + 1] == ("wait", bench_session.CALIBRATE_SETTLE_S)
     assert bench_session.CALIBRATE_SETTLE_S > 1.0  # calibrate_request stays 1 for 1 s on the receiver
+
+
+def test_vibration_is_switched_on_and_settled_before_the_operator_is_asked():
+    """The glove plays the Calibrated pattern only with vibration on (and the setting travels in GameInfo, 5 Hz)."""
+    bench = FakeBench()
+    bench_session.run_b_t4(bench)
+    assert bench.calls[0] == ("send", "vibration on")
+    assert bench.calls[1] == ("wait", bench_session.VIBRATION_SETTLE_S)
+    assert bench.calls[2][0] == "ask"

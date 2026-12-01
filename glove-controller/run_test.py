@@ -111,6 +111,9 @@ def b_t4(t):
     t.check("no error lines in the logs", not result.errors, ", ".join(sorted(set(result.errors))))
     t.check("the receiver raised calibrate twice (ok,calibrate)", result.calibrate_ack_count >= 2,
             f"{result.calibrate_ack_count} ok lines")
+    t.check("the glove played the Calibrated pattern (motor_on,4) after each calibrate",
+            len(result.calibrate_motor_on) >= 2 and all(result.calibrate_motor_on),
+            f"{sum(result.calibrate_motor_on)} of {len(result.calibrate_motor_on)} calibrate commands")
     for phase in bt4_analysis.PHASES:
         reading = result.readings.get(phase)
         samples = 0 if reading is None else reading.sample_count
