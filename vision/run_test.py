@@ -27,9 +27,336 @@ def c_t2(t):
     t.not_implemented()
 
 
+# ------------------------------------------------------------ C-T3
+C_T3_READ_MAZE = {"cmd": "read_maze", "mode": None, "file": None, "speed": None}
+C_T3_SCAN_CLIP_PREFIX = "scan-"
+C_T3_EXIT_HIDDEN_CLIP = "exit-hidden"
+C_T3_UNSTABLE_CLIP = "unstable"
+C_T3_REASON_EXIT_HIDDEN = "exit_hidden"  # IF-04 edit_state reasons
+C_T3_REASON_SCAN_DIFFERS = "scan_differs"
+C_T3_SOURCE_FILE_CHECKED = "file_checked"  # IF-04 vision/maze source: a maze file confirmed by the scan
+C_T3_CHANGED_WALL_CELL = (3, 3)  # the unstable clip moves the E wall of this inner cell in every second frame
+C_T3_PLAYBACK_START_S = 0.0
+C_T3_NOISE_SEEDS = 2**31  # each synthetic clip draws the seed of its camera noise from this range
+
+
+def _input_path(t, name: str) -> Path:
+    """A name in the input folder, or a path from the repository root such as shared/mazes/demo.json."""
+    path = t.fixture_dir / name
+    return path if path.exists() else Path(__file__).resolve().parents[1] / name
+
+
+class _CT3RecordingBus:
+    """Stands in for the shared Bus of VisionNode: keeps what it publishes (with the seq of the envelope, which
+    VisionNode reads back), delivers nothing."""
+
+    def __init__(self) -> None:
+        self.published: list[tuple[str, dict | bytes]] = []
+        self._next_seq: dict[str, int] = {}
+
+    def subscribe(self, pattern: str, callback) -> None:
+        pass
+
+    def connect(self) -> None:
+        pass
+
+    def close(self) -> None:
+        pass
+
+    def publish(self, topic: str, fields: dict | bytes) -> dict | bytes:
+        seq = self._next_seq.get(topic, 0)
+        self._next_seq[topic] = seq + 1
+        msg = {**fields, "seq": seq} if isinstance(fields, dict) else fields
+        self.published.append((topic, msg))
+        return msg
+
+    def messages(self, topic: str) -> list[dict]:
+        return [fields for published_topic, fields in self.published if published_topic == topic]
+
+
+class _CT3ReadMazeGrabber:
+    """The FrameGrabber of VisionNode, which sends read_maze once after_frames frames have been read, as the
+    Control Station would while the plate is still."""
+
+    def __init__(self, grabber, after_frames: int) -> None:
+        self.node = None
+        self._grabber = grabber
+        self._after_frames = after_frames
+        self._frames_read = 0
+
+    def open_clip(self, clip_dir: Path) -> bool:
+        return self._grabber.open_clip(clip_dir)
+
+    def read(self):
+        if self._frames_read == self._after_frames:
+            self.node.on_command(C_T3_READ_MAZE)
+        self._frames_read += 1
+        return self._grabber.read()
+
+    def is_clip_finished(self) -> bool:
+        return self._grabber.is_clip_finished()
+
+    def close(self) -> None:
+        self._grabber.close()
+
+
+class _CT3OutcomeRecorder:
+    """The MazeScanPath of VisionNode, which also keeps the outcome of every scan (its reason when nothing is
+    published; IF-04 sends it in vision/edit_state)."""
+
+    def __init__(self, scan_path) -> None:
+        self.outcomes = []
+        self._scan_path = scan_path
+
+    def start(self) -> None:
+        self._scan_path.start()
+
+    def feed(self, frame):
+        outcome = self._scan_path.feed(frame)
+        if outcome is not None:
+            self.outcomes.append(outcome)
+        return outcome
+
+
+def _c_t3_scan_clip(clip_dir: Path, setup: dict) -> tuple[list[dict], list]:
+    """Play one clip through Vision as `python -m vision --clip` does, with read_maze after the first frames.
+    Returns the vision/maze messages and the scan outcomes."""
+    from vision.board_calibrator import BoardCalibrator
+    from vision.frame_grabber import FrameGrabber
+    from vision.maze_reader import MazeReader
+    from vision.maze_scan_path import MazeScanPath
+    from vision.vision_node import VisionNode
+
+    config, variables = setup["config"], setup["variables"]
+    calibrator = BoardCalibrator(config)
+    scan_path = _CT3OutcomeRecorder(MazeScanPath(MazeReader(config.maze_grid, variables, calibrator),
+                                                   setup["maze_files_dir"]))
+    grabber = _CT3ReadMazeGrabber(FrameGrabber(config.frame_width_px, config.frame_height_px,
+                                                 config.camera_fps_hz), setup["read_maze_after_frames"])
+    bus = _CT3RecordingBus()
+    grabber.node = VisionNode(variables, grabber, bus, calibrator, clip_dir=clip_dir, maze_scan_path=scan_path)
+    grabber.node.run()
+    return bus.messages("vision/maze"), scan_path.outcomes
+
+
+def _c_t3_cell(cell) -> dict | None:
+    return None if cell is None else {"row": cell[0], "col": cell[1]}
+
+
+def _c_t3_is_fully_correct(fields: dict, maze) -> bool:
+    """C-R3 "all walls, start and exit correct". ASSUMPTION (#55): the plate has no start marker (IF-04), so the
+    start is correct when it is the start cell of the maze file the scan was matched with."""
+    return (fields["walls"] == [list(row) for row in maze.walls]
+            and fields["exit_cell"] == _c_t3_cell(maze.exit_cell)
+            and fields["start_cell"] == _c_t3_cell(maze.start_cell))
+
+
+def _c_t3_layout_problems(fields: dict) -> list[str]:
+    """What makes a published maze invalid, by the test's own rule (D4): the outer borders are closed and every
+    inner wall is on both of its cells."""
+    from shared.mazes.maze_grid import WALL_E, WALL_N, WALL_S, WALL_W
+
+    walls, rows, cols = fields["walls"], fields["rows"], fields["cols"]
+    problems = []
+    for row in range(rows):
+        for col in range(cols):
+            flags = walls[row][col]
+            border = ((row == 0, WALL_S), (row == rows - 1, WALL_N), (col == 0, WALL_W), (col == cols - 1, WALL_E))
+            if any(is_on_border and not flags & side for is_on_border, side in border):
+                problems.append(f"open border at {row},{col}")
+            if col + 1 < cols and bool(flags & WALL_E) != bool(walls[row][col + 1] & WALL_W):
+                problems.append(f"E/W walls disagree at {row},{col}")
+            if row + 1 < rows and bool(flags & WALL_N) != bool(walls[row + 1][col] & WALL_S):
+                problems.append(f"N/S walls disagree at {row},{col}")
+    return problems
+
+
+def _c_t3_marking_problem(fields: dict, mazes: list) -> str | None:
+    """C-R3: a scan is published as a maze file (source file_checked, its maze_id) only when it is that file;
+    a scan that differs is marked (source scan, an id of its own)."""
+    same_id = [maze for maze in mazes if maze.maze_id == fields["maze_id"]]
+    if fields["source"] == C_T3_SOURCE_FILE_CHECKED:
+        if not same_id or not _c_t3_is_fully_correct(fields, same_id[0]):
+            return f"{fields['maze_id']} published as a file it does not equal"
+    elif same_id:
+        return f"a scan published under the id of the file {fields['maze_id']}"
+    return None
+
+
+def _c_t3_outcome_text(published: list[dict], outcomes: list) -> str:
+    if published:
+        return f"published {published[0]['maze_id']} ({published[0]['source']})"
+    reasons = [outcome.reason for outcome in outcomes]
+    return f"not published ({', '.join(reasons) if reasons else 'no scan ran'})"
+
+
+def _check_c_t3_maze(t, maze, clips_dir: Path, setup: dict, published_all: list[dict]) -> None:
+    """The scans of one test maze: at least min_correct_scans of them fully correct."""
+    clips = sorted(clips_dir.glob(f"{C_T3_SCAN_CLIP_PREFIX}*"))
+    correct, failed = 0, []
+    for clip in clips:
+        published, outcomes = _c_t3_scan_clip(clip, setup)
+        published_all.extend(published)
+        if len(published) == 1 and _c_t3_is_fully_correct(published[0], maze):
+            correct += 1
+        else:
+            failed.append(f"{clip.name}: {_c_t3_outcome_text(published, outcomes)}")
+    min_correct = setup["min_correct_scans"]
+    t.check(f"{maze.maze_id}: at least {min_correct} of {setup['scans_per_maze']} scans fully correct",
+            len(clips) == setup["scans_per_maze"] and correct >= min_correct,
+            f"{correct} of {len(clips)} correct" + (f"; {'; '.join(failed)}" if failed else ""))
+
+
+def _check_c_t3_not_published(t, name: str, clip_dir: Path, setup: dict, reason: str) -> None:
+    """A scan that must not be published: nothing on vision/maze, and the reason of IF-04."""
+    if not clip_dir.exists():
+        print(f"  no {clip_dir.name}/ clip in the input: \"{name}\" is not checked")
+        return
+    published, outcomes = _c_t3_scan_clip(clip_dir, setup)
+    reasons = [outcome.reason for outcome in outcomes]
+    t.check(f"{name}: {reason}, nothing published", not published and reasons == [reason],
+            _c_t3_outcome_text(published, outcomes))
+
+
+def _check_c_t3_published_mazes(t, published: list[dict], mazes: list) -> None:
+    """C-R3: an invalid scan is never published, and a scan that differs from the maze file is marked."""
+    problems = []
+    for fields in published:
+        problems += [f"{fields['maze_id']}: {problem}" for problem in _c_t3_layout_problems(fields)]
+        marking = _c_t3_marking_problem(fields, mazes)
+        if marking:
+            problems.append(marking)
+    t.check("every published maze is valid, and published as a maze file only when it is that file", not problems,
+            f"{len(published)} published" + (f"; {'; '.join(problems)}" if problems else ""))
+
+
+# ASSUMPTION (#55): until the plate is recorded under lab light, the scans are synthetic camera frames of the maze
+# files (vision/tests/camera_frames.py): every clip has its own light and plate pose, drawn from the ranges in
+# params.json, and every frame its own camera noise. Recorded clips of the real plate are checked the same way.
+def _c_t3_uniform(rng, value_range: list[float]) -> float:
+    return rng.uniform(value_range[0], value_range[1])
+
+
+def _c_t3_pose_and_light(rng, synthetic: dict):
+    """One clip's plate pose and light, drawn from the ranges of params.json."""
+    from vision.tests.camera_frames import CameraPose, Lighting
+
+    shift_px, rotation_deg, perspective = (synthetic["shift_px"], synthetic["rotation_deg"],
+                                           synthetic["perspective_per_mm"])
+    pose = CameraPose(shift_x_px=rng.uniform(-shift_px, shift_px), shift_y_px=rng.uniform(-shift_px, shift_px),
+                      rotation_deg=rng.uniform(-rotation_deg, rotation_deg),
+                      perspective_per_mm=rng.uniform(-perspective, perspective))
+    light = Lighting(gain=_c_t3_uniform(rng, synthetic["gain"]), offset=_c_t3_uniform(rng, synthetic["offset"]),
+                     noise_sigma=_c_t3_uniform(rng, synthetic["noise_sigma"]),
+                     blur_sigma_px=_c_t3_uniform(rng, synthetic["blur_sigma_px"]),
+                     seed=rng.randrange(C_T3_NOISE_SEEDS))
+    return pose, light
+
+
+def _c_t3_write_clip(clip_dir: Path, frames: list, fps_hz: float) -> None:
+    """A clip folder in the format of `python -m vision --record` (video.avi, arrival_times.csv)."""
+    from vision.clip_writer import ClipWriter
+
+    writer = ClipWriter(clip_dir, fps_hz)
+    for index, frame in enumerate(frames):
+        writer.write(frame, C_T3_PLAYBACK_START_S + index / fps_hz)
+    writer.close()
+
+
+def _c_t3_frames(mazes: list, config, pose, light, ball_mm=None) -> list:
+    """One frame per maze in turn, each with its own camera noise."""
+    import dataclasses
+
+    from vision.tests.camera_frames import camera_frame
+
+    return [camera_frame(maze, config, pose, dataclasses.replace(light, seed=light.seed + index), ball_mm)
+            for index, maze in enumerate(mazes)]
+
+
+def _c_t3_with_moved_wall(maze):
+    """The maze with the E wall of C_T3_CHANGED_WALL_CELL (and so the W wall of its neighbour) toggled."""
+    import dataclasses
+
+    from shared.mazes.maze_grid import WALL_E, WALL_W
+
+    row, col = C_T3_CHANGED_WALL_CELL
+    walls = [list(cells) for cells in maze.walls]
+    walls[row][col] ^= WALL_E
+    walls[row][col + 1] ^= WALL_W
+    return dataclasses.replace(maze, walls=tuple(tuple(cells) for cells in walls))
+
+
+def _c_t3_write_synthetic_clips(mazes: list, config, params: dict, clips_dir: Path) -> None:
+    """The clips of the input folder layout, from the maze files: <maze_id>/scan-NN for every maze, exit-hidden
+    (the ball on the exit marker of the first maze) and unstable (a wall that moves between two frames)."""
+    import random
+
+    from vision.tests.camera_frames import CameraPose, Lighting
+
+    synthetic = params["synthetic"]
+    rng = random.Random(synthetic["seed"])
+    frame_count, fps_hz = synthetic["frames_per_clip"], synthetic["fps_hz"]
+    for maze in mazes:
+        for number in range(1, params["scans_per_maze"] + 1):
+            pose, light = _c_t3_pose_and_light(rng, synthetic)
+            _c_t3_write_clip(clips_dir / maze.maze_id / f"{C_T3_SCAN_CLIP_PREFIX}{number:02d}",
+                             _c_t3_frames([maze] * frame_count, config, pose, light), fps_hz)
+    first = mazes[0]
+    _c_t3_write_clip(clips_dir / C_T3_EXIT_HIDDEN_CLIP,
+                     _c_t3_frames([first] * frame_count, config, CameraPose(), Lighting(),
+                                  (first.exit_x_mm, first.exit_y_mm)), fps_hz)
+    alternating = [first if index % 2 == 0 else _c_t3_with_moved_wall(first) for index in range(frame_count)]
+    _c_t3_write_clip(clips_dir / C_T3_UNSTABLE_CLIP, _c_t3_frames(alternating, config, CameraPose(), Lighting()),
+                     fps_hz)
+
+
+def _c_t3_setup(t, params: dict, mazes: list, work_dir: Path) -> dict:
+    """What every scan of the run shares: the Vision configuration and variables, and a folder with the maze
+    files of the input, which the scan is matched with (as shared/mazes/ in a game)."""
+    from vision.vision_config import load_vision_config
+    from vision.vision_variables import VisionVariables
+
+    config = (load_vision_config() if params["vision_config"] is None
+              else load_vision_config(_input_path(t, params["vision_config"])))
+    variables = VisionVariables.load()
+    variables.apply(params["variables"])
+    maze_files_dir = work_dir / "maze_files"
+    maze_files_dir.mkdir()
+    for maze in mazes:
+        maze.save(str(maze_files_dir / f"{maze.maze_id}.json"))
+    return {"config": config, "variables": variables, "maze_files_dir": maze_files_dir,
+            "read_maze_after_frames": params["read_maze_after_frames"], "scans_per_maze": params["scans_per_maze"],
+            "min_correct_scans": params["min_correct_scans"]}
+
+
 @suite.test("C-T3", "Maze scan", requirement="C-R3")
 def c_t3(t):
-    t.not_implemented()
+    import logging
+    import tempfile
+
+    from shared.mazes import MazeGrid
+
+    params = t.load_json("params.json")
+    mazes = [MazeGrid.load(str(_input_path(t, name))) for name in params["maze_files"]]
+    t.check("fixture: valid maze files with their own maze_id", all(maze.validate() for maze in mazes)
+            and len({maze.maze_id for maze in mazes}) == len(mazes), ", ".join(maze.maze_id for maze in mazes))
+    # VisionNode logs every failed scan as a warning; the checks below report them.
+    logging.getLogger("vision").setLevel(logging.ERROR)
+    with tempfile.TemporaryDirectory() as work:
+        setup = _c_t3_setup(t, params, mazes, Path(work))
+        clips_dir = t.fixture_dir
+        if params["synthetic"] is not None:
+            clips_dir = Path(work) / "clips"
+            _c_t3_write_synthetic_clips(mazes, setup["config"], params, clips_dir)
+            print(f"  synthetic clips of the maze files (seed {params['synthetic']['seed']})")
+        published = []
+        for maze in mazes:
+            _check_c_t3_maze(t, maze, clips_dir / maze.maze_id, setup, published)
+        _check_c_t3_published_mazes(t, published, mazes)
+        _check_c_t3_not_published(t, "ball on the exit marker", clips_dir / C_T3_EXIT_HIDDEN_CLIP, setup,
+                                  C_T3_REASON_EXIT_HIDDEN)
+        _check_c_t3_not_published(t, "a wall moves between the two frames of a scan",
+                                  clips_dir / C_T3_UNSTABLE_CLIP, setup, C_T3_REASON_SCAN_DIFFERS)
 
 
 # ------------------------------------------------------------ C-T4
