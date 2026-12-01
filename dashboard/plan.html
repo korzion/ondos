@@ -143,7 +143,7 @@ en:{locale:'en-GB',docTitle:'Ondos Issue Plan',loading:'Loading the issue data�
  hint:'Pick an issue on the map to list what must finish first and what is waiting for it.',
  all:'All',fiReady:'Ready',fiPr:'PR open',fiWarn:'PR merged, issue open',fiWait:'Waiting',fiDone:'Done',
  stage:l=>`Stage ${l}`,mapAria:'Dependency map: stages left to right, modules top to bottom',
- module:'Module',test:'test',code:'code',prsLabel:'Pull requests',noPr:'no pull request',openGh:'Open on GitHub',
+ module:'Module',test:'test',code:'code',prsLabel:'Pull requests',refsLabel:'Mentioned in',refTag:p=>`ref ${p}`,noPr:'no pull request',openGh:'Open on GitHub',
  prState:{open:'open',draft:'draft',merged:'merged',closed:'closed'},
  mustFirst:n=>`Must finish first (${n})`,waitingIt:n=>`Waiting for it (${n})`,none:'None.',
  filterHead:(t,n)=>`${t}: ${n} tasks`,personHead:(p,n)=>`${p}: ${n} tasks`,
@@ -170,7 +170,7 @@ tr:{locale:'tr-TR',docTitle:'Ondos Issue Planı',loading:'Issue verisi yükleniy
  hint:'Neyin önce bitmesi gerektiğini ve neyin onu beklediğini görmek için haritada bir issue seç.',
  all:'Tümü',fiReady:'Hazır',fiPr:'PR açık',fiWarn:'PR merge, issue açık',fiWait:'Bekliyor',fiDone:'Bitti',
  stage:l=>`Aşama ${l}`,mapAria:'Bağımlılık haritası: aşamalar soldan sağa, modüller yukarıdan aşağıya',
- module:'Modül',test:'test',code:'kod',prsLabel:'PR\'lar',noPr:'PR yok',openGh:'GitHub\'da aç',
+ module:'Modül',test:'test',code:'kod',prsLabel:'PR\'lar',refsLabel:'Bahseden PR\'lar',refTag:p=>`ref ${p}`,noPr:'PR yok',openGh:'GitHub\'da aç',
  prState:{open:'açık',draft:'taslak',merged:'merge edildi',closed:'kapalı'},
  mustFirst:n=>`Önce bitmeli (${n})`,waitingIt:n=>`Onu bekleyenler (${n})`,none:'Yok.',
  filterHead:(t,n)=>`${t}: ${n} görev`,personHead:(p,n)=>`${p}: ${n} görev`,
@@ -227,8 +227,10 @@ const badge=i=>{const k=kind(i),B=T.badge;
  if(k==='warn')return B.warn(prNums(i,p=>p.s==='merged'));
  if(k==='pr')return B.pr(prNums(i,p=>p.s==='open'&&!p.d));
  if(k==='draft')return B.draft(prNums(i,p=>p.s==='open'));
- return B[k]()};
-const prLinks=i=>i.prs.length?i.prs.map(p=>`<a href="${GH}/pull/${p.n}">#${p.n}</a> (${T.prState[p.d&&p.s==='open'?'draft':p.s]})`).join(', '):T.noPr;
+ const r=(i.refs||[]).filter(p=>p.s==='open').map(p=>'#'+p.n).join(' ');
+ return B[k]()+(r?' · '+T.refTag(r):'')};
+const prList=a=>a.map(p=>`<a href="${GH}/pull/${p.n}">#${p.n}</a> (${T.prState[p.d&&p.s==='open'?'draft':p.s]})`).join(', ');
+const prLinks=i=>(i.prs.length?prList(i.prs):T.noPr)+((i.refs||[]).length?` · ${T.refsLabel}: ${prList(i.refs)}`:'');
 
 const lvl=new Map();
 const L=n=>{if(lvl.has(n))return lvl.get(n);const p=pre.get(n);const v=p.length?1+Math.max(...p.map(L)):0;lvl.set(n,v);return v};
