@@ -55,6 +55,9 @@ def _load_scenarios(t, params: dict, count: int) -> list[tuple[MazeGrid, int]] |
     if count < 1:  # no runs have no median time
         t.check("at least one scenario is played", False, f"{count} scenarios")
         return None
+    if params["first_seed"] < 0:  # Gymnasium refuses a seed below 0
+        t.check("first_seed is 0 or more", False, f"first_seed {params['first_seed']}")
+        return None
     try:
         maze = _load_fixture_maze(t, params["maze_file"])
     except ValidationError as exc:
@@ -153,7 +156,7 @@ def d_t2(t):
     config = load_train_env_config()
     try:
         pid = PIDController(params["pid_settings"], config.max_tilt_deg)
-    except ValueError as exc:
+    except (TypeError, ValueError) as exc:  # a missing gain, or pid_settings or a gain that is not a number
         t.check("PID settings are valid", False, str(exc))
         return
     ai_report = _evaluate(t, config, controller, scenarios)
