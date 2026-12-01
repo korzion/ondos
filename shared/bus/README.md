@@ -10,6 +10,8 @@ mosquitto -c shared/bus/mosquitto.conf      # TCP 1883 for programs, WebSocket 9
 
 Windows: install Mosquitto and run it as a service with this file. Linux: `sudo apt install mosquitto`.
 
+The file needs **Mosquitto 2.0 or newer** (`mosquitto -h` prints the version) because of `set_tcp_nodelay true`: without it, a broker on Linux holds a small message back for about 40 ms when it comes right after another one. Ubuntu 20.04's own package is 1.6; take a newer one (the Mosquitto PPA, or `conda install -c conda-forge mosquitto`). If you run a local copy of the file (e.g. without the WebSocket listener), add the same line.
+
 ## Python (bridge, Vision, Auto Controller, tools)
 
 ```python
