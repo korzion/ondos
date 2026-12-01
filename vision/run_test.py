@@ -7,8 +7,10 @@ Inputs are in fixtures/<TEST-ID>/. Each test prints PASS or FAIL for every check
 see shared/testing/runner.py for the helpers (check, load_json, play_fixture, observe, checklist).
 """
 import math
+import operator
 import sys
 from pathlib import Path
+from typing import Any, NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root, for `import shared`
 
@@ -17,9 +19,359 @@ from shared.testing import TestSuite  # noqa: E402
 suite = TestSuite(__file__)
 
 
+# ------------------------------------------------------------ C-T1
+C_T1_FIXTURE_DIR = Path(__file__).resolve().parent / "fixtures" / "C-T1"
+C_T1_FIRST_RUN = 1
+C_T1_MIN_POSITIONS = 9  # C-T1 names 9 known positions
+
+
+class _CT1Inputs(NamedTuple):
+    """Everything the runs share: the inputs, the sheet and the one calibrator and tracker."""
+
+    params: dict
+    sheet: dict
+    positions_mm: dict[str, tuple[float, float]]
+    simulate_clips: Any
+    config: Any
+    calibrator: Any
+    tracker: Any
+
+
+class _CT1Sample(NamedTuple):
+    """One frame: its number, the time the test took the sample, the markers seen and the BallState."""
+
+    frame_index: int
+    t_s: float
+    markers_found: int
+    ball: Any
+
+
+def _c_t1_input_errors() -> tuple:
+    """Errors that a wrong or unreadable input, a value of the wrong type, an extreme value or a clip that cannot be
+    played gives (ConfigError and JSONDecodeError are ValueErrors; OverflowError is an ArithmeticError)."""
+    import cv2
+
+    return KeyError, TypeError, ValueError, ArithmeticError, OSError, cv2.error
+
+
+def _c_t1_error_text(error: Exception) -> str:
+    return f"{type(error).__name__}: {' '.join(str(error).split())}"  # one line, so a long message stays readable
+
+
+def _c_t1_is_number(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _c_t1_load_fixture_module(name: str) -> Any:
+    """A script of C-T1 in the repository, loaded by its path. It is never taken from --input, so an edited input
+    folder cannot run code."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(name, C_T1_FIXTURE_DIR / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _c_t1_check_params(params: object) -> None:
+    """Raises ValueError (KeyError for a missing field) when params.json cannot be used."""
+    if not isinstance(params, dict):
+        raise ValueError("params.json must be a JSON object")
+    for name in ("max_error_mm", "min_rate_hz", "ball_diameter_mm"):
+        if not _c_t1_is_number(params[name]) or params[name] <= 0:
+            raise ValueError(f"{name} must be a number above 0, got {params[name]!r}")
+    if not isinstance(params["variables"], dict):
+        raise ValueError("variables must be a JSON object")
+    if not isinstance(params["runs"], list) or not params["runs"]:
+        raise ValueError("runs must be a list with at least one run")
+
+
+def _c_t1_positions_mm(sheet: dict) -> dict[str, tuple[float, float]]:
+    """Known ball positions of the sheet by name; these are the expected values of the test."""
+    positions_mm = {}
+    for position in sheet["positions"]:
+        name, x_mm, y_mm = position["name"], position["x_mm"], position["y_mm"]
+        if name in positions_mm:
+            raise ValueError(f"position name {name!r} is used twice in sheet.json")
+        if not (_c_t1_is_number(x_mm) and _c_t1_is_number(y_mm)):
+            raise ValueError(f"position {name!r} needs numbers for x_mm and y_mm")
+        positions_mm[name] = (x_mm, y_mm)
+    if len(positions_mm) < C_T1_MIN_POSITIONS:
+        raise ValueError(f"C-T1 needs at least {C_T1_MIN_POSITIONS} known positions, "
+                         f"sheet.json has {len(positions_mm)}")
+    return positions_mm
+
+
+def _c_t1_page_config(sheet: dict) -> Any:
+    """Vision configuration with the plate of the sheet: the page and its 4 markers."""
+    import dataclasses
+
+    from vision.vision_config import MarkerConfig, load_vision_config
+
+    markers = tuple(MarkerConfig(marker["id"], marker["centre_x_mm"], marker["centre_y_mm"])
+                    for marker in sheet["markers"])
+    return dataclasses.replace(
+        load_vision_config(), plate_width_mm=sheet["page_width_mm"], plate_height_mm=sheet["page_height_mm"],
+        marker_dictionary=sheet["marker_dictionary"], marker_size_mm=sheet["marker_size_mm"], markers=markers)
+
+
+def _c_t1_variables(changes: dict) -> Any:
+    """Vision variables: the defaults with the given ones changed. apply() skips a name or value it does not accept
+    without an error, so the test reads every value back."""
+    from vision.vision_variables import VisionVariables
+
+    # The test gives the diameter with set_ball_diameter_mm, so a value in variables would be ignored.
+    if "ball_diameter_mm" in changes:
+        raise ValueError("ball_diameter_mm is set by the field of that name, not in variables")
+    variables = VisionVariables.load()
+    variables.apply(changes)
+    for name, requested in changes.items():
+        try:
+            is_set = variables.get(name) == requested
+        except KeyError:
+            is_set = False
+        if not is_set:
+            raise ValueError(f"variable {name!r} cannot be set to {requested!r}")
+    return variables
+
+
+def _c_t1_read_inputs(t) -> _CT1Inputs:
+    """Reads params.json and sheet.json into the inputs that all runs share."""
+    from vision.ball_tracker import BallTracker
+    from vision.board_calibrator import BoardCalibrator
+
+    params = t.load_json("params.json")
+    _c_t1_check_params(params)
+    sheet = _c_t1_load_fixture_module("make_sheet").load_sheet(t.path("sheet.json"))
+    positions_mm = _c_t1_positions_mm(sheet)
+    config = _c_t1_page_config(sheet)
+    variables = _c_t1_variables(params["variables"])
+    calibrator = BoardCalibrator(config)
+    tracker = BallTracker(variables, calibrator)
+    tracker.set_ball_diameter_mm(params["ball_diameter_mm"])
+    return _CT1Inputs(params, sheet, positions_mm, _c_t1_load_fixture_module("simulate_clips"), config, calibrator,
+                      tracker)
+
+
+def _c_t1_clip_path(t, name: object) -> Path:
+    """A clip folder: a name in the input folder, a path from the repository root, or an absolute path."""
+    if not isinstance(name, str):
+        raise ValueError(f"clip must be a folder name or path, got {name!r}")
+    path = t.fixture_dir / name
+    return path if path.exists() else Path(__file__).resolve().parents[1] / name
+
+
+def _c_t1_check_coverage(placements: list[dict], positions_mm: dict) -> None:
+    """Raises ValueError unless the placements name every known position exactly once."""
+    names = [placement["position"] for placement in placements]
+    missing = [name for name in positions_mm if name not in names]
+    repeated = sorted({name for name in names if names.count(name) > 1})
+    if missing or repeated:
+        raise ValueError(f"a run needs one placement for every position; missing: {', '.join(missing) or 'none'}; "
+                         f"used more than once: {', '.join(repeated) or 'none'}")
+
+
+def _c_t1_check_placements(placements: object, positions_mm: dict) -> None:
+    """Raises ValueError when the placements are not a list of known positions with a valid frame range."""
+    if not isinstance(placements, list) or not placements:
+        raise ValueError("placements must be a list with at least one placement")
+    for placement in placements:
+        if not isinstance(placement, dict):
+            raise ValueError(f"a placement must be a JSON object, got {placement!r}")
+        if placement["position"] not in positions_mm:
+            raise ValueError(f"position {placement['position']!r} is not in sheet.json")
+        first_frame, last_frame = placement["first_frame"], placement["last_frame"]
+        if not all(isinstance(frame, int) and not isinstance(frame, bool) and frame >= 0
+                   for frame in (first_frame, last_frame)):
+            raise ValueError(f"{placement['position']}: first_frame and last_frame must be integers of 0 or more")
+        if first_frame > last_frame:
+            raise ValueError(f"{placement['position']}: first_frame {first_frame} is after last_frame {last_frame}")
+    _c_t1_check_coverage(placements, positions_mm)
+
+
+# ASSUMPTION (#53): the design document does not say how a clip is given or how the known positions are told. A run
+# is one clip folder and a list of placements (position name, first and last frame of the ball at rest). Until a clip
+# is recorded on the real plate, a run is simulated: simulate_clips.py writes the clip and gives the placements.
+def _c_t1_run_clip(t, inputs: _CT1Inputs, run: object, clip_dir: Path, is_first_run: bool
+                   ) -> tuple[Path, list[dict]]:
+    """Clip folder and placements of a run: a simulated clip written to clip_dir, or a recorded one."""
+    if not isinstance(run, dict):
+        raise ValueError(f"a run must be a JSON object, got {run!r}")
+    if ("simulation" in run) == ("clip" in run):
+        raise ValueError("a run needs exactly one of 'simulation' and 'clip'")
+    if "clip" in run:
+        placements = run["placements"]
+        _c_t1_check_placements(placements, inputs.positions_mm)
+        return _c_t1_clip_path(t, run["clip"]), placements
+    simulation = run["simulation"]
+    if not isinstance(simulation, dict):
+        raise ValueError("simulation must be a JSON object")
+    inputs.simulate_clips.check_simulation(simulation)
+    if is_first_run and (simulation["tilt_x_deg"] != 0 or simulation["tilt_y_deg"] != 0):
+        raise ValueError("the first run must be the flat plate: calibrate_camera runs on its first frame")
+    placements = inputs.simulate_clips.simulate_clip(inputs.sheet, simulation, inputs.params["ball_diameter_mm"],
+                                                     clip_dir)
+    _c_t1_check_placements(placements, inputs.positions_mm)
+    return clip_dir, placements
+
+
+def _c_t1_calibrate(calibrator: Any, frame: Any) -> tuple[bool, str]:
+    """calibrate_camera on a frame: whether it worked and the detail text."""
+    from vision.board_calibrator import NotCalibratedError
+
+    try:
+        reprojection_error_mm, camera_height_mm = calibrator.calibrate(frame)
+    except NotCalibratedError as error:
+        return False, str(error)
+    return True, f"reprojection error {reprojection_error_mm:.2f} mm, camera height {camera_height_mm:.0f} mm"
+
+
+# ASSUMPTION (#53): calibrate_camera runs on the first frame of the first run, so the first run must be the flat plate.
+# ASSUMPTION (#53): the test does not start VisionNode or a broker. It gives each frame to BoardCalibrator and
+# BallTracker in the order of VisionNode._process_frame, like the other C tests that need no other module.
+def _c_t1_play(inputs: _CT1Inputs, clip_dir: Path, is_first_run: bool
+               ) -> tuple[list[_CT1Sample], tuple[bool, str] | None] | None:
+    """Plays a clip through the calibrator and the tracker: its samples and, for the first run, the result of
+    calibrate_camera; None if the clip cannot be opened."""
+    from shared.bus import now_s
+    from vision.frame_grabber import FrameGrabber
+
+    config = inputs.config
+    grabber = FrameGrabber(config.frame_width_px, config.frame_height_px, config.camera_fps_hz)
+    samples, calibration = [], None
+    try:
+        if not grabber.open_clip(clip_dir):
+            return None
+        while (frame_and_time := grabber.read()) is not None:
+            frame, t_arrival_s = frame_and_time
+            if is_first_run and not samples:
+                calibration = _c_t1_calibrate(inputs.calibrator, frame)
+            inputs.calibrator.update(frame)
+            ball = inputs.tracker.update(frame, t_arrival_s)
+            samples.append(_CT1Sample(len(samples), now_s(), inputs.calibrator.markers_found, ball))
+    finally:
+        grabber.close()
+    return samples, calibration
+
+
+def _c_t1_in_range(samples: list[_CT1Sample], placement: dict) -> list[_CT1Sample]:
+    return [sample for sample in samples if placement["first_frame"] <= sample.frame_index <= placement["last_frame"]]
+
+
+# ASSUMPTION (#53): edit_state is not looked at. A hand that places the ball makes it hand_present, which C-T1 expects;
+# only the frames in which the ball rests count, and in them only the samples that are visible and not predicted.
+def _c_t1_seen_samples(samples: list[_CT1Sample]) -> list[_CT1Sample]:
+    return [sample for sample in samples if sample.ball.is_visible and not sample.ball.is_predicted]
+
+
+# ASSUMPTION (#53): the position compared is the filtered x_mm, y_mm that Vision publishes on vision/ball; the error of
+# a position is the largest error of its samples.
+def _c_t1_error_mm(seen: list[_CT1Sample], position_mm: tuple[float, float]) -> float:
+    """Largest distance of the reported ball position from the known one; infinity if the ball was not seen."""
+    if not seen:
+        return math.inf
+    return max(math.hypot(sample.ball.x_mm - position_mm[0], sample.ball.y_mm - position_mm[1]) for sample in seen)
+
+
+# ASSUMPTION (#53): the rate is measured from the moments the test takes the samples (the clip plays in real time):
+# the samples seen, minus one, over the time from the first to the last frame of the placement. Lost frames count in
+# the time, so they lower the rate, and so does processing that is slower than the frames.
+def _c_t1_rate_hz(in_range: list[_CT1Sample]) -> float:
+    """Seen samples per second over a placement; 0 for fewer than 2 frames, fewer than 2 seen samples or no time."""
+    if len(in_range) < 2:
+        return 0.0
+    seen_count = len(_c_t1_seen_samples(in_range))
+    if seen_count < 2:
+        return 0.0
+    duration_s = in_range[-1].t_s - in_range[0].t_s
+    if duration_s <= 0:
+        return 0.0
+    return (seen_count - 1) / duration_s
+
+
+def _c_t1_error_text_mm(error_mm: float) -> str:
+    return "not seen" if math.isinf(error_mm) else f"{error_mm:.2f}"
+
+
+def _c_t1_error_detail(errors_mm: list[tuple[str, float]], max_error_mm: float) -> str:
+    """Worst position first with the limit, then the other positions."""
+    worst_name, worst_error_mm = max(errors_mm, key=operator.itemgetter(1))
+    if math.isinf(worst_error_mm):
+        head = f"not seen at {worst_name}"
+    else:
+        head = f"worst {worst_error_mm:.2f} mm at {worst_name}"
+    others = ", ".join(f"{name} {_c_t1_error_text_mm(error_mm)}" for name, error_mm in errors_mm if name != worst_name)
+    if not others:
+        return f"{head} (at most {max_error_mm:g} mm)"
+    return f"{head} (at most {max_error_mm:g} mm); {others}"
+
+
+def _check_c_t1_markers(t, run_name: str, in_range: list[list[_CT1Sample]], marker_count: int) -> None:
+    frames = [sample for samples in in_range for sample in samples]
+    complete = sum(sample.markers_found == marker_count for sample in frames)
+    t.check(f"{run_name}: the {marker_count} markers are seen while the ball rests",
+            bool(frames) and complete == len(frames), f"{complete} of {len(frames)} frames")
+
+
+def _check_c_t1_error(t, run_name: str, errors_mm: list[tuple[str, float]], max_error_mm: float) -> None:
+    is_ok = all(error_mm <= max_error_mm for _, error_mm in errors_mm)
+    t.check(f"{run_name}: position error at the {len(errors_mm)} positions", is_ok,
+            _c_t1_error_detail(errors_mm, max_error_mm))
+
+
+def _check_c_t1_rate(t, run_name: str, rates_hz: list[tuple[str, float]], min_rate_hz: float) -> None:
+    lowest_name, lowest_hz = min(rates_hz, key=operator.itemgetter(1))
+    t.check(f"{run_name}: ball samples per second", lowest_hz >= min_rate_hz,
+            f"lowest {lowest_hz:.1f} Hz at {lowest_name} (at least {min_rate_hz:g} Hz)")
+
+
+def _c_t1_run_name(run: object, number: int) -> str:
+    return str(run["name"]) if isinstance(run, dict) and "name" in run else f"run {number}"
+
+
+def _check_c_t1_run(t, inputs: _CT1Inputs, run: object, number: int, clip_dir: Path) -> None:
+    """The checks of one run; a run that cannot be read, opened or played gives one failed check."""
+    run_name = _c_t1_run_name(run, number)
+    is_first_run = number == C_T1_FIRST_RUN
+    try:
+        clip_path, placements = _c_t1_run_clip(t, inputs, run, clip_dir, is_first_run)
+    except _c_t1_input_errors() as error:
+        t.check(f"{run_name}: the run can be read", False, _c_t1_error_text(error))
+        return
+    try:
+        played = _c_t1_play(inputs, clip_path, is_first_run)
+    except _c_t1_input_errors() as error:
+        t.check(f"{run_name}: the clip can be played", False, _c_t1_error_text(error))
+        return
+    if played is None:
+        t.check(f"{run_name}: the clip can be opened", False, f"cannot read the clip in {clip_path}")
+        return
+    samples, calibration = played
+    if calibration is not None:
+        t.check(f"{run_name}: calibrate_camera on the first frame", *calibration)
+    in_range = [_c_t1_in_range(samples, placement) for placement in placements]
+    names = [placement["position"] for placement in placements]
+    _check_c_t1_markers(t, run_name, in_range, len(inputs.config.markers))
+    _check_c_t1_error(t, run_name, [(name, _c_t1_error_mm(_c_t1_seen_samples(frames), inputs.positions_mm[name]))
+                                    for name, frames in zip(names, in_range)], inputs.params["max_error_mm"])
+    _check_c_t1_rate(t, run_name, [(name, _c_t1_rate_hz(frames)) for name, frames in zip(names, in_range)],
+                     inputs.params["min_rate_hz"])
+
+
 @suite.test("C-T1", "Position accuracy", requirement="C-R1")
 def c_t1(t):
-    t.not_implemented()
+    import tempfile
+
+    try:
+        inputs = _c_t1_read_inputs(t)
+    except _c_t1_input_errors() as error:
+        t.check("params.json and sheet.json can be read", False, _c_t1_error_text(error))
+        return
+    if inputs.params["variables"]:
+        print(f"  Vision variables changed from their defaults: {inputs.params['variables']}")
+    with tempfile.TemporaryDirectory() as folder:
+        for number, run in enumerate(inputs.params["runs"], start=C_T1_FIRST_RUN):
+            _check_c_t1_run(t, inputs, run, number, Path(folder) / inputs.simulate_clips.RUN_FOLDER.format(number))
 
 
 @suite.test("C-T2", "Delay", requirement="C-R2")
