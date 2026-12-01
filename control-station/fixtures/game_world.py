@@ -1,4 +1,4 @@
-"""Stands in for Vision, the platform bridge and the glove in GameManager tests (E-T10, E-T11).
+"""Stands in for Vision, the platform bridge and the glove in GameManager tests (E-T10, E-T11, E-T13).
 
 GameWorld publishes what GameManager reads, at fixed rates, from valid example messages: the maze and its
 distance map, ball and route, edit state, platform and glove state. A test changes one field at a time
@@ -12,6 +12,8 @@ from shared.bus import Bus
 
 EDIT_STATE_PERIOD_S = 1.0  # IF-04: vision/edit_state on every change + 1 Hz
 VALID_ROUTE = "valid"
+INVALID_ROUTE = "invalid"
+KEEP_EXAMPLE = object()  # publish_ball_frame: keep the example message's distance_to_exit_cells
 
 HEALTHY_WORLD = {
     "maze_id": "demo",
@@ -95,25 +97,40 @@ class GameWorld:
         with self._lock:
             fields = dict(self._fields)
         if fields["is_ball_publishing"]:
-            self._publish_ball(fields, is_on_exit=False)
+            self._publish_ball(fields, {"is_on_exit": False}, {})
         self._bridge.publish(T.GLOVE_STATE, {**self._examples[T.GLOVE_STATE],
                                              "is_connected": fields["is_glove_connected"]})
         if fields["is_platform_publishing"]:
             self._bridge.publish(T.PLATFORM_STATE, {**self._examples[T.PLATFORM_STATE],
                                                     "is_e_stop": fields["is_e_stop"], "fault": fields["fault"]})
 
-    def publish_ball_frame(self, is_on_exit: bool) -> None:
-        """One camera frame from the test (E-T11), while is_ball_publishing is off."""
+    def publish_ball_frame(self, is_on_exit: bool = False, position_mm: tuple[float, float] | None = None,
+                           distance_to_exit_cells: int | None | object = KEEP_EXAMPLE,
+                           is_visible: bool | None = None) -> None:
+        """One camera frame from the test (E-T11, E-T13), while is_ball_publishing is off. Without a position the
+        frame keeps the example's; without a distance (KEEP_EXAMPLE) too, and None sends an unknown distance.
+        Without is_visible the world's own value is used."""
         with self._lock:
             fields = dict(self._fields)
-        self._publish_ball(fields, is_on_exit)
+        ball_changes = {"is_on_exit": is_on_exit}
+        if position_mm is not None:
+            ball_changes.update(x_mm=position_mm[0], y_mm=position_mm[1])
+        if is_visible is not None:
+            ball_changes["is_visible"] = is_visible
+        is_distance_given = distance_to_exit_cells is not KEEP_EXAMPLE
+        route_changes = {"distance_to_exit_cells": distance_to_exit_cells} if is_distance_given else {}
+        self._publish_ball(fields, ball_changes, route_changes)
 
-    def _publish_ball(self, fields: dict, is_on_exit: bool) -> None:
+    def _publish_ball(self, fields: dict, ball_changes: dict, route_changes: dict) -> None:
         # Vision sends plan/route for each vision/ball, so both stop together.
-        ball = self._vision.publish(T.VISION_BALL, {**self._examples[T.VISION_BALL],
-                                                    "is_visible": fields["is_ball_visible"],
-                                                    "is_on_exit": is_on_exit})
-        self._vision.publish(T.PLAN_ROUTE, self._route(fields, ball["seq"]))
+        ball = {**self._examples[T.VISION_BALL], "is_visible": fields["is_ball_visible"], **ball_changes}
+        if not ball["is_visible"]:
+            # IF-04: while the ball is not visible its velocity is 0 and the route is invalid.
+            ball.update(vx_mm_s=0.0, vy_mm_s=0.0)
+            fields = {**fields, "route_status": INVALID_ROUTE}
+            route_changes = {}
+        ball = self._vision.publish(T.VISION_BALL, ball)
+        self._vision.publish(T.PLAN_ROUTE, {**self._route(fields, ball["seq"]), **route_changes})
 
     def _route(self, fields: dict, ball_seq: int) -> dict:
         """The example route for the current maze; without a valid route there are no points (IF-04)."""

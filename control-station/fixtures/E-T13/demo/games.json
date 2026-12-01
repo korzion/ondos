@@ -1,0 +1,6 @@
+{
+  "games": [
+    {"name": "rolls, then stops", "start_mm": [-60, 0], "start_distance": 8, "steps": [{"to_mm": [60, 0], "s": 2}, {"s": 5}]},
+    {"name": "stuck away from the exit: both warnings", "start_mm": [0, 0], "start_distance": 8, "steps": [{"s": 1}, {"s": 4, "distance": 9}]}
+  ]
+}

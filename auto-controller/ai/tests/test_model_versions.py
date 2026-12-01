@@ -1,8 +1,10 @@
+import datetime
+
 import pytest
 
 from shared import topics as T
 from ai.model_versions import (POLICY_BY_METHOD, is_model_version, list_model_versions, newest_model_version,
-                               policy_of)
+                               next_model_version, policy_of)
 
 
 def touch_model(models_dir, model_version, with_json=True):
@@ -44,3 +46,23 @@ def test_incomplete_or_unnamed_models_are_not_listed(tmp_path):
 def test_no_models_folder_gives_no_model(tmp_path):
     assert list_model_versions(tmp_path / "missing") == []
     assert newest_model_version(tmp_path / "missing") is None
+
+
+def test_next_model_version_counts_the_day_across_both_methods(tmp_path):
+    day = datetime.date(2026, 12, 1)
+    assert next_model_version("bc", day, tmp_path / "missing") == "bc-20261201-1"
+    touch_model(tmp_path, "bc-20261201-1")
+    touch_model(tmp_path, "ppo-20261201-2")
+    touch_model(tmp_path, "ppo-20261130-7")  # another day
+    assert next_model_version("ppo", day, tmp_path) == "ppo-20261201-3"
+    assert next_model_version("bc", day, tmp_path) == "bc-20261201-3"
+
+
+def test_next_model_version_does_not_reuse_the_number_of_an_incomplete_model(tmp_path):
+    touch_model(tmp_path, "ppo-20261201-4", with_json=False)
+    assert next_model_version("bc", datetime.date(2026, 12, 1), tmp_path) == "bc-20261201-5"
+
+
+def test_next_model_version_needs_a_known_method(tmp_path):
+    with pytest.raises(ValueError):
+        next_model_version("sac", datetime.date(2026, 12, 1), tmp_path)

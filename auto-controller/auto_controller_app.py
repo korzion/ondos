@@ -6,9 +6,8 @@ import logging
 import math
 import sys
 import threading
-import time
 from collections import OrderedDict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -24,28 +23,27 @@ from ai.model_versions import DEFAULT_MODELS_DIR, list_model_versions  # noqa: E
 from output_shaper import OutputShaper  # noqa: E402
 from pid_controller import PIDController  # noqa: E402
 from shared import topics as T  # noqa: E402
-
-try:
-    from shared.bus import now_s as _default_clock_s  # noqa: E402
-except ImportError:
-    _default_clock_s = time.time
+from shared.bus import now_s as _default_clock_s  # noqa: E402
 
 try:
     from ai.common.action_scaling import to_target_tilt_deg as _to_target_tilt_deg  # noqa: E402
-except ImportError:
+    _SCALING_IMPORT_ERROR: str | None = None
+except ImportError as exc:
     _to_target_tilt_deg = None
+    _SCALING_IMPORT_ERROR = str(exc)
 
 try:
     from ai.ai_controller import AIController as _AIController  # noqa: E402
-except ImportError:
+    _AI_IMPORT_ERROR: str | None = None
+except ImportError as exc:
     _AIController = None
+    _AI_IMPORT_ERROR = str(exc)
 
 log = logging.getLogger("ondos.auto_controller")
 
 STATUS_RATE_HZ = 10.0
 STATUS_PERIOD_S = 1.0 / STATUS_RATE_HZ
 MS_PER_S = 1000.0
-PERCENT_SCALE = 100.0
 MAX_CACHED_SAMPLES = 64
 
 MAX_TILT_VAR_NAME = "max_tilt_deg"
@@ -78,15 +76,6 @@ PID_NUMERIC_BOUNDS: dict[str, tuple[float, float, float, str]] = {
 
 def _is_finite_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
-
-
-def _scale_action(
-    action: Sequence[float], max_tilt_deg: float, tilt_scale_pct: float
-) -> tuple[float, float]:
-    if _to_target_tilt_deg is not None:
-        return _to_target_tilt_deg(action, max_tilt_deg, tilt_scale_pct)
-    scale_deg = max_tilt_deg * tilt_scale_pct / PERCENT_SCALE
-    return float(action[0]) * scale_deg, float(action[1]) * scale_deg
 
 
 def _extract_max_tilt_deg(spec_msg: Mapping[str, Any]) -> float | None:
@@ -355,6 +344,7 @@ class AutoControllerApp:
         candidate = self._ai_controller
         if candidate is None:
             if _AIController is None:
+                log.warning("AIController unavailable (%s); AI mode disabled", _AI_IMPORT_ERROR)
                 return False
             target_dir = DEFAULT_MODELS_DIR if self._models_dir is None else self._models_dir
             candidate = _AIController(target_dir)
@@ -564,7 +554,8 @@ class AutoControllerApp:
             self._last_answered_ball_seq = ball_seq
             self._publish_status_if_changed("active", active_controller, route_points)
         except (ValueError, RuntimeError) as exc:
-            log.warning("dropping invalid controller cycle for seq %s: %s", ball_seq, exc)
+            if not self._controller_fault:
+                log.warning("dropping invalid controller cycle for seq %s: %s", ball_seq, exc)
             self._controller_fault = True
             self._reset_controllers()
             self._publish_status_if_changed("fault", active_controller, [])
@@ -577,11 +568,13 @@ class AutoControllerApp:
         maze_id: str,
         max_tilt_deg: float,
     ) -> None:
+        if _to_target_tilt_deg is None:
+            raise RuntimeError(f"action_scaling unavailable: {_SCALING_IMPORT_ERROR}")
         obs = self._ai_controller.observation_builder.build(
             ball, plat, self._previous_action, route["target_points_mm"]
         )
         raw_action = self._ai_controller.act(obs)
-        scaled = _scale_action(raw_action, max_tilt_deg, self._ai_settings["tilt_scale_pct"])
+        scaled = _to_target_tilt_deg(raw_action, max_tilt_deg, self._ai_settings["tilt_scale_pct"])
         tilt_x_deg, tilt_y_deg = self._ai_shaper.shape(
             scaled,
             {
