@@ -51,7 +51,7 @@ python -m bridge
 - The ESP32's serial port comes from `bridge/config/bridge_config.json` (`serial_port`: `COM5`, `/dev/ttyUSB0`, ...); set it once for your laptop. `--config` reads another file.
 - `--port COM7` overrides the file for one run; a wrong name prints the ports found.
 - `--port loop://` runs without the board: whatever the bridge writes comes back on the same port.
-- While it runs, the Control Station can change `serial_port`. A `serial_port` kept on the broker from before the bridge started is ignored, so `--port` or the file always decides the start port.
+- While it runs, the Control Station can change `serial_port`. The Control Station sends its saved `serial_port` again with every change, so the bridge only switches when the port differs from the last message or nothing else changed (someone picked it). A `serial_port` kept on the broker from before the bridge started is ignored, so `--port` or the file always decides the start port.
 - `--broker-host` / `--broker-port` point the bridge at another broker (default `127.0.0.1:1883`, from `shared/topics.py`).
 - Watch the output with `mosquitto_sub -t "platform/state" -t "glove/state" -v`.
 - Tests without the board: unplug it, so a `serial_port` change in the Control Station can't switch the bridge to it.

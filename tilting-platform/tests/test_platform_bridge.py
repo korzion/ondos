@@ -27,6 +27,7 @@ from shared.protocol.packets import unpack  # noqa: E402
 FAST_RECONNECT_S = 0.02
 WAIT_S = 2.0
 MQTT_CALLBACK_MAX_S = 0.1  # a cs/variables message with a port switch must return about at once
+SLIDER_INTERVAL_S = 0.005  # a slider being moved sends its values this often
 
 
 class FakePort:
@@ -215,17 +216,19 @@ class TestSerialConnection(BridgeTestCase):
         self.assertTrue(self.bridge.serial_thread.is_alive())
 
     def test_a_port_is_never_closed_during_a_read(self):
+        # Only the reader thread reopens ports, as in the bridge; a reconnect closes the port after a failed read.
         self.port.read_s = 0.2
         self.start_reader()
         self.assertTrue(wait_until(lambda: self.port.is_reading))
-        self.assertTrue(self.bridge.reopen_serial_port("COM5"))  # reconnect: closes before opening
+        self.platform_vars(serial_port="COM7")  # switch: the reader closes COM5 after its read
+        self.assertTrue(wait_until(lambda: self.bridge.serial_port.port == "COM7"))
         self.assertFalse(self.port.closed_during_read)
 
-        com5 = self.bridge.serial_port
-        com5.read_s = 0.2
-        self.assertTrue(wait_until(lambda: com5.is_reading))
-        self.assertTrue(self.bridge.reopen_serial_port("COM7"))  # switch: closes after the swap
-        self.assertFalse(com5.closed_during_read)
+        com7 = self.bridge.serial_port
+        com7.read_s = 0.2
+        self.assertTrue(wait_until(lambda: com7.is_reading))
+        self.bridge.stop()  # stop: closes COM7 after the reader's last read
+        self.assertFalse(com7.closed_during_read)
 
     def test_an_error_from_the_old_port_after_a_switch_is_ignored(self):
         old_port = self.port
@@ -286,14 +289,102 @@ class TestPortSwitch(BridgeTestCase):
         self.assertEqual(self.ports.events.count(("open", "COM5")), 1)  # only the open in setUp
         self.wait_until_uses_only("COM7")
 
-    def test_a_retained_serial_port_from_before_the_start_is_ignored(self):
+    def test_a_saved_port_sent_again_is_not_a_choice_but_picking_it_is(self):
         before_start_s = self.bridge.started_s - 60
-        self.platform_vars(timestamp_s=before_start_s, serial_port="COM7", max_tilt_deg=10.0)
+        self.platform_vars(timestamp_s=before_start_s, serial_port="COM7", max_tilt_deg=10.0)  # retained, earlier run
         self.assertIsNone(self.bridge.requested_port)  # the port stays the one from --port or the config file
         self.assertEqual(self.bridge.platform_variables["max_tilt_deg"], 10.0)  # other saved values still apply
 
-        self.platform_vars(serial_port="COM7")  # a change made while the bridge runs
+        self.platform_vars(serial_port="COM7", max_tilt_deg=11.0)  # a slider move sends the saved port again
+        self.assertIsNone(self.bridge.requested_port)
+
+        self.platform_vars(serial_port="COM7", max_tilt_deg=11.0)  # the user picks COM7: nothing else changed
         self.assertEqual(self.bridge.requested_port, "COM7")
+
+    def test_another_port_is_a_choice(self):
+        self.platform_vars(serial_port="COM5", max_tilt_deg=10.0)  # the current port: nothing to do
+        self.assertIsNone(self.bridge.requested_port)
+        self.platform_vars(serial_port="COM7", max_tilt_deg=10.0)
+        self.assertEqual(self.bridge.requested_port, "COM7")
+
+    def test_an_e_stop_during_a_switch_goes_to_the_old_port_and_first_to_the_new_one(self):
+        self.start_reader()
+        started, release = self.ports.block_open("COM7")
+        self.platform_vars(serial_port="COM7")
+        self.assertTrue(started.wait(WAIT_S), "the reader did not start the switch")
+        self.bridge.send_command("e_stop")
+        self.assertIn("Command:e_stop", self.port.names())
+
+        release.set()
+        self.wait_until_uses_only("COM7")
+        self.assertEqual(self.ports.opened["COM7"].names()[:1], ["Command:e_stop"])
+        self.assertFalse(self.bridge.is_e_stop_for_new_port)
+
+    def test_an_e_stop_during_a_failed_switch_is_not_sent_again_later(self):
+        self.start_reader()
+        started, release = self.ports.block_open("COM7")
+        self.platform_vars(serial_port="COM7")
+        self.assertTrue(started.wait(WAIT_S), "the reader did not start the switch")
+        self.bridge.send_command("e_stop")
+        self.ports.available.discard("COM7")  # the open fails: the bridge stays on COM5, which has the e_stop
+        release.set()
+
+        self.assertTrue(wait_until(lambda: not self.bridge.is_switching))
+        self.assertFalse(self.bridge.is_e_stop_for_new_port)
+        self.assertFalse(self.bridge.is_e_stop_pending)
+        self.assertIs(self.bridge.serial_port, self.port)
+
+    def test_an_error_while_listing_ports_does_not_stop_the_reader(self):
+        self.start_reader()
+        with mock.patch.object(pb.list_ports, "comports", side_effect=OSError("cannot list the ports")):
+            with self.bridge.request_lock:
+                self.bridge.requested_port = "COM7"
+            self.assertTrue(wait_until(lambda: self.bridge.requested_port is None and not self.bridge.is_switching))
+        self.assertTrue(self.bridge.serial_thread.is_alive())
+        self.assertIs(self.bridge.serial_port, self.port)
+
+
+class TestReconnectWhileValuesArrive(BridgeTestCase):
+    """The Control Station sends every value with each slider move. A serial_port in those messages that is
+    the current port or can't be used must not hold up a reconnect or the saved e_stop."""
+
+    def setUp(self):
+        super().setUp()
+        self.start_reader()
+        self.port.write_error = serial.SerialException("device disconnected")
+        self.bridge.send_command("e_stop")  # saved: the port is lost
+        self.assertTrue(self.bridge.is_e_stop_pending)
+
+    def keep_moving_a_slider(self, *serial_ports):
+        """A cs/variables/platform message every SLIDER_INTERVAL_S, with these serial_port values in turn."""
+        stop = threading.Event()
+
+        def send():
+            count = 0
+            while not stop.is_set():
+                self.platform_vars(serial_port=serial_ports[count % len(serial_ports)], max_tilt_deg=float(count % 15))
+                count += 1
+                time.sleep(SLIDER_INTERVAL_S)
+
+        sender = threading.Thread(target=send, daemon=True)
+        sender.start()
+        self.addCleanup(sender.join, WAIT_S)
+        self.addCleanup(stop.set)
+
+    def assert_reconnects_and_sends_the_e_stop_first(self):
+        self.assertTrue(wait_until(lambda: self.bridge.serial_port is not self.port), "the reconnect was held up")
+        new_port = self.bridge.serial_port
+        self.assertEqual(new_port.port, "COM5")
+        self.assertTrue(wait_until(lambda: len(new_port.names()) > 0))
+        self.assertEqual(new_port.names()[0], "Command:e_stop")
+
+    def test_the_current_port_sent_again(self):
+        self.keep_moving_a_slider("COM5")
+        self.assert_reconnects_and_sends_the_e_stop_first()
+
+    def test_ports_that_are_not_found(self):
+        self.keep_moving_a_slider("COM8", "COM9")  # each one differs from the last, so each is a choice
+        self.assert_reconnects_and_sends_the_e_stop_first()
 
 
 class TestSettingsResend(BridgeTestCase):
@@ -459,6 +550,10 @@ class TestBridgeConfig(unittest.TestCase):
                 choose_serial_port(None, self.write_config(text))
         with self.assertRaises(ConfigError):
             choose_serial_port(None, Path("missing.json"))
+        not_utf8 = self.write_config("")
+        not_utf8.write_bytes('{"serial_port": "COM5"}'.encode("utf-16"))
+        with self.assertRaises(ConfigError):
+            choose_serial_port(None, not_utf8)
 
     def test_the_repository_config_file_is_valid(self):
         self.assertTrue(read_serial_port(DEFAULT_CONFIG_PATH))

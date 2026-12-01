@@ -19,6 +19,8 @@ def read_serial_port(config_path: Path) -> str:
         config = json.loads(Path(config_path).read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise ConfigError(f"{config_path}: file not found") from None
+    except UnicodeDecodeError:
+        raise ConfigError(f"{config_path}: not a UTF-8 text file") from None
     except json.JSONDecodeError as error:
         raise ConfigError(f"{config_path}: not valid JSON ({error})") from None
 
