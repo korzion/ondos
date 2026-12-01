@@ -1,0 +1,68 @@
+0.0500	receiver	ready,20:50:0d:2a:11:1c
+0.0600	glove	ready
+0.5000	pc	case,0,1,100,0,1
+0.5001	pc	vibration on
+0.5120	receiver	ok,vibration_on,500000
+1.1000	pc	haptic,1,100,0
+1.1060	glove	haptic_rx,1,1096704
+1.1065	glove	motor_on,1,1097331
+1.1120	receiver	ok,haptic,1100000
+2.6000	pc	case,1,2,100,0,1
+2.6001	pc	vibration on
+2.6120	receiver	ok,vibration_on,2600000
+3.2000	pc	haptic,2,100,0
+3.2060	glove	haptic_rx,2,3196704
+3.2065	glove	motor_on,2,3197061
+3.2120	receiver	ok,haptic,3200000
+4.7000	pc	case,2,3,60,300,1
+4.7001	pc	vibration on
+4.7120	receiver	ok,vibration_on,4700000
+5.3000	pc	haptic,3,60,300
+5.3060	glove	haptic_rx,3,5296703
+5.3065	glove	motor_on,3,5297015
+5.3120	receiver	ok,haptic,5300000
+6.8000	pc	case,3,4,100,0,1
+6.8001	pc	vibration on
+6.8120	receiver	ok,vibration_on,6800000
+7.4000	pc	haptic,4,100,0
+7.4060	glove	haptic_rx,4,7396703
+7.4065	glove	motor_on,4,7397382
+7.4120	receiver	ok,haptic,7399999
+8.9000	pc	case,4,1,100,0,0
+8.9001	pc	vibration off
+8.9120	receiver	ok,vibration_off,8899999
+9.5000	pc	haptic,1,100,0
+9.5060	glove	haptic_rx,1,9496703
+9.5120	receiver	ok,haptic,9499999
+11.0000	pc	case,5,3,100,0,0
+11.0001	pc	vibration off
+11.0120	receiver	ok,vibration_off,10999999
+11.6000	pc	haptic,3,100,0
+11.6060	glove	haptic_rx,3,11596703
+11.6120	receiver	ok,haptic,11599999
+13.1000	pc	case,6,2,0,0,1
+13.1001	pc	vibration on
+13.1120	receiver	ok,vibration_on,13099999
+13.7000	pc	haptic,2,0,0
+13.7060	glove	haptic_rx,2,13696703
+13.7120	receiver	ok,haptic,13699999
+15.2000	pc	case,7,9,100,0,1
+15.2001	pc	vibration on
+15.2120	receiver	ok,vibration_on,15199999
+15.8000	pc	haptic,9,100,0
+15.8060	glove	haptic_rx,9,15796703
+15.8120	receiver	ok,haptic,15799999
+17.3000	pc	case,8,4,50,500,1
+17.3001	pc	vibration on
+17.3120	receiver	ok,vibration_on,17299999
+17.9000	pc	haptic,4,50,500
+17.9060	glove	haptic_rx,4,17896704
+17.9065	glove	motor_on,4,17897144
+17.9120	receiver	ok,haptic,17900000
+19.4000	pc	case,9,2,100,0,0
+19.4001	pc	vibration off
+19.4120	receiver	ok,vibration_off,19400000
+20.0000	pc	haptic,2,100,0
+20.0060	glove	haptic_rx,2,19996704
+20.0120	receiver	ok,haptic,20000000
+21.5000	pc	vibration on

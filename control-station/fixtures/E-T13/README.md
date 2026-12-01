@@ -8,12 +8,14 @@ Requirement: E-R10
 
 ## Inputs
 
-`games.json` has 10 games. Each game says where the ball starts and how it moves:
+`games.json` has 15 games. Each game says where the ball starts and how it moves:
 
 - `start_mm`: ball position (x, y in mm) at start; `start_distance`: distance_to_exit_cells at start.
 - `steps`: in order. Each step lasts `s` seconds. With `to_mm` the ball rolls on a straight line to that point;
   without it the ball stays. `distance` (optional) is distance_to_exit_cells during the step; without it the last
-  value stays.
+  value stays, and `null` is an unknown distance. `"visible": false` hides the ball for the step (keep it below
+  ball_lost_pause_s, 2 s, or the game pauses). A step `{"command": "pause"}` or `{"command": "resume"}` sends that
+  command; it takes no time. Resume needs a visible ball, so keep the ball visible around it.
 - `ready_s` (optional): the ball stays at `start_mm` this long in ready, before start. It must not count
   (IF-05: warnings only in playing).
 
@@ -27,6 +29,11 @@ The expected warnings are not written in the file. The test computes them with i
 - A warning is due when the time is reached and again every `warning_cooldown_s` while the hold lasts
   (ASSUMPTION (#100): IF-05 only says "repeated at most every warning_cooldown_s"). Each kind has its own cooldown.
 - intensity_pct = 50 + 50 × min(1, time over the threshold / threshold time).
+- No warnings in paused (IF-05), and none while the ball is hidden (IF-04: GameManager pauses the warnings while
+  the ball data is missing). An unknown distance ends an away hold.
+- After resume and after a hidden ball, the windows start again; the cooldown of each kind goes on
+  (ASSUMPTION (#188): section 5 says "time and warnings are frozen" in paused and does not say whether a window
+  goes on or starts again).
 
 Each due warning must arrive within 0.5 s (E-R10), and no other warning may come. GameManager computes intensity_pct
 when it sends a warning and the test when it arrives, so it may differ by the change in 0.1 s (e.g. ± 1.7 % for a
@@ -63,11 +70,12 @@ The test starts GameManager itself and stands in for the other programs with `Ga
    with its plan/route. Send the start frame for `ready_s` (at least one frame), then `start`.
 3. Send one frame at `start_mm`, then the frames of the steps, each at its planned time (`world_rate_hz`), so a
    step lasts as long as written. The first frame makes GameManager's first still window start at `start_mm`,
-   whichever message it gets first after start.
+   whichever message it gets first after start. A pause or resume step sends its command in between.
    Then `stop`, and keep every game/warning that arrived.
-4. Compute the due warnings from the times the frames were sent and compare.
+4. Check the states (playing, then paused and playing for each pause and resume, then finished), compute the due
+   warnings from the times the frames and commands were sent, and compare.
 
-The whole run takes about 1.5 min; `demo/` (2 games) about 30 s.
+The whole run takes about 2.2 min; `demo/` (2 games) about 30 s.
 
 ```
 python run_test.py E-T13

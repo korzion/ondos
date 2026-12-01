@@ -2,6 +2,8 @@ import { Tab } from "./tab";
 import { BusClient } from "./busClient";
 import { CONFIG_KEY_VALUES, ConfigKey, VARIABLES, csVariables, variablesSpec } from "@shared/topics";
 import { Message } from "@shared/bus/bus";
+import { log_variable_built, log_variable_removed, log_variable_value } from "./uiLog";
+import type { VariableControl } from "../common/uiLog";
 import "./variablesTab.css";
 
 type ControlKind = "switch" | "choice" | "slider" | "number" | "text";
@@ -53,6 +55,10 @@ export class VariablesTab extends Tab {
     private update(key: ConfigKey, spec: VariableSpec): void {
         const old_spec = this.specs.get(key)!.get(spec.name);
         this.specs.get(key)!.set(spec.name, spec);
+        // A value the user set for another layout, or before the app started, goes out again with every change
+        // to this key, so one that no longer fits is dropped. Values set for this layout are kept even outside
+        // min..max: the module clamps those, and a module that restarts gets them again (IF-07).
+        if (old_spec === undefined || !this.same_layout(old_spec, spec)) this.drop_unfit_user_value(key, spec);
 
         let control = this.key_elements.get(key)!.get(spec.name);
         if (control === undefined) control = this.add_variable(key, spec);
@@ -81,8 +87,19 @@ export class VariablesTab extends Tab {
 
     // cs/variables/<key> is retained, so every send carries all the values the user set for that key,
     // not only the one that changed (IF-07: "a module that restarts gets the values again").
-    private apply(key: ConfigKey, name: string, value: VariableValue): void {
-        const control = this.key_elements.get(key)!.get(name)!;
+    private apply(key: ConfigKey, name: string, value: VariableValue, sender: ControlElement): void {
+        const control = this.key_elements.get(key)!.get(name);
+        // A control whose row was rebuilt or removed can still fire once more (Chromium sends input/change
+        // to a slider replaced mid-drag); its value is from the old spec, so it is not sent (#191 review).
+        if (control !== sender) return;
+        const spec = this.specs.get(key)!.get(name)!;
+        // A row the user kept editing while its spec changed (needs_rebuild) can still send a value from
+        // the old spec; one that no longer fits is not sent, and the row is built from the new spec now.
+        if (this.needs_rebuild.has(control) && !this.fits(spec, value)) {
+            console.warn(`${key}/${name}: ${JSON.stringify(value)} is from an older spec, not sent`);
+            this.rebuild_variable(key, spec);
+            return;
+        }
         const msg: Message = { ...this.values_to_send(key), [name]: value };
         if (this.bus_client.publish(csVariables(key), msg)) {
             this.user_values.get(key)!.set(name, value);
@@ -108,8 +125,28 @@ export class VariablesTab extends Tab {
         for (const name of VARIABLES[key]) {
             const value = msg[name];
             if (user_values.has(name)) continue;
-            if (typeof value === "number" || typeof value === "boolean" || typeof value === "string") user_values.set(name, value);
+            if (typeof value !== "number" && typeof value !== "boolean" && typeof value !== "string") continue;
+            // Set for an older spec, as in update(); a spec that is not here yet checks the value when it comes.
+            const spec = this.specs.get(key)!.get(name);
+            if (spec !== undefined && !this.fits(spec, value)) continue;
+            user_values.set(name, value);
         }
+    }
+
+    private drop_unfit_user_value(key: ConfigKey, spec: VariableSpec): void {
+        const user_values = this.user_values.get(key)!;
+        const value = user_values.get(spec.name);
+        if (value === undefined || this.fits(spec, value)) return;
+        user_values.delete(spec.name);
+        console.warn(`${key}/${spec.name}: dropped ${JSON.stringify(value)}, it does not fit the new spec`);
+    }
+
+    // Whether the module can take this value as it is: one of the choices, or the same type within min..max.
+    private fits(spec: VariableSpec, value: VariableValue): boolean {
+        if (spec.choices !== null) return spec.choices.includes(value as number | string);
+        if (typeof value !== typeof spec.value) return false;
+        if (typeof value !== "number") return true;
+        return (spec.min === null || value >= spec.min) && (spec.max === null || value <= spec.max);
     }
 
     private confirmed_value(key: ConfigKey, name: string): VariableValue {
@@ -171,7 +208,7 @@ export class VariablesTab extends Tab {
     private create_switch(key: ConfigKey, spec: VariableSpec): HTMLInputElement {
         const element = document.createElement("input");
         element.type = "checkbox";
-        element.addEventListener("change", () => this.apply(key, spec.name, element.checked));
+        element.addEventListener("change", () => this.apply(key, spec.name, element.checked, element));
         return element;
     }
 
@@ -187,7 +224,7 @@ export class VariablesTab extends Tab {
                 element.appendChild(option);
             }
         }
-        element.addEventListener("change", () => this.apply(key, spec.name, spec.choices![element.selectedIndex]));
+        element.addEventListener("change", () => this.apply(key, spec.name, spec.choices![element.selectedIndex], element));
         return element;
     }
 
@@ -214,10 +251,14 @@ export class VariablesTab extends Tab {
         return element;
     }
 
+    // Records the send first: apply() may rebuild the row, and forget_control() then drops these for the old slider.
     private send_slider(key: ConfigKey, name: string, slider: HTMLInputElement): void {
-        this.apply(key, name, slider.valueAsNumber);
+        // A slider whose row was rebuilt mid-drag still fires once more; apply() would ignore it, and recording
+        // it here would keep entries for a slider that is gone (#191 review).
+        if (this.key_elements.get(key)!.get(name) !== slider) return;
         this.last_sent_ms.set(slider, performance.now());
         this.last_sent_value.set(slider, slider.valueAsNumber);
+        this.apply(key, name, slider.valueAsNumber, slider);
     }
 
     private ms_since_sent(slider: HTMLInputElement): number {
@@ -236,7 +277,7 @@ export class VariablesTab extends Tab {
                 this.show_value(element, this.confirmed_value(key, spec.name)); // put back the confirmed value
                 return;
             }
-            this.apply(key, spec.name, value);
+            this.apply(key, spec.name, value, element);
         });
         return element;
     }
@@ -244,7 +285,7 @@ export class VariablesTab extends Tab {
     private create_text_input(key: ConfigKey, spec: VariableSpec): HTMLInputElement {
         const element = document.createElement("input");
         element.type = "text";
-        element.addEventListener("change", () => this.apply(key, spec.name, element.value));
+        element.addEventListener("change", () => this.apply(key, spec.name, element.value, element));
         return element;
     }
 
@@ -284,6 +325,7 @@ export class VariablesTab extends Tab {
         this.key_elements.get(key)!.delete(name);
         this.specs.get(key)!.delete(name);
         this.user_values.get(key)!.delete(name);
+        log_variable_removed(key, name); // test E-T5
     }
 
     // Drops everything kept for a control that was rebuilt or removed.
@@ -302,6 +344,45 @@ export class VariablesTab extends Tab {
 
         const readout = this.slider_readouts.get(control);
         if (readout) readout.textContent = control.value;
+        this.log_value(control, "app"); // test E-T5
+    }
+
+    // Test E-T5: the value the control shows now, as the person sees it (a choice as its option text).
+    private log_value(control: ControlElement, by: "user" | "app"): void {
+        let value: VariableValue;
+        if (control instanceof HTMLSelectElement) value = control.selectedOptions[0]?.textContent ?? "";
+        else if (control.type === "checkbox") value = control.checked;
+        else if (control.type === "range" || control.type === "number") value = control.valueAsNumber;
+        else value = control.value;
+        log_variable_value(control.dataset.key!, control.dataset.name!, by, value);
+    }
+
+    // Test E-T5: the kind of control the row really has, read from the element, so a wrong one is caught.
+    private shown_control(control: ControlElement): VariableControl {
+        if (control instanceof HTMLSelectElement) return "choice";
+        switch (control.type) {
+            case "checkbox": return "switch";
+            case "range": return "slider";
+            case "number": return "number";
+            default: return "text";
+        }
+    }
+
+    // Test E-T5: what the row offers, read from the row itself.
+    private log_built(key: ConfigKey, spec: VariableSpec, control: ControlElement, row: HTMLElement): void {
+        const is_input = control instanceof HTMLInputElement;
+        const number_attribute = (text: string): number | null => (is_input && text !== "" ? Number(text) : null);
+        log_variable_built({
+            key,
+            name: spec.name,
+            control: this.shown_control(control),
+            min: is_input ? number_attribute(control.min) : null,
+            max: is_input ? number_attribute(control.max) : null,
+            step: is_input ? number_attribute(control.step) : null,
+            choices: control instanceof HTMLSelectElement ? [...control.options].map((option) => option.text) : null,
+            is_live: row.querySelector(".variable-not-live") === null,
+            description: row.querySelector(".variable-description")?.textContent ?? "",
+        });
     }
 
     private end_editing(key: ConfigKey, name: string, control: ControlElement): void {
@@ -322,6 +403,8 @@ export class VariablesTab extends Tab {
         row.className = "variable-row";
 
         control.id = `variable-${key}-${spec.name}`;
+        control.dataset.key = key; // test E-T5: the UI log names the variable of each control
+        control.dataset.name = spec.name;
         const label = document.createElement("label");
         label.htmlFor = control.id;
         label.textContent = spec.name;
@@ -333,6 +416,9 @@ export class VariablesTab extends Tab {
 
         control.addEventListener("input", () => this.editing_elements.add(control));
         control.addEventListener("change", () => this.editing_elements.delete(control));
+        // Test E-T5: what the person set, logged before the control's own handler (added when the control was made)
+        // can put the confirmed value back. A capture listener runs before the others on the control itself.
+        control.addEventListener("change", () => this.log_value(control, "user"), { capture: true });
         control.addEventListener("blur", () => this.end_editing(key, spec.name, control));
 
         if (!spec.is_live) row.appendChild(this.create_not_live_tag());
@@ -341,6 +427,7 @@ export class VariablesTab extends Tab {
         description.className = "variable-description";
         description.textContent = spec.description;
         row.appendChild(description);
+        this.log_built(key, spec, control, row); // test E-T5
         return row;
     }
 
