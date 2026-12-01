@@ -55,6 +55,7 @@ class People:
     def __init__(self, members):
         self.by_key = {}
         self.members = members
+        self.member_names = {m["name"] for m in members}
         for m in members:
             name = m["name"]
             for key in [m.get("github", "")] + m.get("emails", []) + m.get("aliases", []):
@@ -212,7 +213,7 @@ def main():
             module_totals[mod]["commits"] += 1
         for co_name, co_email in c["co_authors"]:
             co = people.resolve(None, co_email, co_name)
-            if co != who:
+            if co != who and co in people.member_names:  # tools such as Claude are not team members
                 person[co]["coauthored"] += 1
                 person[co]["active_days"].add(day)
         if len(recent) < 40:

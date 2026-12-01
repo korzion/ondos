@@ -2,8 +2,8 @@
 """Collect the issue plan for the Ondos repository.
 
 Reads every module issue ("[A] ..." to "[E] ..."), its assignees, its
-"blocked by" links and the pull requests that close it, with one paged GraphQL
-query. Writes one JSON file used by dashboard/plan.html.
+"blocked by" links, the pull requests that close it and the pull requests that
+only mention it, with one paged GraphQL query. Writes one JSON file used by dashboard/plan.html.
 
 Needs GITHUB_TOKEN and GITHUB_REPOSITORY. Only the Python standard library is used.
 """
@@ -33,6 +33,11 @@ query($owner: String!, $name: String!, $after: String) {
         blockedBy(first: 50) { nodes { number } }
         closedByPullRequestsReferences(first: 10, includeClosedPrs: true) {
           nodes { number state isDraft }
+        }
+        timelineItems(first: 30, itemTypes: [CROSS_REFERENCED_EVENT]) {
+          nodes { ... on CrossReferencedEvent { source {
+            ... on PullRequest { number state isDraft repository { nameWithOwner } }
+          } } }
         }
       }
     }
@@ -97,7 +102,25 @@ def status_of(node):
     return "no_pr"
 
 
-def build_plan(nodes, people):
+def pr_entry(p):
+    return {"n": p["number"], "s": p["state"].lower(), "d": p["isDraft"]}
+
+
+def refs_of(node, repo):
+    """Pull requests of this repository that mention the issue but do not close it."""
+    closing = {p["number"] for p in node["closedByPullRequestsReferences"]["nodes"]}
+    found = {}
+    for item in node["timelineItems"]["nodes"]:
+        src = (item or {}).get("source") or {}
+        if "number" not in src or src["number"] in closing:
+            continue  # the source is an issue, or a pull request already listed as closing
+        if src["repository"]["nameWithOwner"].lower() != repo.lower():
+            continue
+        found[src["number"]] = pr_entry(src)
+    return [found[n] for n in sorted(found)]
+
+
+def build_plan(nodes, people, repo):
     """Keep module issues only and turn them into the page's issue and edge lists."""
     issues, kept = [], set()
     for node in nodes:
@@ -112,8 +135,8 @@ def build_plan(nodes, people):
             "x": bool(TEST.match(title)),
             "a": [people.short(a["login"]) for a in node["assignees"]["nodes"]],
             "s": status_of(node),
-            "prs": [{"n": p["number"], "s": p["state"].lower(), "d": p["isDraft"]}
-                    for p in node["closedByPullRequestsReferences"]["nodes"]],
+            "prs": [pr_entry(p) for p in node["closedByPullRequestsReferences"]["nodes"]],
+            "refs": refs_of(node, repo),
             "closed": node["closedAt"],
         })
         kept.add(node["number"])
@@ -151,7 +174,7 @@ def main():
     except (urllib.error.URLError, RuntimeError) as e:
         sys.exit(f"Could not read issues from GitHub: {e}")
 
-    plan = build_plan(nodes, people)
+    plan = build_plan(nodes, people, repo)
     plan["repo"] = repo
     plan["generated_at"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
