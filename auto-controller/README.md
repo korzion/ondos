@@ -39,3 +39,5 @@ which prints PASS or FAIL for every check. The test computes the expected result
 | D-T5 PID output | D-R5 | [fixtures/D-T5](fixtures/D-T5/) |
 | D-T6 Training rows | D-R6 | [fixtures/D-T6](fixtures/D-T6/) |
 | D-T7 Signs | D-R7 | [fixtures/D-T7](fixtures/D-T7/) |
+
+D-T3 and D-T4 need an MQTT broker; D-T3 (AI mode) and D-T7 need the AI environment (`ai/requirements.txt`).

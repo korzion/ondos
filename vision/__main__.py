@@ -53,7 +53,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.record is not None:
             grabber.start_recording(args.record)
         calibrator = BoardCalibrator(config)
-        maze_scan_path = MazeScanPath(MazeReader(config.maze_grid, variables, calibrator))
+        maze_scan_path = MazeScanPath(MazeReader(config.maze_grid, variables, calibrator),
+                                      is_plate_level=lambda: calibrator.is_plate_level)
         node = VisionNode(variables, grabber, Bus(PROGRAM_ID, args.host, args.port), calibrator,
                           clip_dir=args.clip, maze_scan_path=maze_scan_path,
                           overlay_renderer=OverlayRenderer(calibrator, config, variables),

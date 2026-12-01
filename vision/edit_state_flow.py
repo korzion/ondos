@@ -33,6 +33,7 @@ from vision.maze_scan_path import ScanOutcome
 
 STATE_RESCANNING = "rescanning"
 REASON_NO_PATH = "no_path"
+REASON_SCAN_INVALID = "scan_invalid"
 EDIT_STATE_REPEAT_S = 1.0  # IF-04: "on every change + 1 Hz"
 
 _WAITING = "waiting"  # an edit is open; the last hand_present / occluded state is kept
@@ -122,7 +123,7 @@ class EditStateFlow:
         self._is_manual_scan = False
         if outcome.maze is None:
             self._phase = _FAILED
-            self._failure_reason = outcome.reason
+            self._failure_reason = outcome.reason or REASON_SCAN_INVALID  # a failed scan always shows a reason
         else:
             self._phase = _CLEAR
             self._maze_id = outcome.maze.maze_id

@@ -18,11 +18,13 @@ import numpy as np
 from shared import topics as T
 from shared.bus import Bus, now_s
 from shared.mazes import MazeGrid, Route
+from shared.mazes.planning import UNREACHABLE_STEPS
 from vision.ball_state import BallState
 from vision.ball_tracker import BallTracker
 from vision.board_calibrator import BoardCalibrator, NotCalibratedError
 from vision.command_rules import is_command_allowed, is_vision_command
 from vision.cpu_meter import CpuMeter
+from vision.edit_monitor import EDIT_FRAME_SIZE_PX, EditMonitor
 from vision.event_detector import EventDetector
 from vision.frame_grabber import FrameGrabber
 from vision.frame_stats import FrameStats, frame_age_ms
@@ -30,6 +32,7 @@ from vision.maze_scan_path import NO_MAZE_MATCH, DifferingWall, MazeScanPath, Sc
 from vision.overlay_renderer import OverlayExtras, OverlayRenderer
 from vision.overlay_window import OverlayWindow
 from vision.path_planner import PathPlanner
+from vision.vision_config import MARKER_COUNT
 from vision.vision_variables import CONFIG_KEY, VisionVariables
 
 log = logging.getLogger(__name__)
@@ -37,6 +40,9 @@ log = logging.getLogger(__name__)
 STATUS_PERIOD_S = 1.0        # vision/status is published at 1 Hz (IF-04)
 CAMERA_LOST_TIMEOUT_S = 1.0  # no frame for 1 s: the camera is lost (C.8)
 CAMERA_RETRY_PERIOD_S = 1.0  # a lost camera is opened again every 1 s (C.8)
+# ASSUMPTION (#117): a start-up calibration that fails is tried again on a frame at least this long after the last try,
+# so that a failing one neither blocks the loop nor fills the log. STARTING VALUE.
+START_UP_CALIBRATION_RETRY_S = 1.0
 # ASSUMPTION (#47): C.8 keeps publishing vision/ball while the camera is lost, but gives no rate. The lowest camera
 # frame rate is used (C.4: 30 fps). STARTING VALUE.
 LOST_CAMERA_BALL_PERIOD_S = 1.0 / 30.0
@@ -46,6 +52,8 @@ NO_FRAME_WAIT_S = 0.01       # short pause when no frame came, so a missing came
 ENVELOPE_FIELDS = frozenset({"timestamp_s", "seq", "version", "writer"})
 CAMERA_SELECT_VARIABLES = frozenset({"camera_index"})
 EXPOSURE_VARIABLES = frozenset({"exposure", "gain"})
+AUTO_RESCAN = "auto_rescan"  # internal commands of the frame loop, not cs/command values
+CANCEL_SCAN = "cancel_scan"
 
 
 class VisionNode:
@@ -77,8 +85,16 @@ class VisionNode:
         self._route_points_mm: tuple[tuple[float, float], ...] = ()
         self._differing_walls: tuple[DifferingWall, ...] = ()
         self._scan_failure_reason: str | None = None
+        # vision/edit_state (5.5): the detector and the state flow run in their own thread (C.5); the scan they ask for
+        # runs here, through the queue of commands.
+        self._edit_monitor = EditMonitor(variables, calibrator.plate_size_mm, self._publish_edit_state,
+                                         lambda: self._pending_commands.put(AUTO_RESCAN),
+                                         lambda: self._pending_commands.put(CANCEL_SCAN))
         self._has_seen_markers = False
+        self._is_calibrated_once = False  # calibrate() ran, at start-up or by the command
+        self._next_start_up_calibration_s = 0.0
         self._last_ball: BallState | None = None
+        self._last_visible_ball: BallState | None = None  # where the ball was last seen, for no_path (#50)
         self._next_lost_ball_s = 0.0
         self._last_frame: np.ndarray | None = None
         self._game_state_lock = threading.Lock()
@@ -92,6 +108,8 @@ class VisionNode:
         self._command_handlers = {
             "read_maze": self._handle_read_maze,
             "calibrate_camera": self._handle_calibrate_camera,
+            AUTO_RESCAN: self._start_maze_scan,  # internal: the edit state flow asks for it
+            CANCEL_SCAN: self._cancel_maze_scan,  # internal: a hand came back during the scan
         }
         self._last_frame_s: float | None = None
         self._last_open_attempt_s = 0.0
@@ -105,11 +123,13 @@ class VisionNode:
         try:
             self._open_source()
             self._publish_variables_spec()
+            self._edit_monitor.start()
             while not self._is_done():
                 self._run_one_iteration()
         except KeyboardInterrupt:
             log.info("stopped by the user")
         finally:
+            self._edit_monitor.stop()
             self._grabber.close()
             self._bus.close()
             if self._overlay_window is not None:
@@ -153,6 +173,12 @@ class VisionNode:
     def _latest_game_state(self) -> dict | None:
         with self._game_state_lock:
             return self._game_state
+
+    def _publish_edit_state(self, fields: dict) -> None:
+        """vision/edit_state: the fields of the state flow and the game_id of the current game (IF-04)."""
+        game_state = self._latest_game_state()
+        game_id = None if game_state is None else game_state["game_id"]
+        self._bus.publish(T.VISION_EDIT_STATE, {**fields, "game_id": game_id})
 
     def _publish_variables_spec(self) -> None:
         self._bus.publish(T.variables_spec(CONFIG_KEY), self._variables.to_spec())
@@ -228,6 +254,7 @@ class VisionNode:
         self._last_frame_s = t_arrival_s
         self._last_frame = frame
         self._calibrator.update(frame)
+        self._calibrate_at_start_up(frame)
         # The per-frame parts plug in here, in the order of C.5: calibration, ball state, events,
         # edit state, then the route for this ball sample. A running maze scan comes right after the
         # calibration, so that a new maze and ball size already apply to the ball and route of this frame.
@@ -236,6 +263,7 @@ class VisionNode:
         is_on_exit, events = self._detect_events(ball)
         self._publish_ball_sample(ball, frame_age_ms(t_arrival_s, now_s()), is_on_exit)
         self._publish_events(events)
+        self._submit_edit_frame(frame, ball)
         self._frame_stats.record_frame(t_arrival_s, now_s())
         # Last, so that the overlay never delays vision/ball and plan/route (C-R2).
         self._publish_image_if_due(frame, ball, is_on_exit)
@@ -264,6 +292,8 @@ class VisionNode:
     def _publish_ball_sample(self, ball: BallState, age_ms: float, is_on_exit: bool) -> None:
         """vision/ball for a ball sample whose frame is age_ms old, then the plan/route that answers it."""
         self._last_ball = ball
+        if ball.is_visible:
+            self._last_visible_ball = ball
         if self._calibrator.is_calibrated:
             self._has_seen_markers = True
         if not self._has_seen_markers:
@@ -318,13 +348,34 @@ class VisionNode:
                              is_on_exit=is_on_exit, differing_walls=self._differing_walls,
                              scan_failure_reason=self._scan_failure_reason)
 
+    # ------------------------------------------------------------ edit state
+    def _submit_edit_frame(self, frame: np.ndarray, ball: BallState) -> None:
+        """Give the edit detector a rectified copy of this frame when one is due (edit_rate_hz)."""
+        now = now_s()
+        if not self._edit_monitor.is_frame_due(now):
+            return
+        ball_xy_mm = (ball.x_mm, ball.y_mm) if ball.is_visible else None
+        try:
+            rectified = self._calibrator.rectify(frame, EDIT_FRAME_SIZE_PX)
+        except NotCalibratedError:
+            rectified = None  # no pixel -> board mapping: the detector counts it as hidden markers
+        markers_found = self._calibrator.markers_found if rectified is not None else 0
+        self._edit_monitor.submit(rectified, markers_found, ball_xy_mm, now)
+
     # ------------------------------------------------------------ maze scan
-    def _start_maze_scan(self) -> None:
-        """Begin the scan path of read_maze and of the automatic rescan (5.5); it runs on the next frames."""
+    def _start_maze_scan(self, is_manual: bool = False) -> None:
+        """Begin the scan path of read_maze (is_manual) and of the automatic rescan (5.5); it runs on the next
+        frames."""
         if self._maze_scan_path is None:
             log.warning("no maze scan path: the maze cannot be read")
             return
+        if is_manual:
+            self._edit_monitor.begin_manual_scan()
         self._maze_scan_path.start()
+
+    def _cancel_maze_scan(self) -> None:
+        if self._maze_scan_path is not None:
+            self._maze_scan_path.cancel()
 
     def _feed_maze_scan(self, frame: np.ndarray) -> ScanOutcome | None:
         """Give a running scan this frame; once it has ended, use its outcome and return it, else None."""
@@ -336,7 +387,9 @@ class VisionNode:
         return outcome
 
     def _use_scan_outcome(self, outcome: ScanOutcome) -> None:
-        """Publish the maze of a valid scan; after a failed one no route of the old maze is used (C-R8)."""
+        """Publish the maze of a valid scan; after a failed one no route of the old maze is used (C-R8).
+
+        The edit state flow gets the end of the scan either way."""
         self._maze_match = outcome.maze_match
         self._maze = outcome.maze
         self._differing_walls = outcome.differing_walls
@@ -344,6 +397,7 @@ class VisionNode:
         if outcome.maze is None:
             self._path_planner.invalidate()
             self._distance_steps = None
+            self._edit_monitor.scan_finished(outcome, has_path=True)
             return
         maze = outcome.maze
         steps = self._path_planner.build(maze)
@@ -352,23 +406,48 @@ class VisionNode:
         self._bus.publish(T.PLAN_DISTANCE_MAP, {"maze_id": maze.maze_id, "rows": maze.rows, "cols": maze.cols,
                                                 "steps": steps})
         self._ball_tracker.set_ball_diameter_mm(maze.ball_diameter_mm)
+        self._edit_monitor.set_maze(maze)
+        has_path = _has_path(maze, steps, self._last_visible_ball_cell(maze))
+        self._edit_monitor.scan_finished(outcome, has_path=has_path)
         log.info("maze %s published (source %s, maze_match %s)", maze.maze_id, outcome.source, outcome.maze_match)
+
+    def _last_visible_ball_cell(self, maze: MazeGrid) -> tuple[int, int] | None:
+        """Cell of the new maze where the ball was last seen; None before the ball has been seen."""
+        ball = self._last_visible_ball
+        return None if ball is None else maze.cell_of(ball.x_mm, ball.y_mm)
+
+    def _calibrate_at_start_up(self, frame: np.ndarray) -> None:
+        """IF-04: "Vision also runs it once by itself at start-up." On the first frame with all 4 markers; a failed try
+        is logged and repeated on a later frame, without blocking the loop."""
+        now = now_s()
+        if self._is_calibrated_once or now < self._next_start_up_calibration_s:
+            return
+        if self._calibrator.markers_found != MARKER_COUNT:
+            return
+        self._next_start_up_calibration_s = now + START_UP_CALIBRATION_RETRY_S
+        if self._calibrate(frame, "start-up calibration"):
+            self._is_calibrated_once = True
+
+    def _calibrate(self, frame: np.ndarray, name: str) -> bool:
+        """calibrate() on this frame; False (and a warning) when it fails."""
+        try:
+            error_mm, camera_height_mm = self._calibrator.calibrate(frame)
+        except NotCalibratedError as error:
+            log.warning("%s failed: %s", name, error)
+            return False
+        log.info("%s done: reprojection_error_mm=%.2f camera_height_mm=%.0f", name, error_mm, camera_height_mm)
+        return True
 
     # ------------------------------------------------------------ commands
     def _handle_read_maze(self) -> None:
-        self._start_maze_scan()
+        self._start_maze_scan(is_manual=True)
 
     def _handle_calibrate_camera(self) -> None:
         if self._last_frame is None:
             log.warning("calibrate_camera accepted, but there is no frame yet")
             return
-        try:
-            error_mm, camera_height_mm = self._calibrator.calibrate(self._last_frame)
-        except NotCalibratedError as error:
-            log.warning("calibrate_camera failed: %s", error)
-            return
-        log.info("calibrate_camera done: reprojection_error_mm=%.2f camera_height_mm=%.0f",
-                 error_mm, camera_height_mm)
+        if self._calibrate(self._last_frame, "calibrate_camera"):
+            self._is_calibrated_once = True
 
 
 def _ball_fields(ball: BallState, age_ms: float, is_on_exit: bool) -> dict:
@@ -407,6 +486,21 @@ def _maze_fields(maze: MazeGrid, source: str) -> dict:
         "ball_diameter_mm": maze.ball_diameter_mm,
         "source": source,
     }
+
+
+def _has_path(maze: MazeGrid, steps: list[list[int]] | None, ball_cell: tuple[int, int] | None) -> bool:
+    """False when the maze has no path to the exit (edit_state reason no_path, C-R8 "closing the exit gives no_path").
+
+    ASSUMPTION (#50): the design gives no rule for "a valid maze without a path". It is read, in this order, from the
+    cell where the ball was last seen (as plan/route does), from the start cell, and, when there is neither (a scanned
+    maze has no start cell, IF-04), as "no cell other than the exit cell reaches the exit"."""
+    if steps is None:
+        return True  # no distance map: the planner has no maze, plan/route is invalid anyway
+    cell = ball_cell if ball_cell is not None else maze.start_cell
+    if cell is not None:
+        return steps[cell[0]][cell[1]] != UNREACHABLE_STEPS
+    return any(steps[row][col] != UNREACHABLE_STEPS
+               for row in range(maze.rows) for col in range(maze.cols) if (row, col) != maze.exit_cell)
 
 
 def _cell_fields(cell: tuple[int, int] | None) -> dict | None:
