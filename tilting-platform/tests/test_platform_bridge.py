@@ -51,6 +51,8 @@ class FakePort:
     @property
     def in_waiting(self):
         if not self.is_open:
+            if self.ports.linux:  # pyserial on Linux calls ioctl(self.fd) with fd = None, no is_open check
+                raise TypeError("argument must be an int, or have a fileno() method.")
             raise serial.PortNotOpenError()
         if self.in_waiting_error:
             raise self.in_waiting_error
@@ -78,7 +80,8 @@ class FakePort:
 
 
 class FakePorts:
-    """Stands in for serial.serial_for_url and list_ports. Like Windows, an open port can't be opened twice."""
+    """Stands in for serial.serial_for_url and list_ports. Like Windows, an open port can't be opened twice.
+    linux = True: in_waiting on a closed port raises TypeError, like pyserial on Linux."""
 
     def __init__(self, available=("COM5", "COM7")):
         self.available = set(available)
@@ -86,8 +89,20 @@ class FakePorts:
         self.events = []
         self.opened = {}
         self.open_kwargs = []
+        self.linux = False
+        self.blocked = {}
+
+    def block_open(self, url):
+        """The next open of url sets started, then waits until release is set."""
+        started, release = threading.Event(), threading.Event()
+        self.blocked[url] = (started, release)
+        return started, release
 
     def open(self, url, **kwargs):
+        if url in self.blocked:
+            started, release = self.blocked.pop(url)
+            started.set()
+            release.wait(WAIT_S)
         if url not in self.available:
             raise serial.SerialException(f"could not open port {url}")
         if url in self.open_names:
@@ -181,6 +196,20 @@ class TestSerialConnection(BridgeTestCase):
         self.assertTrue(self.bridge.serial_thread.is_alive())
         self.assertFalse(self.bridge.port_lost)
 
+    def test_linux_unplug_with_a_failed_first_retry_keeps_the_reader_running(self):
+        self.ports.linux = True
+        self.start_reader()
+        self.ports.available.discard("COM5")  # unplugged: the first retry fails and leaves a closed handle
+        self.port.in_waiting_error = OSError(5, "Input/output error")
+        self.assertTrue(wait_until(lambda: self.bridge.port_lost))
+        time.sleep(5 * FAST_RECONNECT_S)  # several failed retries
+        self.assertTrue(self.bridge.serial_thread.is_alive(), "the reader read the closed port")
+
+        self.ports.available.add("COM5")  # plugged back in
+        self.assertTrue(wait_until(lambda: not self.bridge.port_lost), "no reconnect when the board came back")
+        self.assertTrue(self.bridge.serial_port.is_open)
+        self.assertTrue(self.bridge.serial_thread.is_alive())
+
     def test_a_port_is_never_closed_during_a_read(self):
         self.port.read_s = 0.2
         self.start_reader()
@@ -213,6 +242,46 @@ class TestSerialConnection(BridgeTestCase):
         self.assertTrue(wait_until(lambda: "Command:e_stop" in new_port.names()))
         self.assertEqual(new_port.names()[0], "Command:e_stop")
         self.assertFalse(self.bridge.is_e_stop_pending)
+
+
+class TestReconnectAndSwitch(BridgeTestCase):
+    """Second review, item 2: a reconnect and a port switch never overlap. The timing is forced
+    by holding one of them inside its open."""
+
+    def assert_uses_only(self, name):
+        self.assertEqual(self.bridge.serial_port.port, name)
+        self.assertEqual(self.bridge.platform_variables["serial_port"], name)
+        self.assertEqual(self.bus.spec_value("platform", "serial_port"), name)
+        self.assertEqual(self.ports.open_names, {name})
+
+    def run_both(self, first, second, blocked_port):
+        """Start first, hold it inside its open of blocked_port, start second, then let first finish."""
+        started, release = self.ports.block_open(blocked_port)
+        threads = [threading.Thread(target=first), threading.Thread(target=second)]
+        threads[0].start()
+        self.assertTrue(started.wait(WAIT_S))
+        threads[1].start()
+        time.sleep(0.05)  # gives the second one time to run into the first
+        release.set()
+        for t in threads:
+            t.join(WAIT_S)
+            self.assertFalse(t.is_alive())
+
+    def test_a_switch_during_a_reconnect_waits_for_it(self):
+        self.bridge.failed_port = self.port
+        self.run_both(first=lambda: self.bridge._reconnect(self.port),
+                      second=lambda: self.platform_vars(serial_port="COM7"),
+                      blocked_port="COM5")
+        self.assert_uses_only("COM7")
+
+    def test_a_reconnect_after_a_switch_does_not_reopen_the_old_port(self):
+        self.bridge.failed_port = self.port
+        self.run_both(first=lambda: self.platform_vars(serial_port="COM7"),
+                      second=lambda: self.bridge._reconnect(self.port),
+                      blocked_port="COM7")
+        self.assertEqual(self.ports.events.count(("open", "COM5")), 1)  # only the open in setUp
+        self.assertFalse(self.bridge.port_lost)
+        self.assert_uses_only("COM7")
 
 
 class TestSafety(BridgeTestCase):

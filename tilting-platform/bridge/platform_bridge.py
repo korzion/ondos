@@ -39,11 +39,13 @@ class PlatformBridge:
         self.mqtt_handler = MQTTHandler(bus, self.handle_mqtt_message)
         self.game_state = None
         self.frame_reader = FrameReader()
+        # lock order: port_lock, then read_lock, then write_lock
+        self.port_lock = threading.Lock()    # held for a whole reconnect or port switch, so they never overlap
         self.read_lock = threading.Lock()    # held while reading, so a port is never closed during a read
-        self.write_lock = threading.Lock()   # lock order: read_lock first, then write_lock
+        self.write_lock = threading.Lock()
         self.e_stop_lock = threading.Lock()
         self.is_e_stop_pending = False       # an e_stop that could not be sent; goes first after reconnecting
-        self.write_failed_port = None        # the port a write failed on; the reader reconnects it
+        self.failed_port = None              # the port a read or write failed on; never used again, the reader reconnects it
         self.running = False
         self.stop_event = threading.Event()  # wakes the reader from a reconnect wait when the bridge stops
         self.port_lost = False
@@ -80,6 +82,7 @@ class PlatformBridge:
 
     def reopen_serial_port(self, new_port: str) -> bool:
         """Open new_port and make it the bridge's port. Returns False if it cannot be opened.
+        The caller holds port_lock.
         Same port (reconnect): close the old handle first, or Windows answers "Access is denied"
         and Linux may give the board another name. Other port (switch): open the new one first,
         so the old one stays if that fails."""
@@ -258,14 +261,17 @@ class PlatformBridge:
     def switch_serial_port(self, requested: object) -> bool:
         """serial_port is not sent to the ESP32: it is the port the bridge itself uses.
         Returns True only if the bridge moved to another port."""
-        new_port = self.validate_variable("serial_port", requested)
-        if new_port is None or new_port == self.platform_variables["serial_port"]:
-            return False
-        if not self.reopen_serial_port(new_port):
+        new_port = self.validate_variable("serial_port", requested)  # lists the ports (slow): outside port_lock
+        if new_port is None:
             return False
 
-        self.platform_variables["serial_port"] = new_port
-        return True
+        with self.port_lock:  # a reconnect can't swap the port back between the switch and the spec update
+            if new_port == self.platform_variables["serial_port"]:
+                return False
+            if not self.reopen_serial_port(new_port):
+                return False
+            self.platform_variables["serial_port"] = new_port
+            return True
 
     def is_game_state_fresh(self, now: float) -> bool:
         """IF-02: game/state counts only while it is less than GAME_STATE_MAX_AGE_MS old."""
@@ -302,14 +308,14 @@ class PlatformBridge:
         data = frame(pack("serial", name, fields))
         with self.write_lock:
             port = self.serial_port
-            if port is self.write_failed_port:
+            if port is self.failed_port:
                 return False  # waiting for the reader to reconnect this port
             try:
                 port.write(data)
                 return True
             except (serial.SerialException, OSError):
                 # port lost, or a stuck write hit write_timeout: the reader reconnects this port
-                self.write_failed_port = port
+                self.failed_port = port
                 log.debug("dropped %s, serial port not available", name)
                 return False
 
@@ -322,22 +328,25 @@ class PlatformBridge:
             self.port_lost = True
             log.warning("serial port %s lost, reconnecting", failed_port.port)
 
-        if self.stop_event.wait(RECONNECT_INTERVAL_S):
+        if self.stop_event.wait(RECONNECT_INTERVAL_S):  # never wait while holding port_lock
             return  # the bridge is stopping
 
-        if self.serial_port is not failed_port:  # serial_port was changed to another port meanwhile
-            self.port_lost = False
-            return
+        with self.port_lock:  # one protected operation, so a port switch can't run in the middle of it
+            if self.serial_port is not failed_port:  # serial_port was switched to another port meanwhile
+                self.port_lost = False
+                return
 
-        if self.reopen_serial_port(self.platform_variables["serial_port"]):
-            self.port_lost = False
-            log.info("serial port %s reconnected", self.platform_variables["serial_port"])
+            if self.reopen_serial_port(self.platform_variables["serial_port"]):
+                self.port_lost = False
+                log.info("serial port %s reconnected", self.platform_variables["serial_port"])
 
     def _read_loop(self) -> None:
         """Read from the serial port, feed the frame reader, and handle complete frames."""
         while self.running:
             port = self.serial_port
-            if port is self.write_failed_port:
+            if port is self.failed_port:
+                # also after a failed retry: the old handle is closed then, and on Linux
+                # in_waiting on a closed port raises TypeError instead of a SerialException
                 self._reconnect(port)
                 continue
 
@@ -349,7 +358,7 @@ class PlatformBridge:
                     frame_reader = self.frame_reader
             except (serial.SerialException, OSError):
                 # OSError: on Linux, in_waiting raises it when the board is unplugged
-                self._reconnect(port)
+                self.failed_port = port  # never read this handle again; the next pass reconnects it
                 continue
 
             # FrameReader yields only complete, CRC-checked payloads
