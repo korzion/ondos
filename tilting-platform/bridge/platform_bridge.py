@@ -135,7 +135,7 @@ class PlatformBridge:
            ai|control/target_tilt -> if passes_gate(): send TargetTilt
            game/warning        -> send Warning, only in glove mode
            cs/command          -> send Command, only for e_stop / clear_e_stop / calibrate_glove
-           cs/variables/*      -> merge into current values, send Settings, republish spec"""
+           cs/variables/<key>  -> update_variables(): merge into that key's values, send Settings if changed, republish its spec"""
 
         if topic == topics.GAME_STATE:
             self.game_state = msg
@@ -154,36 +154,45 @@ class PlatformBridge:
             if msg["cmd"] in ("e_stop", "clear_e_stop", "calibrate_glove"):
                 self.send_packet("Command", {"cmd": msg["cmd"]})
 
-        elif topic in (topics.cs_variables("platform"), topics.cs_variables("glove")):
-            platform_update = topic == topics.cs_variables("platform")
-            glove_update = topic == topics.cs_variables("glove")
+        elif topic == topics.cs_variables("platform"):
+            self.update_variables("platform", self.platform_variables, msg)
 
-            # serial_port is not sent to the ESP32: it is the port the bridge itself uses
-            if platform_update and "serial_port" in msg:
-                new_port = self.validate_variable("serial_port", msg["serial_port"])
-                if new_port is not None and new_port != self.platform_variables["serial_port"]:
-                    if self.reopen_serial_port(new_port):
-                        self.platform_variables["serial_port"] = new_port
+        elif topic == topics.cs_variables("glove"):
+            self.update_variables("glove", self.glove_variables, msg)
 
-            for key in topics.VARIABLES["platform"]:
-                if key not in msg or key == "serial_port":  continue
-                validated_value = self.validate_variable(key, msg[key])
-                if validated_value is None: continue
+    def update_variables(self, key: str, current: dict, msg: dict) -> None:
+        """Apply the valid values from cs/variables/<key> to that key's variables only.
+        Settings goes to the ESP32 only when a value changed, and only once.
+        The spec is republished even when nothing changed: the Control Station shows a
+        value only when variables_spec reports it (E.5), so a rejected value snaps back."""
+        settings_changed = False
+        for name in topics.VARIABLES[key]:
+            if name == "serial_port" or name not in msg: continue
+            validated_value = self.validate_variable(name, msg[name])
+            if validated_value is None or validated_value == current[name]: continue
 
-                self.platform_variables[key] = validated_value
+            current[name] = validated_value
+            settings_changed = True
 
-            for key in topics.VARIABLES["glove"]:
-                if key not in msg: continue
-                validated_value = self.validate_variable(key, msg[key])
-                if validated_value is not None:
-                    self.glove_variables[key] = validated_value
+        # after the values: a port switch sends Settings with the new values to the new port
+        port_switched = key == "platform" and "serial_port" in msg and self.switch_serial_port(msg["serial_port"])
 
+        if settings_changed and not port_switched:
             self.send_settings()
 
-            if platform_update:
-                self.mqtt_handler.publish_variables_spec("platform", self.platform_variables)
-            if glove_update:
-                self.mqtt_handler.publish_variables_spec("glove", self.glove_variables)
+        self.mqtt_handler.publish_variables_spec(key, current)
+
+    def switch_serial_port(self, requested: object) -> bool:
+        """serial_port is not sent to the ESP32: it is the port the bridge itself uses.
+        Returns True only if the bridge moved to another port."""
+        new_port = self.validate_variable("serial_port", requested)
+        if new_port is None or new_port == self.platform_variables["serial_port"]:
+            return False
+        if not self.reopen_serial_port(new_port):
+            return False
+
+        self.platform_variables["serial_port"] = new_port
+        return True
 
     def passes_gate(self, topic: str, msg: dict, now: float) -> bool:
         """IF-02 gate: game/state < GAME_STATE_MAX_AGE_MS old, state == playing,
