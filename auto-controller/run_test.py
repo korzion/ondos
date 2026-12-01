@@ -8,6 +8,7 @@ see shared/testing/runner.py for the helpers (check, load_json, play_fixture, ob
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import socket
@@ -53,6 +54,7 @@ D_T3_MEAS_NOISE_MM = 0.5  # camera noise on the measured centre (IF-04 meas_x/y_
 D_T3_FRAME_AGE_MS = 15.0
 D_T3_PERCENTILE = 0.99
 D_T3_GAME_ID = "20261204-140500"
+UNREACHABLE_STEPS = -1  # plan/distance_map: the cell cannot reach the exit (IF-04)
 MS_PER_S = 1000.0
 
 
@@ -115,14 +117,19 @@ def d_t3(t):
     params = t.load_json("params.json")
     maze = _load_fixture_maze(t, params["maze_file"])
     modes = list(params["modes"])
-    is_valid = maze.validate() and bool(modes) and set(modes) <= set(D_T3_COMMAND_TOPICS)
-    t.check("fixture: a valid maze and the modes ai / simple", is_valid,
+    steps = build_distance_map(maze) if maze.validate() else None
+    start_row, start_col = _d_t3_start_cell(maze)
+    has_way = steps is not None and steps[start_row][start_col] != UNREACHABLE_STEPS
+    is_valid = has_way and bool(modes) and set(modes) <= set(D_T3_COMMAND_TOPICS)
+    t.check("fixture: a valid maze with a way from the start to the exit, and the modes ai / simple", is_valid,
             f"maze {maze.maze_id}, modes {modes}")
     if not is_valid:
         return
     t.require_broker()
-    steps = build_distance_map(maze)
-    with _DT3AiController(params.get("model_version")) as (ai_controller, model_note):
+    # The AI environment (PyTorch, Stable-Baselines3) is needed only when the AI mode is measured.
+    ai_context = (_DT3AiController(params.get("model_version")) if "ai" in modes
+                  else contextlib.nullcontext((None, None)))
+    with ai_context as (ai_controller, model_note):
         try:
             for mode in modes:
                 app_factory = lambda bus: AutoControllerApp(bus=bus, ai_controller=ai_controller,  # noqa: E731
@@ -130,7 +137,7 @@ def d_t3(t):
                 latencies_ms, missing = _run_d_t3_mode(t, mode, params, maze, steps, app_factory)
                 _check_d_t3_mode(t, mode, params, latencies_ms, missing, model_note if mode == "ai" else "PID")
         finally:
-            _clear_d_t4_retained_topics(t.host, t.port)
+            _clear_retained_topics(t.host, t.port)
 
 
 class _DT3AiController:
@@ -298,10 +305,15 @@ def _d_t3_range(start: float, stop: float, step: float):
         value += step
 
 
+def _d_t3_start_cell(maze: MazeGrid) -> tuple[int, int]:
+    """The start cell of the maze file; ASSUMPTION (#71): cell (0, 0) when the file has none."""
+    return maze.start_cell or (0, 0)
+
+
 def _d_t3_shortest_cells(maze: MazeGrid, steps: list[list[int]]) -> list[tuple[int, int]]:
     """The cells from the start cell to the exit, each one step nearer to the exit than the one before."""
     from shared.mazes.maze_grid import NEIGHBOUR_STEPS
-    cells = [maze.start_cell or (0, 0)]
+    cells = [_d_t3_start_cell(maze)]
     while cells[-1] != maze.exit_cell:
         row, col = cells[-1]
         cells.append(next((row + dr, col + dc) for flag, dr, dc in NEIGHBOUR_STEPS
@@ -527,7 +539,7 @@ def _verify_d_t4_results(
     t.check("each D-T4 case reported its expected ai/status", not case_errors, str(case_errors[:3]))
 
 
-def _clear_d_t4_retained_topics(host: str, port: int) -> None:
+def _clear_retained_topics(host: str, port: int) -> None:
     import paho.mqtt.client as mqtt
 
     connected = threading.Event()
@@ -615,7 +627,7 @@ def d_t4(t):
 
     t.require_broker()
     duration_s = max(float(entry["t_s"]) for entry in lines) + _D_T4_OBSERVE_TAIL_S
-    _clear_d_t4_retained_topics(t.host, t.port)
+    _clear_retained_topics(t.host, t.port)
     app_proc = _start_d_t4_app(t.host, t.port)
     try:
         observed = t.observe(
@@ -625,7 +637,7 @@ def d_t4(t):
         )
     finally:
         _stop_d_t4_app(app_proc)
-        _clear_d_t4_retained_topics(t.host, t.port)
+        _clear_retained_topics(t.host, t.port)
     _verify_d_t4_results(t, observed, expected, expected_statuses, case_statuses)
 
 
