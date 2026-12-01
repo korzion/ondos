@@ -44,3 +44,14 @@ def parse_log(text: str) -> list[LogEntry]:
             continue
         entries.append(LogEntry(t_s, fields[1], fields[2].strip()))
     return sorted(entries, key=lambda entry: entry.t_s)  # a stable sort: lines of the same time keep their order
+
+
+def split_by_source(text: str) -> dict[str, list[str]]:
+    """The texts of the glove and of the receiver lines of a log, each in the order of the file (B-T1 reads them as
+    glove.log and receiver.log). A line that is cut off or garbled is skipped."""
+    texts: dict[str, list[str]] = {SOURCE_GLOVE: [], SOURCE_RECEIVER: []}
+    for line in text.splitlines():
+        fields = line.rstrip("\r\n").split(FIELD_SEPARATOR, 2)
+        if len(fields) == 3 and fields[1] in texts:
+            texts[fields[1]].append(fields[2])
+    return texts

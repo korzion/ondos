@@ -1,8 +1,8 @@
-"""Writes the lines of a serial port to a file, with a time limit, for the B-T1 logs.
+"""Writes the lines of one serial port to a file, with a time limit.
 
     python capture_serial.py PORT OUT_FILE [--seconds 70] [--baud 115200]
 
-Run it twice, in two terminals: once for the receiver and once for the glove (see fixtures/B-T1/README.md).
+B-T1 does not use it any more: `bench_session.py B-T1` reads both ports from one script (see fixtures/B-T1/README.md).
 Needs pyserial: pip install pyserial
 
 The port is opened with DTR and RTS off, so the capture does not reset the glove (native USB ESP32-C3). Keep the log of
