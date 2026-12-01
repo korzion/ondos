@@ -7,8 +7,7 @@ import logging
 from serial.tools import list_ports
 from shared.bus import Bus
 from shared import topics
-from .platform_bridge import PlatformBridge
-from .variables import SERIAL_BAUD
+from .platform_bridge import PlatformBridge, open_serial_port
 
 logging.basicConfig(level=logging.INFO)
 
@@ -19,18 +18,20 @@ if __name__ == "__main__":
     parser.add_argument("--broker-port", type=int, default=topics.BROKER_TCP_PORT, help="MQTT broker TCP port (default: %(default)s)")
     args = parser.parse_args()
 
-    if args.port is None:
-        print("No port provided.")
-        sys.exit(1)
-
     try:
-        port = serial.serial_for_url(args.port, baudrate=SERIAL_BAUD, timeout=0.1)
-    except serial.SerialException:
+        port = open_serial_port(args.port)
+    except (serial.SerialException, OSError):
         print(f"Cannot open {args.port}. Ports found: {[p.device for p in list_ports.comports()]}")
         sys.exit(1)
 
     bus = Bus("bridge", host=args.broker_host, port=args.broker_port)
-    bus.connect()
+    try:
+        bus.connect()
+    except OSError:  # ConnectionError (no answer in time) and ConnectionRefusedError are both OSError
+        print(f"No MQTT broker at {args.broker_host}:{args.broker_port}. "
+              f"Start it from the repository root with: mosquitto -c shared/bus/mosquitto.conf")
+        port.close()
+        sys.exit(1)
 
     bridge = PlatformBridge(port, bus)
     bridge.start()

@@ -1,0 +1,317 @@
+"""Tests of the platform bridge with fake serial ports and a fake bus (no board, no broker).
+Run from the repository root:  python -m unittest discover tilting-platform/tests -v
+(python -m pytest tilting-platform/tests -q runs them too.)"""
+import sys
+import threading
+import time
+import unittest
+from math import inf, nan
+from pathlib import Path
+from unittest import mock
+
+import serial
+
+MODULE_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(MODULE_DIR))
+
+from bridge import platform_bridge as pb  # noqa: E402
+from bridge.platform_bridge import PlatformBridge, open_serial_port  # noqa: E402
+from bridge.variables import VARIABLES_range, SERIAL_WRITE_TIMEOUT_S  # noqa: E402
+from shared import topics  # noqa: E402
+from shared.bus import now_s  # noqa: E402
+from shared.protocol.framing import FrameReader  # noqa: E402
+from shared.protocol.packets import unpack  # noqa: E402
+
+FAST_RECONNECT_S = 0.02
+WAIT_S = 2.0
+
+
+class FakePort:
+    """Records writes, opens and closes. Errors can be set for read, in_waiting and write."""
+
+    def __init__(self, name, ports):
+        self.port, self.ports = name, ports
+        self.written = bytearray()
+        self.is_open = True
+        self.write_error = None
+        self.in_waiting_error = None
+        self.read_s = 0.005
+        self.is_reading = False
+        self.closed_during_read = False
+        ports.events.append(("open", name))
+        ports.open_names.add(name)
+
+    def write(self, data):
+        if not self.is_open:
+            raise serial.PortNotOpenError()
+        if self.write_error:
+            raise self.write_error
+        self.written += data
+
+    @property
+    def in_waiting(self):
+        if not self.is_open:
+            raise serial.PortNotOpenError()
+        if self.in_waiting_error:
+            raise self.in_waiting_error
+        return 0
+
+    def read(self, size):
+        self.is_reading = True
+        time.sleep(self.read_s)
+        self.is_reading = False
+        return b""
+
+    def close(self):
+        self.closed_during_read |= self.is_reading
+        if self.is_open:
+            self.is_open = False
+            self.ports.events.append(("close", self.port))
+            self.ports.open_names.discard(self.port)
+
+    def packets(self):
+        reader = FrameReader()
+        return [unpack("serial", p) for p in reader.feed(bytes(self.written))]
+
+    def names(self):
+        return [name if name != "Command" else f"Command:{fields['cmd']}" for name, fields in self.packets()]
+
+
+class FakePorts:
+    """Stands in for serial.serial_for_url and list_ports. Like Windows, an open port can't be opened twice."""
+
+    def __init__(self, available=("COM5", "COM7")):
+        self.available = set(available)
+        self.open_names = set()
+        self.events = []
+        self.opened = {}
+        self.open_kwargs = []
+
+    def open(self, url, **kwargs):
+        if url not in self.available:
+            raise serial.SerialException(f"could not open port {url}")
+        if url in self.open_names:
+            raise serial.SerialException(f"could not open port {url}: PermissionError(13, 'Access is denied.')")
+        self.open_kwargs.append(kwargs)
+        self.opened[url] = FakePort(url, self)
+        return self.opened[url]
+
+    def comports(self):
+        return [mock.Mock(device=d) for d in sorted(self.available)]
+
+
+class FakeBus:
+    def __init__(self):
+        self.published = []
+
+    def subscribe(self, topic, callback):
+        pass
+
+    def publish(self, topic, fields):
+        self.published.append((topic, fields))
+
+    def spec_value(self, key, name):
+        spec = [m for t, m in self.published if t == topics.variables_spec(key)][-1]
+        return next(v["value"] for v in spec["variables"] if v["name"] == name)
+
+
+def wait_until(condition, timeout_s=WAIT_S):
+    end = time.monotonic() + timeout_s
+    while time.monotonic() < end:
+        if condition():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+class BridgeTestCase(unittest.TestCase):
+    def setUp(self):
+        self.ports = FakePorts()
+        patches = [mock.patch.object(pb.serial, "serial_for_url", self.ports.open),
+                   mock.patch.object(pb.list_ports, "comports", self.ports.comports),
+                   mock.patch("bridge.mqtt_handler.list_ports.comports", self.ports.comports),
+                   mock.patch.object(pb, "RECONNECT_INTERVAL_S", FAST_RECONNECT_S)]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        self.port = open_serial_port("COM5")
+        self.bus = FakeBus()
+        self.bridge = PlatformBridge(self.port, self.bus)
+
+    def start_reader(self):
+        self.bridge.running = True
+        self.bridge.serial_thread = threading.Thread(target=self.bridge._read_loop, daemon=True)
+        self.bridge.serial_thread.start()
+        self.addCleanup(self.bridge.stop)
+
+    def platform_vars(self, **values):
+        self.bridge.handle_mqtt_message(topics.cs_variables("platform"), values)
+
+    def glove_vars(self, **values):
+        self.bridge.handle_mqtt_message(topics.cs_variables("glove"), values)
+
+
+class TestSerialConnection(BridgeTestCase):
+    """Review items 1-3 and 6."""
+
+    def test_each_open_uses_the_write_timeout_and_starts_with_0x00(self):
+        self.assertEqual(self.ports.open_kwargs[-1]["write_timeout"], SERIAL_WRITE_TIMEOUT_S)
+        self.assertEqual(bytes(self.port.written[:1]), b"\x00")
+        self.assertTrue(self.bridge.reopen_serial_port("COM7"))
+        self.assertEqual(self.ports.open_kwargs[-1]["write_timeout"], SERIAL_WRITE_TIMEOUT_S)
+        self.assertEqual(bytes(self.ports.opened["COM7"].written[:1]), b"\x00")
+
+    def test_reconnect_closes_the_old_handle_before_reopening_the_same_port(self):
+        self.assertTrue(self.bridge.reopen_serial_port("COM5"))  # FakePorts refuses a second open, like Windows
+        self.assertEqual(self.ports.events[-2:], [("close", "COM5"), ("open", "COM5")])
+
+    def test_switch_opens_the_new_port_first_and_keeps_the_old_one_on_failure(self):
+        self.assertTrue(self.bridge.reopen_serial_port("COM7"))
+        self.assertEqual(self.ports.events[-2:], [("open", "COM7"), ("close", "COM5")])
+
+        com7 = self.bridge.serial_port
+        self.assertFalse(self.bridge.reopen_serial_port("COM9"))  # not available
+        self.assertIs(self.bridge.serial_port, com7)
+        self.assertTrue(com7.is_open)
+
+    def test_linux_unplug_oserror_from_in_waiting_does_not_stop_the_reader(self):
+        self.start_reader()
+        self.port.in_waiting_error = OSError(5, "Input/output error")
+        self.assertTrue(wait_until(lambda: self.bridge.serial_port is not self.port), "reader did not reconnect")
+        self.assertTrue(self.bridge.serial_thread.is_alive())
+        self.assertFalse(self.bridge.port_lost)
+
+    def test_a_port_is_never_closed_during_a_read(self):
+        self.port.read_s = 0.2
+        self.start_reader()
+        self.assertTrue(wait_until(lambda: self.port.is_reading))
+        self.assertTrue(self.bridge.reopen_serial_port("COM5"))  # reconnect: closes before opening
+        self.assertFalse(self.port.closed_during_read)
+
+        com5 = self.bridge.serial_port
+        com5.read_s = 0.2
+        self.assertTrue(wait_until(lambda: com5.is_reading))
+        self.assertTrue(self.bridge.reopen_serial_port("COM7"))  # switch: closes after the swap
+        self.assertFalse(com5.closed_during_read)
+
+    def test_an_error_from_the_old_port_after_a_switch_is_ignored(self):
+        old_port = self.port
+        self.assertTrue(self.bridge.reopen_serial_port("COM7"))
+        with mock.patch.object(pb, "RECONNECT_INTERVAL_S", 1.0):
+            start = time.monotonic()
+            self.bridge._reconnect(old_port)
+            self.assertLess(time.monotonic() - start, 0.5, "the new port stopped reading for the reconnect wait")
+        self.assertFalse(self.bridge.port_lost)
+        self.assertIs(self.bridge.serial_port, self.ports.opened["COM7"])
+
+    def test_a_stuck_write_reconnects_and_keeps_the_e_stop(self):
+        self.start_reader()
+        self.port.write_error = serial.SerialTimeoutException("Write timeout")
+        self.bridge.send_command("e_stop")
+        self.assertTrue(wait_until(lambda: self.bridge.serial_port is not self.port), "no reconnect after the timeout")
+        new_port = self.bridge.serial_port
+        self.assertTrue(wait_until(lambda: "Command:e_stop" in new_port.names()))
+        self.assertEqual(new_port.names()[0], "Command:e_stop")
+        self.assertFalse(self.bridge.is_e_stop_pending)
+
+
+class TestSafety(BridgeTestCase):
+    """Review items 4 and 5."""
+
+    def game_state(self, age_s, state="playing", mode="glove"):
+        return {"timestamp_s": now_s() - age_s, "state": state, "mode": mode, "maze_id": "m1"}
+
+    def test_old_game_state_sends_no_host_state(self):
+        self.bridge.handle_mqtt_message(topics.GAME_STATE, self.game_state(age_s=5.0))
+        self.assertEqual(self.port.names(), [])
+
+    def test_fresh_game_state_sends_host_state(self):
+        self.bridge.handle_mqtt_message(topics.GAME_STATE, self.game_state(age_s=0.0))
+        self.assertEqual(self.port.names(), ["HostState"])
+
+    def test_warning_needs_a_fresh_game_state(self):
+        warning = {"kind": "not_moving", "intensity_pct": 50}
+        self.bridge.handle_mqtt_message(topics.GAME_STATE, self.game_state(age_s=5.0))
+        self.bridge.handle_mqtt_message(topics.GAME_WARNING, warning)
+        self.assertEqual(self.port.names(), [])
+
+        self.bridge.handle_mqtt_message(topics.GAME_STATE, self.game_state(age_s=0.0))
+        self.bridge.handle_mqtt_message(topics.GAME_WARNING, warning)
+        self.assertEqual(self.port.names(), ["HostState", "Warning"])
+
+        # the same game/state ages while no new one comes
+        self.bridge.game_state["timestamp_s"] -= topics.GAME_STATE_MAX_AGE_MS / 1000
+        self.bridge.handle_mqtt_message(topics.GAME_WARNING, warning)
+        self.assertEqual(self.port.names(), ["HostState", "Warning"])
+
+    def test_lost_e_stop_goes_first_after_reconnecting(self):
+        self.port.write_error = serial.SerialException("device disconnected")
+        self.bridge.send_command("e_stop")
+        self.assertTrue(self.bridge.is_e_stop_pending)
+
+        self.assertTrue(self.bridge.reopen_serial_port("COM5"))
+        new_port = self.bridge.serial_port
+        self.assertEqual(bytes(new_port.written[:1]), b"\x00")
+        self.assertEqual(new_port.names(), ["Command:e_stop", "Settings"])
+        self.assertFalse(self.bridge.is_e_stop_pending)
+
+    def test_clear_e_stop_is_never_replayed_and_never_cancels_a_saved_e_stop(self):
+        self.port.write_error = serial.SerialException("device disconnected")
+        self.bridge.send_command("e_stop")
+        self.bridge.send_command("clear_e_stop")
+        self.assertTrue(self.bridge.is_e_stop_pending)
+
+        self.assertTrue(self.bridge.reopen_serial_port("COM5"))
+        self.assertEqual(self.bridge.serial_port.names(), ["Command:e_stop", "Settings"])
+
+    def test_a_sent_e_stop_is_not_saved(self):
+        self.bridge.send_command("e_stop")
+        self.assertFalse(self.bridge.is_e_stop_pending)
+        self.assertEqual(self.port.names(), ["Command:e_stop"])
+
+
+class TestVariables(BridgeTestCase):
+    """Review items 7 and 8."""
+
+    def test_out_of_range_numbers_are_clamped(self):
+        self.platform_vars(max_tilt_speed_deg_s=5.0)
+        self.assertEqual(self.bridge.platform_variables["max_tilt_speed_deg_s"], 20.0)
+        self.assertEqual(self.bus.spec_value("platform", "max_tilt_speed_deg_s"), 20.0)
+        self.platform_vars(max_tilt_speed_deg_s=500)
+        self.assertEqual(self.bridge.platform_variables["max_tilt_speed_deg_s"], 120.0)
+        self.glove_vars(vibration_intensity_pct=-3)
+        self.assertEqual(self.bridge.glove_variables["vibration_intensity_pct"], 0)
+        self.assertEqual(self.port.names(), ["Settings", "Settings", "Settings"])
+
+    def test_very_large_integers_are_clamped_without_errors(self):
+        self.platform_vars(max_tilt_deg=10 ** 400)
+        self.glove_vars(vibration_intensity_pct=-(10 ** 400), filter_strength=10 ** 400)
+        self.assertEqual(self.bridge.platform_variables["max_tilt_deg"], 15.0)
+        self.assertEqual(self.bridge.glove_variables["vibration_intensity_pct"], 0)
+        self.assertEqual(self.bridge.glove_variables["filter_strength"], 1.0)
+
+    def test_wrong_types_nan_and_infinity_are_dropped(self):
+        for bad in (nan, inf, -inf, "12", None, True, [3]):
+            self.platform_vars(max_tilt_deg=bad)
+        self.glove_vars(vibration_intensity_pct=40.5)  # not a whole number for an int
+        self.assertEqual(self.bridge.platform_variables["max_tilt_deg"], VARIABLES_range["max_tilt_deg"]["default"])
+        self.assertEqual(self.bridge.glove_variables["vibration_intensity_pct"], 100)
+        self.assertEqual(self.port.names(), [])
+
+    def test_filter_strength_has_a_range_so_1e39_is_clamped(self):
+        self.glove_vars(filter_strength=1e39)
+        self.assertEqual(self.bridge.glove_variables["filter_strength"], 1.0)
+        self.glove_vars(filter_strength=0.4)
+        self.assertAlmostEqual(self.bridge.glove_variables["filter_strength"], 0.4)
+        self.assertEqual(self.port.names(), ["Settings"])  # 1.0 was already the value
+
+    def test_a_value_that_cannot_be_packed_is_never_saved(self):
+        with mock.patch.dict(VARIABLES_range["filter_strength"], {"min": None, "max": None}):
+            self.glove_vars(filter_strength=1e39)
+            self.assertEqual(self.bridge.glove_variables["filter_strength"], 1.0)
+            self.glove_vars(vibration_intensity_pct=40)  # later Settings packets still work
+        self.assertEqual(self.port.names(), ["Settings"])
+
+
+if __name__ == "__main__":
+    unittest.main()

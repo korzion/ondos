@@ -1,5 +1,5 @@
 from serial.tools import list_ports
-from shared.bus import Bus, now_s
+from shared.bus import Bus
 from shared import topics
 from typing import Callable
 from .variables import VARIABLES_range

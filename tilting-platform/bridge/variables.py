@@ -1,5 +1,7 @@
 # IF-02
 SERIAL_BAUD = 921600
+SERIAL_READ_TIMEOUT_S = 0.1   # the reader wakes at least this often, so stop() and port switches don't wait long
+SERIAL_WRITE_TIMEOUT_S = 0.1  # a stuck write gives up after this, so it can't block an e_stop; a Settings frame needs < 1 ms
 
 VARIABLES_range = {
     # Defaults and hard limits match the firmware (PlatformSettings, HW_MAX_* and MIN_TILT_SPEED_DEG_S in PlatformController.h).
@@ -29,8 +31,9 @@ VARIABLES_range = {
         "description": "Master volume for vibration strength.",
     },
     "filter_strength": {
-        # TODO: ask the glove team (B) for the default and range of filter_strength
-        "type": float, "min": None, "max": None, "default": 1.0, "step": 0.05, "choices": None, "is_live": True,
+        # TEMPORARY range 0-1 (a smoothing factor; default 1.0, step 0.05), noted in #28.
+        # TODO: confirm the final default and range with the glove team (B).
+        "type": float, "min": 0.0, "max": 1.0, "default": 1.0, "step": 0.05, "choices": None, "is_live": True,
         "description": "Smoothing factor for IMU noise.",
     },
     "serial_port": {

@@ -1,4 +1,5 @@
 import threading
+import struct
 import serial
 import logging
 
@@ -6,14 +7,29 @@ from serial.tools import list_ports
 from math import isfinite
 from shared.protocol.packets import pack, unpack
 from shared.protocol.framing import frame, FrameReader
-from shared.bus import Bus, now_s
+from shared.bus import Bus, now_s, age_s
 from shared import topics
 from .mqtt_handler import MQTTHandler
-from .variables import VARIABLES_range, fits_type, SERIAL_BAUD
+from .variables import VARIABLES_range, fits_type, SERIAL_BAUD, SERIAL_READ_TIMEOUT_S, SERIAL_WRITE_TIMEOUT_S
 
 log = logging.getLogger("ondos.bridge")
 
 RECONNECT_INTERVAL_S = 1.0  # A.8: after a serial connection loss, retry the port about once a second
+FRAME_DELIMITER = b"\x00"   # IF-02: every frame ends with 0x00
+
+
+def open_serial_port(url: str) -> serial.SerialBase:
+    """Open the ESP32 port with the IF-02 settings, then write 0x00: it ends a partial frame
+    the ESP32 may still hold from the last connection, so the first real frame is not rejected."""
+    port = serial.serial_for_url(url, baudrate=SERIAL_BAUD, timeout=SERIAL_READ_TIMEOUT_S,
+                                 write_timeout=SERIAL_WRITE_TIMEOUT_S)
+    try:
+        port.write(FRAME_DELIMITER)
+    except (serial.SerialException, OSError):
+        port.close()
+        raise
+    return port
+
 
 class PlatformBridge:
     """A.5 PlatformBridge: start(), handleSerialMessage(), handleMQTTMessage()."""
@@ -23,7 +39,11 @@ class PlatformBridge:
         self.mqtt_handler = MQTTHandler(bus, self.handle_mqtt_message)
         self.game_state = None
         self.frame_reader = FrameReader()
-        self.write_lock = threading.Lock()
+        self.read_lock = threading.Lock()    # held while reading, so a port is never closed during a read
+        self.write_lock = threading.Lock()   # lock order: read_lock first, then write_lock
+        self.e_stop_lock = threading.Lock()
+        self.is_e_stop_pending = False       # an e_stop that could not be sent; goes first after reconnecting
+        self.write_failed_port = None        # the port a write failed on; the reader reconnects it
         self.running = False
         self.stop_event = threading.Event()  # wakes the reader from a reconnect wait when the bridge stops
         self.port_lost = False
@@ -56,30 +76,50 @@ class PlatformBridge:
         self.stop_event.set()
         if self.serial_thread is not None:
             self.serial_thread.join(timeout=1.0)
-        self.serial_port.close()
+        self._close_port(self.serial_port)
 
     def reopen_serial_port(self, new_port: str) -> bool:
-        """Switch to another serial port while running. Returns False and keeps the old port if the new one cannot be opened."""
+        """Open new_port and make it the bridge's port. Returns False if it cannot be opened.
+        Same port (reconnect): close the old handle first, or Windows answers "Access is denied"
+        and Linux may give the board another name. Other port (switch): open the new one first,
+        so the old one stays if that fails."""
+        is_same_port = new_port == self.serial_port.port
+        if is_same_port:
+            self._close_port(self.serial_port)
+
         try:
-            port = serial.serial_for_url(new_port, baudrate=SERIAL_BAUD, timeout=0.1)  # open first: on failure the old port stays
-        except serial.SerialException:
+            port = open_serial_port(new_port)
+        except (serial.SerialException, OSError):
             if not self.port_lost:  # while reconnecting, the reader already said the port is lost
                 log.warning("cannot open serial port %s, staying on %s", new_port, self.serial_port.port)
             return False
 
-        with self.write_lock:  # no packet is written while the port is swapped
+        with self.read_lock, self.write_lock:  # nothing is read or written while the port is swapped
             old_port = self.serial_port
             self.serial_port = port
             self.frame_reader = FrameReader()  # drop a half frame from the old port
 
-        try:
-            old_port.close()  # the reader's next read moves to the new port by itself
-        except serial.SerialException:
-            pass  # a lost port may fail to close; it is replaced either way
-        if old_port.port != new_port:
+        if not is_same_port:
+            self._close_port(old_port)
             log.info("serial port switched from %s to %s", old_port.port, new_port)
-        self.send_settings()  # the ESP32 on the new port gets the current values
+        self._send_after_open()
         return True
+
+    def _close_port(self, port) -> None:
+        """Close a port, never during a read."""
+        with self.read_lock:
+            try:
+                port.close()
+            except (serial.SerialException, OSError):
+                pass  # a lost port may fail to close; it is replaced either way
+
+    def _send_after_open(self) -> None:
+        """A new connection gets a lost e_stop first (HostState does not replace it), then the current Settings."""
+        with self.e_stop_lock:
+            if self.is_e_stop_pending and self.send_packet("Command", {"cmd": "e_stop"}):
+                self.is_e_stop_pending = False
+                log.warning("sent the e_stop that was lost with the serial port")
+        self.send_settings()
 
     # ---- ESP32 -> bus
     def handle_serial_message(self, payload: bytes) -> None:
@@ -98,7 +138,8 @@ class PlatformBridge:
             self.mqtt_handler.update_glove_status(fields)
 
     def validate_variable(self, key: str, value: object) -> object:
-        """Check that the values are within the allowed ranges for 'platform' or 'glove'."""
+        """Returns the value to use, or None to drop it (IF-07).
+        Numbers out of range are clamped to min / max; wrong types, NaN and infinity are dropped."""
         range_info = VARIABLES_range.get(key)
         if range_info is None: return None
 
@@ -113,46 +154,59 @@ class PlatformBridge:
             return None
 
         if range_info["type"] in (int, float):
-            if not isfinite(value):
+            # only floats can be NaN or infinite; isfinite() on a very large int would raise OverflowError
+            if isinstance(value, float) and not isfinite(value):
                 return None
             if range_info["min"] is not None and value < range_info["min"]:
-                return None
+                value = range_info["min"]
             if range_info["max"] is not None and value > range_info["max"]:
-                return None
+                value = range_info["max"]
 
-        return range_info["type"](value)  # Convert to the correct type (e.g., float to int if needed)
+        try:
+            return range_info["type"](value)  # Convert to the correct type (e.g., float to int if needed)
+        except (OverflowError, ValueError):
+            return None  # e.g. an int too large for a float when the variable has no max
+
+    def fits_settings_packet(self, name: str, value: object) -> bool:
+        """A value that can't be packed (e.g. 1e39 in a float32) would make every later Settings
+        packet fail, so it is never saved."""
+        fields = {**self.platform_variables, **self.glove_variables, name: value}
+        try:
+            pack("serial", "Settings", fields)
+        except (struct.error, OverflowError):
+            return False
+        return True
 
     def send_settings(self) -> None:
         """Send Settings packet with the current platform_variables and glove_variables."""
         fields = {**self.platform_variables, **self.glove_variables}
         self.send_packet("Settings", fields)
 
-
     # ---- bus -> ESP32
     def handle_mqtt_message(self, topic: str, msg: dict) -> None:
         """Dispatch by topic:
-           game/state          -> remember it, send HostState(state, mode)
+           game/state          -> remember it, send HostState(state, mode) if it is fresh
            ai|control/target_tilt -> if passes_gate(): send TargetTilt
-           game/warning        -> send Warning, only in glove mode
-           cs/command          -> send Command, only for e_stop / clear_e_stop / calibrate_glove
-           cs/variables/<key>  -> update_variables(): merge into that key's values, send Settings if changed, republish its spec"""
+           game/warning        -> send Warning, only in glove mode and with a fresh game/state
+           cs/command          -> send_command(): only e_stop / clear_e_stop / calibrate_glove
+           cs/variables/<key>  -> update_variables(): clamp into that key's values, send Settings if changed, republish its spec"""
 
         if topic == topics.GAME_STATE:
             self.game_state = msg
-            self.send_packet("HostState", {"state": msg["state"], "mode": msg["mode"]})
+            # a retained game/state from an old run can say playing / glove; it must not look like a live game
+            if self.is_game_state_fresh(now_s()):
+                self.send_packet("HostState", {"state": msg["state"], "mode": msg["mode"]})
 
         elif topic in (topics.AI_TARGET_TILT, topics.CONTROL_TARGET_TILT):
             if self.passes_gate(topic, msg, now_s()):
                 self.send_packet("TargetTilt", {"target_tilt_x_deg": msg["target_tilt_x_deg"], "target_tilt_y_deg": msg["target_tilt_y_deg"]})
 
         elif topic == topics.GAME_WARNING:
-            if self.game_state:
-                if self.game_state.get("mode") == "glove":
-                    self.send_packet("Warning", {"kind": msg["kind"], "intensity_pct": int(round(msg["intensity_pct"]))})
+            if self.is_game_state_fresh(now_s()) and self.game_state.get("mode") == "glove":
+                self.send_packet("Warning", {"kind": msg["kind"], "intensity_pct": int(round(msg["intensity_pct"]))})
 
         elif topic == topics.CS_COMMAND:
-            if msg["cmd"] in ("e_stop", "clear_e_stop", "calibrate_glove"):
-                self.send_packet("Command", {"cmd": msg["cmd"]})
+            self.send_command(msg["cmd"])
 
         elif topic == topics.cs_variables("platform"):
             self.update_variables("platform", self.platform_variables, msg)
@@ -160,16 +214,35 @@ class PlatformBridge:
         elif topic == topics.cs_variables("glove"):
             self.update_variables("glove", self.glove_variables, msg)
 
+    def send_command(self, cmd: str) -> None:
+        """Send e_stop / clear_e_stop / calibrate_glove. An e_stop that can't be sent is saved and
+        goes first after reconnecting. A clear_e_stop is never saved and never cancels a saved e_stop."""
+        if cmd not in ("e_stop", "clear_e_stop", "calibrate_glove"):
+            return
+        if cmd != "e_stop":
+            self.send_packet("Command", {"cmd": cmd})
+            return
+
+        with self.e_stop_lock:
+            if self.send_packet("Command", {"cmd": "e_stop"}):
+                self.is_e_stop_pending = False
+            else:
+                self.is_e_stop_pending = True
+                log.warning("e_stop not sent, the serial port is not available; it is sent first after reconnecting")
+
     def update_variables(self, key: str, current: dict, msg: dict) -> None:
-        """Apply the valid values from cs/variables/<key> to that key's variables only.
+        """Apply the values from cs/variables/<key> to that key's variables only.
+        Numbers out of range are clamped (IF-07); values that can't be used are dropped.
         Settings goes to the ESP32 only when a value changed, and only once.
         The spec is republished even when nothing changed: the Control Station shows a
-        value only when variables_spec reports it (E.5), so a rejected value snaps back."""
+        value only when variables_spec reports it (E.5), so it shows the clamped value,
+        and a dropped value snaps back."""
         settings_changed = False
         for name in topics.VARIABLES[key]:
             if name == "serial_port" or name not in msg: continue
             validated_value = self.validate_variable(name, msg[name])
             if validated_value is None or validated_value == current[name]: continue
+            if not self.fits_settings_packet(name, validated_value): continue
 
             current[name] = validated_value
             settings_changed = True
@@ -194,14 +267,17 @@ class PlatformBridge:
         self.platform_variables["serial_port"] = new_port
         return True
 
+    def is_game_state_fresh(self, now: float) -> bool:
+        """IF-02: game/state counts only while it is less than GAME_STATE_MAX_AGE_MS old."""
+        if self.game_state is None:
+            return False
+        return age_s(self.game_state, now) < topics.GAME_STATE_MAX_AGE_MS / 1000
+
     def passes_gate(self, topic: str, msg: dict, now: float) -> bool:
         """IF-02 gate: game/state < GAME_STATE_MAX_AGE_MS old, state == playing,
         mode matches the topic (ai / simple), msg maze_id == game/state maze_id."""
         # writer = replay never gets here: Bus.subscribe drops replay messages (accept_replay=False)
-        if self.game_state is None:
-            return False
-
-        if now - self.game_state.get("timestamp_s", 0) >= topics.GAME_STATE_MAX_AGE_MS / 1000:
+        if not self.is_game_state_fresh(now):
             return False
 
         if self.game_state.get("state") != "playing":
@@ -221,18 +297,27 @@ class PlatformBridge:
 
         return True
 
-    def send_packet(self, name: str, fields: dict) -> None:
-        """pack + frame + write, under a lock."""
+    def send_packet(self, name: str, fields: dict) -> bool:
+        """pack + frame + write, under a lock. Returns False if the packet did not reach the port."""
+        data = frame(pack("serial", name, fields))
         with self.write_lock:
+            port = self.serial_port
+            if port is self.write_failed_port:
+                return False  # waiting for the reader to reconnect this port
             try:
-                self.serial_port.write(frame(pack("serial", name, fields)))
-            except serial.SerialException:
-                # port lost: nobody to send to; the reader reconnects and the ESP32 gets a fresh HostState after
+                port.write(data)
+                return True
+            except (serial.SerialException, OSError):
+                # port lost, or a stuck write hit write_timeout: the reader reconnects this port
+                self.write_failed_port = port
                 log.debug("dropped %s, serial port not available", name)
+                return False
 
-    def _reconnect(self) -> None:
-        """Called by the reader after a failed read: retries the same port until it is back or the bridge stops."""
-        failed_port = self.serial_port
+    def _reconnect(self, failed_port) -> None:
+        """Called by the reader after a failed read or write on failed_port: retries that port until it is back or the bridge stops."""
+        if failed_port is not self.serial_port:
+            return  # an error from a port that was already replaced (port switch): the new one is fine
+
         if not self.port_lost:
             self.port_lost = True
             log.warning("serial port %s lost, reconnecting", failed_port.port)
@@ -251,15 +336,25 @@ class PlatformBridge:
     def _read_loop(self) -> None:
         """Read from the serial port, feed the frame reader, and handle complete frames."""
         while self.running:
+            port = self.serial_port
+            if port is self.write_failed_port:
+                self._reconnect(port)
+                continue
+
             try:
-                data = self.serial_port.read(self.serial_port.in_waiting or 1)
-            except serial.SerialException:
-                self._reconnect()
+                with self.read_lock:
+                    if port is not self.serial_port:
+                        continue  # swapped while waiting for the lock
+                    data = port.read(port.in_waiting or 1)
+                    frame_reader = self.frame_reader
+            except (serial.SerialException, OSError):
+                # OSError: on Linux, in_waiting raises it when the board is unplugged
+                self._reconnect(port)
                 continue
 
             # FrameReader yields only complete, CRC-checked payloads
-            for payload in self.frame_reader.feed(data):
+            for payload in frame_reader.feed(data):
                 try:
                     self.handle_serial_message(payload)
-                except Exception as e:
-                    log.exception(f"dropped a serial packet")
+                except Exception:
+                    log.exception("dropped a serial packet")
