@@ -35,7 +35,7 @@ def new_reader() -> MazeReader:
 
 
 def new_path(maze_files_dir, is_plate_level=lambda: True) -> MazeScanPath:
-    return MazeScanPath(new_reader(), maze_files_dir, is_plate_level, clock=lambda: CLOCK_S)
+    return MazeScanPath(new_reader(), is_plate_level, maze_files_dir, clock=lambda: CLOCK_S)
 
 
 def save_files(folder, mazes) -> None:
@@ -102,15 +102,6 @@ def test_a_plate_that_is_not_level_is_not_scanned(tmp_path):
     assert (outcome.maze, outcome.reason) == (None, REASON_PLATE_NOT_LEVEL)
 
 
-def test_without_a_level_check_the_scan_runs_and_warns_once(tmp_path, caplog):
-    path = MazeScanPath(new_reader(), tmp_path, is_plate_level=None, clock=lambda: CLOCK_S)
-    with caplog.at_level(logging.WARNING):
-        scan_twice(path, scene(MAZES[0]))
-        outcome = scan_twice(path, scene(MAZES[0]))
-    assert outcome.reason is None
-    assert caplog.text.count("plate level is not checked") == 1
-
-
 def test_an_unchanged_layout_keeps_its_maze_id(tmp_path):
     path = new_path(tmp_path)
     first = scan_twice(path, scene(MAZES[0]))
@@ -124,6 +115,16 @@ def test_every_changed_layout_gets_a_new_id_also_in_the_same_second(tmp_path):
     layouts = [MAZES[0], with_one_wall_moved(MAZES[0]), MAZES[0]]
     ids = [scan_twice(path, scene(layout)).maze.maze_id for layout in layouts]
     assert ids == [SCAN_ID_AT_CLOCK, f"{SCAN_ID_AT_CLOCK}-2", f"{SCAN_ID_AT_CLOCK}-3"]
+
+
+def test_a_cancelled_scan_ends_without_an_outcome_and_starts_again_from_the_first_scan(tmp_path):
+    path = new_path(tmp_path)
+    path.start()
+    assert path.feed(scene(MAZES[0])) is None  # the first of two scans
+    path.cancel()
+    assert not path.is_running and path.feed(scene(MAZES[0])) is None
+    outcome = scan_twice(path, scene(MAZES[0]))  # start() again: two new scans are needed
+    assert outcome.maze is not None
 
 
 def test_feed_without_start_does_nothing(tmp_path):

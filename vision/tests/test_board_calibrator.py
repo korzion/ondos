@@ -177,6 +177,26 @@ def test_marker_size_from_the_config_reaches_the_calibrator(config):
     assert error_mm < REPROJECTION_TOLERANCE_MM < wrong_error_mm
 
 
+def test_main_gives_the_maze_scan_the_level_check_of_the_calibrator(monkeypatch):
+    """The scan path asks calibrator.is_plate_level (5.5: the plate is level, below 1 degree)."""
+    created = []
+
+    class FakeNode:
+        def __init__(self, variables, grabber, bus, calibrator, maze_scan_path=None, **parts):  # clip_dir, overlay, …
+            created.append((calibrator, maze_scan_path))
+
+        def run(self):
+            pass
+
+    monkeypatch.setattr(vision_main, "VisionNode", FakeNode)
+    monkeypatch.setattr(vision_main, "Bus", lambda *args: None)
+    assert vision_main.main([]) == 0
+    calibrator, maze_scan_path = created[0]
+    assert maze_scan_path._plate_is_level() is False  # not calibrated: the tilt is unknown, so it is not level
+    calibrator.calibrate(draw_frame(load_vision_config(), board_to_pixel_matrix()))
+    assert maze_scan_path._plate_is_level() is True
+
+
 def test_main_builds_the_calibrator_from_the_config_argument(tmp_path, monkeypatch, config):
     """python -m vision --config FILE must use FILE for the calibrator, not the default file."""
     other = json.loads(DEFAULT_CONFIG_PATH.read_text(encoding="utf-8"))

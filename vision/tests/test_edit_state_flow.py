@@ -110,6 +110,12 @@ def test_a_failed_scan_is_not_clear_and_shows_its_reason(flow, reason):
     assert flow.maze_id is None
 
 
+def test_a_failed_scan_without_a_reason_shows_scan_invalid(flow):
+    rescan_after_a_hand(flow)
+    flow.scan_finished(failed(None), has_path=True)
+    assert values(flow) == ("occluded", "scan_invalid")
+
+
 def test_after_a_failed_scan_there_is_no_automatic_retry(flow):
     rescan_after_a_hand(flow)
     flow.scan_finished(failed("scan_invalid"), has_path=True)
