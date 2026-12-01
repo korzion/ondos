@@ -29,6 +29,8 @@ from vision.tests.test_ball_tracker import (
     scene,
 )
 from vision.tests.test_path_planner import example_maze, planner_with_example_maze
+from vision.edit_monitor import EditMonitor
+from vision.edit_state_flow import EDIT_STATE_REPEAT_S
 from vision.vision_config import load_vision_config
 from vision.vision_node import CAMERA_LOST_TIMEOUT_S, CAMERA_RETRY_PERIOD_S, VisionNode
 from vision.vision_variables import CONFIG_KEY, VisionVariables
@@ -149,6 +151,7 @@ class FakeScanPath:
 
     def __init__(self, *outcomes: ScanOutcome | None) -> None:
         self.start_count = 0
+        self.cancel_count = 0
         self.fed_frame_count = 0
         self._outcomes = list(outcomes)
         self._is_running = False
@@ -156,6 +159,10 @@ class FakeScanPath:
     def start(self) -> None:
         self.start_count += 1
         self._is_running = True
+
+    def cancel(self) -> None:
+        self.cancel_count += 1
+        self._is_running = False
 
     def feed(self, frame: np.ndarray) -> ScanOutcome | None:
         if not self._is_running:
@@ -254,12 +261,15 @@ def test_status_shows_the_calibrator_values():
     class StubCalibrator:
         is_calibrated, markers_found, reprojection_error_mm = True, 4, 0.4
         camera_height_mm = None
+        plate_size_mm = (200.0, 200.0)
 
         def update(self, frame):
             return True
 
         def calibrate(self, frame):  # the start-up calibration asks for it
             return self.reprojection_error_mm, 500.0
+        def rectify(self, frame, size_px):  # the edit detector asks for it; this stub has no pixel -> board mapping
+            raise NotCalibratedError("stub")
 
         def to_board_mm(self, u_px, v_px):  # BallTracker asks for it; a blob at one point is no ball
             return 0.0, 0.0
@@ -605,6 +615,7 @@ class CountingCalibrator:
     """Sees all 4 markers on every frame; calibrate() fails for the first `failures` calls."""
 
     is_calibrated, markers_found, reprojection_error_mm, camera_height_mm = True, 4, 0.3, None
+    plate_size_mm = (200.0, 200.0)
 
     def __init__(self, failures: int = 0) -> None:
         self.calibrate_calls = 0
@@ -615,6 +626,9 @@ class CountingCalibrator:
 
     def to_board_mm(self, u_px, v_px):
         return 0.0, 0.0
+
+    def rectify(self, frame, size_px):  # the edit detector asks for it
+        raise NotCalibratedError("stub")
 
     def calibrate(self, frame):
         self.calibrate_calls += 1
@@ -696,3 +710,85 @@ def test_a_calibrate_camera_command_counts_as_the_calibration_at_start_up(tmp_pa
     grabber.node = node
     node.run()
     assert calibrator.calibrate_calls == 1
+
+def edit_states(bus: FakeBus) -> list[tuple]:
+    return [(msg["state"], msg["reason"], msg["maze_id"]) for msg in bus.messages(T.VISION_EDIT_STATE)]
+
+
+def test_edit_state_is_published_at_start_without_a_maze_and_without_a_game(running_node):
+    _, bus = running_node(FakeGrabber())
+    first = bus.messages(T.VISION_EDIT_STATE)[0]
+    assert (first["state"], first["reason"], first["maze_id"], first["game_id"]) == ("occluded", "markers_hidden", None, None)
+
+
+def test_edit_state_carries_the_game_id_of_the_game_state(running_node):
+    _, bus = running_node(FakeGrabber())
+    bus.deliver(T.GAME_STATE, {**game_state_fields("paused"), "game_id": "20261204-140500"}, writer="game_manager")
+    time.sleep(EDIT_STATE_REPEAT_S + 0.4)  # IF-04: the state is repeated every second
+    assert bus.messages(T.VISION_EDIT_STATE)[-1]["game_id"] == "20261204-140500"
+
+
+def test_read_maze_shows_rescanning_and_then_clear_with_the_maze_id(tmp_path):
+    scan_path = FakeScanPath(None, valid_outcome(example_maze()))
+    bus = play_clip(ball_frames(4), tmp_path, maze_scan_path=scan_path, read_maze_before_frames=(0,))
+    assert edit_states(bus) == [("occluded", "markers_hidden", None), ("rescanning", None, None),
+                                ("clear", None, "example-2x2")]
+
+
+def test_a_maze_without_a_path_is_clear_with_the_reason_no_path(tmp_path):
+    closed = dataclasses.replace(example_maze(), maze_id="closed-exit", walls=CLOSED_EXIT_WALLS)
+    bus = play_clip(ball_frames(2), tmp_path, maze_scan_path=FakeScanPath(valid_outcome(closed)),
+                    read_maze_before_frames=(0,))
+    assert edit_states(bus)[-1] == ("clear", "no_path", "closed-exit")
+
+
+def test_a_failed_scan_is_published_as_not_clear_with_its_reason(tmp_path):
+    scan_path = FakeScanPath(None, failed_outcome("exit_hidden"))
+    bus = play_clip(ball_frames(4), tmp_path, maze_scan_path=scan_path, read_maze_before_frames=(0,))
+    assert edit_states(bus)[-1] == ("occluded", "exit_hidden", None)
+
+
+def test_read_maze_without_a_scan_path_does_not_change_the_edit_state(tmp_path):
+    bus = play_clip(ball_frames(3), tmp_path, read_maze_before_frames=(0,))
+    assert [state for state, _, _ in edit_states(bus)] == ["occluded"]
+
+
+def test_the_edit_monitor_gets_a_rectified_160_by_120_copy_at_edit_rate_hz(tmp_path, monkeypatch):
+    """The copy comes from BoardCalibrator.rectify; without a pixel -> board mapping it is None and markers_found 0."""
+    submitted = []
+    original_submit = EditMonitor.submit
+
+    def spy(self, rectified, markers_found, ball_xy_mm, now):
+        submitted.append((None if rectified is None else rectified.shape[:2], markers_found, ball_xy_mm, now))
+        original_submit(self, rectified, markers_found, ball_xy_mm, now)
+
+    monkeypatch.setattr(EditMonitor, "submit", spy)
+    config = load_vision_config()
+    without_markers = np.full_like(scene(config), GREY)
+    play_clip([without_markers] + ball_frames(12), tmp_path)
+    assert submitted[0][:3] == (None, 0, None)
+    seen = [entry for entry in submitted if entry[0] is not None]
+    assert seen and all(entry[:2] == ((120, 160), 4) for entry in seen)
+    assert seen[0][2] == pytest.approx(NORTH_OF_START_MM, abs=POSITION_TOLERANCE_MM)
+    period_s = 1.0 / VisionVariables.load().get("edit_rate_hz")
+    assert all(later[3] - earlier[3] >= period_s - 1e-6 for earlier, later in zip(submitted, submitted[1:]))
+
+
+def test_a_valid_scan_gives_the_maze_to_the_edit_monitor(tmp_path, monkeypatch):
+    """Its exit and walls are then ignored by the edit detector (not taken for a hand)."""
+    mazes = []
+    monkeypatch.setattr(EditMonitor, "set_maze", lambda self, maze: mazes.append(maze))
+    play_clip(ball_frames(4), tmp_path, maze_scan_path=FakeScanPath(None, valid_outcome(example_maze())),
+              read_maze_before_frames=(0,))
+    assert [maze.maze_id for maze in mazes] == ["example-2x2"]
+
+
+def test_the_scan_requests_of_the_edit_monitor_reach_the_scan_path_in_the_frame_loop():
+    """The monitor runs in its own thread, so it only queues: the scan starts and is cancelled by the frame loop."""
+    scan_path = FakeScanPath()
+    node = VisionNode(VisionVariables.load(), FakeGrabber(), FakeBus(), make_calibrator(), maze_scan_path=scan_path)
+    node._edit_monitor._request_scan()
+    node._edit_monitor._cancel_scan()
+    assert (scan_path.start_count, scan_path.cancel_count) == (0, 0)  # nothing runs on the thread of the caller
+    node._run_pending_commands()
+    assert (scan_path.start_count, scan_path.cancel_count) == (1, 1)

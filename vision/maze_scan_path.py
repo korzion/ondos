@@ -61,8 +61,8 @@ class ScanOutcome:
 class MazeScanPath:
     """Takes two scans on consecutive frames, checks that they agree and gives the maze its id."""
 
-    def __init__(self, reader: MazeReader, maze_files_dir: Path = DEFAULT_MAZE_FILES_DIR,
-                 is_plate_level: Callable[[], bool] | None = None, clock: Callable[[], float] = now_s) -> None:
+    def __init__(self, reader: MazeReader, is_plate_level: Callable[[], bool],
+                 maze_files_dir: Path = DEFAULT_MAZE_FILES_DIR, clock: Callable[[], float] = now_s) -> None:
         self._reader = reader
         self._maze_files_dir = Path(maze_files_dir)
         self._is_plate_level = is_plate_level
@@ -72,7 +72,6 @@ class MazeScanPath:
         self._maze_files: list[MazeGrid] = []
         self._current_maze: MazeGrid | None = None
         self._issued_ids: set[str] = set()
-        self._has_warned_no_level_check = False
 
     @property
     def is_running(self) -> bool:
@@ -88,6 +87,11 @@ class MazeScanPath:
         self._maze_files = load_maze_files(self._maze_files_dir)
         self._scans = []
         self._is_running = True
+
+    def cancel(self) -> None:
+        """End a running scan without an outcome (a hand came back; the edit flow starts a new scan later)."""
+        self._is_running = False
+        self._scans = []
 
     def feed(self, frame: np.ndarray) -> ScanOutcome | None:
         """Use one frame of a running scan; the outcome once the scan has ended, else None."""
@@ -106,14 +110,7 @@ class MazeScanPath:
         return self._succeeded(scan)
 
     def _plate_is_level(self) -> bool:
-        if self._is_plate_level is not None:
-            return self._is_plate_level()
-        if not self._has_warned_no_level_check:
-            # ASSUMPTION (#48): the plate tilt from the markers (plate_tilt_deg) is not in BoardCalibrator yet;
-            # until it is, the scan does not check the 1° limit of IF-04.
-            log.warning("the plate level is not checked before a scan yet (plate_tilt_deg is missing)")
-            self._has_warned_no_level_check = True
-        return True
+        return self._is_plate_level()
 
     def _failed(self, reason: str | None) -> ScanOutcome:
         self._is_running = False

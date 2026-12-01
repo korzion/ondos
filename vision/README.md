@@ -65,7 +65,7 @@ A clip folder (record mode, `--clip`) holds `video.avi` and `arrival_times.csv` 
 - A scan that matches no file is compared with the nearest file (same grid and exit cell, at most `MAX_MARKED_DIFFERENCES` differing walls); the differing walls are drawn in red on `vision/image`.
 - The automatic rescan and `vision/edit_state` (#50) use the same two methods: `_start_maze_scan()` and `_feed_maze_scan(frame)`, which returns the `ScanOutcome`.
 
-**Not done yet:** the 1° level check waits for `plate_tilt_deg` in `BoardCalibrator`; until then it is not checked (logged once). The maze files are not in `shared/mazes/` yet, so every scan is published with `source = scan`.
+**Level check:** a scan is refused with `plate_not_level` while `plate_tilt_deg` is above 1° or unknown (before the calibration; the start-up calibration runs on the first frame with all 4 markers). **Not done yet:** only `shared/mazes/demo.json` exists, so a scan of another layout is published with `source = scan`.
 
 The decisions the design document leaves open are marked `ASSUMPTION (#48)` in the code and listed in #48.
 
