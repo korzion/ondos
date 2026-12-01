@@ -1,0 +1,9 @@
+{
+  "mazes": [
+    {"maze_file": "c-t7-demo.json", "expected_file": "c-t7-demo.expected.json"},
+    {"maze_file": "c-t7-one-route.json", "expected_file": "c-t7-one-route.expected.json"},
+    {"maze_file": "c-t7-wall-opened.json", "expected_file": "c-t7-wall-opened.expected.json"},
+    {"maze_file": "c-t7-closed-area.json", "expected_file": "c-t7-closed-area.expected.json"},
+    {"maze_file": "c-t7-no-path.json", "expected_file": "c-t7-no-path.expected.json"}
+  ]
+}
