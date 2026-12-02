@@ -1,0 +1,24 @@
+{
+  "defaults": {
+    "state": "playing",
+    "mode": "ai",
+    "maze_id": "demo",
+    "game_state_age_ms": 0,
+    "topic": "ai/target_tilt",
+    "writer": "auto_controller",
+    "target_maze_id": "demo"
+  },
+  "cases": [
+    {"name": "ai target in ai mode", "target": [5.0, -3.0], "expect": "applied"},
+    {"name": "simple target in simple mode", "mode": "simple", "topic": "control/target_tilt", "target": [-4.0, 2.5], "expect": "applied"},
+    {"name": "target beyond max_tilt_deg is clamped", "target": [20.0, -18.0], "expect": "applied"},
+    {"name": "ai target in simple mode", "mode": "simple", "target": [5.0, 5.0], "expect": "rejected"},
+    {"name": "simple target in ai mode", "topic": "control/target_tilt", "target": [5.0, 5.0], "expect": "rejected"},
+    {"name": "game paused", "state": "paused", "target": [5.0, 5.0], "expect": "rejected"},
+    {"name": "game ready, not started", "state": "ready", "target": [5.0, 5.0], "expect": "rejected"},
+    {"name": "target for another maze", "target_maze_id": "other", "target": [5.0, 5.0], "expect": "rejected"},
+    {"name": "game/state 400 ms old", "game_state_age_ms": 400, "target": [5.0, 5.0], "expect": "rejected"},
+    {"name": "replayed target", "writer": "replay", "target": [5.0, 5.0], "expect": "rejected"},
+    {"name": "ai target after the rejected ones", "target": [-6.0, 6.0], "expect": "applied"}
+  ]
+}

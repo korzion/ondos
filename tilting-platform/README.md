@@ -55,6 +55,7 @@ python -m bridge
 - `--broker-host` / `--broker-port` point the bridge at another broker (default `127.0.0.1:1883`, from `shared/topics.py`).
 - Watch the output with `mosquitto_sub -t "platform/state" -t "glove/state" -v`.
 - Tests without the board: unplug it, so a `serial_port` change in the Control Station can't switch the bridge to it.
+- Without the board: `python tools/pretend_esp32.py` plays the ESP32 over TCP, and the bridge runs with `--port socket://127.0.0.1:7000` (see [tools/README.md](tools/README.md)).
 
 Unit tests of the bridge (fake serial ports and a fake bus, no board or broker), from the repository root:
 
