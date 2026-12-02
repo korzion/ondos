@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "../../../shared/firmware/include/ondos_packets.h"
+#include "GloveHandler.h"
 #include "IMUHandler.h"
 #include "MotorController.h"
 #include "PlatformController.h"
@@ -29,6 +30,8 @@ constexpr uint32_t WATCHED_IDLE_CORES = 1 << 0;  // same as the Arduino default
 
 constexpr uint32_t PLATFORM_STATE_PERIOD_MS = 20;  // 50 Hz (A-R4)
 constexpr uint32_t IMU_READ_PERIOD_MS = 20;        // IMUHandler's filter default
+constexpr uint32_t GLOVE_DATA_LOSS_MS = 300;       // IF-01 glove timeout
+constexpr int8_t INJECTED_GLOVE_RSSI_DBM = -50;
 
 // ASSUMPTION: not in the spec. The servo power is on this long before the IMU
 // is calibrated. 10 samples take about 60 ms, less than LOOP_STALL_MS.
@@ -52,11 +55,16 @@ ondos::SafetyManager safety;
 ondos::PlatformController platform;
 ondos::MotorController motors;
 ondos::IMUHandler imu;
+ondos::GloveHandler glove;
 ondos::serial::PlatformState platformState{};
 ondos::serial::Warning warning{};
 bool hasWarning = false;
 uint32_t lastPlatformStateMs = 0;
 uint32_t lastImuReadMs = 0;
+bool hasGloveData = false;
+uint32_t lastGloveDataMs = 0;
+bool hasEspNowGloveSeq = false;
+uint16_t lastEspNowGloveSeq = 0;
 
 bool isEStopPressed = false;   // debounced
 bool isEStopReleased = false;  // debounced; false as soon as one reading is pressed
@@ -178,6 +186,61 @@ void handleTargetTilt(const uint8_t* payload, uint32_t nowMs) {
   }
 }
 
+void forwardGloveSample(const ondos::serial::GloveDataFwd& fwd, uint32_t nowMs) {
+  platform.onGloveData(fwd.hand_tilt_x_deg, fwd.hand_tilt_y_deg);
+  hasGloveData = true;
+  lastGloveDataMs = nowMs;
+  serialHandler.sendFrame(reinterpret_cast<const uint8_t*>(&fwd), sizeof(fwd));
+}
+
+void updateGlove(uint32_t nowMs) {
+  glove.update(nowMs);
+  if (glove.hasGloveData()) {
+    const ondos::espnow::GloveData data = glove.getGloveData();
+    if (!hasEspNowGloveSeq || data.seq != lastEspNowGloveSeq) {
+      hasEspNowGloveSeq = true;
+      lastEspNowGloveSeq = data.seq;
+      ondos::serial::GloveDataFwd fwd{};
+      fwd.seq = data.seq;
+      fwd.hand_tilt_x_deg = data.hand_tilt_x_deg;
+      fwd.hand_tilt_y_deg = data.hand_tilt_y_deg;
+      fwd.ax_m_s2 = data.ax_m_s2;
+      fwd.ay_m_s2 = data.ay_m_s2;
+      fwd.az_m_s2 = data.az_m_s2;
+      fwd.gx_deg_s = data.gx_deg_s;
+      fwd.gy_deg_s = data.gy_deg_s;
+      fwd.gz_deg_s = data.gz_deg_s;
+      fwd.is_calibrated = data.is_calibrated;
+      fwd.rssi_dbm = glove.getRssiDbm();
+      forwardGloveSample(fwd, nowMs);
+    }
+  }
+  const bool isConnected =
+      (hasGloveData && (nowMs - lastGloveDataMs < GLOVE_DATA_LOSS_MS)) ||
+      glove.isGloveConnected(nowMs);
+  safety.setGloveConnected(isConnected);
+}
+
+#ifdef ONDOS_ENABLE_SERIAL_TEST_MESSAGES
+void handleInjectGloveData(const uint8_t* payload, uint32_t nowMs) {
+  ondos::serial::InjectGloveData injected;
+  memcpy(&injected, payload, sizeof(injected));
+  ondos::serial::GloveDataFwd fwd{};
+  fwd.seq = injected.seq;
+  fwd.hand_tilt_x_deg = injected.hand_tilt_x_deg;
+  fwd.hand_tilt_y_deg = injected.hand_tilt_y_deg;
+  fwd.ax_m_s2 = injected.ax_m_s2;
+  fwd.ay_m_s2 = injected.ay_m_s2;
+  fwd.az_m_s2 = injected.az_m_s2;
+  fwd.gx_deg_s = injected.gx_deg_s;
+  fwd.gy_deg_s = injected.gy_deg_s;
+  fwd.gz_deg_s = injected.gz_deg_s;
+  fwd.is_calibrated = injected.is_calibrated;
+  fwd.rssi_dbm = INJECTED_GLOVE_RSSI_DBM;
+  forwardGloveSample(fwd, nowMs);
+}
+#endif
+
 void handleCommand(const uint8_t* payload) {
   ondos::serial::Command command;
   memcpy(&command, payload, sizeof(command));
@@ -212,6 +275,11 @@ void handleIncomingPacket(const uint8_t* payload, uint32_t nowMs) {
     case ondos::serial::MSG_COMMAND:
       handleCommand(payload);
       break;
+#ifdef ONDOS_ENABLE_SERIAL_TEST_MESSAGES
+    case ondos::serial::MSG_INJECT_GLOVE_DATA:
+      handleInjectGloveData(payload, nowMs);
+      break;
+#endif
     default:
       break;
   }
@@ -251,6 +319,7 @@ void sendPlatformState(const ondos::SafetyManager::Output& decision, uint32_t no
   platformState.mode_button_presses = platform.getModeButtonPresses();
   platformState.is_e_stop = decision.is_e_stop ? 1 : 0;
   platformState.is_laptop_connected = decision.is_laptop_connected ? 1 : 0;
+  platformState.is_glove_connected = ((hasGloveData && (nowMs - lastGloveDataMs < GLOVE_DATA_LOSS_MS)) || glove.isGloveConnected(nowMs)) ? 1 : 0;
   platformState.fault = static_cast<uint8_t>(decision.fault);
   serialHandler.sendFrame(reinterpret_cast<const uint8_t*>(&platformState),
                           sizeof(platformState));
@@ -278,6 +347,7 @@ void setup() {
   // A failed begin() is reported by the first loop as fault = motor / imu.
   motors.begin();
   imu.begin();
+  glove.begin();
 
   const uint32_t nowMs = millis();
   lastPlatformStateMs = nowMs;
@@ -299,8 +369,7 @@ void loop() {
   updateModeButton(nowMs);
   updateImu(nowMs);
   calibrateImuWhenLevel(nowMs);
-  // TODO(GloveHandler): pass its data to platform.onGloveData() and
-  // safety.setGloveConnected(); until then the glove is never followed.
+  updateGlove(nowMs);
 
   const ondos::SafetyManager::Output decision = safety.update(nowMs);
   platform.update(decision, nowMs);

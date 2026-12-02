@@ -1,4 +1,7 @@
+import json
 import threading
+import time
+from pathlib import Path
 import struct
 import serial
 import logging
@@ -37,7 +40,7 @@ def open_serial_port(url: str) -> serial.SerialBase:
 class PlatformBridge:
     """A.5 PlatformBridge: start(), handleSerialMessage(), handleMQTTMessage()."""
 
-    def __init__(self, serial_port, bus: Bus):
+    def __init__(self, serial_port, bus: Bus, inject_path: Path | None = None):
         self.serial_port = serial_port
         self.mqtt_handler = MQTTHandler(bus, self.handle_mqtt_message)
         self.game_state = None
@@ -61,6 +64,8 @@ class PlatformBridge:
         self.port_lost = False
         self.serial_thread = None
         self.settings_thread = None
+        self.inject_path = inject_path
+        self.inject_thread = None
         self.platform_variables = {}
         self.glove_variables = {}
 
@@ -85,11 +90,14 @@ class PlatformBridge:
         self.serial_thread.start()
         self.settings_thread = threading.Thread(target=self._resend_settings_loop, daemon=True)
         self.settings_thread.start()
+        if self.inject_path is not None:
+            self.inject_thread = threading.Thread(target=self._inject_glove_loop, daemon=True)
+            self.inject_thread.start()
 
     def stop(self) -> None:
         self.running = False
         self.stop_event.set()
-        for thread in (self.serial_thread, self.settings_thread):
+        for thread in (self.serial_thread, self.settings_thread, self.inject_thread):
             if thread is not None:
                 thread.join(timeout=1.0)
         self._close_port(self.serial_port)
@@ -454,3 +462,43 @@ class PlatformBridge:
                     self.handle_serial_message(payload)
                 except Exception:
                     log.exception("dropped a serial packet")
+
+    def _inject_glove_loop(self) -> None:
+        """Test-only (A-T2): wait for a fresh playing/glove game/state, then stream InjectGloveData."""
+        cfg = json.loads(Path(self.inject_path).read_text(encoding="utf-8"))
+        period_s = 1.0 / float(cfg["sample_rate_hz"])
+        while not self.stop_event.is_set():
+            if (
+                self.is_game_state_fresh(now_s())
+                and self.game_state.get("state") == "playing"
+                and self.game_state.get("mode") == "glove"
+            ):
+                break
+            self.stop_event.wait(0.02)
+
+        seq = 0
+        for step in cfg["steps"]:
+            deadline = time.monotonic() + float(step["hold_s"])
+            hx = float(step["hand_tilt_x_deg"])
+            hy = float(step["hand_tilt_y_deg"])
+            while not self.stop_event.is_set():
+                self.send_packet(
+                    "InjectGloveData",
+                    {
+                        "seq": seq & 0xFFFF,
+                        "hand_tilt_x_deg": hx,
+                        "hand_tilt_y_deg": hy,
+                        "ax_m_s2": 0.0,
+                        "ay_m_s2": 0.0,
+                        "az_m_s2": 9.81,
+                        "gx_deg_s": 0.0,
+                        "gy_deg_s": 0.0,
+                        "gz_deg_s": 0.0,
+                        "is_calibrated": 1,
+                    },
+                )
+                seq += 1
+                remaining = deadline - time.monotonic()
+                if remaining <= 0.0:
+                    break
+                self.stop_event.wait(min(period_s, remaining))
