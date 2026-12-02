@@ -14,9 +14,9 @@ Step 4 (maze change) needs no command: the hand pauses Vision and the plate is s
 From the repository root, each in its own terminal:
 
 ```
-mosquitto -c ~/.config/ondos/mosquitto-tcp.conf          # or any local broker on TCP 1883
-python -m vision --show                                  # camera; --clip DIR for the backup clip
-mosquitto_sub -h 127.0.0.1 -t 'vision/#' -t 'plan/#' -v  # optional: the messages Vision publishes
+mosquitto -c shared/bus/mosquitto.conf   # the team broker (TCP 1883)
+python -m vision --show                  # camera; --clip DIR for the backup clip
+mosquitto_sub -h 127.0.0.1 -t vision/ball -t vision/maze -t vision/edit_state -t 'plan/#' -v   # optional
 
 python -m shared.tools.replay fixture vision/fixtures/demo/calibrate_camera.jsonl
 python -m shared.tools.replay fixture vision/fixtures/demo/read_maze.jsonl
