@@ -147,6 +147,8 @@ def test_curve_table_of_a_curve_without_points_is_refused():
 OLDER_CURVE = [curve_point(2048, -3.0, 61.0, 0.0)]
 NEWER_CURVE = [curve_point(2048, -2.0, 40.0, 0.25), curve_point(4096, -1.0, 30.0, 0.5)]
 OLDER_PPO, NEWER_PPO = "ppo-20261101-2", "ppo-20261102-1"
+UNSAVED_PPO = "ppo-20261103-1"
+ARGUMENT_ERROR_EXIT_CODE = 2  # argparse ends with this code after an argument it cannot use
 
 
 def models_with_curves(models_dir: Path) -> None:
@@ -188,6 +190,25 @@ def test_main_prints_the_curve_of_the_newest_model_or_of_the_given_one_and_does_
     assert capsys.readouterr().out == curve_table(NEWER_CURVE) + "\n"
     main(["--curve", OLDER_PPO])
     assert capsys.readouterr().out == curve_table(OLDER_CURVE) + "\n"
+
+
+@pytest.mark.parametrize("has_models, arguments, message", [
+    (False, ["--curve"], "no model"),
+    (True, ["--curve", SAVED_MODEL], "no learning curve"),
+    (True, ["--curve", UNSAVED_PPO], "not found"),
+])
+def test_main_ends_with_an_error_message_when_it_cannot_show_the_curve(
+        has_models, arguments, message, tmp_path, monkeypatch, capsys):
+    if has_models:
+        models_with_curves(tmp_path)
+    monkeypatch.setattr("ai.train_models.DEFAULT_MODELS_DIR", tmp_path)
+    monkeypatch.setattr("ai.train_models.train_models", lambda *args, **options: pytest.fail("trained"))
+    with pytest.raises(SystemExit) as exit_info:
+        main(arguments)
+    assert exit_info.value.code == ARGUMENT_ERROR_EXIT_CODE
+    printed = capsys.readouterr()
+    assert printed.out == ""
+    assert "error: " in printed.err and message in printed.err
 
 
 def test_main_without_arguments_trains_once_with_all_the_mazes(monkeypatch):

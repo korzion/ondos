@@ -452,6 +452,19 @@ class TestSafety(BridgeTestCase):
         self.bridge.handle_mqtt_message(topics.GAME_STATE, self.game_state(age_s=0.0))
         self.assertEqual(self.port.names(), ["HostState"])
 
+    def test_a_target_that_is_not_finite_never_passes_the_gate(self):
+        """A-R3: reject NaN. JSON cannot carry NaN over the bus, so A-T3 cannot send one: it is tested here."""
+        self.bridge.handle_mqtt_message(topics.GAME_STATE, self.game_state(age_s=0.0, mode="ai"))
+        good = {"target_tilt_x_deg": 1.0, "target_tilt_y_deg": -1.0, "maze_id": "m1"}
+        self.assertTrue(self.bridge.passes_gate(topics.AI_TARGET_TILT, good, now_s()))
+
+        for bad in (nan, inf, -inf):
+            for axis in ("target_tilt_x_deg", "target_tilt_y_deg"):
+                with self.subTest(value=bad, axis=axis):
+                    self.assertFalse(self.bridge.passes_gate(topics.AI_TARGET_TILT, {**good, axis: bad}, now_s()))
+                    self.bridge.handle_mqtt_message(topics.AI_TARGET_TILT, {**good, axis: bad})
+        self.assertEqual(self.port.names(), ["HostState"])  # no TargetTilt reached the port
+
     def test_warning_needs_a_fresh_game_state(self):
         warning = {"kind": "not_moving", "intensity_pct": 50}
         self.bridge.handle_mqtt_message(topics.GAME_STATE, self.game_state(age_s=5.0))

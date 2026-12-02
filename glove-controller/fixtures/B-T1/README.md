@@ -14,8 +14,16 @@ Run: `python run_test.py B-T1` (from `glove-controller/`), or with a new capture
 | --- | --- |
 | `glove.log` | Serial output of the glove test build (`pio run -e esp32-c3-bt1 -t upload`): `tx,<seq>,<t_us>`, `txfail,<seq>,<t_us>`, `echo,<seq>,<t_us>`, `err,<word>`. |
 | `receiver.log` | Serial output of the receiver board: `rx,<seq>,<t_us>,<tilt_x_deg>,<tilt_y_deg>,<is_calibrated>`, `err,<word>`. |
+| `capture.log` | What `tools/bench_session.py B-T1` wrote: the lines of both boards with the time of the PC; `glove.log` and `receiver.log` are split from it. |
 
-The files here are a **synthetic example** (60 s, 50 Hz, 0.7 % loss, delays of 3–12 ms with a few slow ones, the receiver clock wraps on the way), so the test can run without the boards. Replace them with the real capture before the demo.
+## The real capture (2026-12-01)
+
+Glove: ESP32-C3 with `esp32-c3-bt1` from #218; receiver: the demo board (classic ESP32); 1 m apart; Windows 11. Taken by
+Arif with `python tools/bench_session.py B-T1 --glove COM4 --receiver COM5`. `run_test.py B-T1`: PASS 7/7, 65.5 s,
+49.91 Hz, loss 0.21 % (7 of 3278), no repeated `rx` line, 95th percentile of RTT/2 11.6 ms.
+
+The first capture (two separate `capture_serial.py` runs) failed with 45.5 Hz and repeated `rx` lines: see "Taking the
+real capture" below for why one script is used now.
 
 ## Taking the real capture
 

@@ -15,7 +15,7 @@ python tools/pretend_esp32.py                      # terminal 1: the pretend boa
 python run_test.py A-T3                            # terminal 2: the test starts the bridge itself
 ```
 
-To work with the bridge by hand instead, start it yourself in terminal 2: `python -m bridge --port socket://localhost:7000`.
+To work with the bridge by hand instead, start it yourself in terminal 2: `python -m bridge --port socket://127.0.0.1:7000`.
 It takes about 3 s to start; the pretend board prints `bridge connected` when it is ready. Watch the bus with
 `mosquitto_sub -t "platform/state" -t "glove/state" -v`.
 
@@ -25,11 +25,11 @@ On the board, the port changes and nothing else: `serial_port` in `fixtures/A-T3
 
 Simplified from `firmware/src/SafetyManager.cpp` and `PlatformController.cpp`:
 
-- Sends PlatformState at 50 Hz, and GloveDataFwd at 50 Hz + GloveStatusFwd at 1 Hz (a made-up hand moving in a slow circle).
+- Sends PlatformState at 50 Hz. No glove packets, like the firmware today (GloveHandler is not wired yet, so glove/state never comes from the board). With `--glove` it also sends GloveDataFwd at 50 Hz + GloveStatusFwd at 1 Hz (a made-up hand moving in a slow circle).
 - Follows TargetTilt only in ai / simple mode, while `playing`, with HostState younger than 300 ms and a finite target younger than 200 ms (command timeout). Otherwise `source = none` and the plate goes back to level.
 - Clamps to `max_tilt_deg` and moves at most `max_tilt_speed_deg_s`, both from Settings (defaults 12° and 60°/s), so it takes 0.2 s to reach 12°.
 - `e_stop` levels at once and holds until `clear_e_stop`.
-- In glove mode it follows the made-up hand after `glove_deadzone_deg` and `glove_gain`.
+- With `--glove`, in glove mode it follows the made-up hand after `glove_deadzone_deg` and `glove_gain`.
 
 Not modelled: the IMU (measured tilt = applied tilt), IMU calibration (the board reports `fault = calibration` until the plate is level once), faults, the mode button, the E-stop button, Warning patterns, the glove without the laptop.
 
@@ -40,7 +40,7 @@ Not modelled: the IMU (measured tilt = applied tilt), IMU calibration (the board
 | `--port 7000` | TCP port to listen on |
 | `--rate-hz 50` | PlatformState / GloveDataFwd rate; e.g. `40` to see A-T4 FAIL on the rate |
 | `--gap-every-s 5 --gap-ms 80` | Go quiet for 80 ms every 5 s, to see A-T4 FAIL on the gap only (100 ms every 2 s fails the rate too) |
-| `--no-glove` | No glove packets, like the firmware today (GloveHandler is not wired yet, so glove/state never comes from the board) |
+| `--glove` | Also send glove packets (GloveDataFwd, GloveStatusFwd), e.g. to work on the glove/state half of A-T4 before the firmware sends them |
 | `-v` | Log every packet the bridge sends |
 
 ### Good to know when writing the tests

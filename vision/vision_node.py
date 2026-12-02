@@ -54,6 +54,7 @@ CAMERA_SELECT_VARIABLES = frozenset({"camera_index"})
 EXPOSURE_VARIABLES = frozenset({"exposure", "gain"})
 AUTO_RESCAN = "auto_rescan"  # internal commands of the frame loop, not cs/command values
 CANCEL_SCAN = "cancel_scan"
+STOP_ROUTES = "stop_routes"
 
 
 class VisionNode:
@@ -89,7 +90,8 @@ class VisionNode:
         # runs here, through the queue of commands.
         self._edit_monitor = EditMonitor(variables, calibrator.plate_size_mm, self._publish_edit_state,
                                          lambda: self._pending_commands.put(AUTO_RESCAN),
-                                         lambda: self._pending_commands.put(CANCEL_SCAN))
+                                         lambda: self._pending_commands.put(CANCEL_SCAN),
+                                         lambda: self._pending_commands.put(STOP_ROUTES))
         self._has_seen_markers = False
         self._is_calibrated_once = False  # calibrate() ran, at start-up or by the command
         self._next_start_up_calibration_s = 0.0
@@ -110,6 +112,7 @@ class VisionNode:
             "calibrate_camera": self._handle_calibrate_camera,
             AUTO_RESCAN: self._start_maze_scan,  # internal: the edit state flow asks for it
             CANCEL_SCAN: self._cancel_maze_scan,  # internal: a hand came back during the scan
+            STOP_ROUTES: self._stop_routes,  # internal: an edit started (hand_present / occluded)
         }
         self._last_frame_s: float | None = None
         self._last_open_attempt_s = 0.0
@@ -372,6 +375,13 @@ class VisionNode:
         if is_manual:
             self._edit_monitor.begin_manual_scan()
         self._maze_scan_path.start()
+
+    def _stop_routes(self) -> None:
+        """C.8: "Hand in the playfield -> ... routes stop until a new scan is valid." The maze stays for the events
+        (exit, wall hits); the next valid scan builds the planner again, with the same maze_id when no wall moved."""
+        self._path_planner.invalidate()
+        self._distance_steps = None
+        self._route_points_mm = ()
 
     def _cancel_maze_scan(self) -> None:
         if self._maze_scan_path is not None:

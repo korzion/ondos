@@ -1,7 +1,7 @@
 """Stands in for the laptop around the platform bridge in the A tests.
 
 The test starts the real bridge (BridgeProcess) on the board's serial port, or on tools/pretend_esp32.py with
-socket://localhost:7000. LaptopStandIn then plays the programs the bridge listens to: GameManager (game/state at a
+socket://127.0.0.1:7000. LaptopStandIn then plays the programs the bridge listens to: GameManager (game/state at a
 fixed rate, with any state, mode, maze_id and age) and the controller (target tilts, live or as replay). It records
 every platform/state with the time it arrived, and the bridge's platform/variables_spec.
 
@@ -77,9 +77,12 @@ class LaptopStandIn:
         self._heartbeat.start()
 
     def close(self) -> None:
+        """Also safe after a start() that failed halfway."""
         self._stop.set()
-        self._heartbeat.join(1.0)
-        self.game_manager.clear_retained(T.GAME_STATE)  # leave no retained playing behind
+        if self._heartbeat.is_alive():
+            self._heartbeat.join(1.0)
+        if self.game_manager.is_connected():
+            self.game_manager.clear_retained(T.GAME_STATE)  # leave no retained playing behind
         for bus in (self.game_manager, self.controller, self.replay):
             bus.close()
 

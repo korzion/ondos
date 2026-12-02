@@ -1,5 +1,5 @@
 {
-  "serial_port": "socket://localhost:7000",
+  "serial_port": "socket://127.0.0.1:7000",
   "bridge_start_timeout_s": 10,
   "game_state_rate_hz": 10,
   "target_rate_hz": 30,

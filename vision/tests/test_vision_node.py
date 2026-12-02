@@ -780,6 +780,35 @@ def test_has_path(start_cell, ball_cell, steps, expected):
     assert _has_path(maze, steps, ball_cell) is expected
 
 
+class EditDuringPlayGrabber(ReadMazeGrabber):
+    """Like ReadMazeGrabber; before the frames of stop_routes_before_frames the edit monitor reports a new edit, the
+    way its thread does when the hand comes in (C.8)."""
+
+    def __init__(self, frames, read_maze_before_frames, stop_routes_before_frames) -> None:
+        super().__init__(frames, read_maze_before_frames)
+        self._stop_routes_before_frames = stop_routes_before_frames
+
+    def _send_read_maze_if_due(self) -> None:
+        if self._next_frame_index in self._stop_routes_before_frames:
+            self.node._edit_monitor._stop_routes()
+        super()._send_read_maze_if_due()
+
+
+def test_the_routes_stop_when_an_edit_starts_until_a_new_scan_is_valid(tmp_path):
+    """C.8: "Hand in the playfield -> ... routes stop until a new scan is valid." Here the new scan finds the same
+    maze (no wall moved), so the routes come back with the same maze_id."""
+    scan_path = FakeScanPath(valid_outcome(example_maze()), None, valid_outcome(example_maze()))
+    bus = FakeBus()
+    grabber = EditDuringPlayGrabber(ball_frames(8), read_maze_before_frames=(0, 5), stop_routes_before_frames=(3,))
+    node = VisionNode(ball_variables(), grabber, bus, make_calibrator(), clip_dir=tmp_path, maze_scan_path=scan_path)
+    grabber.node = node
+    node.run()
+    routes = bus.messages(T.PLAN_ROUTE)
+    assert [route["ball_seq"] for route in routes] == [0, 1, 2, 6, 7]
+    assert {route["maze_id"] for route in routes} == {"example-2x2"}
+    assert len(bus.messages(T.VISION_BALL)) == 8  # the ball goes on: only the routes stop
+
+
 def test_a_failed_scan_is_published_as_not_clear_with_its_reason(tmp_path):
     scan_path = FakeScanPath(None, failed_outcome("exit_hidden"))
     bus = play_clip(ball_frames(4), tmp_path, maze_scan_path=scan_path, read_maze_before_frames=(0,))
