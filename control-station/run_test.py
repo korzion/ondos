@@ -61,6 +61,7 @@ LOCAL_HOSTS = ("127.0.0.1", "localhost")  # a broker is started only on this com
 BROKER_STARTUP_TIMEOUT_S = 5
 APP_STARTUP_TIMEOUT_S = 90  # electron-vite builds the app before its window opens, slow on a cold machine
 APP_LOG_PROBE_S = 3  # how long a running app has to show that it writes the test's log
+ELECTRON_ARGS_ENV = "ELECTRON_CLI_ARGS"  # electron-vite's own variable for extra Electron switches
 RETAINED_WAIT_S = 0.5  # time for the broker to deliver the retained sys/online flags
 PROGRAMS_NOT_ALLOWED = ("game_manager", "bridge", "vision", "auto_controller")  # GameManager, fixture publisher
 
@@ -241,6 +242,23 @@ def is_app_running() -> bool:
     return str(MODULE_DIR / "node_modules" / "electron").lower() in command_lines.lower()
 
 
+def electron_args_from_env() -> list[str]:
+    """Extra Electron switches from ELECTRON_CLI_ARGS (a JSON list), e.g. to start the app in a virtual machine
+    without a real graphics card (fixtures/E-T16/README.md). electron-vite reads this variable itself, but it
+    replaces it with the arguments after "--", which is an empty list when there is no "--", so they are given
+    after "--" here. Nothing is added when the variable is not set."""
+    text = os.environ.get(ELECTRON_ARGS_ENV)
+    if not text:
+        return []
+    try:
+        args = json.loads(text)
+    except json.JSONDecodeError as error:
+        raise AssertionError(f"{ELECTRON_ARGS_ENV} is not JSON: {error}") from error
+    if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
+        raise AssertionError(f'{ELECTRON_ARGS_ENV} must be a JSON list of strings, e.g. ["--ignore-gpu-blocklist"]')
+    return ["--", *args]
+
+
 def start_app_if_needed(t, log_env: str, log_path: Path) -> subprocess.Popen | None:
     """Start the app with its test log on unless it already runs. Returns it if this test started it.
     An app that already runs is used as it is; app_writes_log() later checks that it writes log_path."""
@@ -248,7 +266,8 @@ def start_app_if_needed(t, log_env: str, log_path: Path) -> subprocess.Popen | N
         return None
     log_path.parent.mkdir(parents=True, exist_ok=True)
     started_s = time.time()
-    command = ["node", str(MODULE_DIR / "node_modules" / "electron-vite" / "bin" / "electron-vite.js"), "dev"]
+    command = ["node", str(MODULE_DIR / "node_modules" / "electron-vite" / "bin" / "electron-vite.js"), "dev",
+               *electron_args_from_env()]
     # The app gets its own handle to the output file, so the test's handle is closed right after the start.
     with (MODULE_DIR / "out" / "test-app-output.txt").open("w", encoding="utf-8") as output:
         process = start_own_process_group(command, MODULE_DIR, output, env={**os.environ, log_env: str(log_path)})

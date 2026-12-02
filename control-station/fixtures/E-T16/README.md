@@ -82,7 +82,14 @@ names, and the one `ubuntu-latest` runs in CI).
 - Ubuntu 24.04 does not let Electron start its sandbox until it belongs to root. Run once after every `npm ci`:
   `sudo chown root:root node_modules/electron/dist/chrome-sandbox` and
   `sudo chmod 4755 node_modules/electron/dist/chrome-sandbox`.
-- Give it at least 4 CPUs and 8 GB of memory, and turn on 3D acceleration in the display settings.
+- Give it at least 4 CPUs and 8 GB of memory.
 - Run Mosquitto inside the virtual machine. A broker on the host adds network delay, and E-T3 allows only 100 ms.
+- Electron does not trust the virtual graphics card and turns WebGL off, so the window does not open or the Twin
+  tab cannot start. Before the run, in the same terminal:
+  `export ELECTRON_CLI_ARGS='["--ignore-gpu-blocklist","--enable-unsafe-swiftshader"]'`.
+  The tests pass these switches to every app they start.
+- If the host runs Hyper-V (VirtualBox shows a green turtle in the status bar, for example when Windows Memory
+  integrity is on), the virtual machine's timing is uneven. GameManager then misses `platform/state` for more
+  than 200 ms and pauses, and E-T10, E-T11 and E-T13 fail although the app is right.
 - A virtual machine has no real graphics card, so the 3D Twin draws slowly. E-T14 (60 FPS) and E-T1 (20 Hz) can
   fail there although the app is right. Write down that the run was in a virtual machine.
