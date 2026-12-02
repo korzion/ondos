@@ -20,6 +20,7 @@ if __name__ == "__main__":
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH, help="Bridge configuration file (default: %(default)s)")
     parser.add_argument("--broker-host", type=str, default=topics.BROKER_HOST, help="MQTT broker address (default: %(default)s)")
     parser.add_argument("--broker-port", type=int, default=topics.BROKER_TCP_PORT, help="MQTT broker TCP port (default: %(default)s)")
+    parser.add_argument("--inject", type=Path, default=None, help="Test-only: path to A-T2 glove_data.json to inject as InjectGloveData over serial")
     args = parser.parse_args()
 
     try:
@@ -43,7 +44,7 @@ if __name__ == "__main__":
         port.close()
         sys.exit(1)
 
-    bridge = PlatformBridge(port, bus)
+    bridge = PlatformBridge(port, bus, inject_path=args.inject)
     bridge.start()
 
     try:

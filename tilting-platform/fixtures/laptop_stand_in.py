@@ -27,9 +27,11 @@ MODEL_VERSION = "a-t3"  # ai/target_tilt needs one; the bridge does not read it
 class BridgeProcess:
     """The real bridge (python -m bridge) as a child process; its log goes to a file in the temp folder."""
 
-    def __init__(self, serial_port: str, host: str, port: int, test_id: str) -> None:
+    def __init__(self, serial_port: str, host: str, port: int, test_id: str, inject_path: Path | None = None) -> None:
         self.args = [sys.executable, "-m", "bridge", "--port", serial_port,
                      "--broker-host", host, "--broker-port", str(port)]
+        if inject_path is not None:
+            self.args += ["--inject", str(inject_path)]
         self.log_path = Path(tempfile.gettempdir()) / f"ondos-{test_id}-bridge.log"
         self.process = None
         self._log = None
