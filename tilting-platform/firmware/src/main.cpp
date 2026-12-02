@@ -70,9 +70,6 @@ bool hasGloveData = false;
 uint32_t lastGloveDataMs = 0;
 bool hasEspNowGloveSeq = false;
 uint16_t lastEspNowGloveSeq = 0;
-bool hasPrevEspNowCalibrated = false;
-bool prevEspNowCalibrated = false;
-bool hasPendingCalibratedHaptic = false;
 bool hasSentGloveStatus = false;
 ondos::espnow::GloveStatus lastGloveStatus{};
 bool isVibrationEnabled = true;
@@ -242,12 +239,6 @@ void updateGloveInbound(uint32_t nowMs) {
     if (!hasEspNowGloveSeq || data.seq != lastEspNowGloveSeq) {
       hasEspNowGloveSeq = true;
       lastEspNowGloveSeq = data.seq;
-      const bool isCalibratedNow = (data.is_calibrated != 0);
-      if (hasPrevEspNowCalibrated && !prevEspNowCalibrated && isCalibratedNow) {
-        hasPendingCalibratedHaptic = true;
-      }
-      hasPrevEspNowCalibrated = true;
-      prevEspNowCalibrated = isCalibratedNow;
 
       ondos::serial::GloveDataFwd fwd{};
       fwd.seq = data.seq;
@@ -268,16 +259,15 @@ void updateGloveInbound(uint32_t nowMs) {
   safety.setGloveConnected(isGloveConnected(nowMs));
 }
 
-// Convert PlatformController's monotonic counter into a non-zero edge pulse so
-// GloveHandler sends the request once and clears calibrate_request back to 0.
-uint8_t nextCalibrateRequest() {
+// Mirror PlatformController's calibration count as a persistent non-zero
+// counter (IF-01) so lost GameInfo packets are recovered at the next 5 Hz tick.
+uint8_t currentCalibrateRequest() {
   const uint8_t current = platform.getCalibrateRequest();
-  if (current == lastPlatformCalibrateRequest) {
-    return 0;
-  }
-  lastPlatformCalibrateRequest = current;
-  if (++gloveCalibrateCounter == 0) {
-    gloveCalibrateCounter = 1;
+  if (current != lastPlatformCalibrateRequest) {
+    lastPlatformCalibrateRequest = current;
+    if (++gloveCalibrateCounter == 0) {
+      gloveCalibrateCounter = 1;
+    }
   }
   return gloveCalibrateCounter;
 }
@@ -297,16 +287,13 @@ void sendGloveHaptics(const ondos::SafetyManager::Output& decision) {
   hasLastMode = true;
   lastMode = decision.mode;
 
-  if (hasPendingCalibratedHaptic) {
-    hasPendingCalibratedHaptic = false;
-    glove.sendHaptic(ondos::HapticPattern::Calibrated,
-                     FULL_HAPTIC_INTENSITY_PCT, FULL_PATTERN_DURATION_MS);
-  }
+  // ASSUMPTION (IF-01 pattern table): pattern 4 (Calibrated) is played locally by
+  // the glove after every calibration; not sent here to avoid double-pulsing.
 }
 
 void updateGloveOutbound(const ondos::SafetyManager::Output& decision, uint32_t nowMs) {
   glove.setGameInfo(decision.mode, decision.state, isVibrationEnabled,
-                    vibrationIntensityPct, nextCalibrateRequest());
+                    vibrationIntensityPct, currentCalibrateRequest());
   glove.update(nowMs);
   sendGloveHaptics(decision);
 }
