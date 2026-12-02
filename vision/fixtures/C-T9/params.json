@@ -1,0 +1,15 @@
+{
+  "vision_config": null,
+  "variables": {},
+  "maze_file": "vision/fixtures/C-T8/c-t8-start.json",
+  "synthetic": {
+    "seed": 61, "fps_hz": 30, "jitter_ms": 2.0, "noise_sigma": 3.0, "blur_sigma_px": 0.5,
+    "still_s": 3.0, "play_s": 30.0,
+    "tilt_period_s": 4.0, "max_perspective_per_mm": 0.0003, "max_rotation_deg": 2.0,
+    "ball_radius_mm": 80.0, "ball_period_s": 5.0,
+    "shadow_gain": 0.6, "shadow_y_mm": 0.0, "shadow_reach_mm": 200.0, "shadow_period_s": 6.0
+  },
+  "clips": null,
+  "min_duration_s": 300,
+  "max_edit_state_gap_s": 2.0
+}
