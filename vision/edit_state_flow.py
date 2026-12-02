@@ -5,6 +5,7 @@ and does what the returned EditStateStep says (start or cancel the scan, publish
 
 Rules (section 5.5, IF-04):
 - hand_present / occluded come from the detector at once, with its reason; a running automatic scan is cancelled.
+- When an edit starts (hand_present / occluded after another state) the routes stop until a new scan is valid (C.8).
 - 'clear' is only set after a valid scan (the automatic rescan or read_maze), never because the hand left.
 - When the detector says a rescan is due, the flow asks for a scan and publishes 'rescanning'.
 - A valid scan without a path to the exit is 'clear' with reason 'no_path'.
@@ -46,11 +47,13 @@ _CLEAR = "clear"
 class EditStateStep:
     """What VisionNode does after an update: start or cancel the scan, publish vision/edit_state.
 
-    When start_scan is True, VisionNode also calls EditDetector.mark_scanned() at once (not at the end of the scan)."""
+    When start_scan is True, VisionNode also calls EditDetector.mark_scanned() at once (not at the end of the scan).
+    stop_routes: an edit has started; plan/route stops until the next valid scan (C.8)."""
 
     start_scan: bool
     cancel_scan: bool
     is_publish_due: bool
+    stop_routes: bool = False
 
 
 class EditStateFlow:
@@ -98,17 +101,18 @@ class EditStateFlow:
 
     def update(self, observation: EditObservation) -> EditStateStep:
         """Use one check of the detector."""
-        start_scan = cancel_scan = False
+        start_scan = cancel_scan = stop_routes = False
         if observation.state in (STATE_HAND_PRESENT, STATE_OCCLUDED):
             if not (self._phase == _SCANNING and self._is_manual_scan):
                 cancel_scan = self._phase == _SCANNING
+                stop_routes = self._phase != _WAITING  # once per edit; while waiting the routes are stopped already
                 self._phase = _WAITING
                 self._held = (observation.state, observation.reason)
         elif observation.is_rescan_due and self._phase in (_WAITING, _CLEAR):
             self._phase = _SCANNING
             self._is_manual_scan = False
             start_scan = True
-        return EditStateStep(start_scan, cancel_scan, self._is_publish_due())
+        return EditStateStep(start_scan, cancel_scan, self._is_publish_due(), stop_routes)
 
     def begin_manual_scan(self) -> EditStateStep:
         """read_maze: the scan starts now, whatever the detector says."""

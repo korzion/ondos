@@ -250,3 +250,46 @@ def test_after_a_failed_scan_the_detector_does_not_ask_again_until_the_next_edit
     system.wait_for_the_clear_time()
     system.check(maze_frame(), times=5)
     assert (system.scans_started, system.flow.reason) == (1, "scan_invalid")
+
+
+# ------------------------------------------------------------ routes stop (C.8, #221)
+def test_a_hand_after_a_valid_scan_stops_the_routes_once(flow):
+    rescan_after_a_hand(flow)
+    flow.scan_finished(VALID, has_path=True)
+    assert flow.update(HAND).stop_routes is True
+    assert flow.update(HAND).stop_routes is False  # the edit is open: the routes are stopped already
+    assert flow.update(OCCLUDED).stop_routes is False
+    assert flow.update(CLEAR_SETTLING).stop_routes is False
+
+
+def test_an_occlusion_after_a_valid_scan_stops_the_routes(flow):
+    rescan_after_a_hand(flow)
+    flow.scan_finished(VALID, has_path=True)
+    assert flow.update(OCCLUDED).stop_routes is True
+
+
+def test_a_hand_during_an_automatic_scan_stops_the_routes(flow):
+    rescan_after_a_hand(flow)
+    step = flow.update(HAND)
+    assert step.cancel_scan and step.stop_routes
+
+
+def test_a_hand_during_read_maze_does_not_stop_the_routes(flow):
+    flow.begin_manual_scan()
+    assert flow.update(HAND).stop_routes is False
+
+
+def test_a_hand_after_a_failed_scan_opens_an_edit_that_stops_the_routes(flow):
+    rescan_after_a_hand(flow)
+    flow.scan_finished(failed("scan_differs"), has_path=True)
+    assert flow.update(HAND).stop_routes is True
+
+
+def test_no_other_step_stops_the_routes(flow):
+    assert flow.update(HAND).stop_routes is False  # at start-up an edit is open already: there is no route yet
+    assert flow.update(CLEAR_SETTLING).stop_routes is False
+    assert flow.update(CLEAR_DUE).stop_routes is False
+    assert flow.scan_finished(VALID, has_path=True).stop_routes is False
+    assert flow.update(CLEAR_SETTLING).stop_routes is False
+    assert flow.begin_manual_scan().stop_routes is False
+    assert flow.tick().stop_routes is False

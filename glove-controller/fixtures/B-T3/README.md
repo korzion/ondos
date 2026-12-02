@@ -14,13 +14,16 @@ Run: `python run_test.py B-T3` (from `glove-controller/`), or with a new capture
 | --- | --- |
 | `capture.log` | What `tools/bench_session.py B-T3` wrote: the lines of the glove and of the receiver with the time of the PC (`<t_s>`, TAB, `glove`/`receiver`/`pc`, TAB, text). |
 
-**Needs the #198 firmware on the glove:** the "disconnected" pattern and the `motor_on` line come with the main loop of #198. Do not run the bench before #198 is merged.
+**Needs the firmware of `main` (#198 or later) on the glove:** the "disconnected" pattern and the `motor_on` line come with the main loop of #198.
 
 The glove prints `motor_on,0,<t_us>` when it plays its own "disconnected" pattern (pattern id 0). The receiver prints
 `rx,...` for every GloveData and `ok,gameinfo_off,...` when it has stopped GameInfo.
 
-The file here is a **synthetic example** (pattern 0.93 s after `gameinfo off`), so the test runs without the boards.
-Replace it with the real capture before the demo.
+## The real capture (2026-12-01)
+
+Glove: ESP32-C3 with the firmware of `main` after #198; receiver: the demo board (classic ESP32). Taken by Arif with
+`tools/bench_session.py B-T3`. `run_test.py B-T3`: PASS 7/7, the disconnected pattern 0.875 s after `gameinfo off`, the
+longest gap between `rx` lines 62 ms.
 
 ## Taking the real capture
 

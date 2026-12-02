@@ -51,6 +51,11 @@ class GameWorld:
         self._thread.start()
 
     def close(self) -> None:
+        """Stop every stream and take both stand-ins offline (sys/online/vision and sys/online/bridge = false).
+        A second call does nothing, so a test may take the world offline mid-game (E-T15) and
+        running_game_manager() still closes it at the end."""
+        if self._stop.is_set():
+            return
         self._stop.set()
         self._thread.join()
         self._vision.close()

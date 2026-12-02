@@ -14,22 +14,30 @@ Run: `python run_test.py B-T1` (from `glove-controller/`), or with a new capture
 | --- | --- |
 | `glove.log` | Serial output of the glove test build (`pio run -e esp32-c3-bt1 -t upload`): `tx,<seq>,<t_us>`, `txfail,<seq>,<t_us>`, `echo,<seq>,<t_us>`, `err,<word>`. |
 | `receiver.log` | Serial output of the receiver board: `rx,<seq>,<t_us>,<tilt_x_deg>,<tilt_y_deg>,<is_calibrated>`, `err,<word>`. |
+| `capture.log` | What `tools/bench_session.py B-T1` wrote: the lines of both boards with the time of the PC; `glove.log` and `receiver.log` are split from it. |
 
-The files here are a **synthetic example** (60 s, 50 Hz, 0.7 % loss, delays of 3–12 ms with a few slow ones, the receiver clock wraps on the way), so the test can run without the boards. Replace them with the real capture before the demo.
+## The real capture (2026-12-01)
+
+Glove: ESP32-C3 with `esp32-c3-bt1` from #218; receiver: the demo board (classic ESP32); 1 m apart; Windows 11. Taken by
+Arif with `python tools/bench_session.py B-T1 --glove COM4 --receiver COM5`. `run_test.py B-T1`: PASS 7/7, 65.5 s,
+49.91 Hz, loss 0.21 % (7 of 3278), no repeated `rx` line, 95th percentile of RTT/2 11.6 ms.
+
+The first capture (two separate `capture_serial.py` runs) failed with 45.5 Hz and repeated `rx` lines: see "Taking the
+real capture" below for why one script is used now.
 
 ## Taking the real capture
 
-1. Put the glove and the receiver 1 m apart. Flash the glove with `esp32-c3-bt1`, the receiver with its normal firmware (`glove-controller/receiver`). `pip install pyserial` once.
-2. Reset the glove (RST button) **first**. The seq of the glove starts at 0 after a reset, so a log that holds packets from before the reset mixes two runs: the old arrivals count as received and the loss looks smaller.
-3. Start the receiver log, then, within 5 s, the glove log (the capture port is opened with DTR and RTS off, so it does not reset the glove). The glove log ends first, the receiver log after it:
+1. Put the glove and the receiver 1 m apart. Flash the glove with `esp32-c3-bt1`, the receiver with its normal firmware (`glove-controller/receiver`). `pip install pyserial` once. Keep both ports free (no monitor open).
+2. From `glove-controller/`:
 
 ```
-python tools/capture_serial.py RECEIVER_PORT fixtures/B-T1/receiver.log --seconds 75
-python tools/capture_serial.py GLOVE_PORT fixtures/B-T1/glove.log --seconds 65
+python tools/bench_session.py B-T1 --glove GLOVE_PORT --receiver RECEIVER_PORT
+python run_test.py B-T1
 ```
 
-   Do not press RST while the logs run. If a seq arrives twice in `receiver.log` the test fails (`no seq arrives twice`): take the capture again.
-4. `python run_test.py B-T1`.
+The script reads both ports for 65 s and then writes `glove.log` and `receiver.log` (the lines of each board, as printed) next to `capture.log` (both together, with the time of the PC). Both ports are opened with DTR and RTS off, so the glove is not reset.
+
+Both ports must be read **the whole time**, from one script. The B-T1 build of the glove prints a line for every packet; when nobody reads its port it waits on `Serial` and sends a packet only every 4–6 s (bench 2026-12-01, with two separate `capture_serial.py` runs: 45.5 Hz over the receiver log, 50.00 Hz over the seqs of the glove log). Do not press RST while the script runs: a seq that arrives twice fails the test (`no seq arrives twice`).
 
 ## What the instructor can edit
 

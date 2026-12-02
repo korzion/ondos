@@ -2861,9 +2861,149 @@ def e_t14(t):
     check_twin_frames(t, frames, start_s, end_s, params)
 
 
+# Topics the platform bridge turns into serial packets (IF-02): game/state -> HostState, game/warning -> Warning,
+# ai|control/target_tilt -> TargetTilt. E-T15 checks what reaches them; the bridge itself is A's (A-R3, A-T3).
+E_T15_BRIDGE_INPUTS = (T.GAME_STATE, T.GAME_WARNING, T.AI_TARGET_TILT, T.CONTROL_TARGET_TILT)
+# game/state fields a replayed message could change if GameManager took it (elapsed_s and progress_pct move on alone).
+E_T15_GAME_FIELDS = ("state", "mode", "game_id", "maze_id", "result", "cell", "distance_to_exit_cells")
+# The programs the test runs in each phase, as sys/online/<program> shows them to the replay tool.
+E_T15_LIVE_PROGRAMS = {"vision", "bridge", GAME_MANAGER_PROGRAM, RECORDER_PROGRAM, "cs_app"}
+E_T15_OFFLINE_IN_PHASE_2 = {"vision", "bridge"}  # GameWorld stands in for both and goes offline together
+
+
+class ReplayPhase(NamedTuple):
+    name: str
+    online: set[str]
+
+
+def expected_replay_counts(lines: list[dict], online: set[str]) -> tuple[dict[str, int], int]:
+    """Reference (design document, playback tool): which recorded lines the replay tool publishes. It never plays
+    game/state, cs/* or sys/online/*, and skips a topic while its real writer is online. Returns the published count
+    per topic and the number skipped."""
+    sent: dict[str, int] = {}
+    skipped = 0
+    for line in lines[1:]:  # line 1 is the IF-09 header
+        topic = line["topic"]
+        if not Replayer.is_replayable(topic):
+            continue
+        if T.topic_info(topic)["writer"] in online:
+            skipped += 1
+        else:
+            sent[topic] = sent.get(topic, 0) + 1
+    return sent, skipped
+
+
+def watch_bridge_inputs(app: Bus) -> list[tuple[str, dict]]:
+    """Every message on the bridge's input topics, replayed ones included, as (topic, msg)."""
+    seen: list[tuple[str, dict]] = []
+    for topic in E_T15_BRIDGE_INPUTS:
+        app.subscribe(topic, lambda topic, msg, t_recv_s: seen.append((topic, msg)), accept_replay=True)
+    return seen
+
+
+def game_fields(msg: dict) -> dict:
+    return {field: msg.get(field) for field in E_T15_GAME_FIELDS}
+
+
+def check_bridge_inputs(t, label: str, seen: list[tuple[str, dict]], expected_sent: dict[str, int]) -> None:
+    """E-R11, bridge side: everything replayed that reaches the bridge's topics says writer = replay, so the bridge
+    drops it (A-R3); nothing else on these topics comes from anyone but the topic's real writer."""
+    replayed: dict[str, int] = {}
+    others = []
+    for topic, msg in seen:
+        if msg.get("writer") == REPLAY_WRITER:
+            replayed[topic] = replayed.get(topic, 0) + 1
+        elif msg.get("writer") != T.topic_info(topic)["writer"]:
+            others.append(f"{topic} from {msg.get('writer')}")
+    expected = {topic: count for topic, count in expected_sent.items() if topic in E_T15_BRIDGE_INPUTS}
+    t.check(f"{label}: replayed messages on the bridge's topics all say writer = replay", replayed == expected,
+            f"writer = replay per topic {replayed}, expected {expected}")
+    t.check(f"{label}: no other writer on the bridge's topics", not others, "; ".join(others[:5]))
+
+
+def check_game_unchanged(t, label: str, before: dict, states: list[dict]) -> None:
+    """E-R11, GameManager side: no game/state during the replay differs from the one before it."""
+    changed = [game_fields(msg) for msg in states if game_fields(msg) != game_fields(before)]
+    if changed:
+        detail = f"before {game_fields(before)}, then {changed[0]}"
+    else:
+        detail = f"{len(states)} game/state compared" if states else "no game/state received"
+    t.check(f"{label}: GameManager's game/state did not change", bool(states) and not changed, detail)
+
+
+def run_replay_phase(t, run: GameRun, seen: list[tuple[str, dict]], phase: ReplayPhase) -> None:
+    """Replay the recording with the shared replay tool while the live game goes on, then compare."""
+    lines = t.load_jsonl("replay.jsonl")
+    expected_sent, expected_skipped = expected_replay_counts(lines, phase.online)
+    states_from, seen_from = len(run.states), len(seen)
+    before = run.states[-1]
+    replayer = Replayer(t.path("replay.jsonl"), run.params["replay_speed"], t.host, t.port)
+    replayer.run()
+    time.sleep(run.params["settle_s"])  # the last replayed messages and the game/state after them arrive
+    t.check(f"{phase.name}: replay tool published the lines whose writer is offline",
+            replayer.sent == sum(expected_sent.values()) and replayer.skipped == expected_skipped,
+            f"sent {replayer.sent}, skipped {replayer.skipped}; "
+            f"expected {sum(expected_sent.values())} and {expected_skipped}")
+    check_bridge_inputs(t, phase.name, seen[seen_from:], expected_sent)
+    check_game_unchanged(t, phase.name, before, run.states[states_from:])
+
+
+def start_playing(t, run: GameRun) -> bool:
+    """ready (after startup) -> set_mode -> start: a live game the replayed target tilts would match."""
+    timeout_s = run.params["state_timeout_s"]
+    send_command(run, "set_mode", run.params["mode"])
+    is_playing = wait_for_state(run.states, "ready", timeout_s, run.params["mode"])
+    if is_playing:
+        send_command(run, "start")
+        is_playing = wait_for_state(run.states, "playing", timeout_s)
+    return t.check(f"GameManager plays in {run.params['mode']} mode", is_playing,
+                   f"game/state is {game_fields(run.states[-1]) if run.states else None}")
+
+
+def check_live_recording(t, recordings: Path, states: list[dict], replay_lines: list[dict]) -> None:
+    """E-R11, live recording: one file per live game only, and no replayed row or replayed maze in it."""
+    live_games = {msg["game_id"] for msg in states if msg["game_id"]}
+    files = {path.stem for path in recordings.glob("*.jsonl")}
+    t.check("recording files belong to the live games only", bool(files) and files <= live_games,
+            f"files {sorted(files)}, live games {sorted(live_games)}")
+    replay_mazes = {line["msg"]["maze_id"] for line in replay_lines[1:] if line["topic"] == T.VISION_MAZE}
+    live_mazes = {msg["maze_id"] for msg in states}
+    foreign = []
+    for path in recordings.glob("*.jsonl"):
+        for row in recording_rows(path)[1:]:
+            msg = row.get("msg") if isinstance(row.get("msg"), dict) else {}
+            if msg.get("writer") == REPLAY_WRITER or msg.get("maze_id") in replay_mazes - live_mazes:
+                foreign.append(f"{path.name}: {row.get('topic')} from {msg.get('writer')}")
+    t.check("no replayed row in the live recording", not foreign, "; ".join(foreign[:5]))
+
+
 @suite.test("E-T15", "Safe replay", requirement="E-R11")
 def e_t15(t):
-    t.not_implemented()
+    params = t.load_json("params.json")
+    replay_lines = t.load_jsonl("replay.jsonl")
+    with tempfile.TemporaryDirectory(prefix="ondos-e-t15-") as folder_name:
+        folder = Path(folder_name)
+        clear_game_topics(t)  # before Recorder starts, so it opens no file for a game of an earlier run
+        recorder = start_recorder(t, folder)
+        try:
+            with running_game_manager(t, params) as run:
+                if run is None:
+                    return
+                seen = watch_bridge_inputs(run.app)
+                if not start_playing(t, run):
+                    return
+                time.sleep(params["settle_s"])
+                run_replay_phase(t, run, seen, ReplayPhase("phase 1 (live game)", E_T15_LIVE_PROGRAMS))
+                run.world.close()  # Vision and the platform stop: the replay tool now plays their topics too
+                if not t.check("GameManager pauses when Vision and the platform stop",
+                               wait_for_state(run.states, "paused", params["state_timeout_s"])):
+                    return
+                time.sleep(params["settle_s"])  # cell and distance become unknown once the last ball sample is old
+                run_replay_phase(t, run, seen, ReplayPhase("phase 2 (Vision and platform offline)",
+                                                           E_T15_LIVE_PROGRAMS - E_T15_OFFLINE_IN_PHASE_2))
+                check_live_recording(t, folder / "recordings", run.states, replay_lines)
+        finally:
+            report_log_on_failure(t, RECORDER_PROGRAM, stop_node_program(recorder))
 
 
 @suite.test("E-T16", "Windows and Linux", requirement="E-R12")
