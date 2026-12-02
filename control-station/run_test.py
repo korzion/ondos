@@ -11,6 +11,7 @@ import dataclasses
 import json
 import math
 import os
+import platform as host_platform  # "platform" names the pretend platform in E-T4
 import shutil
 import signal
 import socket
@@ -3006,9 +3007,114 @@ def e_t15(t):
             report_log_on_failure(t, RECORDER_PROGRAM, stop_node_program(recorder))
 
 
+E_T16_BUILD_SCRIPTS = ("typecheck", "build")  # npm scripts of package.json, in this order
+E_T16_BUILD_OUTPUTS = ("out/main/main.js", "out/preload/preload.js", "out/renderer/index.html")
+E_T16_OUTPUT_TAIL_LINES = 15  # how much of a failed build's output the FAIL line shows
+
+
+def run_build_script(t, npm: str, script: str, timeout_s: float) -> bool:
+    try:
+        result = subprocess.run([npm, "run", script], cwd=MODULE_DIR, capture_output=True, text=True,
+                                encoding="utf-8", errors="replace", timeout=timeout_s, check=False)
+    except subprocess.TimeoutExpired:
+        return t.check(f"npm run {script}", False, f"not done after {timeout_s} s")
+    tail = "\n".join((result.stdout + result.stderr).strip().splitlines()[-E_T16_OUTPUT_TAIL_LINES:])
+    return t.check(f"npm run {script}", result.returncode == 0,
+                   "" if result.returncode == 0 else f"exit code {result.returncode}:\n{tail}")
+
+
+def check_build(t, timeout_s: float) -> bool:
+    """E-T16 step 1: the app builds on this system, and the build wrote the files the app starts from."""
+    npm = shutil.which("npm")  # npm.cmd on Windows, which subprocess does not find by the bare name
+    if not t.check("npm is installed", npm is not None, "" if npm else "install Node.js 22 (it brings npm)"):
+        return False
+    started_s = time.time()
+    for script in E_T16_BUILD_SCRIPTS:
+        if not run_build_script(t, npm, script, timeout_s):
+            return False
+    stale = [name for name in E_T16_BUILD_OUTPUTS
+             if not (MODULE_DIR / name).exists() or (MODULE_DIR / name).stat().st_mtime < started_s]
+    return t.check("the build wrote the app's files", not stale, f"missing or old: {', '.join(stale)}" if stale else "")
+
+
+def wait_for_layout(log_path: Path, after_s: float) -> dict | None:
+    """The layout line the app logged after after_s. The app logs it while it builds its window, before its bus
+    connects, so it is there once app_session() returns."""
+    deadline_s = time.time() + APP_LOG_PROBE_S
+    while time.time() < deadline_s:
+        if log_path.exists():
+            lines = [line for line in read_test_log(log_path, UI_LOG_ENV)
+                     if line.get("kind") == "layout" and line["t_s"] >= after_s]
+            if lines:
+                return lines[-1]
+        time.sleep(LOG_POLL_INTERVAL_S)
+    return None
+
+
+def check_controls(t, name: str, expected: list[str], shown: list[str]) -> None:
+    t.check(name, shown == expected, "" if shown == expected else f"expected {expected}, the app shows {shown}")
+
+
+def check_layout(t, log_path: Path, expected: dict) -> None:
+    """E-T16 step 2: the app shows the tabs and controls of layout.json, in the same order."""
+    # A running app logged its layout when it started, maybe without this log: the test starts its own.
+    is_running = is_app_running()
+    if not t.check("the app is not running yet", not is_running,
+                   "close the app: the test starts it, so it logs its tabs and controls when it opens"
+                   if is_running else ""):
+        return
+    started_s = time.time()
+    with app_session(t, UI_LOG_ENV, log_path) as ready:
+        if not ready:
+            return
+        layout = wait_for_layout(log_path, started_s)
+        if not t.check("the app logs its tabs and controls", layout is not None,
+                       "" if layout else f"no layout line in {log_path}"):
+            return
+        check_controls(t, "top bar controls", expected["top_bar"], layout["top_bar"])
+        expected_tabs = {tab["title"]: tab["controls"] for tab in expected["tabs"]}
+        shown_tabs = {tab["title"]: tab["controls"] for tab in layout["tabs"]}
+        check_controls(t, "tabs, in order", list(expected_tabs), list(shown_tabs))
+        for title, controls in expected_tabs.items():
+            check_controls(t, f"{title} tab controls", controls, shown_tabs.get(title, []))
+
+
+def run_module_tests(t, test_ids: list[str]) -> None:
+    """E-T16 step 3: the other tests of the module, each in its own process, as `python run_test.py <TEST-ID>` runs
+    it. Their output goes straight to this window, so the manual checks of some of them can still be answered."""
+    for test_id in test_ids:
+        if test_id == t.test_id or test_id not in suite.tests:
+            t.check(f"{test_id} passes", False, "not a test E-T16 can run: see params.json")
+            continue
+        print(f"\n----- {test_id} -----", flush=True)
+        result = subprocess.run([sys.executable, "-u", str(MODULE_DIR / "run_test.py"), test_id,
+                                 "--host", t.host, "--port", str(t.port)], cwd=MODULE_DIR, check=False)
+        print(f"----- end of {test_id} -----\n", flush=True)
+        t.check(f"{test_id} passes", result.returncode == 0,
+                "" if result.returncode == 0 else "not implemented" if result.returncode == 2 else "it failed: see above")
+
+
 @suite.test("E-T16", "Windows and Linux", requirement="E-R12")
 def e_t16(t):
-    t.not_implemented()
+    params = t.load_json("params.json")
+    expected_layout = t.load_json("layout.json")
+    tests = params["tests"]
+    is_test_list = isinstance(tests, list) and bool(tests) and all(isinstance(test_id, str) for test_id in tests)
+    if not t.check("params.json lists the tests to run", is_test_list,
+                   "" if is_test_list else "tests must be a list of test ids"):
+        return
+    # The same fixture files on both systems: when each system matches them, the two match each other (E-R12).
+    print(f"  system: {host_platform.system()} {host_platform.release()}, Python {host_platform.python_version()}")
+    if not check_build(t, params["build_timeout_s"]):
+        return
+    # One broker for the whole run: some of the tests need one and do not start it themselves (E-T10).
+    broker = start_broker_if_needed(t)
+    try:
+        check_layout(t, MODULE_DIR / params["ui_log_path"], expected_layout)
+        run_module_tests(t, tests)
+    finally:
+        if broker is not None:
+            kill_process_tree(broker)
 
 
 if __name__ == "__main__":

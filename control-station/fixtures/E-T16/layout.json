@@ -1,0 +1,19 @@
+{
+  "top_bar": ["E-STOP"],
+  "tabs": [
+    {
+      "title": "Start",
+      "controls": [
+        "<select>", "Set mode",
+        "Start", "Pause", "Resume", "Stop", "New game", "Clear E-stop",
+        "Read maze", "Calibrate camera", "Calibrate glove",
+        "<select>", "<select>", "Refresh",
+        "Play", "Pause", "Stop"
+      ]
+    },
+    { "title": "Variables", "controls": [] },
+    { "title": "Plots", "controls": [] },
+    { "title": "Twin", "controls": ["Reset view"] },
+    { "title": "Camera", "controls": [] }
+  ]
+}

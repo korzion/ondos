@@ -13,6 +13,7 @@ import { StartTab } from "./startTab";
 import { ReplayController } from "./replayController";
 import { MazeView } from "./mazeView";
 import { TopicHealthMonitor } from "./topicHealthMonitor";
+import { log_layout } from "./uiLog";
 
 const BROKER_WS_URL = `ws://${BROKER_HOST}:${BROKER_WS_PORT}`; // the app UI uses the WebSocket listener (IF-03)
 
@@ -27,7 +28,8 @@ const MS_PER_S = 1000;
 
 const bus = new Bus("cs_app", BROKER_WS_URL);
 const bus_client = new BusClient(bus);
-const top_bar = new TopBar(bus_client, document.getElementById("top-bar") as HTMLElement);
+const top_bar_root = document.getElementById("top-bar") as HTMLElement;
+const top_bar = new TopBar(bus_client, top_bar_root);
 // Created here because it needs to exist before show_bus_status() is called
 const start_tab = new StartTab(bus_client);
 // The replay controls sit on the Start tab, which sends the replay commands (E.5).
@@ -112,4 +114,6 @@ function switch_tab(tab: Tab): void {
 
 tabs.forEach(add_tab);
 switch_tab(tabs[0]);
+// Test E-T16: the tab titles are read from the tab bar's buttons, as the person sees them.
+log_layout(top_bar_root, tabs.map((tab) => ({ title: tab_buttons.get(tab)!.textContent ?? "", root: tab.root })));
 

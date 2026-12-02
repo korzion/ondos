@@ -1,7 +1,7 @@
-// UI log of the app (tests E-T2 to E-T5): what the renderer and the main process agree on.
+// UI log of the app (tests E-T2 to E-T5 and E-T16): what the renderer and the main process agree on.
 // One line each time the set of enabled buttons of a panel changes, one for every button press, one each time
 // a banner of the top bar turns on or off, and one each time a row of the Variables tab is built or removed or
-// its value changes.
+// its value changes. One line at start with the tabs and controls of the window.
 
 // Environment variable that turns the log on: the path of the file the main process writes.
 export const UI_LOG_ENV = "ONDOS_UI_LOG";
@@ -85,6 +85,18 @@ export interface VariableRemovedLogLine {
   name: string;
 }
 
+// The tabs and controls of the window, once at start, before any bus message (E-T16). Read from the window as it
+// is on screen: a button by its text, a choice list as "<select>", any other input as "<input TYPE>". Rows that
+// VariablesTab builds later from a spec are not in it yet; E-T5 checks those.
+// ASSUMPTION: not in the design document (rule 9, recorded in #103): E-R12 asks for the same tabs and controls on
+// Windows and Linux, and only the app knows what it shows.
+export interface LayoutLogLine {
+  t_s: number; // wall-clock time (epoch seconds)
+  kind: "layout";
+  top_bar: string[]; // the controls of the top bar, e.g. ["E-STOP"]
+  tabs: { title: string; controls: string[] }[]; // in the order of the tab bar
+}
+
 // One line of the log file.
 export type UiLogLine = ButtonsLogLine | ClickLogLine | BannerLogLine | VariableBuiltLogLine
-  | VariableValueLogLine | VariableRemovedLogLine;
+  | VariableValueLogLine | VariableRemovedLogLine | LayoutLogLine;
