@@ -145,7 +145,6 @@ bool GloveHandler::sendGameInfo(uint32_t now_ms) {
                                sizeof(game_info_));
   if (err == ESP_OK) {
     last_game_info_ms_ = now_ms;
-    game_info_.calibrate_request = 0;
     game_info_dirty_ = false;
     return true;
   }
@@ -180,9 +179,9 @@ bool GloveHandler::sendHaptic(HapticPattern pattern, uint8_t intensity_pct, uint
 
 bool GloveHandler::sendWarningHaptic(WarningKind kind, uint8_t intensity_pct) {
   if (kind == WarningKind::NotMoving) {
-    return sendHaptic(HapticPattern::NotMoving, intensity_pct, NOT_MOVING_HAPTIC_MS);
+    return sendHaptic(HapticPattern::NotMoving, intensity_pct, FULL_PATTERN_DURATION_MS);
   }
-  return sendHaptic(HapticPattern::AwayFromExit, intensity_pct, AWAY_FROM_EXIT_HAPTIC_MS);
+  return sendHaptic(HapticPattern::AwayFromExit, intensity_pct, FULL_PATTERN_DURATION_MS);
 }
 
 bool GloveHandler::isGloveConnected(uint32_t now_ms) const {

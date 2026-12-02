@@ -66,8 +66,7 @@ class GloveHandler {
   int8_t rssi_dbm_ = DEFAULT_RSSI_DBM;
 
   static constexpr uint32_t GAME_INFO_PERIOD_MS = 200;       // 5 Hz (IF-01)
-  static constexpr uint16_t NOT_MOVING_HAPTIC_MS = 200;
-  static constexpr uint16_t AWAY_FROM_EXIT_HAPTIC_MS = 250;
+  static constexpr uint16_t FULL_PATTERN_DURATION_MS = 0;    // 0 = play full pattern on glove
   static constexpr uint16_t MAX_HAPTIC_DURATION_MS = 2000;
   static constexpr uint8_t MAX_PERCENT = 100;
   static constexpr int8_t DEFAULT_RSSI_DBM = -50;

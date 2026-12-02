@@ -30,8 +30,12 @@ constexpr uint32_t HW_WATCHDOG_TIMEOUT_MS = 1000;
 constexpr uint32_t WATCHED_IDLE_CORES = 1 << 0;  // same as the Arduino default
 
 constexpr uint32_t PLATFORM_STATE_PERIOD_MS = 20;  // 50 Hz (A-R4)
-constexpr uint32_t IMU_READ_PERIOD_MS = 20;        // IMUHandler's filter default
+constexpr uint32_t GLOVE_STATUS_PERIOD_MS = 1000;   // 1 Hz (IF-02)
+constexpr uint32_t IMU_READ_PERIOD_MS = 20;         // IMUHandler's filter default
 constexpr int8_t INJECTED_GLOVE_RSSI_DBM = -50;
+constexpr uint8_t DEFAULT_VIBRATION_INTENSITY_PCT = 100;
+constexpr uint8_t FULL_HAPTIC_INTENSITY_PCT = 100;
+constexpr uint16_t FULL_PATTERN_DURATION_MS = 0;  // 0 = play full pattern on glove
 
 // ASSUMPTION: not in the spec. The servo power is on this long before the IMU
 // is calibrated. 10 samples take about 60 ms, less than LOOP_STALL_MS.
@@ -60,11 +64,20 @@ ondos::serial::PlatformState platformState{};
 ondos::serial::Warning warning{};
 bool hasWarning = false;
 uint32_t lastPlatformStateMs = 0;
+uint32_t lastGloveStatusFwdMs = 0;
 uint32_t lastImuReadMs = 0;
 bool hasGloveData = false;
 uint32_t lastGloveDataMs = 0;
 bool hasEspNowGloveSeq = false;
 uint16_t lastEspNowGloveSeq = 0;
+bool hasSentGloveStatus = false;
+ondos::espnow::GloveStatus lastGloveStatus{};
+bool isVibrationEnabled = true;
+uint8_t vibrationIntensityPct = DEFAULT_VIBRATION_INTENSITY_PCT;
+uint8_t lastPlatformCalibrateRequest = 0;
+uint8_t gloveCalibrateCounter = 0;
+bool hasLastMode = false;
+ondos::Mode lastMode = ondos::Mode::Glove;
 
 bool isEStopPressed = false;   // debounced
 bool isEStopReleased = false;  // debounced; false as soon as one reading is pressed
@@ -198,13 +211,35 @@ void forwardGloveSample(const ondos::serial::GloveDataFwd& fwd, uint32_t nowMs) 
   serialHandler.sendFrame(reinterpret_cast<const uint8_t*>(&fwd), sizeof(fwd));
 }
 
-void updateGlove(uint32_t nowMs) {
-  glove.update(nowMs);
+void forwardGloveStatus(uint32_t nowMs) {
+  if (!glove.hasGloveStatus() || !isGloveConnected(nowMs)) {
+    return;
+  }
+  const ondos::espnow::GloveStatus status = glove.getGloveStatus();
+  const bool isChanged = !hasSentGloveStatus ||
+                         status.battery_pct != lastGloveStatus.battery_pct ||
+                         status.firmware_version != lastGloveStatus.firmware_version;
+  const bool isDue = (nowMs - lastGloveStatusFwdMs) >= GLOVE_STATUS_PERIOD_MS;
+  if (!isChanged && !isDue) {
+    return;
+  }
+
+  hasSentGloveStatus = true;
+  lastGloveStatus = status;
+  lastGloveStatusFwdMs = nowMs;
+  ondos::serial::GloveStatusFwd fwd{};
+  fwd.battery_pct = status.battery_pct;
+  fwd.firmware_version = status.firmware_version;
+  serialHandler.sendFrame(reinterpret_cast<const uint8_t*>(&fwd), sizeof(fwd));
+}
+
+void updateGloveInbound(uint32_t nowMs) {
   if (glove.hasGloveData()) {
     const ondos::espnow::GloveData data = glove.getGloveData();
     if (!hasEspNowGloveSeq || data.seq != lastEspNowGloveSeq) {
       hasEspNowGloveSeq = true;
       lastEspNowGloveSeq = data.seq;
+
       ondos::serial::GloveDataFwd fwd{};
       fwd.seq = data.seq;
       fwd.hand_tilt_x_deg = data.hand_tilt_x_deg;
@@ -220,7 +255,47 @@ void updateGlove(uint32_t nowMs) {
       forwardGloveSample(fwd, nowMs);
     }
   }
+  forwardGloveStatus(nowMs);
   safety.setGloveConnected(isGloveConnected(nowMs));
+}
+
+// Mirror PlatformController's calibration count as a persistent non-zero
+// counter (IF-01) so lost GameInfo packets are recovered at the next 5 Hz tick.
+uint8_t currentCalibrateRequest() {
+  const uint8_t current = platform.getCalibrateRequest();
+  if (current != lastPlatformCalibrateRequest) {
+    lastPlatformCalibrateRequest = current;
+    if (++gloveCalibrateCounter == 0) {
+      gloveCalibrateCounter = 1;
+    }
+  }
+  return gloveCalibrateCounter;
+}
+
+void sendGloveHaptics(const ondos::SafetyManager::Output& decision) {
+  if (hasWarning) {
+    hasWarning = false;
+    if (decision.mode == ondos::Mode::Glove && decision.state == ondos::State::Playing) {
+      glove.sendWarningHaptic(static_cast<ondos::WarningKind>(warning.kind),
+                              warning.intensity_pct);
+    }
+  }
+  if (hasLastMode && decision.mode != lastMode) {
+    glove.sendHaptic(ondos::HapticPattern::ModeChanged,
+                     FULL_HAPTIC_INTENSITY_PCT, FULL_PATTERN_DURATION_MS);
+  }
+  hasLastMode = true;
+  lastMode = decision.mode;
+
+  // ASSUMPTION (IF-01 pattern table): pattern 4 (Calibrated) is played locally by
+  // the glove after every calibration; not sent here to avoid double-pulsing.
+}
+
+void updateGloveOutbound(const ondos::SafetyManager::Output& decision, uint32_t nowMs) {
+  glove.setGameInfo(decision.mode, decision.state, isVibrationEnabled,
+                    vibrationIntensityPct, currentCalibrateRequest());
+  glove.update(nowMs);
+  sendGloveHaptics(decision);
 }
 
 #ifdef ONDOS_ENABLE_SERIAL_TEST_MESSAGES
@@ -272,6 +347,8 @@ void handleIncomingPacket(const uint8_t* payload, uint32_t nowMs) {
       ondos::serial::Settings settings;
       memcpy(&settings, payload, sizeof(settings));
       platform.onSettings(settings);
+      isVibrationEnabled = (settings.is_vibration_enabled != 0);
+      vibrationIntensityPct = settings.vibration_intensity_pct;
       break;
     }
     case ondos::serial::MSG_COMMAND:
@@ -355,6 +432,7 @@ void setup() {
 
   const uint32_t nowMs = millis();
   lastPlatformStateMs = nowMs;
+  lastGloveStatusFwdMs = nowMs;
   eStopReadingSinceMs = nowMs;
   levelHeldSinceMs = nowMs;
   isEStopPressed = lastEStopReading = readEStopPin();  // may be pressed at power-on
@@ -373,10 +451,11 @@ void loop() {
   updateModeButton(nowMs);
   updateImu(nowMs);
   calibrateImuWhenLevel(nowMs);
-  updateGlove(nowMs);
+  updateGloveInbound(nowMs);
 
   const ondos::SafetyManager::Output decision = safety.update(nowMs);
   platform.update(decision, nowMs);
+  updateGloveOutbound(decision, nowMs);
   updateMotors(decision);
 
   sendPlatformState(decision, nowMs);
