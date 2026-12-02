@@ -125,3 +125,5 @@ which prints PASS or FAIL for every check. The test computes the expected result
 | C-T7 Route | C-R7 | [fixtures/C-T7](fixtures/C-T7/) |
 | C-T8 Maze change | C-R8 | [fixtures/C-T8](fixtures/C-T8/) |
 | C-T9 False pauses | C-R9 | [fixtures/C-T9](fixtures/C-T9/) |
+
+In the demo no Control Station runs: `calibrate_camera` and `read_maze` are sent with `python -m shared.tools.replay fixture vision/fixtures/demo/<command>.jsonl` (see [fixtures/demo](fixtures/demo/)).
