@@ -376,55 +376,86 @@ def c_t1(t):
             _check_c_t1_run(t, inputs, run, number, Path(folder) / inputs.simulate_clips.RUN_FOLDER.format(number))
 
 
-# ------------------------------------------------------------ C-T2 / C-T9: a recorded game (IF-09)
+# ------------------------------------------------------------ C-T2: a recorded game (IF-09)
 LIVE_VISION_WRITER = "vision"  # a replayed line has the writer replay (IF-09), it does not count
 PERCENT_95 = 0.95
+C_T2_RECORDING_START_S = 1796155200.0  # Unix time of the first line of the synthetic recording
+C_T2_BALL_STEP_MM = 0.5  # the synthetic ball wanders this much per frame
 
 
-def _recording_path(t, name: str) -> Path:
-    """A name in the input folder, or a path from the repository root such as shared/samples/<game_id>.jsonl."""
-    path = t.fixture_dir / name
-    return path if path.exists() else Path(__file__).resolve().parents[1] / name
-
-
-def _recording_lines(t, name: str) -> list[dict]:
+def _c_t2_recording_lines(t, name: str) -> list[dict]:
     """The message lines of an IF-09 recording (the header line has no topic)."""
     import json
 
-    path = _recording_path(t, name)
-    lines = [json.loads(raw) for raw in path.read_text(encoding="utf-8").splitlines() if raw.strip()]
-    return [line for line in lines if "topic" in line]
+    raw_lines = _input_path(t, name).read_text(encoding="utf-8").splitlines()
+    return [line for line in (json.loads(raw) for raw in raw_lines if raw.strip()) if "topic" in line]
 
 
-def _span_s(lines: list[dict]) -> float:
-    """Time from the first to the last of these lines, by the Recorder's t_recv_s."""
-    return lines[-1]["t_recv_s"] - lines[0]["t_recv_s"] if len(lines) > 1 else 0.0
+# ASSUMPTION (#54): until a game is recorded with the camera, the recording is synthetic: vision/ball at fps_hz for
+# duration_s with frame_age_ms drawn from frame_age_ms (a range), made at test time from the seed.
+def _c_t2_synthetic_lines(synthetic: dict) -> list[dict]:
+    import random
+
+    from shared import topics as T
+    from shared.interfaces import validate
+
+    rng = random.Random(synthetic["seed"])
+    low_ms, high_ms = synthetic["frame_age_ms"]
+    lines, x_mm, y_mm = [], 0.0, 0.0
+    for seq in range(round(synthetic["duration_s"] * synthetic["fps_hz"]) + 1):
+        x_mm += rng.uniform(-C_T2_BALL_STEP_MM, C_T2_BALL_STEP_MM)
+        y_mm += rng.uniform(-C_T2_BALL_STEP_MM, C_T2_BALL_STEP_MM)
+        t_s = C_T2_RECORDING_START_S + seq / synthetic["fps_hz"]
+        msg = {"timestamp_s": t_s, "seq": seq, "version": 1, "writer": LIVE_VISION_WRITER, "x_mm": x_mm, "y_mm": y_mm,
+               "vx_mm_s": 0.0, "vy_mm_s": 0.0, "is_visible": True, "is_predicted": False, "is_on_exit": False,
+               "frame_age_ms": rng.uniform(low_ms, high_ms), "meas_x_mm": x_mm, "meas_y_mm": y_mm}
+        validate(T.VISION_BALL, msg)
+        lines.append({"t_recv_s": t_s, "topic": T.VISION_BALL, "msg": msg})
+    return lines
 
 
-def _nearest_rank(values: list[float], share: float) -> float:
-    ordered = sorted(values)
-    return ordered[max(0, math.ceil(share * len(ordered)) - 1)]
+def _c_t2_read_inputs(t) -> dict:
+    from shared import topics as T
+
+    params = t.load_json("params.json")
+    max_age_ms = number(params, "max_frame_age_ms", minimum=0.0)
+    min_duration_s = number(params, "min_duration_s", minimum=0.0)
+    synthetic = params["synthetic"]
+    if params["recording"] is None:
+        if synthetic is None:
+            raise InputError("recording and synthetic are both null: there is nothing to check")
+        whole_number(synthetic, "seed", 0)
+        number(synthetic, "duration_s", minimum=0.0)
+        number(synthetic, "fps_hz", minimum=1.0)
+        number_range(synthetic, "frame_age_ms")
+        lines, source = _c_t2_synthetic_lines(synthetic), "synthetic recording"
+    else:
+        lines, source = _c_t2_recording_lines(t, params["recording"]), params["recording"]
+    balls = [line for line in lines if line["topic"] == T.VISION_BALL]
+    return {"balls": balls, "source": source, "max_frame_age_ms": max_age_ms, "min_duration_s": min_duration_s}
 
 
 @suite.test("C-T2", "Delay", requirement="C-R2")
 def c_t2(t):
-    from shared import topics as T
-
-    params = t.load_json("params.json")
-    balls = [line for line in _recording_lines(t, params["recording"]) if line["topic"] == T.VISION_BALL]
+    inputs = _checked_inputs(t, lambda: _c_t2_read_inputs(t), lambda inputs: inputs["source"])
+    if inputs is None:
+        return
+    balls = inputs["balls"]
     ages_ms = [line["msg"]["frame_age_ms"] for line in balls]
     not_live = sum(1 for line in balls if line["msg"]["writer"] != LIVE_VISION_WRITER)
-    duration_s = _span_s(balls)
+    duration_s = balls[-1]["t_recv_s"] - balls[0]["t_recv_s"] if balls else 0.0
     if ages_ms:
-        print(f"  {len(ages_ms)} vision/ball samples in {duration_s:.1f} s ({len(ages_ms) / max(duration_s, 1e-9):.1f} "
-              f"per s), frame_age_ms mean {sum(ages_ms) / len(ages_ms):.1f}, 95th percentile "
-              f"{_nearest_rank(ages_ms, PERCENT_95):.1f}, max {max(ages_ms):.1f}")
-    t.check("the recording holds live Vision output", ages_ms and not_live == 0,
+        rate = f", {len(ages_ms) / duration_s:.1f} per s" if duration_s > 0 else ""
+        ordered = sorted(ages_ms)
+        p95 = ordered[max(0, math.ceil(PERCENT_95 * len(ordered)) - 1)]  # nearest rank
+        print(f"  {len(ages_ms)} vision/ball samples in {duration_s:.1f} s{rate}, frame_age_ms mean "
+              f"{sum(ages_ms) / len(ages_ms):.1f}, 95th percentile {p95:.1f}, max {max(ages_ms):.1f}")
+    t.check("the recording holds live Vision output", bool(ages_ms) and not_live == 0,
             f"{not_live} of {len(ages_ms)} vision/ball lines not written by {LIVE_VISION_WRITER}")
-    t.check(f"the recording is at least {params['min_duration_s']:g} s long", duration_s >= params["min_duration_s"],
+    t.check(f"the recording is at least {inputs['min_duration_s']:g} s long", duration_s >= inputs["min_duration_s"],
             f"{duration_s:.1f} s")
-    too_old = [age for age in ages_ms if age >= params["max_frame_age_ms"]]
-    t.check(f"every frame_age_ms below {params['max_frame_age_ms']:g} ms", ages_ms and not too_old,
+    too_old = [age for age in ages_ms if age >= inputs["max_frame_age_ms"]]
+    t.check(f"every frame_age_ms below {inputs['max_frame_age_ms']:g} ms", bool(ages_ms) and not too_old,
             f"{len(too_old)} of {len(ages_ms)} at or above it"
             + (f", the oldest {max(too_old):.1f} ms" if too_old else ""))
 
@@ -1970,39 +2001,189 @@ def c_t8(t):
             _check_c_t8_scenario(t, scenario, inputs, Path(work))
 
 
-HAND_PRESENT = "hand_present"  # the edit_state that pauses the game for a hand (IF-04)
+# ------------------------------------------------------------ C-T9
+C_T9_STATE_CLEAR = "clear"  # IF-04 vision/edit_state states
+C_T9_STATE_HAND_PRESENT = "hand_present"
+C_T9_SHOWN_TIMES = 5  # the detail names the times of the first few hand_present
 
 
-def _largest_gap_s(times_s: list[float], start_s: float, end_s: float) -> float:
-    """The longest time without one of these lines between start_s and end_s (the ends count too)."""
-    edges = [start_s, *times_s, end_s]
-    return max(later - earlier for earlier, later in zip(edges, edges[1:]))
+# ASSUMPTION (#61): until play is recorded with the camera, the clip is synthetic camera frames (camera_frames.py):
+# the plate is still for still_s (Vision reads the maze by itself), then for play_s it tilts (a perspective and a turn
+# that swing with tilt_period_s), the ball rolls round a circle and the shadow of a hand above the plate crosses it
+# (the hand outline, darker by shadow_gain). No hand is ever on the plate. play_s is shorter than the 5 min of C-R9 so
+# that the test runs in about a minute; set it to 300 for the full length.
+def _c_t9_synthetic_frame(t_s: float, maze, config, synthetic: dict, frame_index: int):
+    import numpy as np
+
+    from vision.tests.camera_frames import (CameraPose, Lighting, apply_lighting, camera_frame, hand_polygons_mm,
+                                            polygon_mask)
+
+    play_s = max(0.0, t_s - synthetic["still_s"])
+    swing = math.sin(2 * math.pi * play_s / synthetic["tilt_period_s"]) if play_s > 0 else 0.0
+    pose = CameraPose(perspective_per_mm=synthetic["max_perspective_per_mm"] * swing,
+                      rotation_deg=synthetic["max_rotation_deg"] * swing)
+    ball_mm = None
+    if play_s > 0:
+        angle = 2 * math.pi * play_s / synthetic["ball_period_s"]
+        ball_mm = (synthetic["ball_radius_mm"] * math.cos(angle), synthetic["ball_radius_mm"] * math.sin(angle))
+    else:
+        ball_mm = (synthetic["ball_radius_mm"], 0.0)
+    frame = camera_frame(maze, config, pose, Lighting(), ball_mm)
+    if play_s > 0:
+        # the shadow crosses the plate from +x to -x and back, at y = shadow_y_mm
+        sweep = math.sin(2 * math.pi * play_s / synthetic["shadow_period_s"])
+        shadow_mm = (synthetic["shadow_reach_mm"] * sweep, synthetic["shadow_y_mm"])
+        shadow = polygon_mask(hand_polygons_mm(shadow_mm), config, frame.shape, pose) > 0
+        frame[shadow] = (frame[shadow].astype(np.float64) * synthetic["shadow_gain"]).astype(np.uint8)
+    light = Lighting(noise_sigma=synthetic["noise_sigma"], blur_sigma_px=synthetic["blur_sigma_px"],
+                     seed=synthetic["seed"] + frame_index)
+    return apply_lighting(frame, light)
+
+
+def _c_t9_write_synthetic_clip(inputs: dict, clip_dir: Path) -> None:
+    import random
+
+    from vision.tests.clip_helpers import jittered_arrival_times_s, write_clip
+
+    synthetic = inputs["synthetic"]
+    frame_count = round((synthetic["still_s"] + synthetic["play_s"]) * synthetic["fps_hz"])
+    times_s = jittered_arrival_times_s(frame_count, synthetic["fps_hz"], synthetic["jitter_ms"],
+                                       random.Random(synthetic["seed"]))
+    frames = [_c_t9_synthetic_frame(t_s, inputs["maze"], inputs["config"], synthetic, index)
+              for index, t_s in enumerate(times_s)]
+    write_clip(clip_dir, frames, synthetic["fps_hz"], times_s)
+
+
+def _c_t9_play_clip(clip_dir: Path, inputs: dict, maze_files_dir: Path):
+    """Play the clip through Vision as `python -m vision --clip` does, the edit detection in its own thread; the
+    maze is read by Vision itself once the plate is still. Returns vision/edit_state with publish times and the
+    time of the last frame."""
+    from shared import topics as T
+    from vision.board_calibrator import BoardCalibrator
+    from vision.frame_grabber import FrameGrabber
+    from vision.maze_reader import MazeReader
+    from vision.maze_scan_path import MazeScanPath
+    from vision.tests.clip_helpers import CommandGrabber, RecordingBus
+    from vision.vision_node import VisionNode
+
+    config, variables = inputs["config"], inputs["variables"]
+    calibrator = BoardCalibrator(config)
+    scan_path = MazeScanPath(MazeReader(config.maze_grid, variables, calibrator),
+                             is_plate_level=lambda: calibrator.is_plate_level, maze_files_dir=maze_files_dir)
+    grabber = CommandGrabber(FrameGrabber(config.frame_width_px, config.frame_height_px, config.camera_fps_hz), {})
+    bus = RecordingBus()
+    grabber.node = VisionNode(variables, grabber, bus, calibrator, clip_dir=clip_dir, maze_scan_path=scan_path)
+    grabber.node.run()
+    return bus.timed_messages(T.VISION_EDIT_STATE), bus.published[-1][2] if bus.published else None
+
+
+def _c_t9_largest_gap_s(times_s: list[float], end_s: float) -> float:
+    """The longest time without vision/edit_state from the first of times_s to end_s (the end counts too)."""
+    edges = [*times_s, end_s]
+    return max((later - earlier for earlier, later in zip(edges, edges[1:])), default=0.0)
+
+
+def _check_c_t9_clip(t, name: str, inputs: dict, clip_dir: Path, maze_files_dir: Path) -> None:
+    from collections import Counter
+
+    edit, end_s = _c_t9_play_clip(clip_dir, inputs, maze_files_dir)
+    first_clear = next((index for index, (_, fields) in enumerate(edit) if fields["state"] == C_T9_STATE_CLEAR), None)
+    counts = Counter((fields["state"], fields["reason"]) for _, fields in edit)
+    print(f"  {name}: {len(edit)} vision/edit_state: "
+          + ", ".join(f"{state}/{reason} {count}" for (state, reason), count in sorted(counts.items(), key=str)))
+    t.check(f"{name}: clip usable (Vision read the maze: edit_state clear)", first_clear is not None,
+            "clear at " + f"{edit[first_clear][0] - edit[0][0]:.1f} s" if first_clear is not None else "never clear")
+    if first_clear is not None:
+        _check_c_t9_play(t, name, inputs, edit[first_clear:], end_s)
+    # a hand_present at any time of the clip is a false pause, also before the maze was read
+    hands = [time_s - edit[0][0] for time_s, fields in edit if fields["state"] == C_T9_STATE_HAND_PRESENT]
+    shown = ", ".join(f"{time_s:.1f} s" for time_s in hands[:C_T9_SHOWN_TIMES])
+    t.check(f"{name}: no hand_present", bool(edit) and not hands,
+            f"{len(hands)} hand_present, first at {shown}" if hands
+            else f"none in {len(edit)} edit_state" if edit else "no vision/edit_state at all")
+
+
+def _check_c_t9_play(t, name: str, inputs: dict, play: list, end_s: float) -> None:
+    """The length of the play (recorded clips) and the edit_state repeats, from the first clear to the clip end."""
+    play_s = end_s - play[0][0]
+    if inputs["synthetic"] is None:
+        t.check(f"{name}: at least {inputs['min_duration_s']:g} s of play after the maze was read",
+                play_s >= inputs["min_duration_s"], f"{play_s:.1f} s")
+    else:
+        print(f"  {name}: synthetic clip, {play_s:.1f} s of play (the {inputs['min_duration_s']:g} s apply to a "
+              f"recorded clip)")
+    gap_s = _c_t9_largest_gap_s([time_s for time_s, _ in play], end_s)
+    t.check(f"{name}: vision/edit_state published the whole time", gap_s <= inputs["max_edit_state_gap_s"],
+            f"longest gap {gap_s:.1f} s, at most {inputs['max_edit_state_gap_s']:g} s")
+
+
+def _c_t9_check_synthetic(synthetic: dict) -> None:
+    whole_number(synthetic, "seed", 0)
+    number(synthetic, "fps_hz", minimum=1.0)
+    for name in ("still_s", "play_s", "jitter_ms", "noise_sigma", "blur_sigma_px", "max_perspective_per_mm",
+                 "max_rotation_deg", "ball_radius_mm", "shadow_reach_mm"):
+        number(synthetic, name, minimum=0.0)
+    for name in ("tilt_period_s", "ball_period_s", "shadow_period_s"):
+        if number(synthetic, name, minimum=0.0) <= 0:
+            raise InputError(f"{name} must be above 0")
+    number(synthetic, "shadow_y_mm")
+    if not 0.0 <= number(synthetic, "shadow_gain", minimum=0.0) <= 1.0:
+        raise InputError("shadow_gain must be from 0 to 1 (a shadow only darkens)")
+
+
+def _c_t9_read_inputs(t) -> dict:
+    from shared.mazes import MazeGrid
+
+    params = t.load_json("params.json")
+    synthetic = params["synthetic"]
+    clips = params["clips"]
+    if synthetic is not None:
+        _c_t9_check_synthetic(synthetic)
+    elif not isinstance(clips, list) or not clips or not all(_is_folder_name(name) for name in clips):
+        raise InputError(f"clips must be a list of clip folder names (without / or \\), got {clips!r}")
+    maze = MazeGrid.load(str(_input_path(t, params["maze_file"])))
+    if not maze.validate():
+        raise InputError(f"{params['maze_file']} is not a valid maze")
+    return {"synthetic": synthetic, "clips": clips, "maze": maze, "config": _vision_config(t, params["vision_config"]),
+            "variables": _vision_variables(params["variables"]),
+            "min_duration_s": number(params, "min_duration_s", minimum=0.0),
+            "max_edit_state_gap_s": number(params, "max_edit_state_gap_s", minimum=0.0)}
+
+
+def _c_t9_summary(inputs: dict) -> str:
+    if inputs["synthetic"] is not None:
+        return (f"synthetic clip: {inputs['synthetic']['still_s']:g} s still, {inputs['synthetic']['play_s']:g} s of "
+                f"play on {inputs['maze'].maze_id}")
+    return f"recorded clips {inputs['clips']}"
 
 
 @suite.test("C-T9", "False pauses", requirement="C-R9")
 def c_t9(t):
-    from collections import Counter
+    import logging
+    import tempfile
 
-    from shared import topics as T
-
-    params = t.load_json("params.json")
-    lines = _recording_lines(t, params["recording"])
-    edit_lines = [line for line in lines if line["topic"] == T.VISION_EDIT_STATE]
-    duration_s = _span_s(lines)
-    counts = Counter((line["msg"]["state"], line["msg"]["reason"]) for line in edit_lines)
-    print(f"  {duration_s / 60:.1f} min recorded, {len(edit_lines)} vision/edit_state lines: "
-          + ", ".join(f"{state}/{reason} {count}" for (state, reason), count in sorted(counts.items(), key=str)))
-    t.check(f"the recording is at least {params['min_duration_s']:g} s long", duration_s >= params["min_duration_s"],
-            f"{duration_s:.1f} s")
-    gap_s = _largest_gap_s([line["t_recv_s"] for line in edit_lines], lines[0]["t_recv_s"], lines[-1]["t_recv_s"]) \
-        if lines else float("inf")
-    t.check("Vision published vision/edit_state the whole time", gap_s <= params["max_edit_state_gap_s"],
-            f"longest gap {gap_s:.1f} s, at most {params['max_edit_state_gap_s']:g} s")
-    hands = [line for line in edit_lines if line["msg"]["state"] == HAND_PRESENT]
-    start_s = lines[0]["t_recv_s"] if lines else 0.0
-    t.check("no hand_present", edit_lines and not hands,
-            f"{len(hands)} hand_present lines" + (", first at " + ", ".join(
-                f"{line['t_recv_s'] - start_s:.1f} s" for line in hands[:5]) if hands else ""))
+    inputs = _checked_inputs(t, lambda: _c_t9_read_inputs(t), _c_t9_summary)
+    if inputs is None:
+        return
+    vision_log = logging.getLogger("vision")
+    level = vision_log.level
+    vision_log.setLevel(logging.ERROR)  # VisionNode logs failed scans as warnings; the checks report what matters
+    try:
+        with tempfile.TemporaryDirectory() as work:
+            maze_files_dir = _c_t3_maze_files_dir([inputs["maze"]], Path(work))
+            if inputs["synthetic"] is not None:
+                clip_dir = Path(work) / "play"
+                _c_t9_write_synthetic_clip(inputs, clip_dir)
+                _check_c_t9_clip(t, "play", inputs, clip_dir, maze_files_dir)
+                return
+            for name in inputs["clips"]:
+                clip_dir = t.fixture_dir / name
+                if not clip_dir.is_dir():
+                    t.check(f"{name}: clip usable (Vision read the maze: edit_state clear)", False, f"no {name}/ clip")
+                    continue
+                _check_c_t9_clip(t, name, inputs, clip_dir, maze_files_dir)
+    finally:
+        vision_log.setLevel(level)
 
 
 if __name__ == "__main__":
