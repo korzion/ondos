@@ -383,12 +383,21 @@ def c_t2(t):
 
 # ------------------------------------------------------------ inputs of the clip tests (C-T3, C-T5)
 INPUTS_CHECK = "inputs: params.json and the files it names can be used"
+READ_MAZE_COMMAND = {"cmd": "read_maze", "mode": None, "file": None, "speed": None}  # cs/command fields
+PATH_SEPARATORS = ("/", "\\")  # both, so a name is checked the same way on Windows and Linux
+NOT_FOLDER_NAMES = ("", ".", "..")
 
 
 def _input_path(t, name: str) -> Path:
     """A name in the input folder, or a path from the repository root such as shared/mazes/demo.json."""
     path = t.fixture_dir / name
     return path if path.exists() else Path(__file__).resolve().parents[1] / name
+
+
+def _is_folder_name(name) -> bool:
+    """A clip name is a folder in the input (or the temporary) folder, never a path out of it ("../x")."""
+    return (isinstance(name, str) and name not in NOT_FOLDER_NAMES
+            and not any(separator in name for separator in PATH_SEPARATORS))
 
 
 def _vision_config(t, name: str | None):
@@ -437,7 +446,6 @@ def _checked_inputs(t, read, summary):
 
 
 # ------------------------------------------------------------ C-T3
-C_T3_READ_MAZE = {"cmd": "read_maze", "mode": None, "file": None, "speed": None}
 C_T3_SCAN_CLIP_PREFIX = "scan-"
 C_T3_EXIT_HIDDEN_CLIP = "exit-hidden"
 C_T3_UNSTABLE_CLIP = "unstable"
@@ -451,32 +459,6 @@ C_T3_NOISE_SEEDS = 2**31  # each synthetic clip draws the seed of its camera noi
 C_T3_FRAMES_PER_SCAN = 2  # IF-04: two scans in a row must agree, one per frame
 # D4 wall flags, written out here so that the test's validity rule does not come from the code it checks.
 C_T3_WALL_N, C_T3_WALL_E, C_T3_WALL_S, C_T3_WALL_W = 1, 2, 4, 8
-
-
-class _CT3ReadMazeGrabber:
-    """The FrameGrabber of VisionNode, which sends read_maze once after_frames frames have been read, as the
-    Control Station would while the plate is still."""
-
-    def __init__(self, grabber, after_frames: int) -> None:
-        self.node = None
-        self._grabber = grabber
-        self._after_frames = after_frames
-        self._frames_read = 0
-
-    def open_clip(self, clip_dir: Path) -> bool:
-        return self._grabber.open_clip(clip_dir)
-
-    def read(self):
-        if self._frames_read == self._after_frames:
-            self.node.on_command(C_T3_READ_MAZE)
-        self._frames_read += 1
-        return self._grabber.read()
-
-    def is_clip_finished(self) -> bool:
-        return self._grabber.is_clip_finished()
-
-    def close(self) -> None:
-        self._grabber.close()
 
 
 class _CT3OutcomeRecorder:
@@ -508,7 +490,7 @@ def _c_t3_scan_clip(clip_dir: Path, setup: dict) -> tuple[list[dict], list]:
     from vision.frame_grabber import FrameGrabber
     from vision.maze_reader import MazeReader
     from vision.maze_scan_path import MazeScanPath
-    from vision.tests.clip_helpers import RecordingBus
+    from vision.tests.clip_helpers import CommandGrabber, RecordingBus
     from vision.vision_node import VisionNode
 
     config, variables = setup["config"], setup["variables"]
@@ -516,8 +498,8 @@ def _c_t3_scan_clip(clip_dir: Path, setup: dict) -> tuple[list[dict], list]:
     scan_path = _CT3OutcomeRecorder(MazeScanPath(MazeReader(config.maze_grid, variables, calibrator),
                                                    is_plate_level=lambda: calibrator.is_plate_level,
                                                    maze_files_dir=setup["maze_files_dir"]))
-    grabber = _CT3ReadMazeGrabber(FrameGrabber(config.frame_width_px, config.frame_height_px,
-                                                 config.camera_fps_hz), setup["read_maze_after_frames"])
+    grabber = CommandGrabber(FrameGrabber(config.frame_width_px, config.frame_height_px, config.camera_fps_hz),
+                             {setup["read_maze_after_frames"]: READ_MAZE_COMMAND})
     bus = RecordingBus()
     grabber.node = VisionNode(variables, grabber, bus, calibrator, clip_dir=clip_dir, maze_scan_path=scan_path)
     grabber.node.run()
@@ -887,69 +869,9 @@ def c_t4(t):
 
 # ------------------------------------------------------------ C-T5
 C_T5_MS_PER_S = 1000.0
-# The hand seen from above, in board mm around its centre: the palm, four fingers towards -x and the arm towards +x
-# (it comes in from the right edge of the plate).
-C_T5_PALM_HALF_LENGTH_MM = 45.0
-C_T5_PALM_HALF_WIDTH_MM = 50.0
-C_T5_FINGER_COUNT = 4
-C_T5_FINGER_WIDTH_MM = 16.0
-C_T5_FINGER_LENGTH_MM = 65.0
-C_T5_FINGER_ROOT_FRACTION = 0.6  # the fingers start this part of the palm half length away from the palm centre
-C_T5_ARM_HALF_WIDTH_MM = 30.0
-C_T5_ARM_LENGTH_MM = 250.0  # past the plate edge
 C_T5_START_GAP_MM = 5.0  # gap between the fingertips and the ball before the hand slides in
-C_T5_OUTLINE_POINTS = 32  # a round outline (palm, ball) is drawn as a polygon, so it is projected like the plate
-C_T5_FULL_TURN_RAD = 2 * math.pi
 C_T5_COLOUR_CHANNELS = 3  # hand_bgr: blue, green, red
 C_T5_MAX_LEVEL = 255
-C_T5_PATH_SEPARATORS = ("/", "\\")  # both, so a name is checked the same way on Windows and Linux
-C_T5_NOT_FOLDER_NAMES = ("", ".", "..")
-
-
-def _c_t5_outline_mm(centre_mm, half_x_mm: float, half_y_mm: float):
-    """An ellipse around centre_mm as a polygon of board points."""
-    import numpy as np
-
-    angles = np.linspace(0.0, C_T5_FULL_TURN_RAD, C_T5_OUTLINE_POINTS, endpoint=False)
-    return np.stack([centre_mm[0] + half_x_mm * np.cos(angles), centre_mm[1] + half_y_mm * np.sin(angles)], axis=1)
-
-
-def _c_t5_box_mm(left_mm: float, right_mm: float, bottom_mm: float, top_mm: float):
-    import numpy as np
-
-    return np.array([[left_mm, bottom_mm], [right_mm, bottom_mm], [right_mm, top_mm], [left_mm, top_mm]])
-
-
-def _c_t5_hand_mm(centre_mm) -> list:
-    """The polygons of the hand (palm, fingers, arm) with the palm centre at centre_mm."""
-    x_mm, y_mm = centre_mm
-    finger_right_mm = x_mm - C_T5_FINGER_ROOT_FRACTION * C_T5_PALM_HALF_LENGTH_MM
-    finger_step_mm = 2 * C_T5_PALM_HALF_WIDTH_MM / C_T5_FINGER_COUNT
-    fingers = []
-    for finger in range(C_T5_FINGER_COUNT):
-        finger_centre_y_mm = y_mm - C_T5_PALM_HALF_WIDTH_MM + (finger + 0.5) * finger_step_mm
-        fingers.append(_c_t5_box_mm(finger_right_mm - C_T5_FINGER_LENGTH_MM, finger_right_mm,
-                                    finger_centre_y_mm - C_T5_FINGER_WIDTH_MM / 2,
-                                    finger_centre_y_mm + C_T5_FINGER_WIDTH_MM / 2))
-    arm = _c_t5_box_mm(x_mm, x_mm + C_T5_ARM_LENGTH_MM, y_mm - C_T5_ARM_HALF_WIDTH_MM, y_mm + C_T5_ARM_HALF_WIDTH_MM)
-    return [_c_t5_outline_mm(centre_mm, C_T5_PALM_HALF_LENGTH_MM, C_T5_PALM_HALF_WIDTH_MM), *fingers, arm]
-
-
-def _c_t5_hand_reach_mm() -> float:
-    """How far the fingertips reach towards -x from the palm centre."""
-    return C_T5_FINGER_ROOT_FRACTION * C_T5_PALM_HALF_LENGTH_MM + C_T5_FINGER_LENGTH_MM
-
-
-def _c_t5_mask(polygons_mm: list, board_to_pixel, frame_shape):
-    """The frame pixels the polygons cover."""
-    import cv2
-    import numpy as np
-
-    mask = np.zeros(frame_shape[:2], dtype=np.uint8)
-    for polygon_mm in polygons_mm:
-        polygon_px = cv2.perspectiveTransform(polygon_mm.reshape(1, -1, 2).astype(np.float64), board_to_pixel)
-        cv2.fillPoly(mask, [np.round(polygon_px[0]).astype(np.int32)], 1)
-    return mask
 
 
 def _c_t5_ball_mm(clip: dict, t_s: float) -> tuple[float, float]:
@@ -978,21 +900,10 @@ def _c_t5_hand_offset_mm(clip: dict, frame: int) -> float | None:
     slid_fraction = min(frames_in, frames_out) / (slide + 1)
     if slid_fraction >= 1.0 or slide == 0:
         return 0.0
-    out_offset_mm = _c_t5_hand_reach_mm() + _c_t5_ball_radius_mm() + C_T5_START_GAP_MM
+    from vision.tests.camera_frames import HAND_REACH_MM
+
+    out_offset_mm = HAND_REACH_MM + _c_t5_ball_radius_mm() + C_T5_START_GAP_MM
     return (1.0 - slid_fraction) * out_offset_mm
-
-
-def _c_t5_arrival_times_s(clip: dict, synthetic: dict, rng) -> list[float]:
-    """Frame arrival times every 1 / fps_hz, each moved by up to jitter_ms (and never before the previous one)."""
-    from vision.tests.clip_helpers import CLIP_PLAYBACK_START_S
-
-    period_s = 1.0 / clip["fps_hz"]
-    jitter_s = synthetic["jitter_ms"] / C_T5_MS_PER_S
-    times_s = [CLIP_PLAYBACK_START_S]
-    for frame in range(1, clip["frames"]):
-        planned_s = CLIP_PLAYBACK_START_S + frame * period_s + rng.uniform(-jitter_s, jitter_s)
-        times_s.append(max(planned_s, times_s[-1]))
-    return times_s
 
 
 def _c_t5_write_synthetic_clip(clip: dict, maze, config, synthetic: dict, clip_dir: Path) -> list[int] | None:
@@ -1000,21 +911,21 @@ def _c_t5_write_synthetic_clip(clip: dict, maze, config, synthetic: dict, clip_d
     ball: the test's own record of the cover; None when the hand never hides it (the ball left the frame, say)."""
     import random
 
-    from vision.tests.camera_frames import CameraPose, Lighting, apply_lighting, board_to_pixel_matrix, camera_frame
-    from vision.tests.clip_helpers import write_clip
+    from vision.tests.camera_frames import (Lighting, apply_lighting, camera_frame, hand_polygons_mm, outline_mm,
+                                            polygon_mask)
+    from vision.tests.clip_helpers import jittered_arrival_times_s, write_clip
 
     rng = random.Random(synthetic["seed"])
-    times_s = _c_t5_arrival_times_s(clip, synthetic, rng)
-    board_to_pixel = board_to_pixel_matrix(config, CameraPose())
+    times_s = jittered_arrival_times_s(clip["frames"], clip["fps_hz"], synthetic["jitter_ms"], rng)
     frames, hidden = [], []
     for frame_index, t_s in enumerate(times_s):
         ball_mm = _c_t5_ball_mm(clip, t_s)
-        frame = camera_frame(maze, config, CameraPose(), Lighting(), ball_mm)
+        frame = camera_frame(maze, config, lighting=Lighting(), ball_mm=ball_mm)
         offset_mm = _c_t5_hand_offset_mm(clip, frame_index)
         if offset_mm is not None:
-            hand = _c_t5_mask(_c_t5_hand_mm((ball_mm[0] + offset_mm, ball_mm[1])), board_to_pixel, frame.shape)
-            ball = _c_t5_mask([_c_t5_outline_mm(ball_mm, _c_t5_ball_radius_mm(), _c_t5_ball_radius_mm())],
-                              board_to_pixel, frame.shape)
+            hand = polygon_mask(hand_polygons_mm((ball_mm[0] + offset_mm, ball_mm[1])), config, frame.shape)
+            ball = polygon_mask([outline_mm(ball_mm, _c_t5_ball_radius_mm(), _c_t5_ball_radius_mm())], config,
+                                frame.shape)
             frame[hand > 0] = synthetic["hand_bgr"]
             if (hand & ball).any():
                 hidden.append(frame_index)
@@ -1197,19 +1108,13 @@ def _c_t5_hidden_frames(clip: dict) -> list[int]:
     return [first, last]
 
 
-def _c_t5_is_folder_name(name) -> bool:
-    """A clip name is a folder in the input (or the temporary) folder, never a path out of it ("../x")."""
-    return (isinstance(name, str) and name not in C_T5_NOT_FOLDER_NAMES
-            and not any(separator in name for separator in C_T5_PATH_SEPARATORS))
-
-
 def _c_t5_clips(params: dict) -> list[dict]:
     """The clips of the input, at least one, each with its own name and the fields of its kind."""
     clips = params["clips"]
     if not isinstance(clips, list) or not clips or not all(isinstance(clip, dict) for clip in clips):
         raise InputError(f"clips must be a list of at least one clip, got {clips!r}")
     names = [clip["name"] for clip in clips]
-    if not all(_c_t5_is_folder_name(name) for name in names) or len(set(names)) != len(names):
+    if not all(_is_folder_name(name) for name in names) or len(set(names)) != len(names):
         raise InputError(f"every clip needs a name of its own, a folder name without / or \\, got {names}")
     for clip in clips:
         if params["synthetic"] is None:
@@ -1642,9 +1547,379 @@ def c_t7(t):
     t.check("the list has a maze without a path from its start cell", no_path_mazes > 0, detail)
 
 
+# ------------------------------------------------------------ C-T8
+C_T8_STATE_CLEAR = "clear"  # IF-04 vision/edit_state states and reasons
+C_T8_STATE_HAND_PRESENT = "hand_present"
+C_T8_STATE_RESCANNING = "rescanning"
+C_T8_REASON_NO_PATH = "no_path"
+C_T8_ROUTE_VALID = "valid"  # IF-04 plan/route status
+C_T8_ROUTE_NO_PATH = "no_path"
+C_T8_DETECTION_VARIABLE = "edit_detection_enabled"
+C_T8_START_READ_FRAME = 3  # detection off: read_maze for the start maze, once the camera has seen the markers
+C_T8_LATE_READ_FRAMES = 10  # detection off: read_maze this many frames after the hand, when the plate is still
+# D4 wall flags with the step to the neighbour behind each wall (row, col), written out here so that the test's own
+# reachability does not come from the planner it checks.
+C_T8_NEIGHBOURS = ((1, 1, 0), (2, 0, 1), (4, -1, 0), (8, 0, -1))
+
+
+def _c_t8_reachable_cells(maze) -> set[tuple[int, int]]:
+    """The cells from which the ball can roll to the exit cell (the exit cell too), by the test's own search."""
+    reached, frontier = {maze.exit_cell}, [maze.exit_cell]
+    while frontier:
+        row, col = frontier.pop()
+        for flag, step_row, step_col in C_T8_NEIGHBOURS:
+            neighbour = (row + step_row, col + step_col)
+            is_open = not maze.walls[row][col] & flag
+            if is_open and 0 <= neighbour[0] < maze.rows and 0 <= neighbour[1] < maze.cols and neighbour not in reached:
+                reached.add(neighbour)
+                frontier.append(neighbour)
+    return reached
+
+
+def _c_t8_expected_path(maze) -> bool | None:
+    """True when every cell reaches the exit, False when no other cell does (a closed exit), None in between: then
+    whether there is a path depends on where the ball is, and the test does not say what to expect."""
+    reached = len(_c_t8_reachable_cells(maze))
+    if reached == maze.rows * maze.cols:
+        return True
+    return False if reached == 1 else None
+
+
+def _c_t8_same_layout(first, second) -> bool:
+    return first.walls == second.walls and first.exit_cell == second.exit_cell
+
+
+def _c_t8_expected_id(after, inputs: dict) -> str | None:
+    """maze_id Vision must give the maze after the change: the id of the maze file with that layout, or (None) a new
+    id that is no maze file's (a changed maze gets a new immutable maze_id, IF-04)."""
+    same = [maze for maze in inputs["mazes"] if _c_t8_same_layout(maze, after)]
+    return same[0].maze_id if same else None
+
+
+# ASSUMPTION (#60): until a maze change is recorded, the clips are synthetic camera frames (camera_frames.py): the
+# plate is still for still_s, a hand is over the plate for hand_s (the layout changes halfway, under the hand), then
+# the plate is still again for after_s. The ball rests at ball_mm. Recorded clips give the frames of the hand.
+def _c_t8_synthetic_timeline(scenario: dict, synthetic: dict) -> dict:
+    """Frames of the synthetic clip: the hand frames, the frame where the layout changes and, with detection off,
+    the frames before which read_maze is sent."""
+    fps_hz = synthetic["fps_hz"]
+    still, hand, after = (round(synthetic[name] * fps_hz) for name in ("still_s", "hand_s", "after_s"))
+    hand_frames = [still, still + hand - 1]
+    read_frames = [] if scenario["detection"] else [C_T8_START_READ_FRAME, hand_frames[1] + C_T8_LATE_READ_FRAMES]
+    return {"frames": still + hand + after, "hand_frames": hand_frames, "change_frame": still + hand // 2,
+            "read_maze_frames": read_frames}
+
+
+def _c_t8_write_synthetic_clip(scenario: dict, inputs: dict, timeline: dict, clip_dir: Path) -> None:
+    import random
+
+    from vision.tests.camera_frames import Lighting, apply_lighting, camera_frame, hand_polygons_mm, polygon_mask
+    from vision.tests.clip_helpers import jittered_arrival_times_s, write_clip
+
+    synthetic, config, start = inputs["synthetic"], inputs["config"], inputs["start"]
+    after = scenario["after"] or start
+    times_s = jittered_arrival_times_s(timeline["frames"], synthetic["fps_hz"], synthetic["jitter_ms"],
+                                       random.Random(synthetic["seed"]))
+    first_hand, last_hand = timeline["hand_frames"]
+    # The plate is the same in many frames: it is drawn once per layout, and the light and noise of each frame come
+    # after the hand.
+    plates = {id(maze): camera_frame(maze, config, lighting=Lighting(), ball_mm=tuple(synthetic["ball_mm"]))
+              for maze in (start, after)}
+    hand = polygon_mask(hand_polygons_mm(tuple(synthetic["hand_mm"])), config, plates[id(start)].shape) > 0
+    frames = []
+    for frame_index in range(timeline["frames"]):
+        frame = plates[id(start if frame_index < timeline["change_frame"] else after)].copy()
+        if first_hand <= frame_index <= last_hand:
+            frame[hand] = synthetic["hand_bgr"]
+        light = Lighting(gain=synthetic["gain"], offset=synthetic["offset"], noise_sigma=synthetic["noise_sigma"],
+                         blur_sigma_px=synthetic["blur_sigma_px"], seed=synthetic["seed"] + frame_index)
+        frames.append(apply_lighting(frame, light))
+    write_clip(clip_dir, frames, synthetic["fps_hz"], times_s)
+
+
+def _c_t8_play_clip(clip_dir: Path, scenario: dict, timeline: dict, inputs: dict):
+    """Play one clip through Vision as `python -m vision --clip` does (the edit detection in its own thread), with
+    read_maze before the frames of the timeline. Returns the recording bus and the frame arrival times."""
+    from vision.board_calibrator import BoardCalibrator
+    from vision.frame_grabber import FrameGrabber
+    from vision.maze_reader import MazeReader
+    from vision.maze_scan_path import MazeScanPath
+    from vision.tests.clip_helpers import CommandGrabber, RecordingBus
+    from vision.vision_node import VisionNode
+
+    config = inputs["config"]
+    variables = _vision_variables({**inputs["variables_changes"], C_T8_DETECTION_VARIABLE: scenario["detection"]})
+    calibrator = BoardCalibrator(config)
+    scan_path = MazeScanPath(MazeReader(config.maze_grid, variables, calibrator),
+                             is_plate_level=lambda: calibrator.is_plate_level, maze_files_dir=inputs["maze_files_dir"])
+    grabber = CommandGrabber(FrameGrabber(config.frame_width_px, config.frame_height_px, config.camera_fps_hz),
+                             {frame: READ_MAZE_COMMAND for frame in timeline["read_maze_frames"]})
+    bus = RecordingBus()
+    grabber.node = VisionNode(variables, grabber, bus, calibrator, clip_dir=clip_dir, maze_scan_path=scan_path)
+    grabber.node.run()
+    return bus, grabber.arrival_times_s
+
+
+def _c_t8_edit_text(fields: dict) -> str:
+    return f"{fields['state']}" + (f" ({fields['reason']})" if fields["reason"] else "") + f" {fields['maze_id']}"
+
+
+def _check_c_t8_start(t, name: str, record: dict, start_id: str) -> bool:
+    """Before the hand the start maze was scanned: clear with its maze_id. Else the clip says nothing about C-R8."""
+    before = [fields for time_s, fields in record["edit"] if time_s < record["hand_s"]]
+    is_usable = bool(before) and before[-1]["state"] == C_T8_STATE_CLEAR and before[-1]["maze_id"] == start_id
+    t.check(f"{name}: clip usable (the start maze {start_id} is scanned before the hand)", is_usable,
+            f"last edit_state before the hand: {_c_t8_edit_text(before[-1]) if before else 'none'}")
+    return is_usable
+
+
+def _check_c_t8_hand_present(t, name: str, record: dict, scenario: dict, hand_within_s: float) -> float | None:
+    """C-R8: hand_present within hand_within_s of the first hand frame; with detection off never. Returns the time of
+    the first hand_present after the hand came."""
+    after_hand = [(time_s, fields) for time_s, fields in record["edit"] if time_s >= record["hand_s"]]
+    present_s = next((time_s for time_s, fields in after_hand if fields["state"] == C_T8_STATE_HAND_PRESENT), None)
+    if not scenario["detection"]:
+        t.check(f"{name}: detection off, no hand_present", present_s is None,
+                "none" if present_s is None else f"hand_present {present_s - record['hand_s']:.2f} s after the hand")
+        return None
+    delay_s = None if present_s is None else present_s - record["hand_s"]
+    t.check(f"{name}: hand_present within {hand_within_s:g} s of the hand entering",
+            delay_s is not None and delay_s <= hand_within_s,
+            "no hand_present" if delay_s is None else f"after {delay_s:.2f} s")
+    return present_s
+
+
+def _check_c_t8_rescan(t, name: str, record: dict, edit_start_s: float, expected: dict) -> None:
+    """hand_present (or read_maze), then rescanning, then clear with the new maze_id; no_path when the exit is
+    closed (C-T8)."""
+    after = [fields for time_s, fields in record["edit"] if time_s >= edit_start_s]
+    rescan = next((index for index, fields in enumerate(after) if fields["state"] == C_T8_STATE_RESCANNING), None)
+    final = after[-1] if after else None
+    problems = []
+    if rescan is None:
+        problems.append("no rescanning")
+    if final is None or final["state"] != C_T8_STATE_CLEAR:
+        problems.append(f"ends {_c_t8_edit_text(final) if final else 'without edit_state'}")
+    elif expected["maze_id"] is not None and final["maze_id"] != expected["maze_id"]:
+        problems.append(f"clear with {final['maze_id']}, not {expected['maze_id']}")
+    elif expected["has_path"] is not None and (final["reason"] == C_T8_REASON_NO_PATH) == expected["has_path"]:
+        problems.append(f"reason {final['reason']}, a path {'is' if expected['has_path'] else 'is not'} there")
+    reason = "" if expected["has_path"] is None else (", no_path" if not expected["has_path"] else ", no reason")
+    t.check(f"{name}: then rescanning, then clear{reason}", not problems,
+            "; ".join(problems) if problems else _c_t8_edit_text(final))
+
+
+def _c_t8_new_maze(record: dict) -> tuple[float, dict] | None:
+    """The last vision/maze after the hand came: the maze of the rescan."""
+    after = [(time_s, fields) for time_s, fields in record["maze"] if time_s >= record["hand_s"]]
+    return after[-1] if after else None
+
+
+def _check_c_t8_new_maze(t, name: str, record: dict, expected: dict, inputs: dict) -> tuple[float, dict] | None:
+    """After the change a new maze_id with the new walls (C-R8), also on plan/distance_map; unchanged walls keep the
+    maze_id (5.5)."""
+    new = _c_t8_new_maze(record)
+    label = f"{name}: vision/maze and plan/distance_map " + (
+        "keep the maze_id" if expected["is_unchanged"] else "with a new maze_id and the new walls")
+    if new is None:
+        t.check(label, False, "no vision/maze after the hand")
+        return None
+    time_s, fields = new
+    after = expected["layout"]
+    file_ids = {maze.maze_id for maze in inputs["mazes"]}
+    if expected["maze_id"] is not None:
+        is_id_right = fields["maze_id"] == expected["maze_id"]
+    else:
+        is_id_right = fields["maze_id"] not in file_ids
+    is_layout_right = (fields["walls"] == [list(row) for row in after.walls]
+                       and fields["exit_cell"] == {"row": after.exit_cell[0], "col": after.exit_cell[1]})
+    # VisionNode publishes plan/distance_map right after vision/maze (IF-04: both carry the same maze_id).
+    has_map = any(map_s >= time_s and map_fields["maze_id"] == fields["maze_id"]
+                  for map_s, map_fields in record["distance_map"])
+    t.check(label, is_id_right and is_layout_right and has_map,
+            f"{fields['maze_id']} ({fields['source']})" + ("" if is_layout_right else ", other walls")
+            + ("" if has_map else ", no plan/distance_map with that id"))
+    return new
+
+
+def _c_t8_frame_arrival_s(record: dict) -> dict[int, float]:
+    """Arrival time of the frame of every vision/ball message, by its seq: published minus frame_age_ms (IF-04)."""
+    return {fields["seq"]: time_s - fields["frame_age_ms"] / C_T5_MS_PER_S for time_s, fields in record["ball"]}
+
+
+def _check_c_t8_routes_stop(t, name: str, record: dict, present_s: float, new_maze_s: float) -> None:
+    """C.8: a hand in the playfield stops the routes until a new scan is valid.
+
+    ASSUMPTION (#60, as the one-frame tolerance of C-T5): the edit state is decided in its own thread and reaches the
+    frame loop with its next round, so the first frame that arrives after hand_present was published may still carry
+    the old route (one frame period, about 33 ms). The routes of every later frame count."""
+    arrival_s = _c_t8_frame_arrival_s(record)
+    later_arrivals_s = sorted(time_s for time_s in arrival_s.values() if time_s >= present_s)
+    if not later_arrivals_s:
+        t.check(f"{name}: no plan/route from hand_present until the new scan (C.8)", False, "no frame after it")
+        return
+    first_frame_s = later_arrivals_s[0]
+    stopped = [fields for time_s, fields in record["route"]
+               if time_s < new_maze_s and arrival_s.get(fields["ball_seq"], time_s) > first_frame_s]
+    t.check(f"{name}: no plan/route from hand_present until the new scan (C.8)", not stopped,
+            f"{len(stopped)} routes of {sorted({fields['maze_id'] for fields in stopped})} in between" if stopped
+            else f"none in {new_maze_s - present_s:.1f} s")
+
+
+def _check_c_t8_new_routes(t, name: str, record: dict, new_maze: tuple[float, dict], expected: dict) -> None:
+    """C-R8: after the new maze every route is on it (old routes are never published again), and one comes; its
+    status is no_path when the exit cannot be reached."""
+    new_maze_s, maze_fields = new_maze
+    after = [fields for time_s, fields in record["route"] if time_s >= new_maze_s]
+    old = sorted({fields["maze_id"] for fields in after if fields["maze_id"] != maze_fields["maze_id"]})
+    statuses = sorted({fields["status"] for fields in after})
+    status_problem = None
+    if expected["has_path"] is not None:
+        expected_status = C_T8_ROUTE_VALID if expected["has_path"] else C_T8_ROUTE_NO_PATH
+        status_problem = None if statuses == [expected_status] else f"status {statuses}, not {expected_status}"
+    t.check(f"{name}: after the new scan only routes of {maze_fields['maze_id']}", bool(after) and not old
+            and status_problem is None, f"{len(after)} routes, status {statuses}" + (
+                f"; routes of the old maze {old}" if old else "") + (f"; {status_problem}" if status_problem else ""))
+
+
+def _c_t8_expected(scenario: dict, inputs: dict) -> dict:
+    after = scenario["after"]
+    if after is None:
+        return {"layout": inputs["start"], "maze_id": inputs["start"].maze_id, "is_unchanged": True,
+                "has_path": _c_t8_expected_path(inputs["start"])}
+    return {"layout": after, "maze_id": _c_t8_expected_id(after, inputs), "is_unchanged": False,
+            "has_path": _c_t8_expected_path(after)}
+
+
+def _check_c_t8_scenario(t, scenario: dict, inputs: dict, work_dir: Path) -> None:
+    name = scenario["name"]
+    timeline = scenario["timeline"]
+    if inputs["synthetic"] is None:
+        clip_dir = t.fixture_dir / name
+    else:
+        clip_dir = work_dir / name
+        _c_t8_write_synthetic_clip(scenario, inputs, timeline, clip_dir)
+    if not clip_dir.is_dir():
+        t.check(f"{name}: clip usable (the start maze is scanned before the hand)", False, f"no {name}/ clip")
+        return
+    bus, arrival_times_s = _c_t8_play_clip(clip_dir, scenario, timeline, inputs)
+    first_hand, last_hand = timeline["hand_frames"]
+    if last_hand >= len(arrival_times_s):
+        t.check(f"{name}: clip usable (the start maze is scanned before the hand)", False,
+                f"hand_frames end at {last_hand}, the clip has {len(arrival_times_s)} frames")
+        return
+    from shared import topics as T
+
+    record = {"hand_s": arrival_times_s[first_hand], "edit": bus.timed_messages(T.VISION_EDIT_STATE),
+              "ball": bus.timed_messages(T.VISION_BALL),
+              "maze": bus.timed_messages(T.VISION_MAZE), "distance_map": bus.timed_messages(T.PLAN_DISTANCE_MAP),
+              "route": bus.timed_messages(T.PLAN_ROUTE)}
+    if not _check_c_t8_start(t, name, record, inputs["start"].maze_id):
+        return
+    expected = _c_t8_expected(scenario, inputs)
+    present_s = _check_c_t8_hand_present(t, name, record, scenario, inputs["hand_within_s"])
+    edit_start_s = present_s if present_s is not None else record["hand_s"]
+    if not scenario["detection"]:
+        edit_start_s = arrival_times_s[timeline["read_maze_frames"][-1]]
+    _check_c_t8_rescan(t, name, record, edit_start_s, expected)
+    new_maze = _check_c_t8_new_maze(t, name, record, expected, inputs)
+    if new_maze is None:
+        return
+    if present_s is not None:
+        _check_c_t8_routes_stop(t, name, record, present_s, new_maze[0])
+    _check_c_t8_new_routes(t, name, record, new_maze, expected)
+
+
+def _c_t8_check_synthetic(synthetic: dict) -> None:
+    """The fields of `synthetic`: the plate must be still longer than edit_clear_time_s before and after the hand."""
+    whole_number(synthetic, "seed", 0)
+    for name in ("fps_hz", "still_s", "hand_s", "after_s"):
+        number(synthetic, name, minimum=0.0)
+    if synthetic["fps_hz"] < 1.0 or round(synthetic["hand_s"] * synthetic["fps_hz"]) < 1:
+        raise InputError("fps_hz must be at least 1 and the hand must be there for one frame at least")
+    number(synthetic, "jitter_ms", minimum=0.0)
+    number(synthetic, "gain", minimum=0.0)
+    number(synthetic, "offset")
+    number(synthetic, "noise_sigma", minimum=0.0)
+    number(synthetic, "blur_sigma_px", minimum=0.0)
+    whole_numbers(synthetic, "hand_bgr", C_T5_COLOUR_CHANNELS, 0, C_T5_MAX_LEVEL)
+    numbers(synthetic, "hand_mm", 2)
+    numbers(synthetic, "ball_mm", 2)
+
+
+def _c_t8_recorded_timeline(scenario: dict) -> dict:
+    """A recorded scenario gives its hand frames and, with detection off, the frames before which read_maze is sent
+    (the start maze, then the changed one)."""
+    first, last = whole_numbers(scenario, "hand_frames", 2, 1)
+    if first > last:
+        raise InputError(f"{scenario['name']}: hand_frames must be [first, last], got {[first, last]}")
+    if scenario["detection"]:
+        return {"hand_frames": [first, last], "read_maze_frames": []}
+    reads = whole_numbers(scenario, "read_maze_frames", 2, 0)
+    if not reads[0] < first <= last < reads[1]:
+        raise InputError(f"{scenario['name']}: read_maze_frames must be one frame before and one after the hand")
+    return {"hand_frames": [first, last], "read_maze_frames": reads}
+
+
+def _c_t8_scenarios(t, params: dict) -> list[dict]:
+    """The scenarios, at least one, each with its own folder name; `after` is the layout after the change."""
+    from shared.mazes import MazeGrid
+
+    scenarios = params["scenarios"]
+    if not isinstance(scenarios, list) or not scenarios or not all(isinstance(item, dict) for item in scenarios):
+        raise InputError(f"scenarios must be a list of at least one scenario, got {scenarios!r}")
+    names = [scenario["name"] for scenario in scenarios]
+    if not all(_is_folder_name(name) for name in names) or len(set(names)) != len(names):
+        raise InputError(f"every scenario needs a name of its own, a folder name without / or \\, got {names}")
+    checked = []
+    for scenario in scenarios:
+        if not isinstance(scenario["detection"], bool):
+            raise InputError(f"{scenario['name']}: detection must be true or false")
+        timeline = (_c_t8_recorded_timeline(scenario) if params["synthetic"] is None
+                    else _c_t8_synthetic_timeline(scenario, params["synthetic"]))
+        after_file = scenario["after_maze_file"]
+        after = None if after_file is None else MazeGrid.load(str(_input_path(t, after_file)))
+        if after is not None and not after.validate():
+            raise InputError(f"{scenario['name']}: {after_file} is not a valid maze")
+        checked.append({**scenario, "after": after, "timeline": timeline})
+    return checked
+
+
+def _c_t8_read_inputs(t) -> dict:
+    params = t.load_json("params.json")
+    mazes = _c_t3_maze_files(t, params["maze_files"])
+    start_file = params["start_maze_file"]
+    if start_file not in params["maze_files"]:
+        raise InputError(f"start_maze_file {start_file!r} must be one of maze_files")
+    synthetic = params["synthetic"]
+    if synthetic is not None:
+        _c_t8_check_synthetic(synthetic)
+    _vision_variables(params["variables"])  # checked here; every scenario sets edit_detection_enabled on top
+    return {"hand_within_s": number(params, "hand_within_s", minimum=0.0), "mazes": mazes,
+            "start": mazes[params["maze_files"].index(start_file)], "synthetic": synthetic,
+            "scenarios": _c_t8_scenarios(t, params), "config": _vision_config(t, params["vision_config"]),
+            "variables_changes": params["variables"]}
+
+
+def _c_t8_summary(inputs: dict) -> str:
+    return (f"start {inputs['start'].maze_id}, {len(inputs['scenarios'])} scenarios, hand_present within "
+            f"{inputs['hand_within_s']:g} s")
+
+
 @suite.test("C-T8", "Maze change", requirement="C-R8")
 def c_t8(t):
-    t.not_implemented()
+    import logging
+    import tempfile
+
+    inputs = _checked_inputs(t, lambda: _c_t8_read_inputs(t), _c_t8_summary)
+    if inputs is None:
+        return
+    # VisionNode logs every failed scan as a warning; the checks below report them.
+    logging.getLogger("vision").setLevel(logging.ERROR)
+    with tempfile.TemporaryDirectory() as work:
+        inputs["maze_files_dir"] = _c_t3_maze_files_dir(inputs["mazes"], Path(work))
+        for scenario in inputs["scenarios"]:
+            _check_c_t8_scenario(t, scenario, inputs, Path(work))
 
 
 @suite.test("C-T9", "False pauses", requirement="C-R9")
