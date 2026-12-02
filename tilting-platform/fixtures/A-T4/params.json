@@ -1,0 +1,8 @@
+{
+  "serial_port": "socket://127.0.0.1:7000",
+  "bridge_start_timeout_s": 10,
+  "warmup_s": 1.0,
+  "monitor_s": 10,
+  "min_rate_hz": 48,
+  "max_gap_ms": 60
+}

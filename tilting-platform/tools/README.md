@@ -15,6 +15,13 @@ python tools/pretend_esp32.py                      # terminal 1: the pretend boa
 python run_test.py A-T3                            # terminal 2: the test starts the bridge itself
 ```
 
+For A-T4, start the pretend board with `--glove`, so glove/state has something to measure:
+
+```
+python tools/pretend_esp32.py --glove              # terminal 1
+python run_test.py A-T4                            # terminal 2
+```
+
 To work with the bridge by hand instead, start it yourself in terminal 2: `python -m bridge --port socket://127.0.0.1:7000`.
 It takes about 3 s to start; the pretend board prints `bridge connected` when it is ready. Watch the bus with
 `mosquitto_sub -t "platform/state" -t "glove/state" -v`.
@@ -39,7 +46,7 @@ Not modelled: the IMU (measured tilt = applied tilt), IMU calibration (the board
 | --- | --- |
 | `--port 7000` | TCP port to listen on |
 | `--rate-hz 50` | PlatformState / GloveDataFwd rate; e.g. `40` to see A-T4 FAIL on the rate |
-| `--gap-every-s 2 --gap-ms 100` | Go quiet for 100 ms every 2 s, to see A-T4 FAIL on the gap |
+| `--gap-every-s 5 --gap-ms 80` | Go quiet for 80 ms every 5 s, to see A-T4 FAIL on the gap only (100 ms every 2 s fails the rate too) |
 | `--glove` | Also send glove packets (GloveDataFwd, GloveStatusFwd), e.g. to work on the glove/state half of A-T4 before the firmware sends them |
 | `-v` | Log every packet the bridge sends |
 
