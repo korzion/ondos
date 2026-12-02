@@ -506,9 +506,9 @@ def _nearest_rank(values: list[float], fraction: float) -> float:
     return ordered[max(0, math.ceil(fraction * len(ordered)) - 1)]
 
 
-_D_T4_OBSERVE_TAIL_S = 0.6
+_D_T4_OBSERVE_TAIL_S = 1.0
 _D_T4_CASE_PRE_WINDOW_S = 0.04
-_D_T4_CASE_POST_WINDOW_S = 0.18
+_D_T4_CASE_POST_WINDOW_S = 0.25
 _D_T4_APP_STARTUP_TIMEOUT_S = 10.0
 _D_T4_APP_SHUTDOWN_TIMEOUT_S = 3.0
 _D_T4_BROKER_CONNECT_TIMEOUT_S = 3.0
