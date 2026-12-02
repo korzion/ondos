@@ -15,6 +15,12 @@ import paho.mqtt.client as mqtt
 SUBSCRIBE_TIMEOUT_S = 3.0
 
 
+def reject_non_json_number(name: str) -> float:
+    """json.loads accepts NaN, Infinity and -Infinity, and the schemas accept them as numbers. They are not JSON
+    (Bus publishes with allow_nan=False), so such a payload is kept as bytes and the fields check reports it."""
+    raise ValueError(f"{name} is not valid JSON")
+
+
 class StateMonitor:
     def __init__(self, host: str, port: int, topics: tuple[str, ...], client_id: str) -> None:
         self.host, self.port, self.topics = host, port, topics
@@ -33,8 +39,8 @@ class StateMonitor:
             raise AssertionError(f"could not subscribe to {', '.join(self.topics)} on {self.host}:{self.port}")
 
     def close(self) -> None:
+        self.client.disconnect()  # first, so the network loop still sends the DISCONNECT (as Bus.close does)
         self.client.loop_stop()
-        self.client.disconnect()
 
     def _on_connect(self, client, userdata, flags, reason_code, properties) -> None:
         client.subscribe([(topic, 0) for topic in self.topics])
@@ -45,7 +51,7 @@ class StateMonitor:
     def _on_message(self, client, userdata, m: mqtt.MQTTMessage) -> None:
         t_recv = time.perf_counter()
         try:
-            msg = json.loads(m.payload)
+            msg = json.loads(m.payload, parse_constant=reject_non_json_number)
         except ValueError:
             msg = bytes(m.payload)  # kept, so the fields check reports it
         with self.lock:

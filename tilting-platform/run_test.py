@@ -219,13 +219,24 @@ def check_gaps(t, topic, arrivals, window, max_gap_ms) -> None:
     times = [window[0]] + [arrived for arrived, _ in arrivals] + [window[1]]
     gaps_ms = [(b - a) * 1000 for a, b in zip(times, times[1:])]
     over = [g for g in gaps_ms if g > max_gap_ms]
-    stamped = [msg for _, msg in arrivals if isinstance(msg, dict) and "timestamp_s" in msg and "seq" in msg]
+    stamped = [msg for _, msg in arrivals if is_stamped(msg)]
     stamp_gap_ms = max(((b["timestamp_s"] - a["timestamp_s"]) * 1000 for a, b in zip(stamped, stamped[1:])),
                        default=0.0)
     missing_seq = sum(max(0, b["seq"] - a["seq"] - 1) for a, b in zip(stamped, stamped[1:]))
     t.check(f"{topic}: gaps", not over,
             f"largest {max(gaps_ms):.0f} ms (allowed {max_gap_ms:g} ms), {len(over)} above; "
             f"in the bridge's timestamp_s: largest {stamp_gap_ms:.0f} ms; {missing_seq} seq missing")
+
+
+def is_stamped(msg) -> bool:
+    """A number in timestamp_s and an integer in seq. check_fields reports a message without them; the gap check
+    only skips it, so a broken message cannot stop the checks that follow."""
+    if not isinstance(msg, dict):
+        return False
+    timestamp_s, seq = msg.get("timestamp_s"), msg.get("seq")
+    is_number = isinstance(timestamp_s, (int, float)) and not isinstance(timestamp_s, bool)
+    is_integer = isinstance(seq, int) and not isinstance(seq, bool)
+    return is_number and is_integer
 
 
 @suite.test("A-T5", "Safe state", requirement="A-R5")
