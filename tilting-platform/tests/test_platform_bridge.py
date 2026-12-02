@@ -600,5 +600,57 @@ class TestBridgeConfig(unittest.TestCase):
         self.assertTrue(read_serial_port(DEFAULT_CONFIG_PATH))
 
 
+
+class TestGloveInjection(BridgeTestCase):
+    """Test-only --inject option for A-T2."""
+
+    def write_fixture(self, text):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "glove_data.json"
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_inject_waits_for_playing_glove_and_streams_frames(self):
+        path = self.write_fixture(
+            '{"sample_rate_hz": 50, "steps": [{"hand_tilt_x_deg": 10.0, "hand_tilt_y_deg": -5.0, "hold_s": 0.08}]}'
+        )
+        bridge = PlatformBridge(self.port, self.bus, inject_path=path)
+        bridge.start()
+        self.addCleanup(bridge.stop)
+
+        # Must not inject before a fresh playing/glove game/state arrives
+        bridge.handle_mqtt_message(
+            topics.GAME_STATE,
+            {"timestamp_s": now_s(), "state": "setup", "mode": "glove", "maze_id": "m1"},
+        )
+        time.sleep(0.05)
+        self.assertNotIn("InjectGloveData", self.port.names())
+
+        bridge.handle_mqtt_message(
+            topics.GAME_STATE,
+            {"timestamp_s": now_s(), "state": "playing", "mode": "glove", "maze_id": "m1"},
+        )
+        self.assertTrue(
+            wait_until(lambda: any(name == "InjectGloveData" for name, _ in self.port.packets())),
+            "no InjectGloveData packets sent",
+        )
+        injected = [fields for name, fields in self.port.packets() if name == "InjectGloveData"]
+        self.assertAlmostEqual(injected[0]["hand_tilt_x_deg"], 10.0, places=3)
+        self.assertAlmostEqual(injected[0]["hand_tilt_y_deg"], -5.0, places=3)
+        self.assertAlmostEqual(injected[0]["az_m_s2"], 9.81, places=2)
+        self.assertTrue(injected[0]["is_calibrated"])
+
+    def test_invalid_inject_config_fails_fast(self):
+        with self.assertRaises(OSError):
+            PlatformBridge(self.port, self.bus, inject_path=Path("missing_glove_data.json"))
+        for bad in (
+            '{"sample_rate_hz": 0, "steps": [{"hand_tilt_x_deg": 0, "hand_tilt_y_deg": 0, "hold_s": 0.1}]}',
+            '{"sample_rate_hz": 50, "steps": []}',
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                PlatformBridge(self.port, self.bus, inject_path=self.write_fixture(bad))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -65,6 +65,7 @@ class PlatformBridge:
         self.serial_thread = None
         self.settings_thread = None
         self.inject_path = inject_path
+        self.inject_cfg = self._load_inject_cfg(inject_path) if inject_path is not None else None
         self.inject_thread = None
         self.platform_variables = {}
         self.glove_variables = {}
@@ -463,9 +464,19 @@ class PlatformBridge:
                 except Exception:
                     log.exception("dropped a serial packet")
 
+    @staticmethod
+    def _load_inject_cfg(path: Path) -> dict:
+        cfg = json.loads(Path(path).read_text(encoding="utf-8"))
+        rate_hz = float(cfg["sample_rate_hz"])
+        if not isfinite(rate_hz) or rate_hz <= 0.0:
+            raise ValueError(f"inject sample_rate_hz must be > 0, got {rate_hz}")
+        if not isinstance(cfg.get("steps"), list) or not cfg["steps"]:
+            raise ValueError("inject steps must be a non-empty list")
+        return cfg
+
     def _inject_glove_loop(self) -> None:
         """Test-only (A-T2): wait for a fresh playing/glove game/state, then stream InjectGloveData."""
-        cfg = json.loads(Path(self.inject_path).read_text(encoding="utf-8"))
+        cfg = self.inject_cfg
         period_s = 1.0 / float(cfg["sample_rate_hz"])
         while not self.stop_event.is_set():
             if (
@@ -494,7 +505,7 @@ class PlatformBridge:
                         "gx_deg_s": 0.0,
                         "gy_deg_s": 0.0,
                         "gz_deg_s": 0.0,
-                        "is_calibrated": 1,
+                        "is_calibrated": True,
                     },
                 )
                 seq += 1

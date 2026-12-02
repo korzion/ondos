@@ -30,7 +30,6 @@ constexpr uint32_t WATCHED_IDLE_CORES = 1 << 0;  // same as the Arduino default
 
 constexpr uint32_t PLATFORM_STATE_PERIOD_MS = 20;  // 50 Hz (A-R4)
 constexpr uint32_t IMU_READ_PERIOD_MS = 20;        // IMUHandler's filter default
-constexpr uint32_t GLOVE_DATA_LOSS_MS = 300;       // IF-01 glove timeout
 constexpr int8_t INJECTED_GLOVE_RSSI_DBM = -50;
 
 // ASSUMPTION: not in the spec. The servo power is on this long before the IMU
@@ -186,6 +185,11 @@ void handleTargetTilt(const uint8_t* payload, uint32_t nowMs) {
   }
 }
 
+bool isGloveConnected(uint32_t nowMs) {
+  return (hasGloveData && (nowMs - lastGloveDataMs < ondos::GLOVE_DATA_LOSS_MS)) ||
+         glove.isGloveConnected(nowMs);
+}
+
 void forwardGloveSample(const ondos::serial::GloveDataFwd& fwd, uint32_t nowMs) {
   platform.onGloveData(fwd.hand_tilt_x_deg, fwd.hand_tilt_y_deg);
   hasGloveData = true;
@@ -215,10 +219,7 @@ void updateGlove(uint32_t nowMs) {
       forwardGloveSample(fwd, nowMs);
     }
   }
-  const bool isConnected =
-      (hasGloveData && (nowMs - lastGloveDataMs < GLOVE_DATA_LOSS_MS)) ||
-      glove.isGloveConnected(nowMs);
-  safety.setGloveConnected(isConnected);
+  safety.setGloveConnected(isGloveConnected(nowMs));
 }
 
 #ifdef ONDOS_ENABLE_SERIAL_TEST_MESSAGES
@@ -319,7 +320,7 @@ void sendPlatformState(const ondos::SafetyManager::Output& decision, uint32_t no
   platformState.mode_button_presses = platform.getModeButtonPresses();
   platformState.is_e_stop = decision.is_e_stop ? 1 : 0;
   platformState.is_laptop_connected = decision.is_laptop_connected ? 1 : 0;
-  platformState.is_glove_connected = ((hasGloveData && (nowMs - lastGloveDataMs < GLOVE_DATA_LOSS_MS)) || glove.isGloveConnected(nowMs)) ? 1 : 0;
+  platformState.is_glove_connected = isGloveConnected(nowMs) ? 1 : 0;
   platformState.fault = static_cast<uint8_t>(decision.fault);
   serialHandler.sendFrame(reinterpret_cast<const uint8_t*>(&platformState),
                           sizeof(platformState));
