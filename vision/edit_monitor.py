@@ -3,8 +3,8 @@
 C.5: the detector works on a 160 x 120 rectified copy at edit_rate_hz in its own thread, so that ball tracking keeps
 its frame rate. The frame loop of VisionNode hands over a copy when one is due (is_frame_due, submit); this thread
 checks it, lets EditStateFlow decide, and publishes through the function it was given. The frame loop is told what to
-do with the maze scan through two more functions (request_scan, cancel_scan); they only queue the work, so that the
-scan itself runs in the frame loop, where OpenCV is used from one thread only.
+do with the maze scan and the routes through three more functions (request_scan, cancel_scan, stop_routes); they only
+queue the work, so that the scan and the path planner are only used in the frame loop (OpenCV from one thread only).
 
 ASSUMPTIONS (#50):
 - The rectified copy is made in the frame loop (one warp of 160 x 120 pixels at edit_rate_hz) and the detector and the
@@ -41,11 +41,13 @@ class EditMonitor:
 
     def __init__(self, variables: VisionVariables, plate_size_mm: tuple[float, float],
                  publish: Callable[[dict], None], request_scan: Callable[[], None],
-                 cancel_scan: Callable[[], None], clock: Callable[[], float] = now_s) -> None:
+                 cancel_scan: Callable[[], None], stop_routes: Callable[[], None],
+                 clock: Callable[[], float] = now_s) -> None:
         self._variables = variables
         self._publish = publish  # gets the fields state, maze_id and reason of vision/edit_state
         self._request_scan = request_scan  # an automatic rescan starts (runs on the frame loop)
         self._cancel_scan = cancel_scan  # a running automatic scan is cancelled (runs on the frame loop)
+        self._stop_routes = stop_routes  # an edit started: no plan/route until a new scan is valid (frame loop)
         self._detector = EditDetector(variables, plate_size_mm, clock)
         self._flow = EditStateFlow(clock)
         self._lock = threading.Lock()
@@ -121,6 +123,8 @@ class EditMonitor:
             self._request_scan()
         if step.cancel_scan:
             self._cancel_scan()
+        if step.stop_routes:
+            self._stop_routes()
 
     def _run(self) -> None:
         while not self._stop_request.is_set():

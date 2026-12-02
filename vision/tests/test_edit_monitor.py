@@ -24,6 +24,7 @@ class Recorder:
         self.published: list[dict] = []
         self.scan_requests = 0
         self.cancels = 0
+        self.route_stops = 0
 
     def publish(self, fields: dict) -> None:
         self.published.append(dict(fields))
@@ -33,6 +34,9 @@ class Recorder:
 
     def cancel_scan(self) -> None:
         self.cancels += 1
+
+    def stop_routes(self) -> None:
+        self.route_stops += 1
 
     @property
     def states(self) -> list[tuple]:
@@ -56,7 +60,8 @@ def recorder() -> Recorder:
 
 @pytest.fixture
 def monitor(variables, clock, recorder) -> EditMonitor:
-    return EditMonitor(variables, PLATE_SIZE_MM, recorder.publish, recorder.request_scan, recorder.cancel_scan, clock)
+    return EditMonitor(variables, PLATE_SIZE_MM, recorder.publish, recorder.request_scan, recorder.cancel_scan,
+                       recorder.stop_routes, clock)
 
 
 def check(monitor: EditMonitor, clock: FakeClock, frame, times: int = 1, markers_found: int = MARKER_COUNT) -> None:
@@ -170,7 +175,8 @@ def test_without_markers_the_frame_is_not_used_and_the_state_is_occluded(monitor
 
 
 def test_the_thread_publishes_a_hand_and_stops(variables, recorder):
-    monitor = EditMonitor(variables, PLATE_SIZE_MM, recorder.publish, recorder.request_scan, recorder.cancel_scan)
+    monitor = EditMonitor(variables, PLATE_SIZE_MM, recorder.publish, recorder.request_scan, recorder.cancel_scan,
+                          recorder.stop_routes)
     monitor.start()
     try:
         for _ in range(variables.get("edit_enter_frames") + 4):
@@ -196,7 +202,8 @@ def test_an_error_in_one_round_does_not_end_the_thread(variables, recorder):
         if len(calls) == 2:
             raise RuntimeError("the bus is gone for a moment")
 
-    monitor = EditMonitor(variables, PLATE_SIZE_MM, publish, recorder.request_scan, recorder.cancel_scan)
+    monitor = EditMonitor(variables, PLATE_SIZE_MM, publish, recorder.request_scan, recorder.cancel_scan,
+                          recorder.stop_routes)
     monitor.start()  # first publish
     try:
         monitor.submit(with_hand(maze_frame()), MARKER_COUNT, None, time.monotonic())
@@ -224,3 +231,15 @@ def test_the_exit_of_the_last_valid_maze_is_not_taken_for_a_hand(monitor, clock,
 
 def test_the_copy_size_is_the_one_of_the_design():
     assert EDIT_FRAME_SIZE_PX == (160, 120)
+
+
+def test_a_hand_after_a_valid_scan_stops_the_routes_once(monitor, clock, variables, recorder):
+    """C.8: the routes stop when the edit starts, once for the edit, not for every check that sees the hand."""
+    rescan_after_a_hand(monitor, clock, variables)
+    monitor.scan_finished(VALID, has_path=True)
+    before = recorder.route_stops
+    check(monitor, clock, maze_frame(), times=3)
+    assert recorder.route_stops == before  # clear: the routes go on
+    check(monitor, clock, with_hand(maze_frame()), times=variables.get("edit_enter_frames") + 3)
+    assert recorder.states[-1] == ("hand_present", "hand")
+    assert recorder.route_stops == before + 1
