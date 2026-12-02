@@ -15,6 +15,13 @@ python tools/pretend_esp32.py                      # terminal 1: the pretend boa
 python run_test.py A-T3                            # terminal 2: the test starts the bridge itself
 ```
 
+For A-T4, start the pretend board with `--glove`, so glove/state has something to measure:
+
+```
+python tools/pretend_esp32.py --glove              # terminal 1
+python run_test.py A-T4                            # terminal 2
+```
+
 To work with the bridge by hand instead, start it yourself in terminal 2: `python -m bridge --port socket://127.0.0.1:7000`.
 It takes about 3 s to start; the pretend board prints `bridge connected` when it is ready. Watch the bus with
 `mosquitto_sub -t "platform/state" -t "glove/state" -v`.

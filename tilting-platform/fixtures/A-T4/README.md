@@ -12,7 +12,7 @@ Requirement: A-R4
 
 | Key | Meaning |
 | --- | --- |
-| `serial_port` | Where the test starts the bridge: the board's port (`COM5`, `/dev/ttyUSB0`) or `socket://localhost:7000` for `tools/pretend_esp32.py`. |
+| `serial_port` | Where the test starts the bridge: the board's port (`COM5`, `/dev/ttyUSB0`) or `socket://127.0.0.1:7000` for `tools/pretend_esp32.py`. |
 | `bridge_start_timeout_s` | How long the test waits for the first platform/state. |
 | `warmup_s` | Wait after the first platform/state before the test starts watching (the bridge is still starting). |
 | `monitor_s` | How long the test watches both topics. |
@@ -60,12 +60,13 @@ must be on and paired, or glove/state fails.
 ### Without the board
 
 ```
-python tools/pretend_esp32.py      # one terminal: the pretend board on port 7000
-python run_test.py A-T4            # another terminal
+python tools/pretend_esp32.py --glove   # one terminal: the pretend board on port 7000, with glove packets
+python run_test.py A-T4                 # another terminal
 ```
 
 This shows that the test works; it does not test the firmware (see `tools/README.md`). For the result on the board,
-set `serial_port` to the board's port.
+set `serial_port` to the board's port. Without `--glove` the pretend board sends no glove packets, like the
+firmware today, and glove/state fails.
 
 ### glove/state on the board
 
@@ -85,6 +86,6 @@ Run the pretend board with one of these, then the test:
 
 | Pretend board | Fails |
 | --- | --- |
-| `python tools/pretend_esp32.py --rate-hz 40` | rate of both topics (40 Hz) |
-| `python tools/pretend_esp32.py --gap-every-s 5 --gap-ms 80` | gaps of both topics (about 100 ms); the rate still passes |
-| `python tools/pretend_esp32.py --no-glove` | all three glove/state checks; platform/state passes |
+| `python tools/pretend_esp32.py --glove --rate-hz 40` | rate of both topics (40 Hz) |
+| `python tools/pretend_esp32.py --glove --gap-every-s 5 --gap-ms 80` | gaps of both topics (about 100 ms); the rate still passes |
+| `python tools/pretend_esp32.py` (no `--glove`) | all three glove/state checks; platform/state passes |

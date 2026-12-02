@@ -159,10 +159,10 @@ def a_t4(t):
 
     monitor = StateMonitor(t.host, t.port, STATE_TOPICS, f"ondos-test-{t.test_id}")
     bridge = BridgeProcess(params["serial_port"], t.host, t.port, t.test_id)
-    monitor.start()
-    bridge.start()
-    print(f"  bridge on {params['serial_port']}, its log: {bridge.log_path}")
-    try:
+    try:  # inside, so a failed start still stops whatever did start
+        monitor.start()
+        bridge.start()
+        print(f"  bridge on {params['serial_port']}, its log: {bridge.log_path}")
         if not monitor.wait_for_first(T.PLATFORM_STATE, params["bridge_start_timeout_s"]):
             raise AssertionError(bridge_silent(bridge, params))
         time.sleep(params["warmup_s"])  # the bridge's first messages come while it is still starting
@@ -197,7 +197,8 @@ def check_fields(t, topic, arrivals) -> None:
 
 
 NO_MESSAGES_HINT = {
-    T.GLOVE_STATE: " (is the glove on and paired with the board? see fixtures/A-T4/README.md)",
+    T.GLOVE_STATE: " (board: is the glove on and paired? pretend_esp32.py: started with --glove? "
+                   "see fixtures/A-T4/README.md)",
 }
 
 
