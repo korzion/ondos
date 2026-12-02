@@ -15,7 +15,7 @@ from typing import Any, NamedTuple
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root, for `import shared`
 
 from shared.testing import TestSuite  # noqa: E402
-from vision.tests.input_fields import (InputError, number, number_range, numbers, whole_number,  # noqa: E402
+from vision.tests.input_fields import (InputError, is_number, number, number_range, numbers, whole_number,  # noqa: E402
                                        whole_numbers)
 
 suite = TestSuite(__file__)
@@ -60,10 +60,6 @@ def _c_t1_error_text(error: Exception) -> str:
     return f"{type(error).__name__}: {' '.join(str(error).split())}"  # one line, so a long message stays readable
 
 
-def _c_t1_is_number(value: object) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
-
-
 def _c_t1_load_fixture_module(name: str) -> Any:
     """A script of C-T1 in the repository, loaded by its path. It is never taken from --input, so an edited input
     folder cannot run code."""
@@ -80,7 +76,7 @@ def _c_t1_check_params(params: object) -> None:
     if not isinstance(params, dict):
         raise ValueError("params.json must be a JSON object")
     for name in ("max_error_mm", "min_rate_hz", "ball_diameter_mm"):
-        if not _c_t1_is_number(params[name]) or params[name] <= 0:
+        if not is_number(params[name]) or params[name] <= 0:
             raise ValueError(f"{name} must be a number above 0, got {params[name]!r}")
     if not isinstance(params["variables"], dict):
         raise ValueError("variables must be a JSON object")
@@ -95,7 +91,7 @@ def _c_t1_positions_mm(sheet: dict) -> dict[str, tuple[float, float]]:
         name, x_mm, y_mm = position["name"], position["x_mm"], position["y_mm"]
         if name in positions_mm:
             raise ValueError(f"position name {name!r} is used twice in sheet.json")
-        if not (_c_t1_is_number(x_mm) and _c_t1_is_number(y_mm)):
+        if not (is_number(x_mm) and is_number(y_mm)):
             raise ValueError(f"position {name!r} needs numbers for x_mm and y_mm")
         positions_mm[name] = (x_mm, y_mm)
     if len(positions_mm) < C_T1_MIN_POSITIONS:
@@ -118,23 +114,11 @@ def _c_t1_page_config(sheet: dict) -> Any:
 
 
 def _c_t1_variables(changes: dict) -> Any:
-    """Vision variables: the defaults with the given ones changed. apply() skips a name or value it does not accept
-    without an error, so the test reads every value back."""
-    from vision.vision_variables import VisionVariables
-
+    """Vision variables: the defaults with the given ones changed; every change must be taken as given."""
     # The test gives the diameter with set_ball_diameter_mm, so a value in variables would be ignored.
     if "ball_diameter_mm" in changes:
         raise ValueError("ball_diameter_mm is set by the field of that name, not in variables")
-    variables = VisionVariables.load()
-    variables.apply(changes)
-    for name, requested in changes.items():
-        try:
-            is_set = variables.get(name) == requested
-        except KeyError:
-            is_set = False
-        if not is_set:
-            raise ValueError(f"variable {name!r} cannot be set to {requested!r}")
-    return variables
+    return _vision_variables(changes)
 
 
 def _c_t1_read_inputs(t) -> _CT1Inputs:
@@ -153,14 +137,6 @@ def _c_t1_read_inputs(t) -> _CT1Inputs:
     tracker.set_ball_diameter_mm(params["ball_diameter_mm"])
     return _CT1Inputs(params, sheet, positions_mm, _c_t1_load_fixture_module("simulate_clips"), config, calibrator,
                       tracker)
-
-
-def _c_t1_clip_path(t, name: object) -> Path:
-    """A clip folder: a name in the input folder, a path from the repository root, or an absolute path."""
-    if not isinstance(name, str):
-        raise ValueError(f"clip must be a folder name or path, got {name!r}")
-    path = t.fixture_dir / name
-    return path if path.exists() else Path(__file__).resolve().parents[1] / name
 
 
 def _c_t1_check_coverage(placements: list[dict], positions_mm: dict) -> None:
@@ -204,7 +180,9 @@ def _c_t1_run_clip(t, inputs: _CT1Inputs, run: object, clip_dir: Path, is_first_
     if "clip" in run:
         placements = run["placements"]
         _c_t1_check_placements(placements, inputs.positions_mm)
-        return _c_t1_clip_path(t, run["clip"]), placements
+        if not isinstance(run["clip"], str):
+            raise ValueError(f"clip must be a folder name or path, got {run['clip']!r}")
+        return _input_path(t, run["clip"]), placements
     simulation = run["simulation"]
     if not isinstance(simulation, dict):
         raise ValueError("simulation must be a JSON object")
