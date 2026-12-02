@@ -34,3 +34,7 @@ which prints PASS or FAIL for every check. The test computes the expected result
 | B-T2 Vibration patterns | B-R2 | [fixtures/B-T2](fixtures/B-T2/) |
 | B-T3 Disconnect | B-R4 | [fixtures/B-T3](fixtures/B-T3/) |
 | B-T4 Calibration and signs | B-R3 | [fixtures/B-T4](fixtures/B-T4/) |
+
+## Serial Log Lines (B-T2)
+
+- `haptic_rx,<pattern_id>,<rx_us>`: printed when a `Haptic` ESP-NOW packet is received (microseconds since boot), paired with `motor_on,<pattern_id>,<on_us>` to measure haptic latency.

@@ -30,7 +30,7 @@
       "applied_tilt_x_deg": 3.0,
       "applied_tilt_y_deg": 0.0,
       "target_points_mm": [[20.0, 20.0], [20.0, -20.0]],
-      "is_episode_start": false,
+      "is_episode_start": true,
       "prev_command_x_deg": null,
       "prev_command_y_deg": null
     },

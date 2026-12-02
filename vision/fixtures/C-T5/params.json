@@ -1,0 +1,26 @@
+{
+  "lost_within_ms": 200,
+  "back_within_frames": 3,
+  "variables": {},
+  "vision_config": null,
+  "maze_file": "shared/mazes/demo.json",
+  "synthetic": {
+    "seed": 0,
+    "jitter_ms": 2.0,
+    "gain": 1.0,
+    "offset": 0.0,
+    "noise_sigma": 3.0,
+    "blur_sigma_px": 0.5,
+    "hand_bgr": [150, 180, 225]
+  },
+  "clips": [
+    {"name": "long-cover", "fps_hz": 30.0, "frames": 70, "ball_mm": [-37.5, 12.5], "ball_speed_mm_s": [0.0, 0.0],
+     "cover_from_frame": 15, "cover_frames": 30, "slide_frames": 0},
+    {"name": "short-cover", "fps_hz": 30.0, "frames": 40, "ball_mm": [12.5, -37.5], "ball_speed_mm_s": [0.0, 0.0],
+     "cover_from_frame": 15, "cover_frames": 3, "slide_frames": 0},
+    {"name": "moving-cover", "fps_hz": 30.0, "frames": 60, "ball_mm": [-60.0, -12.5], "ball_speed_mm_s": [80.0, 0.0],
+     "cover_from_frame": 15, "cover_frames": 15, "slide_frames": 2},
+    {"name": "cover-60fps", "fps_hz": 60.0, "frames": 120, "ball_mm": [37.5, 37.5], "ball_speed_mm_s": [0.0, 0.0],
+     "cover_from_frame": 30, "cover_frames": 30, "slide_frames": 0}
+  ]
+}

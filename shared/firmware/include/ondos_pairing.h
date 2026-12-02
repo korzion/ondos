@@ -5,9 +5,11 @@
 
 namespace ondos {
 
-// TODO(B): replace with the glove ESP32-C3 MAC address.
-constexpr uint8_t GLOVE_MAC[6] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-// TODO(A/B): replace with the platform ESP32-S3 MAC address.
-constexpr uint8_t PLATFORM_MAC[6] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+// Glove ESP32-C3 (84:C7:BB:FB:CF:50).
+constexpr uint8_t GLOVE_MAC[6] = {0x84, 0xC7, 0xBB, 0xFB, 0xCF, 0x50};
+// ASSUMPTION (B.9 stand-in): until integration this is the Dec 4 receiver test board
+// (classic ESP32, 20:50:0D:2A:11:1C), not the platform ESP32-S3.
+// TODO(A/B): replace with the platform ESP32-S3 MAC address at integration.
+constexpr uint8_t PLATFORM_MAC[6] = {0x20, 0x50, 0x0D, 0x2A, 0x11, 0x1C};
 
 }  // namespace ondos

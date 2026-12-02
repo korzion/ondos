@@ -1,0 +1,12 @@
+{
+  "games": [
+    {
+      "recording": "simulated_game.jsonl",
+      "hits": "simulated_game_hits.json"
+    }
+  ],
+  "match_window_s": 0.25,
+  "min_found_fraction": 0.8,
+  "max_false_hits_per_min": 1.0,
+  "variables": {}
+}

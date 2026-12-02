@@ -26,28 +26,83 @@ The internal folder layout of this module is decided by the module team.
 python -m vision                       # USB camera (camera_index from config/vision_config.json)
 python -m vision --clip DIR            # play a recorded clip folder instead of the camera
 python -m vision --record DIR          # also save every frame and its arrival time to DIR
+python -m vision --show                # also show the overlay of vision/image in a local window
 python -m pytest vision/tests          # unit tests of Vision's own code
 ```
 
 | File | What |
 | --- | --- |
-| `config/vision_config.json` | Plate size, ArUco markers (dictionary, size, IDs and centre positions), camera_index, resolution, fps. **Starting values**, to be measured on the real plate and camera |
+| `config/vision_config.json` | Plate size, ArUco markers (dictionary, size, IDs and centre positions), camera_index, resolution, fps, and `maze_grid` (the grid of every maze plate). **Starting values**, to be measured on the real plate and camera |
 | `config/variables.json` | The C.7 control variables published as `vision/variables_spec`: default, range, live or not, description. Defaults are starting values, tuned in tests |
 
 A clip folder (record mode, `--clip`) holds `video.avi` and `arrival_times.csv` (`frame_index,t_arrival_s`); playback keeps the recorded gaps between frames. Videos are not committed (`.gitignore`): share them on the team Drive.
 
+## Maze scan
+
+`MazeReader` reads one maze from the top-down image of `BoardCalibrator.rectify()`. `MazeScanPath` is the one scan path of `read_maze` and of the automatic rescan (section 5.5).
+
+**The plate:** 8 × 8 cells of 25 mm, white 2 mm inner walls, a black floor and a black perimeter, and a green 15 × 15 mm exit square (`maze_grid` in `config/vision_config.json`).
+
+**Steps of the scan path:**
+1. Level check.
+2. A scan on two consecutive frames.
+3. The two scans must agree, else `scan_differs`.
+4. Match with the maze files in `shared/mazes/`. A matched file gives the `maze_id`, `start_cell` and `source = file_checked`. An unchanged layout keeps its `maze_id`; a changed one gets a new `scan-YYYYMMDD-HHMMSS` id and `source = scan`.
+
+**What a scan reads:**
+- **Inner walls only:** the black perimeter cannot be seen and is always closed.
+- **Wall pixels:** bright pixels of the floor-and-wall image. The pixels in the ball and exit colours (C.7) are left out, so **the ball must not be white, green or black**. The ball is red: a `ball_h_min` above `ball_h_max` is a hue range that wraps through 179 to 0 (`hsv_range.py`).
+- **Wall tops:** the band read around each edge is widened by the parallax of the wall tops (camera height from `calibrate_camera`).
+- **Exit:** the green blob of the `exit_*` colour. It counts as hidden (`exit_hidden`) when less than 80 % of the square is seen, for example with the ball on it.
+- **Start cell:** there is no start marker, so `start_cell` only comes from a matched file.
+
+**In VisionNode:**
+- `read_maze` starts the scan path. It runs on the next frames, right after the calibration.
+- **Start-up calibration:** on the first frame with all 4 markers VisionNode runs `calibrate()` once by itself (IF-04); a failed try is repeated at least 1 s later. It assumes **a flat plate**: since #177 it also sets the flat reference of `plate_tilt_deg`, so a tilted plate at start-up shifts every later level check. Run `calibrate_camera` again after a camera change: a new `camera_index` keeps the old calibration, because the start-up one runs only once.
+- **Valid scan:** VisionNode publishes `vision/maze` and `plan/distance_map` (both retained, with the same `maze_id`). PathPlanner and BallTracker then use the new maze and its `ball_diameter_mm`.
+- **Failed scan:** nothing is published and no route is given until the next valid scan.
+- `vision/status.maze_match` is the `maze_id` of the matched file, else `none`.
+- A scan that matches no file is compared with the nearest file (same grid and exit cell, at most `MAX_MARKED_DIFFERENCES` differing walls); the differing walls are drawn in red on `vision/image`.
+- The automatic rescan and `vision/edit_state` (#50) use the same two methods: `_start_maze_scan()` and `_feed_maze_scan(frame)`, which returns the `ScanOutcome`.
+
+**Level check:** a scan is refused with `plate_not_level` while `plate_tilt_deg` is above 1° or unknown (before the calibration; the start-up calibration runs on the first frame with all 4 markers). **Not done yet:** only `shared/mazes/demo.json` exists, so a scan of another layout is published with `source = scan`.
+
+The decisions the design document leaves open are marked `ASSUMPTION (#48)` in the code and listed in #48.
+
 ## Ball and route
 
-VisionNode publishes `vision/ball` for every frame once the 4 markers have been seen, and a `plan/route` for each of these messages while PathPlanner has a valid maze. The maze comes with MazeReader (#48); until then no route is published.
+VisionNode publishes `vision/ball` for every frame once the 4 markers have been seen, and a `plan/route` for each of these messages while PathPlanner has a valid maze. The maze comes from a valid `read_maze` scan; before it no route is published.
 
-- Set the ball colour thresholds (`ball_h_min` ... `ball_v_max`) first. The defaults accept every colour, so no blob has the ball size and no ball is found. A hue range that wraps around (`ball_h_min` above `ball_h_max`, a red ball) is not supported.
-- A blob is the ball when its diameter is within 50 % of `ball_diameter_mm`; of several such blobs the one nearest to the ball size is taken. `ball_diameter_mm` is read once, at the start: a new value needs a restart until MazeReader (#48) is connected.
+- The ball colour thresholds (`ball_h_min` ... `ball_v_max`) start with the range of the red ball; tune them on the real camera. A `ball_h_min` above `ball_h_max` is a hue range that wraps through 179 to 0, as red does (`hsv_range.py`, used by BallTracker and MazeReader).
+- A blob is the ball when its diameter is within 50 % of `ball_diameter_mm`; of several such blobs the one nearest to the ball size is taken. A new `ball_diameter_mm` applies from the next valid `read_maze` (C.7).
 - The parallax is corrected after `calibrate_camera` has run, because it measures the camera height. The camera is taken to be above the board centre.
 - The filter (`is_visible`, `is_predicted`, the speed) is `shared/ball_filter/`; its README has the rules.
-- `is_on_exit` is false until EventDetector is written.
+- `is_on_exit` comes from EventDetector (see below).
 - When the camera is lost (no frame for 1 s), `vision/ball` is published 30 times per second, with `is_visible = false`, the last known position and `frame_age_ms` 0. In the 1 s before that nothing is published.
 
 Where the design document leaves a detail open, the starting decision is marked `ASSUMPTION` in the code and written in #47.
+
+## Exit and wall hits
+
+EventDetector looks at every ball sample once a valid maze exists; without one, `is_on_exit` is false and no event is published.
+
+- `is_on_exit` is true while the measured (unfiltered) ball centre is inside the exit marker of the maze, and false while the ball is predicted or not visible.
+- A wall hit is published on `vision/event` (`kind = wall_hit`, the cell, the measured position, `wall_side` and `impact_speed_mm_s`): the measured centre comes within ball radius + `wall_hit_margin_mm` of a wall face (or, for a ball that bounced between two frames, would touch it had it kept its last step), after a speed towards that wall of at least `wall_hit_min_speed_mm_s`, and then that speed drops to half or less. The filtered speed lags, so the contact lasts up to two frames out of reach, unless the ball moves away from the wall. One event per contact; a ball rolling along a wall is no hit.
+- Both variables are live.
+
+The decisions the design document leaves open are marked `ASSUMPTION (#51)` in the code and listed in #51.
+
+## Overlay and vision/image
+
+OverlayRenderer draws on a 640 px wide copy of the camera frame and VisionNode publishes it as raw JPEG on `vision/image` at `image_rate_hz` (live; 0 = off), after `vision/ball` and `plan/route` of the same frame. Board positions go through the inverse of the marker homography (`BoardCalibrator.to_image_px`), so a wrong calibration shows as lines next to the real walls.
+
+- **Markers:** their outlines, green with all 4 found and red otherwise; the count and `reprojection_error_mm`. Without the markers only the frame and "markers not seen" are shown.
+- **Maze:** walls, exit (filled while `is_on_exit`), start cell when known, the distance to the exit in each cell (`-` = unreachable), the differing walls after a scan in red.
+- **Ball:** a circle of the ball size at the filtered position (yellow seen, orange predicted, grey lost), a cross at the measured centre, the route through `target_points_mm`.
+- **Wall hits:** the hit wall is drawn in orange for 0.5 s.
+- **Failed scan:** "scan failed: <reason>" until the next valid scan.
+
+`--show` shows the same image in a local window (the Dec 4 demo runs without the Control Station). The decisions the design document leaves open are marked `ASSUMPTION (#52)` in the code and listed in #52.
 
 ## Tests and Dec 4 demo
 

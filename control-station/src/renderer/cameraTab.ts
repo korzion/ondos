@@ -3,6 +3,7 @@
 import type { Callback } from "@shared/bus/bus";
 import { VISION_IMAGE } from "@shared/topics";
 import { BusClient } from "./busClient";
+import { log_camera_image } from "./cameraLog";
 import { Tab } from "./tab";
 
 // IF-04: the payload of vision/image is raw JPEG bytes, without the JSON envelope.
@@ -45,6 +46,7 @@ export class CameraTab extends Tab {
         this.no_image_element.hidden = true;
         // Every frame gets its own URL; the old one is freed, or 10 frames a second would fill the memory.
         if (previous_url !== null) URL.revokeObjectURL(previous_url);
+        log_camera_image(jpeg.length);
     }
 
     private create_no_image_element(): HTMLElement {

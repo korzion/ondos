@@ -14,9 +14,13 @@ DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent / "config" / "vision_confi
 MARKER_COUNT = 4  # one ArUco marker on each corner of every maze plate (C.4)
 CONFIG_FIELDS = frozenset({
     "plate_width_mm", "plate_height_mm", "marker_dictionary", "marker_size_mm", "markers",
-    "camera_index", "frame_width_px", "frame_height_px", "camera_fps_hz",
+    "camera_index", "frame_width_px", "frame_height_px", "camera_fps_hz", "maze_grid",
 })
 MARKER_FIELDS = frozenset({"id", "centre_x_mm", "centre_y_mm"})
+MAZE_GRID_FIELDS = frozenset({
+    "rows", "cols", "cell_size_mm", "origin_x_mm", "origin_y_mm", "wall_thickness_mm", "wall_height_mm",
+    "exit_marker_side_mm",
+})
 
 
 @dataclass(frozen=True)
@@ -26,6 +30,23 @@ class MarkerConfig:
     marker_id: int
     centre_x_mm: float
     centre_y_mm: float
+
+
+@dataclass(frozen=True)
+class MazeGridConfig:
+    """The grid of the maze plate, the same for every layout: what a scan cannot see but must report (IF-04).
+
+    ASSUMPTION (#48): the design document puts the grid only in the maze files; it is here too, so that a
+    layout that matches no file can still be published."""
+
+    rows: int
+    cols: int
+    cell_size_mm: float
+    origin_x_mm: float  # board-frame corner of cell {0, 0} (IF-04)
+    origin_y_mm: float
+    wall_thickness_mm: float
+    wall_height_mm: float
+    exit_marker_side_mm: float  # the exit marker is a square
 
 
 @dataclass(frozen=True)
@@ -41,6 +62,7 @@ class VisionConfig:
     frame_width_px: int
     frame_height_px: int
     camera_fps_hz: float
+    maze_grid: MazeGridConfig
 
 
 def load_vision_config(path: Path = DEFAULT_CONFIG_PATH) -> VisionConfig:
@@ -57,6 +79,23 @@ def load_vision_config(path: Path = DEFAULT_CONFIG_PATH) -> VisionConfig:
         frame_width_px=_positive_int(data, "frame_width_px"),
         frame_height_px=_positive_int(data, "frame_height_px"),
         camera_fps_hz=_positive_number(data, "camera_fps_hz"),
+        maze_grid=_maze_grid(data["maze_grid"]),
+    )
+
+
+def _maze_grid(entry: object) -> MazeGridConfig:
+    if not isinstance(entry, dict):
+        raise ConfigError("maze_grid must be a JSON object")
+    check_fields(entry, MAZE_GRID_FIELDS, "maze_grid")
+    return MazeGridConfig(
+        rows=_positive_int(entry, "rows"),
+        cols=_positive_int(entry, "cols"),
+        cell_size_mm=_positive_number(entry, "cell_size_mm"),
+        origin_x_mm=_number(entry, "origin_x_mm"),
+        origin_y_mm=_number(entry, "origin_y_mm"),
+        wall_thickness_mm=_positive_number(entry, "wall_thickness_mm"),
+        wall_height_mm=_positive_number(entry, "wall_height_mm"),
+        exit_marker_side_mm=_positive_number(entry, "exit_marker_side_mm"),
     )
 
 

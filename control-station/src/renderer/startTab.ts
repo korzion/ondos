@@ -3,7 +3,7 @@ import { BusClient } from "./busClient";
 import { CS_COMMAND, GAME_STATE, State, Command, Mode, MODE_VALUES, ReplaySpeed, RouteStatus, PLAN_ROUTE, VISION_MAZE, Writer, VISION_EVENT, GAME_WARNING, WarningKind, WallSide } from "@shared/topics";
 import { Payload, Callback } from "@shared/bus/bus";
 import { StatusPanel } from "./statusPanel";
-import { log_buttons } from "./uiLog";
+import { log_buttons, log_click } from "./uiLog";
 
 type CommandArgs = { mode: Mode | null; file: string | null; speed: ReplaySpeed | null };
 
@@ -176,7 +176,10 @@ export class StartTab extends Tab {
         const button = document.createElement("button");
         button.className = "command-button";
         button.textContent = BUTTON_LABELS[command] ?? command;
-        button.addEventListener("click", on_click);
+        button.addEventListener("click", () => {
+            log_click(command); // test E-T3: the click time, before the command is sent
+            on_click();
+        });
         this.buttons.set(command, button);
         return button;
     }

@@ -3,7 +3,7 @@ import {
     CS_COMMAND, GAME_STATE, VISION_BALL, VISION_EDIT_STATE, PLATFORM_STATE,
     EditState, EditReason, Writer, Mode, State,
 } from "@shared/topics";
-import { log_buttons } from "./uiLog";
+import { log_banner, log_buttons, log_click } from "./uiLog";
 
 // E-R2, E.8: an E-stop that platform/state has not confirmed after this long is warned about.
 const E_STOP_CONFIRM_TIMEOUT_MS = 1000;
@@ -72,6 +72,7 @@ export class TopBar {
 
     set_banner(kind: BannerKind, is_on: boolean): void {
         this.banners.get(kind)!.hidden = !is_on;
+        log_banner(kind, is_on); // test E-T4
         if (kind === "bus_not_connected") {
             // E-R2: the E-stop is enabled whenever the bus is connected, in every game state.
             this.e_stop_button.disabled = is_on;
@@ -101,7 +102,9 @@ export class TopBar {
     }
 
     private on_platform_state(msg: PlatformStateMessage): void {
-        // A replayed is_e_stop must never count as confirming a real E-stop.
+        // ASSUMPTION: not in the design document (rule 9, recorded in #91): IF-09 (line 84) lists who ignores
+        // replayed messages, and the Control Station is not one of them. A replayed is_e_stop must never count as
+        // confirming a real E-stop, so it is ignored here.
         if (msg.writer === "replay" || !msg.is_e_stop) return;
         this.cancel_e_stop_timer();
         this.set_banner("e_stop_not_confirmed", false);
@@ -127,7 +130,10 @@ export class TopBar {
         button.className = "e-stop-button";
         button.textContent = "E-STOP";
         button.disabled = true; // enabled once the bus connects (set_banner)
-        button.addEventListener("click", () => this.send_e_stop());
+        button.addEventListener("click", () => {
+            log_click("e_stop"); // test E-T3: the click time, before the command is sent
+            this.send_e_stop();
+        });
         this.root.appendChild(button);
         return button;
     }

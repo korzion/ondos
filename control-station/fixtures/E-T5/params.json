@@ -1,0 +1,6 @@
+{
+  "ui_log_path": "out/e-t5-ui-log.jsonl",
+  "appear_timeout_ms": 1000,
+  "settle_ms": 3000,
+  "press_timeout_s": 60
+}

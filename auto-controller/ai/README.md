@@ -20,6 +20,8 @@ pip install -r auto-controller/ai/requirements.txt
 python -m pytest auto-controller/ai/tests                                     # unit tests of the AI part
 ```
 
+On Windows PyPI has no wheel for this `pybullet` version (the physics of TrainEnv), so `pip` builds it from source. Install the Microsoft C++ Build Tools with the workload "Desktop development with C++" before the `pip install` above; WSL works without them.
+
 ## Observation (`common/`, used in training and at runtime)
 
 `ObservationBuilder(scales).build(ball, tilt, previous_action, targets)` returns a dict of float32 arrays. The inputs may be plain Python or NumPy numbers and arrays. The keys are the bus field names (IF-08) and every value is divided by its scale:
@@ -47,7 +49,83 @@ The network outputs a normalized action in `ACTION_SPACE = Box(-1, 1, (2,), floa
 | Runtime | `AIController.act()` → `to_target_tilt_deg(action, max_tilt_deg, tilt_scale_pct)` → `OutputShaper.shape()` (final bounds, smoothing) |
 | Training | the model's action → `to_target_tilt_deg(action, max_tilt_deg, FULL_TILT_SCALE_PCT)` → `TrainEnv.step()` |
 
-`TrainEnv.step()` takes the action in **degrees**, ±max_tilt_deg, as IF-08 defines it. The small wrapper between the model and TrainEnv belongs to #65 / #67.
+`TrainEnv.step()` takes the action in **degrees**, ±max_tilt_deg, as IF-08 defines it. The trainers build the observation and scale the action in one internal helper (`_model_env.py`), with the two functions above.
+
+## Learning (`bc_trainer.py`, `ppo_trainer.py`)
+
+| Step (D.5) | Class | Use |
+| --- | --- | --- |
+| 1 Imitation | `BCTrainer(observation_scales, seed, epochs, batch_size, learning_rate)` | `fit(observations, actions, source)`, then `save(models_dir)` gives `bc-<YYYYMMDD>-<n>` |
+| 2 PPO | `PPOTrainer(mazes, start_model_version, models_dir, env_count, seed, warmup_steps, config)` | `train(total_steps)`, then `save()` gives `ppo-<YYYYMMDD>-<n>` |
+
+Only the first argument of `BCTrainer` and the first two of `PPOTrainer` are needed; the others have starting values in the code.
+
+**Rows of `fit`:** an observation as ObservationBuilder builds it, and the command given in that situation as a normalized action (-1...1).
+- PID demonstrations: the PID Controller plays episodes in TrainEnv and each of its samples is one row; the label is the PID command (`_pid_demonstrations.py`). The rows are used directly, they are not written to a recording file first. Only episodes that reach the exit are kept.
+- Recorded glove games (after integration) come from RecordingReader; the label is the applied tilt.
+- `source` says where the rows come from; it is saved in the model's JSON (`training.source`).
+- The PID's `dt` in the demonstrations is the frame period of the episode (`step_dt_s`); TrainEnv does not report the time of each frame.
+- The last tenth of the rows is not trained on; the loss on it (mean squared error of the action) is saved as `training.validation_loss`.
+
+**`train`:** copies of TrainEnv run in parallel processes; every episode has one of `mazes` and random physics.
+- The model starts with the weights and the observation scales of `start_model_version` (a step 1 model).
+- A step 1 model has no trained value network, so during the first `warmup_steps` only the value network learns. It has no trained action noise either; the noise starts at 0.37 of the action range.
+- `config` is TrainEnv's configuration (`config/train_env.json` when it is not given).
+- The processes start with "spawn" (the only way on Windows), so a script that calls `train` needs `if __name__ == "__main__":`. One line is logged per rollout (`logging`, level INFO).
+- After every rollout one point of the learning curve is kept (mean reward, mean episode length, share of episodes that reached the exit); the curve, the settings and TrainEnv's configuration are saved in the model's JSON (`training`).
+
+**Without a route** (ball not visible) the model is not asked: the plate is levelled until the route is back, and the previous command starts from (0, 0) again, as in AutoControllerApp. An episode that ends without a route gives the last observation again.
+
+`save` writes the two files of the next section and returns the model_version; the number `n` is the next one of the day. `PPOTrainer.save()` without a folder writes beside the start model.
+
+## Evaluation (`evaluator.py`)
+
+`Evaluator(config)` compares the AI Controller and the PID Controller on fixed scenarios in TrainEnv. `config` is TrainEnv's configuration (`config/train_env.json` when it is not given). A scenario is a `(maze, seed)` pair.
+
+| Method | Returns |
+| --- | --- |
+| `run(controller, scenarios)` | one dict per scenario: `maze_id`, `seed`, `reached_exit`, `time_s`, `wall_hits` (the number of all the wall hits of the run), `tilt_change_deg`; `TypeError` for a controller that is not an `AIController` or a `PIDController` |
+| `report(runs)` | `{"runs", "reached_exit", "success_rate" (a ratio, 0...1), "median_time_s", "mean_wall_hits", "mean_tilt_change_deg"}`; `ValueError` for no runs |
+
+`controller` is an `AIController` with a loaded model or a `PIDController`. Both play the same scenarios with the same TrainEnv configuration and the same time limit, so their reports can be compared. The PID Controller must be built with the `max_tilt_deg` of that configuration; another value is refused with a `ValueError`.
+
+- **Time (#68):** TrainEnv does not report the time, so `time_s` is the number of frames times `step_dt_s`; a dropped frame is not seen, for both controllers. A run that does not reach the exit counts as `time_limit_s` (D-R2).
+- **Tilt smoothness (#68):** D.5 does not define it. `tilt_change_deg` is the mean absolute change between successive commands; lower is smoother. The first command, and the first one after frames without a route, is compared with the level plate, as in AutoControllerApp.
+- **PID `dt` (#68):** the frame period of the episode (`step_dt_s`), as in the PID demonstrations; frame drops stay on, so both controllers play under the same conditions.
+- **AI settings (#68):** the AI plays with the default runtime settings (full tilt scale, no smoothing). With them OutputShaper does not change the command, so it is not called.
+
+## Training script (`train_models.py`)
+
+Run in `auto-controller/`:
+
+```
+python -m ai.train_models                           # train bc and ppo, evaluate both, save the results in ai/models/
+python -m ai.train_models --curve [MODEL_VERSION]   # print the learning curve of a saved ppo model (without MODEL_VERSION the newest model); no training
+```
+
+The script only calls the parts above, in order, so everyone on the team trains the models with the same procedure in one command. The models themselves need not be bit-identical on every machine (PPO runs in parallel processes); the tests use the saved models.
+1. The mazes are all the files of `shared/mazes/`; every episode is played with one of them.
+2. The PID Controller plays demonstrations in TrainEnv (`_pid_demonstrations.py`).
+3. `BCTrainer` trains the bc model on them.
+4. `PPOTrainer` trains the ppo model from the bc model.
+5. `Evaluator` plays the D-R1 runs with each model, and the D-R2 cases with each model and with the PID Controller.
+
+The defaults are 300 demonstration episodes, 3 000 000 PPO steps, 100 evaluation runs (D-R1) and 20 comparison cases (D-R2). A full run takes about half an hour on a laptop. Progress is logged (level INFO).
+
+**Saved in the JSON of the models:**
+- bc model, `training.source`: `kind`, `episodes`, `kept_episodes`, `seed`, `mazes`, `pid_settings` and `train_env` (the configuration of the demonstrations).
+- both models, `evaluation`: `train_env`, `pid_settings`, `d_r1` and `d_r2`.
+  - `d_r1`: `scenarios` and `ai`, the report of the model's own runs (D-R1).
+  - `d_r2`: `scenarios`, `ai` and `pid`, the reports of the model and of the PID Controller on the same cases (D-R2). They are the first cases of `d_r1`, so with the defaults they are the cases of D-T2.
+  - `scenarios` is `{"mazes", "first_seed", "runs"}`; the reports come from `Evaluator.report`.
+
+`--curve` prints the learning curve of a ppo model as a text table: `steps`, `mean_reward`, `mean_episode_steps` and `exit_rate`, at most 20 rows. A longer curve is shown with equally spaced points, the first and the last included. A bc model has no curve; asking for one is an error.
+
+- **Script (#68):** D.5 has no training script among its parts. This file only calls BCTrainer, PPOTrainer and Evaluator in order, so that every member of the team trains the models with the same procedure.
+- **One maze (#202):** D.5 trains on "random mazes". `shared/mazes/` has only the demo maze until the other layouts are decided, so for now the models are trained on one maze.
+- **Demonstrations without frame drops (#67, #68):** the PID demonstrations are played without frame drops, so that the PID's `dt` is right in every row (IF-08 describes the environment with occasional frame drops). PPO training and the evaluation keep them on.
+- **Evaluation results (#68):** D.5 says "evaluation results" for the model's JSON but not their form. Saved are TrainEnv's configuration, the PID settings, the runs of the AI for D-R1, and the AI and the PID on the same cases for D-R2.
+- **Evaluation scenarios (#68):** the mazes in turn, and the seeds count up from 1000 (D.5 says "fixed maze/seed pairs" but not which). These seeds are not used in training: the demonstrations seed their environment once with 0, PPO seeds its environments with 0, 1, ... (one per environment), and later episodes go on from those random generators.
 
 ## Model files (`models/`)
 

@@ -16,11 +16,14 @@ BALL_HSV = (15, 200, 150)  # orange, in OpenCV units (H 0-179, S and V 0-255)
 # The saturation and value ranges differ, so that the ball is not found when the two are mixed up.
 BALL_THRESHOLDS = {"ball_h_min": 5, "ball_h_max": 25, "ball_s_min": 160, "ball_s_max": 240,
                    "ball_v_min": 110, "ball_v_max": 190}
+GREEN_HUE_THRESHOLDS = {**BALL_THRESHOLDS, "ball_h_min": 40, "ball_h_max": 60}  # the orange ball is outside
+# The red ball of config/variables.json, inside its default range, below 179 and past 0.
+RED_BALL_HSV = {"hue below 179": (176, 200, 150), "hue past 0": (3, 200, 150)}
 # Each colour is outside the thresholds in one channel only.
 OTHER_COLOURS_HSV = {"hue below": (0, 200, 150), "hue above": (40, 200, 150),
                      "saturation below": (15, 120, 150), "saturation above": (15, 255, 150),
                      "value below": (15, 200, 70), "value above": (15, 200, 230)}
-BALL_DIAMETER_MM = 12.0  # the default of ball_diameter_mm
+BALL_DIAMETER_MM = 12.7  # the default of ball_diameter_mm
 SUBPIXEL_SHIFT = 4  # the disc is drawn with 1/16 pixel steps, so its centre is not rounded to a pixel
 T_S = 10.0
 FRAME_PERIOD_S = 1.0 / 30.0
@@ -126,8 +129,9 @@ def test_a_single_pixel_of_the_ball_colour_is_ignored(config):
 
 
 def test_colour_thresholds_are_live(config):
-    """With the default thresholds every pixel has the ball colour, so no blob has the ball size."""
+    """The orange ball is not found with a green hue range, and is found once the thresholds are changed."""
     variables, calibrator = VisionVariables.load(), BoardCalibrator(config)
+    variables.apply(GREEN_HUE_THRESHOLDS)
     tracker = BallTracker(variables, calibrator)
     frame = scene(config, (0.0, 0.0, BALL_DIAMETER_MM))
     assert track(tracker, calibrator, frame).meas_x_mm is None
@@ -135,12 +139,31 @@ def test_colour_thresholds_are_live(config):
     assert track(tracker, calibrator, frame).meas_x_mm == pytest.approx(0.0, abs=POSITION_TOLERANCE_MM)
 
 
-def test_ball_diameter_is_read_once_at_the_start(config):
+@pytest.mark.parametrize("disc_hsv", RED_BALL_HSV.values(), ids=RED_BALL_HSV.keys())
+def test_default_thresholds_find_a_red_ball_on_both_ends_of_the_hue_range(config, disc_hsv):
+    """The default ball range is red and wraps through 179 to 0 (ball_h_min 165 above ball_h_max 10)."""
+    calibrator = BoardCalibrator(config)
+    tracker = BallTracker(VisionVariables.load(), calibrator)
+    state = track(tracker, calibrator, scene(config, (30.0, -20.0, BALL_DIAMETER_MM), disc_hsv=disc_hsv))
+    assert (state.meas_x_mm, state.meas_y_mm) == pytest.approx((30.0, -20.0), abs=POSITION_TOLERANCE_MM)
+
+
+def test_a_changed_ball_diameter_variable_alone_keeps_the_old_size(config):
+    """C.7: ball_diameter_mm applies from the next read_maze, not at once."""
     variables, calibrator = ball_variables(), BoardCalibrator(config)
     tracker = BallTracker(variables, calibrator)
     variables.apply({"ball_diameter_mm": 3 * BALL_DIAMETER_MM})
     state = track(tracker, calibrator, scene(config, (0.0, 0.0, BALL_DIAMETER_MM)))
     assert state.meas_x_mm == pytest.approx(0.0, abs=POSITION_TOLERANCE_MM)
+
+
+def test_the_ball_diameter_of_a_new_maze_is_used(config):
+    """After set_ball_diameter_mm a ball three times smaller than the new size is no ball any more."""
+    calibrator = BoardCalibrator(config)
+    tracker = BallTracker(ball_variables(), calibrator)
+    tracker.set_ball_diameter_mm(3 * BALL_DIAMETER_MM)
+    state = track(tracker, calibrator, scene(config, (0.0, 0.0, BALL_DIAMETER_MM)))
+    assert (state.meas_x_mm, state.meas_y_mm) == (None, None)
 
 
 def test_no_measurement_while_the_markers_are_not_seen(config):

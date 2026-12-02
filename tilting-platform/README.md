@@ -19,6 +19,50 @@ Serial packet headers (IF-02) in `shared/` are owned by A. Firmware and bridge u
 
 The internal folder layout of this module is decided by the module team.
 
+## Firmware unit tests
+
+The Unity tests in `firmware/host_tests/` run on the PC and need no ESP32:
+
+```
+cd firmware
+pio test -e native
+```
+
+MotorController's own tests are separate; the command is at the top of `firmware/test/test_motor_controller.cpp`.
+
+## Platform bridge
+
+Connects the ESP32 (USB serial, IF-02) to the MQTT bus. Code in `bridge/`: `platform_bridge.py` (serial side and the target-tilt gate), `mqtt_handler.py` (topics), `variables.py` (platform and glove variables with their defaults and limits).
+
+> **Warning: don't run the bridge with the servos powered yet.** The bridge now resends Settings every second (an ESP32 that restarted gets its limits back), sends a saved `e_stop` before any other packet, and switches ports without holding up an `e_stop`. Until these are checked on the board, test with the servos unpowered.
+
+Setup, once, from the repository root:
+
+```
+pip install -e ".[serial]"
+```
+
+Run, from this folder, with the broker running (`mosquitto -c shared/bus/mosquitto.conf` from the repository root):
+
+```
+python -m bridge
+```
+
+- The ESP32's serial port comes from `bridge/config/bridge_config.json` (`serial_port`: `COM5`, `/dev/ttyUSB0`, ...); set it once for your laptop. `--config` reads another file.
+- `--port COM7` overrides the file for one run; a wrong name prints the ports found.
+- `--port loop://` runs without the board: whatever the bridge writes comes back on the same port.
+- While it runs, the Control Station can change `serial_port`. The Control Station sends its saved `serial_port` again with every change, so the bridge only switches when the port differs from the last message; the same message sent again (a released slider, an MQTT reconnect) never switches it. A `serial_port` kept on the broker from before the bridge started is ignored, so `--port` or the file always decides the start port. Choosing the port saved in an earlier run again isn't a change, so it doesn't switch: start the bridge on that port with `--port` instead.
+- `--broker-host` / `--broker-port` point the bridge at another broker (default `127.0.0.1:1883`, from `shared/topics.py`).
+- Watch the output with `mosquitto_sub -t "platform/state" -t "glove/state" -v`.
+- Tests without the board: unplug it, so a `serial_port` change in the Control Station can't switch the bridge to it.
+- Without the board: `python tools/pretend_esp32.py` plays the ESP32 over TCP, and the bridge runs with `--port socket://127.0.0.1:7000` (see [tools/README.md](tools/README.md)).
+
+Unit tests of the bridge (fake serial ports and a fake bus, no board or broker), from the repository root:
+
+```
+python -m unittest discover tilting-platform/tests -v
+```
+
 ## Tests and Dec 4 demo
 
 Every test has its inputs in `fixtures/<TEST-ID>/` (input files + a README saying what can be edited) and runs with

@@ -1,0 +1,4 @@
+{
+  "$comment": "Platform bridge configuration (A.8). serial_port: the ESP32's serial port on this laptop (COM5 on Windows, /dev/ttyUSB0 or /dev/ttyACM0 on Linux). The bridge starts on it; python -m bridge --port overrides it for one run, and the Control Station can change it while the bridge runs.",
+  "serial_port": "COM5"
+}

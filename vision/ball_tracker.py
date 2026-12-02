@@ -9,6 +9,7 @@ import numpy as np
 from shared.ball_filter import BallFilter
 from vision.ball_state import BallState
 from vision.board_calibrator import BoardCalibrator
+from vision.hsv_range import in_hsv_range
 from vision.vision_variables import VisionVariables
 
 LOWEST_COLOUR_VARIABLES = ("ball_h_min", "ball_s_min", "ball_v_min")
@@ -26,10 +27,16 @@ class BallTracker:
     def __init__(self, variables: VisionVariables, calibrator: BoardCalibrator) -> None:
         self._variables = variables
         self._calibrator = calibrator
-        # ASSUMPTION (#47): C.7 uses a new ball_diameter_mm from the next read_maze. Until MazeReader (#48) is
-        # connected, the value is read once, at the start.
+        # C.7 uses a new ball_diameter_mm from the next read_maze, so the variable is read here only for the start;
+        # after each valid scan VisionNode gives the maze's value to set_ball_diameter_mm().
         self._ball_diameter_mm = variables.get("ball_diameter_mm")
         self._filter = BallFilter(variables.get("filter_noise"), variables.get("lost_timeout_ms"))
+
+    def set_ball_diameter_mm(self, diameter_mm: float) -> None:
+        """The ball size of the last valid maze (C.7: ball_diameter_mm applies from the next read_maze).
+
+        ASSUMPTION (#48): an addition to C.5, so that the size reaches BallTracker without a restart."""
+        self._ball_diameter_mm = diameter_mm
 
     def update(self, frame: np.ndarray, t_s: float) -> BallState:
         """Ball state for the frame taken at t_s. The calibrator must have seen this frame before."""
@@ -92,6 +99,6 @@ class BallTracker:
         """Outlines of the image regions whose colour is inside the ball colour thresholds (C.7)."""
         lowest_hsv = np.array([self._variables.get(name) for name in LOWEST_COLOUR_VARIABLES], dtype=np.uint8)
         highest_hsv = np.array([self._variables.get(name) for name in HIGHEST_COLOUR_VARIABLES], dtype=np.uint8)
-        mask = cv2.inRange(cv2.cvtColor(frame, cv2.COLOR_BGR2HSV), lowest_hsv, highest_hsv)
+        mask = in_hsv_range(cv2.cvtColor(frame, cv2.COLOR_BGR2HSV), lowest_hsv, highest_hsv)
         contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         return contours
