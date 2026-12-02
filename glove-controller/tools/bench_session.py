@@ -160,6 +160,7 @@ class SerialBench(Bench):
         self._lock = threading.Lock()
         self._is_running = threading.Event()
         self._threads: list[threading.Thread] = []
+        out_file.parent.mkdir(parents=True, exist_ok=True)  # --out may name a folder that does not exist yet
         self._out = open(out_file, "w", encoding="utf-8")
         self.line_counts = {SOURCE_GLOVE: 0, SOURCE_RECEIVER: 0}
 

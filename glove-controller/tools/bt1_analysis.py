@@ -9,8 +9,10 @@ The glove and the receiver have their own micros() clocks (uint32_t, wrap after 
 compared with a time of the same board, as a difference modulo 2^32.
 
 ASSUMPTION (#41): a capture holds fewer than 65 536 GloveData (21 minutes at 50 Hz), so the 16-bit seq identifies a
-packet, and the receiver log starts before the glove is reset (the seq starts at 0), so it holds no seq of an earlier
-run. The glove log is stopped first, so a packet that is still on its way is not counted as lost.
+packet. Both logs come from one bench_session.py B-T1 run: they start and stop together and the glove is not reset, so
+no seq of an earlier run is in them (a repeated seq fails the test). The first glove lines can be ones the glove had
+buffered before its port was opened; their packets went out before the receiver log started and count as lost (1 packet
+in the capture of 2026-12-01, far below the 2 % limit).
 """
 from __future__ import annotations
 
