@@ -6,7 +6,7 @@ The real A-T3 / A-T4 results come from a run on the board (README in this folder
 It listens on a TCP port instead of a serial port. The bridge connects to it with a pyserial URL:
 
     python tools/pretend_esp32.py                       # terminal 1, from tilting-platform/
-    python -m bridge --port socket://localhost:7000     # terminal 2, from tilting-platform/
+    python -m bridge --port socket://127.0.0.1:7000     # terminal 2, from tilting-platform/
 
 Over that link it speaks IF-02 like the board: COBS + CRC-16 frames, the packets of shared/protocol.
 It follows the firmware's rules in a simplified form (firmware/src/SafetyManager.cpp and PlatformController.cpp):
@@ -14,7 +14,9 @@ It follows the firmware's rules in a simplified form (firmware/src/SafetyManager
     and a finite target younger than 200 ms (command timeout); otherwise it holds level (source = none)
   - clamps the target to max_tilt_deg and moves at most max_tilt_speed_deg_s (both from Settings)
   - e_stop levels at once and holds until clear_e_stop
-  - in glove mode it follows a made-up hand tilt (a slow circle) after glove_deadzone_deg and glove_gain
+  - sends no glove packets, like the firmware today (GloveHandler is not wired yet); with --glove it sends
+    GloveDataFwd and GloveStatusFwd for a made-up hand tilt (a slow circle) and follows it in glove mode
+    after glove_deadzone_deg and glove_gain
 Not modelled: the IMU (measured tilt = applied tilt), IMU calibration, faults, the mode button, the E-stop
 button, Warning patterns and the glove without the laptop.
 """
@@ -54,7 +56,7 @@ GLOVE_FIRMWARE_VERSION = 1
 class PretendPlatform:
     """The board's state and rules. No I/O and no clock of its own: time is passed in, so it can be unit tested."""
 
-    def __init__(self, is_glove_connected: bool = True) -> None:
+    def __init__(self, is_glove_connected: bool = False) -> None:
         self.is_glove_connected = is_glove_connected
         # Settings defaults = PlatformSettings in the firmware
         self.max_tilt_deg = 12.0
@@ -283,17 +285,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Pretend platform ESP32 over TCP, for the bridge's socket:// port.")
     parser.add_argument("--port", type=int, default=7000, help="TCP port to listen on (default: %(default)s)")
     parser.add_argument("--rate-hz", type=float, default=50.0, help="PlatformState / GloveDataFwd rate (default: %(default)s)")
-    parser.add_argument("--no-glove", action="store_true", help="send no glove packets, like the firmware today")
+    parser.add_argument("--glove", action="store_true",
+                        help="send glove packets for a made-up hand; without it none, like the firmware today")
     parser.add_argument("--gap-every-s", type=float, default=0.0, help="send nothing for --gap-ms once every this many seconds (0 = never)")
     parser.add_argument("--gap-ms", type=float, default=100.0, help="length of each gap (default: %(default)s)")
     parser.add_argument("-v", "--verbose", action="store_true", help="log every packet from the bridge")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(asctime)s %(message)s")
-    board = PretendBoard(PretendPlatform(is_glove_connected=not args.no_glove), args.rate_hz, args.gap_every_s, args.gap_ms)
+    board = PretendBoard(PretendPlatform(is_glove_connected=args.glove), args.rate_hz, args.gap_every_s, args.gap_ms)
 
     with socket.create_server(("127.0.0.1", args.port)) as server:
-        log.info("pretend ESP32 on socket://localhost:%d  (Ctrl+C to stop)", args.port)
+        log.info("pretend ESP32 on socket://127.0.0.1:%d  (Ctrl+C to stop)", args.port)
         server.settimeout(0.5)  # wake up now and then, so Ctrl+C works on Windows while nobody is connected
         while True:
             try:

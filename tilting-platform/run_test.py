@@ -41,10 +41,10 @@ def a_t3(t):
 
     laptop = LaptopStandIn(t.host, t.port, params["game_state_rate_hz"])
     bridge = BridgeProcess(params["serial_port"], t.host, t.port, t.test_id)
-    laptop.start()
-    bridge.start()
-    print(f"  bridge on {params['serial_port']}, its log: {bridge.log_path}")
-    try:
+    try:  # inside, so a failed start still stops whatever did start
+        laptop.start()
+        bridge.start()
+        print(f"  bridge on {params['serial_port']}, its log: {bridge.log_path}")
         max_tilt_deg = wait_until_platform_ready(laptop, bridge, params)
         print(f"  max_tilt_deg = {max_tilt_deg} (from platform/variables_spec)")
         for case in cases:
@@ -61,9 +61,11 @@ def wait_until_platform_ready(laptop, bridge, params) -> float:
             raise AssertionError(f"the bridge stopped, see {bridge.log_path}")
         raise AssertionError(f"no platform/state from the bridge: is the board (or tools/pretend_esp32.py) "
                              f"on {params['serial_port']}?")
-    max_tilt_deg = laptop.platform_variable("max_tilt_deg")
-    if max_tilt_deg is None:
+    # platform/state and the spec are separate messages: the spec may arrive a moment later
+    if not laptop.wait_for(lambda msg: laptop.platform_variable("max_tilt_deg") is not None,
+                           params["bridge_start_timeout_s"]):
         raise AssertionError("no platform/variables_spec from the bridge")
+    max_tilt_deg = laptop.platform_variable("max_tilt_deg")
 
     laptop.set_game("playing", "ai", "demo")  # a fresh game/state, so the board sees the laptop
     if not laptop.wait_for(lambda msg: not msg["is_e_stop"] and msg["fault"] == "none", params["level_timeout_s"]):

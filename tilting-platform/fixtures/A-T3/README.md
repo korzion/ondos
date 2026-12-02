@@ -25,7 +25,7 @@ Requirement: A-R3
 
 | Key | Meaning |
 | --- | --- |
-| `serial_port` | Where the test starts the bridge: the board's port (`COM5`, `/dev/ttyUSB0`) or `socket://localhost:7000` for `tools/pretend_esp32.py`. |
+| `serial_port` | Where the test starts the bridge: the board's port (`COM5`, `/dev/ttyUSB0`) or `socket://127.0.0.1:7000` for `tools/pretend_esp32.py`. |
 | `bridge_start_timeout_s` | How long the test waits for the first platform/state. |
 | `game_state_rate_hz` | Rate of game/state (GameManager's heartbeat is 10 Hz). |
 | `target_rate_hz` | Rate of the target stream in each case. |
