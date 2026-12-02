@@ -14,7 +14,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root, for `import shared`
 
@@ -60,21 +60,6 @@ def _a_t2_expected_tilt(hand_deg: float, gain: float, deadzone_deg: float, max_t
     if mag <= 0.0:
         return 0.0
     return _a_t2_clamp(math.copysign(mag * gain, hand_deg), max_tilt_deg)
-
-
-def _build_inject_glove_packet(step: dict[str, Any], seq: int) -> dict[str, Any]:
-    return {
-        "seq": seq,
-        "hand_tilt_x_deg": float(step["hand_tilt_x_deg"]),
-        "hand_tilt_y_deg": float(step["hand_tilt_y_deg"]),
-        "ax_m_s2": 0.0,
-        "ay_m_s2": 0.0,
-        "az_m_s2": 9.81,
-        "gx_deg_s": 0.0,
-        "gy_deg_s": 0.0,
-        "gz_deg_s": 0.0,
-        "is_calibrated": True,
-    }
 
 
 def _validate_a_t2_fixture(cfg: dict[str, Any]) -> tuple[bool, str]:
@@ -152,14 +137,11 @@ def _stream_a_t2_inputs(
     port: int,
     step_windows: list[tuple[dict[str, Any], float, float]],
     stream_errors: list[str],
-    inject_fn: Callable[[dict[str, Any]], None] | None = None,
 ) -> None:
     from shared.bus import Bus
 
     game_bus = Bus("game_manager", host, port)
-    inject_period_s = 1.0 / float(cfg["sample_rate_hz"])
     game_period_s = 1.0 / _A_T2_GAME_STATE_RATE_HZ
-    seq = 0
     try:
         game_bus.connect()
         t_epoch_s = time.time()
@@ -185,13 +167,10 @@ def _stream_a_t2_inputs(
                         },
                     )
                     next_game_s = now_s + game_period_s
-                if inject_fn is not None:
-                    inject_fn(_build_inject_glove_packet(step, seq))
-                seq += 1
                 remaining_s = deadline_s - time.time()
                 if remaining_s <= 0.0:
                     break
-                time.sleep(min(inject_period_s, remaining_s))
+                time.sleep(min(game_period_s, remaining_s))
             step_windows.append((step, t_start_s, time.time()))
     except Exception as exc:
         stream_errors.append(f"{type(exc).__name__}: {exc}")
@@ -368,7 +347,6 @@ def a_t2(t):
     stream_errors: list[str] = []
     total_duration_s = sum(float(s["hold_s"]) for s in cfg["steps"]) + _A_T2_OBSERVE_TAIL_S
     stream_thread = threading.Thread(
-        # TODO (#31, #201): pass inject_fn once Platform Bridge injection path is finalized.
         target=_stream_a_t2_inputs,
         args=(cfg, t.host, t.port, step_windows, stream_errors),
         daemon=True,

@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <esp_attr.h>
+#include <esp_log.h>
 #include <esp_system.h>
 #include <esp_task_wdt.h>
 #include <string.h>
@@ -348,7 +349,9 @@ void setup() {
   // A failed begin() is reported by the first loop as fault = motor / imu.
   motors.begin();
   imu.begin();
-  glove.begin();
+  if (!glove.begin()) {
+    ESP_LOGE("ondos", "GloveHandler::begin() failed; ESP-NOW glove disabled");
+  }
 
   const uint32_t nowMs = millis();
   lastPlatformStateMs = nowMs;
