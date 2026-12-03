@@ -1364,15 +1364,28 @@ def _c_t6_read_game(t, game: object) -> dict:
     if not isinstance(game[kind], str) or not isinstance(game.get("hits"), str):
         raise InputError(f"{kind} and hits must be file or folder names, got {game!r}")
     labels = json.loads(_input_path(t, game["hits"]).read_text(encoding="utf-8"))
-    read = {"kind": kind, "name": game[kind], "labelled_by": labels.get("labelled_by", "?"),
-            "labels": _c_t6_label_list(labels, "frame" if kind == "clip" else "t_s")}
+    hits = _c_t6_label_list(labels, "frame" if kind == "clip" else "t_s")  # also checks that labels is an object
+    read = {"kind": kind, "name": game[kind], "labelled_by": labels.get("labelled_by", "?"), "labels": hits}
     if kind == "recording":
         read["recording"] = t.load_jsonl(str(_input_path(t, game[kind])))
     else:
         read["clip_dir"] = _input_path(t, game[kind])
         if not read["clip_dir"].is_dir():
             raise InputError(f"clip folder {game[kind]} not found")
+        frames = _c_t6_clip_frame_count(read["clip_dir"])
+        if any(hit["frame"] >= frames for hit in hits):
+            raise InputError(f"{game[kind]}: a labelled frame is past the last frame of the clip ({frames - 1})")
     return read
+
+
+def _c_t6_clip_frame_count(clip_dir: Path) -> int:
+    """The number of frames of a clip folder: the rows of its arrival_times.csv."""
+    import csv
+
+    from vision.clip_format import ARRIVAL_TIMES_FILE_NAME
+
+    with open(clip_dir / ARRIVAL_TIMES_FILE_NAME, newline="", encoding="utf-8") as times_file:
+        return sum(1 for _ in csv.DictReader(times_file))
 
 
 def _c_t6_inputs(t) -> dict:
@@ -1380,6 +1393,8 @@ def _c_t6_inputs(t) -> dict:
     from vision.vision_config import load_vision_config
 
     params = t.load_json("params.json")
+    if not isinstance(params, dict):
+        raise InputError("params.json must be a JSON object")
     if not isinstance(params.get("games"), list) or not params["games"]:
         raise InputError("games must be a list of at least one game")
     games = [_c_t6_read_game(t, game) for game in params["games"]]
@@ -1421,7 +1436,7 @@ def _c_t6_play_game(game: dict, inputs: dict, work_dir: Path) -> tuple[list[dict
         return labels, detected, minutes
     detected, minutes, times_s = _c_t6_play_clip(game["clip_dir"], DEFAULT_MAZE_FILES_DIR, inputs)
     if any(hit["frame"] >= len(times_s) for hit in game["labels"]):
-        raise InputError(f"{game['name']}: a labelled frame is past the last frame ({len(times_s) - 1})")
+        raise InputError(f"{game['name']}: the clip played only {len(times_s)} frames")
     labels = [{"t_s": times_s[hit["frame"]], "wall_side": hit["wall_side"]} for hit in game["labels"]]
     return labels, detected, minutes
 
@@ -1465,7 +1480,7 @@ def c_t6(t):
                 labels, detected, minutes = _c_t6_play_game(game, inputs, work_dir)
             except InputError as exc:
                 t.check(f"{game['name']}: can be played", False, str(exc))
-                continue
+                return  # one input that cannot be used is one FAIL, not also the two checks over all games
             found, missed, false_hits = _c_t6_match(labels, detected, inputs["match_window_s"])
             print(f"  {game['name']}: {minutes:.1f} min, {len(labels)} labelled hits "
                   f"({game.get('labelled_by', 'the simulation')}), {len(detected)} detected")

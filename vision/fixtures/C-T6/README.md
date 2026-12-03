@@ -42,14 +42,14 @@ Then the detected hits are matched with the labelled ones; the output lists the 
 
 ASSUMPTIONs (#58):
 
-- No game has been recorded on the real plate yet. Until then the fixture is a 60 s game made by `simulate_game.py`: the ball rolls on the demo plate (8 x 8 cells of 25 mm, only outer walls) under a tilt that changes every few seconds, bounces off the walls, is measured at 30 frames per second with 0.5 mm noise and 2 % dropped frames, and is filtered with BallTracker's BallFilter. Its hits file lists every impact faster than `wall_hit_min_speed_mm_s`, in place of hits labelled by hand.
+- No game has been recorded on the real plate yet. Until then the fixture is a 60 s game made by `simulate_game.py`: the ball rolls on the demo plate (8 x 8 cells of 25 mm, only outer walls) under a tilt that changes every few seconds, bounces off the walls, is measured at 30 frames per second with 0.5 mm noise and 2 % dropped frames, and is filtered with BallTracker's BallFilter. Its hits file lists every impact of at least 30 mm/s (`LABEL_MIN_HIT_SPEED_MM_S` in `simulate_game.py`, the starting value of `wall_hit_min_speed_mm_s`, written there so that the expected hits do not follow a change of Vision's default), in place of hits labelled by hand.
 - The simulated plate has only outer walls. In a much busier simulation in the six team mazes (tilt changing every 0.5-3 s, the 14 mm ball bouncing in 25 mm corridors) EventDetector finds 79 % of the impacts faster than 30 mm/s (99 % of those faster than 50 mm/s), with about 2.5 false hits per minute; almost all misses are touches at 30-50 mm/s and most false hits are touches below 30 mm/s. So `wall_hit_min_speed_mm_s` has to be tuned with a real recording, which is what this test is for.
 - Hits are labelled by their time and the wall side; `match_window_s` (0.25 s) allows for labelling from a video by hand and for the filter, which sees the drop of the speed a frame or two after the bounce.
 
 ASSUMPTIONs (#242):
 
 - A clip has no commands in it. As in C-T3, the test sends `read_maze` after the first frames, so a recorded clip must start with the plate still and level for about 1 s, with the ball away from the exit marker.
-- Until a game is recorded with the camera, the synthetic clip is the simulated game drawn as camera frames: the plate of `maze.json` with its markers, the ball where the camera sees it (its centre is half a diameter above the plate), and camera noise. The plate is still for `still_s`, then the game starts. Its hits are the impacts of the simulation. The clip is written to a temporary folder at each run; it is not in the repository. The few hits it misses are touches only just faster than 30 mm/s, which the filtered speed sees below 30 mm/s.
+- Until a game is recorded with the camera, the synthetic clip is the simulated game drawn as camera frames: the plate of `maze.json` with its markers, the ball (with the diameter of `maze.json`) where the camera sees it (its centre is half a diameter above the plate), and camera noise. The plate is still for `still_s`, then the game starts. Its hits are the impacts of the simulation. The clip is written to a temporary folder at each run; it is not in the repository. The few hits it misses are touches only just faster than 30 mm/s, which the filtered speed sees below 30 mm/s.
 - A hand-labelled hit: the ball reaches a wall and bounces back or stops at once. A ball rolling slowly along a wall, or resting against it, is no hit. The speed cannot be measured from the video, so very gentle touches are left out.
 
 `python vision/fixtures/C-T6/simulate_game.py` (from the repository root) writes the simulated game again; the same seed gives the same files.
@@ -68,4 +68,4 @@ ASSUMPTIONs (#242):
 
 ## Broken version (end of the demo)
 
-Set `"variables": {"wall_hit_min_speed_mm_s": 100}` in `params.json`, as if only hard hits counted: the gentler labelled hits are no longer found and "labelled hits found" FAILs (28 of 62, 45 %).
+Set `"variables": {"wall_hit_min_speed_mm_s": 100}` in `params.json`, as if only hard hits counted: the gentler labelled hits are no longer found and "labelled hits found" FAILs (about 45 % of the 62 hits; the clip plays in real time, so the count can differ by one or two).

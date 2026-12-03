@@ -6,8 +6,8 @@ run_test.py also uses it to write the synthetic camera clip of C-T6 (write_synth
 ASSUMPTION (#58): no real game has been recorded yet. This script rolls a ball on the demo plate (the maze of
 maze.json) under a tilt that changes every few seconds, bounces it off the walls, measures it with camera noise and
 dropped frames, and filters the measurement with the BallFilter of BallTracker, so the vision/ball lines look like
-the ones VisionNode publishes. Every impact faster than wall_hit_min_speed_mm_s is written to the hits file, in place
-of the hits a person would label from the video. The same seed always gives the same files.
+the ones VisionNode publishes. Every impact at least LABEL_MIN_HIT_SPEED_MM_S fast is written to the hits file, in
+place of the hits a person would label from the video. The same seed always gives the same files.
 """
 from __future__ import annotations
 
@@ -28,6 +28,9 @@ from shared.mazes import MazeGrid  # noqa: E402
 from vision.vision_variables import VisionVariables  # noqa: E402
 
 SEED = 58
+# ASSUMPTION (#242): the impacts written as hits are those at least this fast. It is the starting value of
+# wall_hit_min_speed_mm_s, written here so that the expected hits do not follow a change of Vision's default.
+LABEL_MIN_HIT_SPEED_MM_S = 30.0
 GAME_ID = "2026-11-30_10-00-00"  # game/state game_id format
 START_TIME_S = 1796025600.0  # Unix time of the header; the recording is shifted to it
 DURATION_S = 60.0
@@ -84,7 +87,7 @@ def main() -> None:
     envelopes = Envelopes()
     lines = [_line(0.0, T.VISION_MAZE, envelopes.wrap(T.VISION_MAZE, _maze_fields(), START_TIME_S, "vision"))]
     hits = []
-    for t_s, ball, frame_hits in _game_frames(rng, maze, variables.get("wall_hit_min_speed_mm_s"), DURATION_S):
+    for t_s, ball, frame_hits in _game_frames(rng, maze, LABEL_MIN_HIT_SPEED_MM_S, DURATION_S):
         hits += frame_hits
         lines.append(_ball_line(ball, t_s, rng, ball_filter, envelopes))
     _write(lines, hits, maze)
@@ -198,7 +201,7 @@ def write_synthetic_clip(clip_dir: Path, synthetic: dict) -> tuple[MazeGrid, lis
     from vision.board_calibrator import BoardCalibrator
     from vision.tests.camera_frames import Lighting, apply_lighting, camera_frame, outline_mm, polygon_mask
     from vision.tests.clip_helpers import write_clip
-    from vision.tests.maze_layouts import BALL_DIAMETER_MM, BALL_HSV, bgr_of
+    from vision.tests.maze_layouts import BALL_HSV, bgr_of
     from vision.vision_config import load_vision_config
 
     rng = random.Random(synthetic["seed"])
@@ -210,13 +213,12 @@ def write_synthetic_clip(clip_dir: Path, synthetic: dict) -> tuple[MazeGrid, lis
     # (BallTracker corrects this); the frames draw it where the camera sees it.
     seen_further_out = camera_height_mm / (camera_height_mm - HALF * maze.ball_diameter_mm)
     ball_bgr = bgr_of(BALL_HSV)
-    ball_radius_mm = HALF * BALL_DIAMETER_MM
+    ball_radius_mm = HALF * maze.ball_diameter_mm  # the size Vision expects (maze.json, variables.json)
     still_frames = round(synthetic["still_s"] * CAMERA_FPS_HZ)
-    min_hit_speed_mm_s = VisionVariables.load().get("wall_hit_min_speed_mm_s")
     start_mm = maze.cell_centre_mm(*maze.start_cell)
     positions_mm, hits = [start_mm] * still_frames, []
     start_of_game_s = (still_frames - 1) / CAMERA_FPS_HZ  # the game's time 0 is the last still frame
-    for _, ball, frame_hits in _game_frames(rng, maze, min_hit_speed_mm_s, synthetic["game_s"]):
+    for _, ball, frame_hits in _game_frames(rng, maze, LABEL_MIN_HIT_SPEED_MM_S, synthetic["game_s"]):
         positions_mm.append((ball.x_mm, ball.y_mm))
         hits += [{**hit, "t_s": round(start_of_game_s + hit["t_s"], DECIMALS)} for hit in frame_hits]
     frames = []
