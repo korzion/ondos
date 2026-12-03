@@ -1,4 +1,5 @@
 """Writes the simulated game of C-T6: a recording (IF-09) and its wall hits, until a real recorded game exists.
+run_test.py also uses it to write the synthetic camera clip of C-T6 (write_synthetic_clip).
 
     python vision/fixtures/C-T6/simulate_game.py            (from the repository root)
 
@@ -80,26 +81,34 @@ def main() -> None:
     maze = MazeGrid.load(str(MAZE_FILE))
     variables = VisionVariables.load()
     ball_filter = BallFilter(variables.get("filter_noise"), variables.get("lost_timeout_ms"))
-    min_hit_speed_mm_s = variables.get("wall_hit_min_speed_mm_s")
     envelopes = Envelopes()
-    start_x_mm, start_y_mm = maze.cell_centre_mm(*maze.start_cell)
-    ball = Ball(start_x_mm, start_y_mm)
     lines = [_line(0.0, T.VISION_MAZE, envelopes.wrap(T.VISION_MAZE, _maze_fields(), START_TIME_S, "vision"))]
     hits = []
+    for t_s, ball, frame_hits in _game_frames(rng, maze, variables.get("wall_hit_min_speed_mm_s"), DURATION_S):
+        hits += frame_hits
+        lines.append(_ball_line(ball, t_s, rng, ball_filter, envelopes))
+    _write(lines, hits, maze)
+
+
+def _game_frames(rng: random.Random, maze: MazeGrid, min_hit_speed_mm_s: float, duration_s: float):
+    """The game frame by frame: (time of the frame, the ball, the hits since the last frame). The ball starts at rest
+    in the start cell at time 0; the first frame comes one frame period later."""
+    start_x_mm, start_y_mm = maze.cell_centre_mm(*maze.start_cell)
+    ball = Ball(start_x_mm, start_y_mm)
     tilt_deg, next_tilt_change_s = (0.0, 0.0), 0.0
     frame_dt_s = 1.0 / CAMERA_FPS_HZ
-    for frame in range(1, round(DURATION_S * CAMERA_FPS_HZ) + 1):
+    for frame in range(1, round(duration_s * CAMERA_FPS_HZ) + 1):
         t_s = frame * frame_dt_s
         if t_s >= next_tilt_change_s:
             tilt_deg = (rng.uniform(-MAX_TILT_DEG, MAX_TILT_DEG), rng.uniform(-MAX_TILT_DEG, MAX_TILT_DEG))
             next_tilt_change_s = t_s + rng.uniform(*TILT_HOLD_S)
+        frame_hits = []
         for step in range(PHYSICS_STEPS_PER_FRAME):
             step_t_s = t_s - frame_dt_s + (step + 1) * frame_dt_s / PHYSICS_STEPS_PER_FRAME
             for side, speed_mm_s in _roll(ball, tilt_deg, frame_dt_s / PHYSICS_STEPS_PER_FRAME, maze):
                 if speed_mm_s >= min_hit_speed_mm_s:
-                    hits.append({"t_s": round(step_t_s, DECIMALS), "wall_side": side})
-        lines.append(_ball_line(ball, t_s, rng, ball_filter, envelopes))
-    _write(lines, hits, maze)
+                    frame_hits.append({"t_s": round(step_t_s, DECIMALS), "wall_side": side})
+        yield t_s, ball, frame_hits
 
 
 def _roll(ball: Ball, tilt_deg: tuple[float, float], dt_s: float, maze: MazeGrid) -> list[tuple[str, float]]:
@@ -177,6 +186,49 @@ def _write(lines: list[dict], hits: list[dict], maze: MazeGrid) -> None:
               "labelled_by": "simulate_game.py (simulated impacts, not labelled by hand)", "hits": hits}
     HITS_FILE.write_text(json.dumps(labels, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"{RECORDING_FILE.name}: {len(lines)} messages, {DURATION_S:g} s; {HITS_FILE.name}: {len(hits)} hits")
+
+
+# ASSUMPTION (#242): until a game is recorded with the camera, C-T6 also plays a synthetic clip through VisionNode.
+# It is the simulated game above, drawn as camera frames (the plate of maze.json, its markers and the ball) with
+# camera noise. The plate is still and level for still_s at the start, so that Vision can calibrate and read the
+# maze, then the game starts. The hits are the impacts of the simulation, as in the recording.
+def write_synthetic_clip(clip_dir: Path, synthetic: dict) -> tuple[MazeGrid, list[dict]]:
+    """Writes the clip folder (as `python -m vision --record` does) and returns its maze and its hits; the t_s of a
+    hit is counted from the first frame."""
+    from vision.board_calibrator import BoardCalibrator
+    from vision.tests.camera_frames import Lighting, apply_lighting, camera_frame, outline_mm, polygon_mask
+    from vision.tests.clip_helpers import write_clip
+    from vision.tests.maze_layouts import BALL_DIAMETER_MM, BALL_HSV, bgr_of
+    from vision.vision_config import load_vision_config
+
+    rng = random.Random(synthetic["seed"])
+    maze = MazeGrid.load(str(MAZE_FILE))
+    config = load_vision_config()
+    plate = camera_frame(maze, config)  # the frame without the ball; the ball is drawn on a copy of it
+    _, camera_height_mm = BoardCalibrator(config).calibrate(plate)
+    # The ball centre is half a diameter above the plate, so a camera above the board centre sees it further out
+    # (BallTracker corrects this); the frames draw it where the camera sees it.
+    seen_further_out = camera_height_mm / (camera_height_mm - HALF * maze.ball_diameter_mm)
+    ball_bgr = bgr_of(BALL_HSV)
+    ball_radius_mm = HALF * BALL_DIAMETER_MM
+    still_frames = round(synthetic["still_s"] * CAMERA_FPS_HZ)
+    min_hit_speed_mm_s = VisionVariables.load().get("wall_hit_min_speed_mm_s")
+    start_mm = maze.cell_centre_mm(*maze.start_cell)
+    positions_mm, hits = [start_mm] * still_frames, []
+    start_of_game_s = (still_frames - 1) / CAMERA_FPS_HZ  # the game's time 0 is the last still frame
+    for _, ball, frame_hits in _game_frames(rng, maze, min_hit_speed_mm_s, synthetic["game_s"]):
+        positions_mm.append((ball.x_mm, ball.y_mm))
+        hits += [{**hit, "t_s": round(start_of_game_s + hit["t_s"], DECIMALS)} for hit in frame_hits]
+    frames = []
+    for frame_index, ball_mm in enumerate(positions_mm):
+        frame = plate.copy()
+        seen_mm = (ball_mm[0] * seen_further_out, ball_mm[1] * seen_further_out)
+        ball = polygon_mask([outline_mm(seen_mm, ball_radius_mm, ball_radius_mm)], config, frame.shape)
+        frame[ball > 0] = ball_bgr
+        frames.append(apply_lighting(frame, Lighting(noise_sigma=synthetic["noise_sigma"],
+                                                     seed=synthetic["seed"] + frame_index)))
+    write_clip(clip_dir, frames, CAMERA_FPS_HZ)
+    return maze, hits
 
 
 if __name__ == "__main__":
