@@ -41,7 +41,7 @@ A clip folder (record mode, `--clip`) holds `video.avi` and `arrival_times.csv` 
 
 `MazeReader` reads one maze from the top-down image of `BoardCalibrator.rectify()`. `MazeScanPath` is the one scan path of `read_maze` and of the automatic rescan (section 5.5).
 
-**The plate:** 8 × 8 cells of 25 mm, white 2 mm inner walls, a black floor and a black perimeter, and a green 15 × 15 mm exit square (`maze_grid` in `config/vision_config.json`).
+**The plate:** 208 × 208 mm, 8 × 8 cells of 25 mm, white 2 mm inner walls on a black floor, and a green 20 × 20 mm exit square (`maze_grid` in `config/vision_config.json`). The 4 markers (18 mm, top towards +y) sit in the walled-off corner cells, so start and exit are never in a corner. The synthetic test clips use an older layout, `tests/synthetic_plate_config.json` (markers outside the maze, the exit in a corner).
 
 **Steps of the scan path:**
 1. Level check.
