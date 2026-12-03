@@ -2,8 +2,8 @@
 """Collect the issue plan for the Ondos repository.
 
 Reads every module issue ("[A] ..." to "[E] ..."), its assignees, its
-"blocked by" links and the pull requests that close it, with one paged GraphQL
-query. Writes one JSON file used by dashboard/plan.html.
+"blocked by" links, the pull requests that close it and the pull requests that
+only mention it, with one paged GraphQL query. Writes one JSON file used by dashboard/plan.html.
 
 Needs GITHUB_TOKEN and GITHUB_REPOSITORY. Only the Python standard library is used.
 """
@@ -13,6 +13,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -24,7 +25,7 @@ TEST = re.compile(r"^Test\s+(?=[A-E]-T\d+)")
 QUERY = """
 query($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
-    issues(first: 100, after: $after, states: [OPEN, CLOSED]) {
+    issues(first: 50, after: $after, states: [OPEN, CLOSED]) {
       pageInfo { hasNextPage endCursor }
       nodes {
         number title state closedAt
@@ -33,11 +34,32 @@ query($owner: String!, $name: String!, $after: String) {
         closedByPullRequestsReferences(first: 10, includeClosedPrs: true) {
           nodes { number state isDraft }
         }
+        timelineItems(first: 30, itemTypes: [CROSS_REFERENCED_EVENT]) {
+          nodes { ... on CrossReferencedEvent { source {
+            ... on PullRequest { number state isDraft repository { nameWithOwner } }
+          } } }
+        }
       }
     }
   }
 }
 """
+# GitHub answers 502/503/504 when a GraphQL query runs past its ~10 s limit or
+# the service is busy. Such an error passes, so the request is sent again.
+RETRY_STATUS = {502, 503, 504}
+RETRY_WAIT_S = (5, 15, 30)
+
+
+def post_with_retry(req):
+    for wait in RETRY_WAIT_S + (None,):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.loads(r.read().decode())
+        except urllib.error.HTTPError as e:
+            if e.code not in RETRY_STATUS or wait is None:
+                raise
+            print(f"GitHub answered {e.code}, trying again in {wait} s", file=sys.stderr)
+            time.sleep(wait)
 
 
 def graphql(token, query, variables):
@@ -47,8 +69,7 @@ def graphql(token, query, variables):
         "Content-Type": "application/json",
         "User-Agent": "ondos-issue-plan",
     })
-    with urllib.request.urlopen(req, timeout=30) as r:
-        out = json.loads(r.read().decode())
+    out = post_with_retry(req)
     if out.get("errors"):
         raise RuntimeError(f"GraphQL errors: {out['errors']}")
     return out["data"]
@@ -81,7 +102,25 @@ def status_of(node):
     return "no_pr"
 
 
-def build_plan(nodes, people):
+def pr_entry(p):
+    return {"n": p["number"], "s": p["state"].lower(), "d": p["isDraft"]}
+
+
+def refs_of(node, repo):
+    """Pull requests of this repository that mention the issue but do not close it."""
+    closing = {p["number"] for p in node["closedByPullRequestsReferences"]["nodes"]}
+    found = {}
+    for item in node["timelineItems"]["nodes"]:
+        src = (item or {}).get("source") or {}
+        if "number" not in src or src["number"] in closing:
+            continue  # the source is an issue, or a pull request already listed as closing
+        if src["repository"]["nameWithOwner"].lower() != repo.lower():
+            continue
+        found[src["number"]] = pr_entry(src)
+    return [found[n] for n in sorted(found)]
+
+
+def build_plan(nodes, people, repo):
     """Keep module issues only and turn them into the page's issue and edge lists."""
     issues, kept = [], set()
     for node in nodes:
@@ -96,8 +135,8 @@ def build_plan(nodes, people):
             "x": bool(TEST.match(title)),
             "a": [people.short(a["login"]) for a in node["assignees"]["nodes"]],
             "s": status_of(node),
-            "prs": [{"n": p["number"], "s": p["state"].lower(), "d": p["isDraft"]}
-                    for p in node["closedByPullRequestsReferences"]["nodes"]],
+            "prs": [pr_entry(p) for p in node["closedByPullRequestsReferences"]["nodes"]],
+            "refs": refs_of(node, repo),
             "closed": node["closedAt"],
         })
         kept.add(node["number"])
@@ -135,7 +174,7 @@ def main():
     except (urllib.error.URLError, RuntimeError) as e:
         sys.exit(f"Could not read issues from GitHub: {e}")
 
-    plan = build_plan(nodes, people)
+    plan = build_plan(nodes, people, repo)
     plan["repo"] = repo
     plan["generated_at"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)

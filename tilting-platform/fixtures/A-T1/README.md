@@ -27,13 +27,19 @@ You may edit any target angles (`target_tilt_x_deg`, `target_tilt_y_deg`) provid
 
 ## Running
 
-Start the local MQTT broker in its own terminal, start the Platform Bridge (`#28`) in a second terminal with the ESP32 connected (once #28 lands; exact bridge launch command to be added here, with `game_manager` and `auto_controller` stopped), then run `A-T1` in a third terminal:
+Start the local MQTT broker in its own terminal, start the Platform Bridge from `tilting-platform/` in a second terminal with the ESP32 connected (and `game_manager` / `auto_controller` stopped), then run `A-T1` in a third terminal:
 
 ```bash
 # Terminal 1: MQTT broker
 mosquitto -c shared/bus/mosquitto.conf
 
-# Terminal 2: Platform Bridge (#28) with ESP32 connected
+# Terminal 2: Platform Bridge with ESP32 connected (from tilting-platform/)
+cd tilting-platform
+python -m bridge --port <PORT>   # e.g. COM5 on Windows, /dev/ttyUSB0 on Linux
+
+# Or without the board (dev verification only; demo results must come from the real board):
+# python tilting-platform/tools/pretend_esp32.py --port 7000
+# (cd tilting-platform && python -m bridge --port socket://127.0.0.1:7000)
 
 # Terminal 3: Run A-T1
 python tilting-platform/run_test.py A-T1

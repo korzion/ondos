@@ -1,0 +1,11 @@
+{
+  "samples_per_mode": 10000,
+  "modes": ["ai", "simple"],
+  "p99_limit_ms": 5.0,
+  "warmup_samples": 100,
+  "max_tilt_deg": 4.0,
+  "model_version": null,
+  "maze_file": "maze.json",
+  "ball_speed_mm_s": 100.0,
+  "seed": 0
+}

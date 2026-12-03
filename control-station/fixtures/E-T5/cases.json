@@ -1,0 +1,9 @@
+{
+  "cases": [
+    {"variable": "is_vibration_enabled", "answer": "apply"},
+    {"variable": "vibration_intensity_pct", "answer": "apply"},
+    {"variable": "vibration_intensity_pct", "answer": 25},
+    {"variable": "filter_strength", "answer": "apply", "answer_after_ms": 1500},
+    {"variable": "filter_strength", "answer": "none"}
+  ]
+}

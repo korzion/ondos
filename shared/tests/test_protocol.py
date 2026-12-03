@@ -44,6 +44,12 @@ def test_packet_roundtrip_with_enums():
     assert name == "PlatformState" and back == fields
 
 
+def test_echo_roundtrip_with_the_largest_seq():
+    data = packets.pack("espnow", "Echo", {"seq": 0xFFFF})
+    assert data == bytes([12, 0xFF, 0xFF])
+    assert packets.unpack("espnow", data) == ("Echo", {"seq": 0xFFFF})
+
+
 def test_haptic_pattern_ids_from_the_document():
     assert packets.CODES["haptic_pattern"] == {"not_moving": 1, "away_from_exit": 2, "mode_changed": 3, "calibrated": 4}
     assert packets.PACKETS["espnow"]["GloveData"]["msg_type"] == 1

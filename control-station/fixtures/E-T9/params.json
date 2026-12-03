@@ -1,0 +1,21 @@
+{
+  "image_files": ["test_image_a.jpg", "test_image_b.jpg"],
+  "image_rate_hz": 10,
+  "image_duration_s": 20,
+  "camera_log_path": "out/e-t9-camera-log.jsonl",
+  "min_shown_fraction": 0.95,
+  "min_image_rate_hz": 9.5,
+  "max_image_gap_ms": 250,
+  "replay_duration_s": 15,
+  "replay_rates_hz": {
+    "vision/ball": 30,
+    "platform/state": 50
+  },
+  "circle_radius": {
+    "vision/ball": 8,
+    "platform/state": 2
+  },
+  "twin_log_path": "out/e-t9-twin-log.jsonl",
+  "min_drawn_fraction": 0.95,
+  "tail_s": 0.5
+}

@@ -1,0 +1,8 @@
+{
+  "variables": [
+    {"name": "vibration_intensity_pct", "value": 40, "default": 40, "min": 0, "max": 80, "step": 10, "choices": null,
+     "is_live": false, "description": "Test module: buzz strength, new limit"},
+    {"name": "filter_strength", "value": 3, "default": 2, "min": 0, "max": 10, "step": 1, "choices": null,
+     "is_live": true, "description": "Test module: smoothing, now a number"}
+  ]
+}

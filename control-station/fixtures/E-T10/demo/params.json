@@ -1,0 +1,17 @@
+{
+  "world_rate_hz": 30,
+  "settle_s": 0.5,
+  "state_timeout_s": 3,
+  "mode": "glove",
+  "set_mode_to": "simple",
+  "replay_file": "e-t10.jsonl",
+  "replay_speed": 1,
+  "paths": {
+    "setup": [["read_maze", "setup"]],
+    "ready": [],
+    "playing": [["start", "playing"]],
+    "paused": [["start", "playing"], ["pause", "paused"]],
+    "finished": [["start", "playing"], ["stop", "finished"]],
+    "e_stop": [["e_stop", "e_stop"]]
+  }
+}

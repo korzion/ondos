@@ -1,0 +1,6 @@
+{
+  "ui_log_path": "out/e-t2-ui-log.jsonl",
+  "step_s": 1.5,
+  "ui_settle_ms": 300,
+  "no_game_manager_wait_s": 3.0
+}

@@ -1,0 +1,20 @@
+{
+  "maze_files": ["c-t3-demo.json", "c-t3-maze-1.json", "c-t3-maze-3.json"],
+  "scans_per_maze": 10,
+  "min_correct_scans": 8,
+  "read_maze_after_frames": 3,
+  "vision_config": null,
+  "variables": {},
+  "synthetic": {
+    "frames_per_clip": 8,
+    "fps_hz": 30.0,
+    "seed": 0,
+    "gain": [0.75, 1.25],
+    "offset": [-20.0, 20.0],
+    "noise_sigma": [0.0, 6.0],
+    "blur_sigma_px": [0.0, 0.8],
+    "shift_px": 8.0,
+    "rotation_deg": 3.0,
+    "perspective_per_mm": 0.0003
+  }
+}

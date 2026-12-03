@@ -1,0 +1,9 @@
+{
+  "cases": [
+    {"answer_after_ms": null},
+    {"answer_after_ms": 300},
+    {"answer_after_ms": 1500},
+    {"answer_after_ms": 300, "writer": "replay"},
+    {"answer_after_ms": 1500, "writer": "replay"}
+  ]
+}

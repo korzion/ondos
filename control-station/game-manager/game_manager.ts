@@ -15,7 +15,7 @@ import {
   type State,
   type WarningKind,
 } from "../../shared/topics";
-import { make_game_id } from "./game_id";
+import { make_game_id, next_game_id_second } from "./game_id";
 import {
   BALL_MAX_AGE_MS,
   EDIT_STATE_MAX_AGE_MS,
@@ -68,6 +68,7 @@ export class GameManager {
   private state: State = "setup";
   private mode: Mode = MODE_VALUES[0];
   private game_id: string | null = null;
+  private game_id_second: number | null = null;
   private maze_id: string | null = null;
   private result: Result = "none";
 
@@ -290,7 +291,8 @@ export class GameManager {
   // ------------------------------------------------------------------ transitions
 
   private enter_ready(now_s: number): void {
-    this.game_id = make_game_id(now_s);
+    this.game_id_second = next_game_id_second(now_s, this.game_id_second);
+    this.game_id = make_game_id(this.game_id_second);
     this.result = "none";
     this.elapsed_before_s = 0;
     this.playing_since_s = null;
@@ -334,7 +336,12 @@ export class GameManager {
     this.set_state("e_stop", now_s);
   }
 
-  /** e_stop → setup once a platform/state newer than clear_e_stop shows is_e_stop = false (section 5.2). */
+  /**
+   * e_stop → setup once a platform/state newer than clear_e_stop shows is_e_stop = false (section 5.2).
+   * ASSUMPTION (agreed in #97): a clear_e_stop sent while the platform E-stop is still pressed is remembered, so
+   * releasing the button is enough; 5.2 does not say whether a second press is needed. This is safe because
+   * setup keeps the plate level (5.1) and a game still needs Start.
+   */
   private try_clear_e_stop(now_s: number): void {
     const requested_s = this.clear_e_stop_requested_s;
     if (this.state !== "e_stop" || requested_s === null || this.platform === null) return;
@@ -367,6 +374,8 @@ export class GameManager {
     if (next === this.state) return;
     console.info(`game_manager: ${this.state} -> ${next}`);
     this.state = next;
+    // ASSUMPTION (#98): the exit count starts again on every state change, so on-exit frames before a pause do
+    // not count after resume. Section 5 and IF-05 only say the frames are counted in playing.
     this.exit_frames = 0;
     this.publish_state(now_s);
   }
@@ -555,6 +564,7 @@ export class GameManager {
 
   private check_warnings(now_s: number): void {
     // IF-04 vision/ball reader table: while the ball data is missing, warnings pause.
+    // ASSUMPTION (#188): the windows start again when the ball is back, as after resume.
     if (!this.is_ball_fresh_and_visible(now_s)) return this.reset_warning_windows();
     this.check_not_moving(now_s);
     this.check_away_from_exit(now_s);
@@ -587,7 +597,11 @@ export class GameManager {
     this.warn_if_held("away_from_exit", now_s - this.away_since_s, this.variables.away_hold_time_s, now_s);
   }
 
-  /** Publishes the warning once the threshold is passed, at most every warning_cooldown_s per kind. */
+  /**
+   * Publishes the warning once the threshold is passed, at most every warning_cooldown_s per kind.
+   * ASSUMPTION (agreed in #100): while the hold lasts the warning repeats each warning_cooldown_s; IF-05 only says
+   * "repeated at most every warning_cooldown_s", and E.7 calls it the minimum time between repeated warnings.
+   */
   private warn_if_held(kind: WarningKind, held_s: number, threshold_s: number, now_s: number): void {
     if (held_s < threshold_s) return;
     const last_s = this.last_warning_s[kind];
@@ -599,7 +613,8 @@ export class GameManager {
 
   /**
    * "Time and warnings are frozen" in paused: the still and away windows start again when play
-   * continues, so no warning fires right after resume.
+   * continues, so no warning fires right after resume. ASSUMPTION (#188): "frozen" is read as "start again",
+   * not as "go on from where they stopped"; the cooldown of each kind goes on.
    */
   private reset_warning_windows(): void {
     this.still_window = null;

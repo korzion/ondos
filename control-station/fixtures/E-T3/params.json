@@ -1,0 +1,6 @@
+{
+  "ui_log_path": "out/e-t3-ui-log.jsonl",
+  "max_delay_ms": 100,
+  "press_timeout_s": 30,
+  "state_settle_ms": 300
+}

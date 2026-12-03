@@ -1,0 +1,18 @@
+{
+  "maze_id": "demo",
+  "mode": "glove",
+  "tolerance_deg": 3.0,
+  "settle_timeout_s": 1.0,
+  "sample_rate_hz": 50.0,
+  "steps": [
+    {"name": "level_start", "hand_tilt_x_deg": 0.0, "hand_tilt_y_deg": 0.0, "hold_s": 1.2},
+    {"name": "inside_deadzone", "hand_tilt_x_deg": 1.2, "hand_tilt_y_deg": -1.2, "hold_s": 1.2},
+    {"name": "plus_x", "hand_tilt_x_deg": 10.0, "hand_tilt_y_deg": 0.0, "hold_s": 1.2},
+    {"name": "minus_x", "hand_tilt_x_deg": -10.0, "hand_tilt_y_deg": 0.0, "hold_s": 1.2},
+    {"name": "plus_y", "hand_tilt_x_deg": 0.0, "hand_tilt_y_deg": 10.0, "hold_s": 1.2},
+    {"name": "minus_y", "hand_tilt_x_deg": 0.0, "hand_tilt_y_deg": -10.0, "hold_s": 1.2},
+    {"name": "diagonal_pos_neg", "hand_tilt_x_deg": 8.0, "hand_tilt_y_deg": -8.0, "hold_s": 1.2},
+    {"name": "over_limit_clamped", "hand_tilt_x_deg": 25.0, "hand_tilt_y_deg": -25.0, "hold_s": 1.2},
+    {"name": "level_end", "hand_tilt_x_deg": 0.0, "hand_tilt_y_deg": 0.0, "hold_s": 1.2}
+  ]
+}
