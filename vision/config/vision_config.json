@@ -1,14 +1,14 @@
 {
-  "$comment": "Vision configuration (C.5). STARTING VALUES: to be measured on the real maze plate and camera. Board frame (D4): origin at the centre of the playing area, +x to the right edge, +y to the far edge. Markers (4x4 dictionary, IDs 0-3) on the plate corners: 0 front-left, 1 front-right, 2 back-right, 3 back-left; positions are the marker centres. maze_grid: the grid of every maze plate (8 x 8 cells of 25 mm, white 2 mm inner walls, black floor and perimeter, a green 15 mm square exit marker); wall_height_mm is a starting value.",
-  "plate_width_mm": 300.0,
-  "plate_height_mm": 300.0,
+  "$comment": "Vision configuration (C.5), measured on the printed maze plate (mechanical design v4, 2026-12-03). Board frame (D4): origin at the centre of the playing area, +x to the right edge, +y to the far edge. Plate 208 x 208 mm; the perimeter wall reaches the plate edge, so the markers (4x4 dictionary, IDs 0-3, 18 mm black square in a 23 mm white square) sit in the 4 corner cells of the maze, which are walled off: 0 front-left, 1 front-right, 2 back-right, 3 back-left; positions are the marker centres (the corner cell centres); the top of every marker faces +y. maze_grid: the grid of every maze plate (8 x 8 cells of 25 mm, white 2 mm inner walls, black floor, a green 20 mm square exit marker); wall_height_mm is a starting value. Start and exit cells change per maze, never in a corner cell.",
+  "plate_width_mm": 208.0,
+  "plate_height_mm": 208.0,
   "marker_dictionary": "DICT_4X4_50",
-  "marker_size_mm": 35.0,
+  "marker_size_mm": 18.0,
   "markers": [
-    {"id": 0, "centre_x_mm": -127.5, "centre_y_mm": -127.5},
-    {"id": 1, "centre_x_mm": 127.5, "centre_y_mm": -127.5},
-    {"id": 2, "centre_x_mm": 127.5, "centre_y_mm": 127.5},
-    {"id": 3, "centre_x_mm": -127.5, "centre_y_mm": 127.5}
+    {"id": 0, "centre_x_mm": -87.5, "centre_y_mm": -87.5},
+    {"id": 1, "centre_x_mm": 87.5, "centre_y_mm": -87.5},
+    {"id": 2, "centre_x_mm": 87.5, "centre_y_mm": 87.5},
+    {"id": 3, "centre_x_mm": -87.5, "centre_y_mm": 87.5}
   ],
   "camera_index": 0,
   "frame_width_px": 640,
@@ -22,6 +22,6 @@
     "origin_y_mm": -100.0,
     "wall_thickness_mm": 2.0,
     "wall_height_mm": 10.0,
-    "exit_marker_side_mm": 15.0
+    "exit_marker_side_mm": 20.0
   }
 }

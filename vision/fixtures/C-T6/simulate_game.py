@@ -195,18 +195,16 @@ def _write(lines: list[dict], hits: list[dict], maze: MazeGrid) -> None:
 # It is the simulated game above, drawn as camera frames (the plate of maze.json, its markers and the ball) with
 # camera noise. The plate is still and level for still_s at the start, so that Vision can calibrate and read the
 # maze, then the game starts. The hits are the impacts of the simulation, as in the recording.
-def write_synthetic_clip(clip_dir: Path, synthetic: dict) -> tuple[MazeGrid, list[dict]]:
-    """Writes the clip folder (as `python -m vision --record` does) and returns its maze and its hits; the t_s of a
-    hit is counted from the first frame."""
+def write_synthetic_clip(clip_dir: Path, synthetic: dict, config) -> tuple[MazeGrid, list[dict]]:
+    """Writes the clip folder (as `python -m vision --record` does) with the plate and camera of config (a
+    VisionConfig) and returns its maze and its hits; the t_s of a hit is counted from the first frame."""
     from vision.board_calibrator import BoardCalibrator
     from vision.tests.camera_frames import Lighting, apply_lighting, camera_frame, outline_mm, polygon_mask
     from vision.tests.clip_helpers import write_clip
     from vision.tests.maze_layouts import BALL_HSV, bgr_of
-    from vision.vision_config import load_vision_config
 
     rng = random.Random(synthetic["seed"])
     maze = MazeGrid.load(str(MAZE_FILE))
-    config = load_vision_config()
     plate = camera_frame(maze, config)  # the frame without the ball; the ball is drawn on a copy of it
     _, camera_height_mm = BoardCalibrator(config).calibrate(plate)
     # The ball centre is half a diameter above the plate, so a camera above the board centre sees it further out

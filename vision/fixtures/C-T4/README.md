@@ -28,7 +28,7 @@ python run_test.py C-T4 --input <folder with your own params.json, maze file, cl
 
 Placements file (`<clip>_placements.json`): `placed_by` (who placed the ball, or how it was made), `exit_radius_mm` (half the side of the printed exit marker, measured on the plate) and `placements`, a list with, for each place where the ball rests: `name`, `distance_mm` and `direction_deg` from the marker centre (0° towards +x, 90° towards +y), and `first_frame` and `last_frame` (frame numbers in `video.avi`, counted from 0) of the frames in which the ball rests there, without the hand.
 
-`synthetic_clip`: `still_s` (the ball still in the start cell at the start), `rest_s` (time at each placement), `seed`, `noise_sigma` (camera noise of each frame, in grey levels) and `placements` (`name`, `distance_mm`, `direction_deg`; the test finds the frames itself).
+`synthetic_clip`: `still_s` (the ball still in the start cell at the start), `rest_s` (time at each placement), `seed`, `noise_sigma` (camera noise of each frame, in grey levels) and `placements` (`name`, `distance_mm`, `direction_deg`; the test finds the frames itself). The synthetic clip is drawn on, and played with, the plate of `vision/tests/synthetic_plate_config.json` (markers outside the maze, the exit in a corner cell); a recorded clip is played with the real plate of `vision/config/vision_config.json`.
 
 `maze.json`: the maze plate of the demo (8 x 8 cells of 25 mm, 2 mm walls, 12.7 mm ball) with only its outer walls; the exit marker (15 mm square, so `exit_radius_mm` 7.5) is in the near right cell. The marker size is not in the design document yet: 15 mm is an ASSUMPTION (#56) for the test plate.
 

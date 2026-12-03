@@ -21,7 +21,7 @@ python run_test.py C-T3 --input <folder with your own params.json, maze files an
 | `scans_per_maze` | Scans of each test maze (C-T3: 10; at least 1). |
 | `min_correct_scans` | Scans of each maze that must be fully correct (C-T3: 8; from 1 to `scans_per_maze`). |
 | `read_maze_after_frames` | `read_maze` is sent after this many frames of a clip, so the camera has seen the markers first. |
-| `vision_config` | The Vision configuration the clips were recorded with (a name in the input folder or a path from the repository root); `null` is `vision/config/vision_config.json`. |
+| `vision_config` | The Vision configuration the clips were recorded with (a name in the input folder or a path from the repository root); `null` is `vision/config/vision_config.json`, the real plate. The default is `vision/tests/synthetic_plate_config.json`, the plate the synthetic clips are drawn on (markers outside the maze, the exit in a corner cell); a clip recorded on the real plate uses `null`. |
 | `variables` | Vision control variables to change from their defaults, for example `{"exit_s_min": 80}`; `{}` uses the defaults of `vision/config/variables.json`. A name Vision does not know, or a value it does not take as given (out of range), is a FAIL. |
 | `synthetic` | How the clips are made from the maze files (below); `null` reads recorded clips from the input folder instead. |
 
