@@ -1,6 +1,8 @@
 """Unit tests for BallTracker, on synthetic frames: the markers and a ball-coloured disc at a known board position."""
 from __future__ import annotations
 
+from dataclasses import replace
+
 import cv2
 import numpy as np
 import pytest
@@ -24,6 +26,8 @@ OTHER_COLOURS_HSV = {"hue below": (0, 200, 150), "hue above": (40, 200, 150),
                      "saturation below": (15, 120, 150), "saturation above": (15, 255, 150),
                      "value below": (15, 200, 70), "value above": (15, 200, 230)}
 BALL_DIAMETER_MM = 12.7  # the default of ball_diameter_mm
+OUTSIDE_THE_PLATE_MM = (190.0, 0.0)  # past the edge of the 208 mm plate (104 mm), still inside the camera frame
+EDGE_GAP_MM = 1.0  # between the ball and the plate edge, for the ball that lies against the perimeter
 SUBPIXEL_SHIFT = 4  # the disc is drawn with 1/16 pixel steps, so its centre is not rounded to a pixel
 T_S = 10.0
 FRAME_PERIOD_S = 1.0 / 30.0
@@ -120,6 +124,32 @@ def test_a_blob_near_the_ball_size_is_the_ball(config, diameter_mm):
 def test_the_blob_nearest_to_the_ball_size_is_the_ball(config, ball_y_mm, other_y_mm):
     frame = scene(config, (20.0, ball_y_mm, BALL_DIAMETER_MM), (20.0, other_y_mm, 16.0))
     assert measurement(config, frame) == pytest.approx((20.0, ball_y_mm), abs=POSITION_TOLERANCE_MM)
+
+
+@pytest.mark.parametrize("outside_mm", [OUTSIDE_THE_PLATE_MM, (-190.0, 0.0), (0.0, 160.0), (0.0, -160.0)])
+def test_a_ball_coloured_blob_outside_the_plate_is_not_the_ball(config, outside_mm):
+    """A red cable or button next to the plate, in the camera frame: the ball cannot be there."""
+    frame = scene(config, (*outside_mm, BALL_DIAMETER_MM))
+    assert measurement(config, frame) == (None, None)
+
+
+def test_a_ball_at_the_edge_of_the_plate_is_found(config):
+    edge_x_mm = config.plate_width_mm / 2 - BALL_DIAMETER_MM / 2 - EDGE_GAP_MM
+    frame = scene(config, (edge_x_mm, 0.0, BALL_DIAMETER_MM))
+    assert measurement(config, frame) == pytest.approx((edge_x_mm, 0.0), abs=POSITION_TOLERANCE_MM)
+
+
+@pytest.mark.parametrize("plate_size_mm, ball_mm", [((400.0, 300.0), (190.0, 0.0)), ((300.0, 340.0), (0.0, 160.0))])
+def test_the_plate_edge_follows_the_width_and_the_height_of_the_configuration(config, plate_size_mm, ball_mm):
+    """The same positions are outside the plate of the configuration and on a plate that is wider or longer."""
+    other_plate = replace(config, plate_width_mm=plate_size_mm[0], plate_height_mm=plate_size_mm[1])
+    frame = scene(other_plate, (*ball_mm, BALL_DIAMETER_MM))
+    assert measurement(other_plate, frame) == pytest.approx(ball_mm, abs=POSITION_TOLERANCE_MM)
+
+
+def test_the_ball_on_the_plate_is_found_beside_a_better_fitting_blob_outside_the_plate(config):
+    frame = scene(config, (20.0, 40.0, 16.0), (*OUTSIDE_THE_PLATE_MM, BALL_DIAMETER_MM))
+    assert measurement(config, frame) == pytest.approx((20.0, 40.0), abs=POSITION_TOLERANCE_MM)
 
 
 def test_a_single_pixel_of_the_ball_colour_is_ignored(config):
