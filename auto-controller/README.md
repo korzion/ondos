@@ -52,3 +52,15 @@ which prints PASS or FAIL for every check. The test computes the expected result
 | D-T7 Signs | D-R7 | [fixtures/D-T7](fixtures/D-T7/) |
 
 D-T3 and D-T4 need an MQTT broker; D-T3 (AI mode) and D-T7 need the AI environment (`ai/requirements.txt`).
+
+### Demo windows
+
+Two windows for the demo, in `tools/`. They are demo tools, not parts of D.5, and need `pip install opencv-python` (as Vision) besides the packages above. From the repository root, with the venv active:
+
+```
+python auto-controller/tools/command_view.py   # broker running; then python auto-controller/run_test.py D-T4
+python auto-controller/tools/sim_view.py       # no broker; needs ai/requirements.txt
+```
+
+- `command_view.py` only listens to the bus. It draws the maze, the ball, the route and the answer of the Auto Controller (a tilt arrow, or a red cross with the reason from `ai/status`), and next to it the cases of the D-T4 input: what each case tries (from `fixtures/D-T4/README.md`), what `expected.json` expects, what came, OK or FAIL by the rule of the test. `c` clears the table; a second run clears it by itself. The PASS and FAIL lines of `run_test.py D-T4` are the test, the table only shows it.
+- `sim_view.py` plays a D-T2 case (demo maze, seed 1000) with the AI and the PID Controller and shows both side by side at real speed: the ball, its trail, the tilt arrow, the time, the wall hits and whether the ball reached the exit. `n` the next seed, `r` again, `q` quit.
