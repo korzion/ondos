@@ -35,6 +35,17 @@ which prints PASS or FAIL for every check. The test computes the expected result
 | B-T3 Disconnect | B-R4 | [fixtures/B-T3](fixtures/B-T3/) |
 | B-T4 Calibration and signs | B-R3 | [fixtures/B-T4](fixtures/B-T4/) |
 
+### Live demo with the receiver board
+
+The glove on its battery, the receiver board on USB. `tools/demo_console.py` gives a numbered menu (the four Haptic patterns, vibration on/off, calibrate, GameInfo off/on) and a log view in a second terminal, because only one program can open the receiver's port. From `glove-controller/`, with `pip install pyserial` once:
+
+```
+python tools/demo_console.py menu --receiver COM5     # terminal 1 (/dev/ttyUSB0 on Linux)
+python tools/demo_console.py log                      # terminal 2
+```
+
+The log view shows every command and answer, and a few of the 50 tilt lines a second with the measured rate (`--tilt-hz`). The log file is in the temp folder of the system, not in the repository.
+
 ## Serial Log Lines (B-T2)
 
 - `haptic_rx,<pattern_id>,<rx_us>`: printed when a `Haptic` ESP-NOW packet is received (microseconds since boot), paired with `motor_on,<pattern_id>,<on_us>` to measure haptic latency.
