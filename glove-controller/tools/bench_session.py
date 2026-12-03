@@ -149,11 +149,13 @@ def _measure(bench: Bench, phase: str, seconds: float) -> None:
 
 
 class SerialBench(Bench):
-    """The two ports of the glove and the receiver; every line they print goes to the log file with the PC time."""
+    """The two ports of the glove and the receiver; every line they print goes to the log file with the PC time.
+    glove may be None: the demo console (demo_console.py) has only the receiver on USB."""
 
     def __init__(self, glove, receiver, out_file: Path, clock: Callable[[], float] = time.monotonic,
                  sleep: Callable[[float], None] = time.sleep) -> None:
-        self._ports = {SOURCE_GLOVE: glove, SOURCE_RECEIVER: receiver}
+        ports = {SOURCE_GLOVE: glove, SOURCE_RECEIVER: receiver}
+        self._ports = {source: port for source, port in ports.items() if port is not None}
         self._clock = clock
         self._sleep = sleep
         self._start_s = clock()
