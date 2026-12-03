@@ -30,7 +30,7 @@ Placements file (`<clip>_placements.json`): `placed_by` (who placed the ball, or
 
 `synthetic_clip`: `still_s` (the ball still in the start cell at the start), `rest_s` (time at each placement), `seed`, `noise_sigma` (camera noise of each frame, in grey levels) and `placements` (`name`, `distance_mm`, `direction_deg`; the test finds the frames itself). The synthetic clip is drawn on, and played with, the plate of `vision/tests/synthetic_plate_config.json` (markers outside the maze, the exit in a corner cell); a recorded clip is played with the real plate of `vision/config/vision_config.json`.
 
-`maze.json`: the maze plate of the demo (8 x 8 cells of 25 mm, 2 mm walls, 12.7 mm ball) with only its outer walls; the exit marker (15 mm square, so `exit_radius_mm` 7.5) is in the near right cell. The marker size is not in the design document yet: 15 mm is an ASSUMPTION (#56) for the test plate.
+`maze.json`: the plate of the direct checks and of the synthetic clip, the team's maze sheet from before the plate was printed (8 x 8 cells of 25 mm, 2 mm walls, 12.7 mm ball) with only its outer walls; the exit marker (15 mm square, so `exit_radius_mm` 7.5) is in the near right cell, an ASSUMPTION (#56). The printed plate has a 20 mm exit square (`vision/config/vision_config.json`), so `exit_radius_mm` 10, and its exit is never in a corner cell.
 
 ## What the test does
 
@@ -45,12 +45,12 @@ ASSUMPTIONs (#244):
 - A clip comes with its placements, as the runs of C-T1 do: frame ranges in which the ball rests at a known place. The expected value comes from the distance, so nobody has to judge "on the marker" from the video.
 - A clip has no commands in it. As in C-T3 and C-T6, the test sends `read_maze` after the first frames, so a recorded clip must start with the plate still and level for about 1 s, with the ball away from the exit marker.
 - The 7 mm placement is only in the direct checks: it is 0.5 mm from the marker edge, inside the 3 mm that C-R1 allows for the measured position. A clip uses the marker centre, 3.5 mm from it, and 5 mm outside the marker.
-- 5 mm outside the marker the ball centre is 12.5 mm from the marker centre, on the edge of the exit cell, so it can only lie there where the exit cell has no wall on that side. The exit cell of `maze.json` is a corner with only outer walls, so the synthetic clip uses 90°, 135° and 180°. In the exit cell of `shared/mazes/demo.json` (walls N, E and S) only 180° is free. The direct checks still try all 8 directions.
+- 5 mm outside the marker the ball centre is `exit_radius_mm` + 5 mm from the marker centre: 12.5 mm on the plate of `maze.json`, on the edge of the exit cell, and 15 mm on the printed plate, 2.5 mm past the edge of the exit cell. So the ball can only lie there where the exit cell has no wall on that side. The exit cell of `maze.json` is a corner with only outer walls, so the synthetic clip uses 90°, 135° and 180°; on the printed plate, use the sides of the exit cell without a wall. The direct checks still try all 8 directions.
 - Until the clip is recorded with the camera, the synthetic clip is the plate of `maze.json` with its markers and camera noise: the ball is still in the start cell for `still_s`, then moves to each placement and rests there for `rest_s`. No hand places it. The ball is drawn where the camera sees it (its centre is half a diameter above the plate). The clip is written to a temporary folder at each run; it is not in the repository.
 
 ### A recorded clip
 
-1. Print a small template around the exit marker with the placements drawn: the centre, 3.5 mm from it, and 12.5 mm from it on each side of the exit cell that has no wall. Measure the printed exit marker and write half its side as `exit_radius_mm` in the placements file.
+1. Print a small template around the exit marker with the placements drawn: the centre, 3.5 mm from it, and 5 mm outside the marker on each side of the exit cell that has no wall. On the printed plate (20 mm exit square) that is 15 mm from the centre. Measure the printed exit marker and write half its side as `exit_radius_mm` in the placements file (10 on the printed plate).
 2. Record with the camera, from the repository root: `python -m vision --record <folder>`. Start with the plate still and level for about 1 s and the ball away from the exit, then put the ball on each placement and leave it there for 1-2 s with the hand out of the picture.
 3. `video.avi` is not committed (`.gitignore`): share the clip folder on the team Drive, and copy it into this folder (or your `--input` folder) to run the test.
 4. Watch `video.avi` frame by frame and write the placements file with the first and last frame of each rest.
