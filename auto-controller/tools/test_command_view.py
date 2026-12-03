@@ -6,8 +6,11 @@ number, and the drawing is an image whose pixels are checked.
 
 1. Answered      a ball sample whose command comes is answered on that topic, with its tilt, and logged.
 2. Not answered  a sample without a command is closed after the wait, with the ai/status shortly after the decision
-                 as its reason; a sample that never gets a route says so; a replayed sample is not answered.
-3. Maze          vision/maze gives the maze of the drawing, with the same fields as a maze file.
+                 as its reason; a sample that never gets a route takes the status one period later; a replayed
+                 sample is not answered. Every ai/status from 40 ms before to 250 ms after the sample and its
+                 route is kept with it (the rule of D-T4).
+   New run       the first ball seq of the input coming again clears the outcomes (a second D-T4 run).
+3. Maze         vision/maze gives the maze of the drawing, with the same fields as a maze file.
 4. Drawing       the far row is on top; the arrow points in the direction of the tilt (D4: +x right, +y up on the
                  screen); a sample without a command gets the red cross; a bad message is logged, not raised.
 """
@@ -133,6 +136,33 @@ def test_a_route_that_comes_late_moves_the_decision_to_its_arrival():
     ])
 
     assert state.log[-1] == "seq 7  NO COMMAND | ai/status ball_lost"
+
+
+def test_the_statuses_around_the_decision_are_kept_with_the_sample():
+    state = play(cv.ViewState(), [
+        (1.00, T.VISION_BALL, ball(5)),
+        (1.07, T.AI_STATUS, status("idle")),       # 40 ms before the decision: still in the window
+        (1.11, T.PLAN_ROUTE, route(5)),            # the decision on sample 5
+        (1.30, T.AI_STATUS, status("e_stop")),     # 190 ms after: in the window
+        (1.37, T.AI_STATUS, status("stale_game")),  # 260 ms after: outside
+        (1.6,),
+    ])
+
+    assert state.outcomes[5].statuses_seen == ("idle", "e_stop")
+
+
+def test_the_first_seq_coming_again_starts_a_new_run():
+    state = cv.ViewState(first_seq=99)
+    first_run = [(1.00, T.VISION_BALL, ball(99)), (1.01, T.PLAN_ROUTE, route(99)),
+                 (1.02, T.CONTROL_TARGET_TILT, command(T.CONTROL_TARGET_TILT, 99, 1.0, 1.0)),
+                 (2.00, T.VISION_BALL, ball(100)), (2.6,)]
+    play(state, first_run)
+    assert set(state.outcomes) == {99, 100} and state.answered_count == 1
+
+    play(state, [(10.00, T.VISION_BALL, ball(99)), (10.6,)])  # the input is played again
+
+    assert set(state.outcomes) == {99}
+    assert (state.answered_count, state.not_answered_count) == (0, 1)
 
 
 def test_a_replayed_sample_is_not_answered():

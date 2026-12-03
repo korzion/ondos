@@ -4,7 +4,8 @@ TEST PLAN (a small input folder written by the test; no broker)
 1. Load     the cases come in the order of the README list, with its text; the expected topic follows the mode in
             expected.json; a blocked case has its expected ai/status; a sample not in the README comes last.
 2. Verdict  a command on the expected topic is OK, on the other topic FAIL; a blocked case is OK only without a
-            command and with the expected reason.
+            command and with the expected ai/status among those seen around it (the rule of D-T4); without a model
+            an AI case is OK with no_model.
 """
 import json
 import sys
@@ -45,7 +46,7 @@ def test_cases_follow_the_readme_with_the_expected_outcome(tmp_path: Path):
     assert cases[0].expected_text() == "no command (e_stop)"
     assert cases[1].description == "playing + ai, all inputs fresh"
     assert cases[1].expected_topic == "ai/target_tilt"  # mode ai
-    assert cases[1].expected_text() == "command on ai/target_tilt"
+    assert cases[1].expected_text().startswith("command on ai/target_tilt")
     assert cases[2].description == d.NOT_IN_README and cases[2].expected_text() == "no command"
 
 
@@ -53,11 +54,19 @@ def test_cases_follow_the_readme_with_the_expected_outcome(tmp_path: Path):
 def test_the_verdict_of_a_case(tmp_path: Path):
     blocked, allowed, extra = d.load_cases(write_folder(tmp_path))
 
-    assert d.is_ok(allowed, "ai/target_tilt", None)
-    assert not d.is_ok(allowed, "control/target_tilt", None)
-    assert not d.is_ok(allowed, None, "ai/status no_model")
-    assert d.is_ok(blocked, None, "ai/status e_stop")
-    assert not d.is_ok(blocked, None, "ai/status idle")
-    assert not d.is_ok(blocked, "control/target_tilt", None)
-    assert d.is_ok(extra, None, "no plan/route for it")  # no status named: any reason will do
+    assert d.is_ok(allowed, "ai/target_tilt", ())
+    assert not d.is_ok(allowed, "control/target_tilt", ())
+    assert not d.is_ok(allowed, None, ("active",))
+    assert d.is_ok(blocked, None, ("idle", "e_stop"))  # any ai/status of the window, as D-T4 judges
+    assert not d.is_ok(blocked, None, ("idle",))
+    assert not d.is_ok(blocked, "control/target_tilt", ("e_stop",))
+    assert d.is_ok(extra, None, ())  # no status named: no command is enough
     assert d.got_text(None, "ai/status e_stop") == "no command (e_stop)"
+
+
+def test_without_a_model_an_ai_case_is_ok_with_no_model(tmp_path: Path):
+    _blocked, allowed, _extra = d.load_cases(write_folder(tmp_path))
+
+    # run_test.py D-T4 expects no_model instead of active for the AI cases when no model is loaded
+    assert d.is_ok(allowed, None, ("idle", "no_model"))
+    assert allowed.expected_text() == "command on ai/target_tilt, or no_model"

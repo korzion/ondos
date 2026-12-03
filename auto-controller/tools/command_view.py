@@ -17,7 +17,8 @@ From the repository root, with the venv active and the broker running (needs ope
 
     python auto-controller/tools/command_view.py [--host HOST] [--port PORT] [--cases DIR | --no-cases]
 
-Then play a sequence, for example the input of D-T4: python auto-controller/run_test.py D-T4. Close with q or Esc.
+Then play a sequence, for example the input of D-T4: python auto-controller/run_test.py D-T4. Close with q or Esc;
+c clears the table, and it is cleared by itself when the first case of the input comes again (a second run).
 Next to the maze a table lists the cases of the D-T4 input (d_t4_cases.py): what each case tries, what expected.json
 expects, what came, OK or FAIL. --cases names another input folder (the one given to run_test.py D-T4 --input).
 
@@ -48,7 +49,7 @@ from shared.mazes import MazeGrid  # noqa: E402
 from shared.mazes.maze_grid import WALL_E, WALL_N, WALL_S, WALL_W  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from d_t4_cases import Case, got_text, is_ok, load_cases  # noqa: E402
+from d_t4_cases import CASE_POST_WINDOW_S, CASE_PRE_WINDOW_S, Case, got_text, is_ok, load_cases  # noqa: E402
 
 D_T4_FOLDER = REPO_ROOT / "auto-controller" / "fixtures" / "D-T4"
 
@@ -65,6 +66,7 @@ STATUS_DELAY_S = 0.05  # the latest ai/status this long after the decision is th
 STATUS_PERIOD_S = 0.1  # ai/status comes at 10 Hz: a sample without a route is reported on within this time
 ANSWER_WAIT_S = 0.3  # no command this long after the decision: not answered
 ROUTE_WAIT_S = 0.5  # a sample without a route waits this long for it
+STATUS_EVENTS = 100  # ai/status messages kept for the rule of D-T4: 10 s at 10 Hz
 TRAIL_LENGTH = 60  # ball positions drawn as the trail
 LOG_LENGTH = 8  # lines in the log under the maze
 
@@ -102,6 +104,11 @@ class Sample:
     command_topic: str | None = None
     tilt_x_deg: float = 0.0
     tilt_y_deg: float = 0.0
+    statuses_seen: tuple[str, ...] = ()  # every ai/status around the decision, by the rule of D-T4 (d_t4_cases)
+
+    def anchor_s(self) -> float:
+        """The moment D-T4 judges a case from: the later of the ball sample and its route."""
+        return self.ball_at_s if self.decided_at_s is None else self.decided_at_s
 
     def is_done(self, now_s: float) -> bool:
         if self.command_topic is not None:
@@ -132,6 +139,8 @@ class ViewState:
     outcomes: dict = field(default_factory=dict)  # ball seq -> its closed Sample (the latest one)
     answered_count: int = 0
     not_answered_count: int = 0
+    first_seq: int | None = None  # the ball seq that starts the input: when it comes again, a new run starts
+    _status_events: deque = field(default_factory=lambda: deque(maxlen=STATUS_EVENTS))  # (time, ai/status)
     _pending: dict = field(default_factory=dict)  # seq -> Sample still waiting for its outcome
     _early_routes: set = field(default_factory=set)  # ball seqs whose route came before the ball
 
@@ -146,6 +155,8 @@ class ViewState:
         if topic == ONLINE:
             self.is_online = msg
             return
+        if topic == T.VISION_BALL and msg["seq"] == self.first_seq and self.outcomes:
+            self.clear_results()  # the input is played again (demo step 4): the table starts empty
         if msg["writer"] == REPLAY_WRITER:
             if topic == T.VISION_BALL:
                 self._add_sample(msg, now_s, decided_at_s=now_s, reason=REPLAYED_REASON)
@@ -163,7 +174,18 @@ class ViewState:
         for seq in [seq for seq, sample in self._pending.items() if sample.is_done(now_s)]:
             self._close(self._pending.pop(seq))
 
+    def clear_results(self) -> None:
+        """Forgets the outcomes of the samples, for a new run of the input (also the c key)."""
+        self.outcomes, self._pending = {}, {}
+        self.answered_count = self.not_answered_count = 0
+        self.shown = self.current = None
+        self.trail.clear()
+        self.log.clear()
+
     def _close(self, sample: Sample) -> None:
+        anchor_s = sample.anchor_s()
+        sample.statuses_seen = tuple(status for at_s, status in self._status_events
+                                     if anchor_s - CASE_PRE_WINDOW_S <= at_s <= anchor_s + CASE_POST_WINDOW_S)
         self.shown = sample
         self.outcomes[sample.seq] = sample
         if sample.command_topic is not None:
@@ -214,6 +236,7 @@ class ViewState:
         self._close(self._pending.pop(sample.seq))
 
     def _on_status(self, topic: str, msg: dict, now_s: float) -> None:
+        self._status_events.append((now_s, msg["status"]))
         self.status, self.controller, self.model_version = msg["status"], msg["active_controller"], \
             msg["model_version"]
         self.aim_points_mm = msg["target_points_mm"]
@@ -275,10 +298,13 @@ def _render_cases(state: ViewState, cases: list[Case], height: int) -> np.ndarra
     image = np.full((height, CASES_WIDTH_PX, 3), DARK, dtype=np.uint8)
     results = [(case, state.outcomes.get(case.seq)) for case in cases]
     done = [(case, sample) for case, sample in results if sample is not None]
-    ok_count = sum(is_ok(case, sample.command_topic, sample.reason) for case, sample in done)
+    ok_count = sum(is_ok(case, sample.command_topic, sample.statuses_seen) for case, sample in done)
     draw_text(image, f"D-T4 cases: {len(done)}/{len(cases)} done, {ok_count} OK, {len(done) - ok_count} FAIL",
               (0, 25), WHITE, 0.6)
-    draw_text(image, "expected from expected.json, case text from the README", (0, 50), GREY, 0.45)
+    draw_text(image, "The test is run_test.py D-T4: its PASS and FAIL lines count. This table only shows it, with",
+              (0, 45), GREY, 0.42)
+    draw_text(image, "the rule of the test (any ai/status from 40 ms before to 250 ms after the case). c clears it.",
+              (0, 62), GREY, 0.42)
     current_seq = state.current.seq if state.current is not None else None
     for index, (case, sample) in enumerate(results):
         top = CASES_TOP_PX + index * CASE_ROW_PX
@@ -289,7 +315,7 @@ def _render_cases(state: ViewState, cases: list[Case], height: int) -> np.ndarra
         if sample is None:
             draw_text(image, expected, (0, top + 16), GREY, 0.42)
             continue
-        is_right = is_ok(case, sample.command_topic, sample.reason)
+        is_right = is_ok(case, sample.command_topic, sample.statuses_seen)
         line = f"{expected} | got: {got_text(sample.command_topic, sample.reason)}"
         draw_text(image, line, (0, top + 16), WHITE, 0.42)
         draw_text(image, "OK" if is_right else "FAIL", (CASES_WIDTH_PX - MARGIN_PX - 45, top + 8),
@@ -423,6 +449,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 WINDOW_TITLE = "Ondos Auto Controller"
 FRAME_WAIT_MS = 20  # the window is drawn about 50 times a second
 QUIT_KEYS = (ord("q"), 27)
+CLEAR_KEY = ord("c")
 TOPICS = (T.VISION_MAZE, T.VISION_BALL, T.PLAN_ROUTE, *COMMAND_TOPICS, T.AI_STATUS, T.GAME_STATE, PLATFORM_SPEC,
           ONLINE)
 
@@ -442,6 +469,7 @@ def main(argv: list[str] | None = None) -> int:
     client.loop_start()  # paho reconnects by itself when the broker comes back
     state = ViewState()
     cases = None if args.no_cases else load_cases(args.cases)
+    state.first_seq = cases[0].seq if cases else None
     cv2.namedWindow(WINDOW_TITLE, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)  # can be made smaller on a small screen
     try:
         while True:
@@ -450,6 +478,8 @@ def main(argv: list[str] | None = None) -> int:
             state.tick(time.monotonic())
             cv2.imshow(WINDOW_TITLE, render(state, cases))
             key = cv2.waitKey(FRAME_WAIT_MS) & 0xFF
+            if key == CLEAR_KEY:
+                state.clear_results()
             if key in QUIT_KEYS or cv2.getWindowProperty(WINDOW_TITLE, cv2.WND_PROP_VISIBLE) < 1:
                 break
     except KeyboardInterrupt:
