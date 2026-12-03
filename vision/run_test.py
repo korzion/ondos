@@ -438,7 +438,7 @@ def c_t2(t):
             + (f", the oldest {max(too_old):.1f} ms" if too_old else ""))
 
 
-# ------------------------------------------------------------ inputs of the clip tests (C-T3, C-T5)
+# ------------------------------------------------------------ inputs of the clip tests (C-T3, C-T4, C-T5, C-T6)
 INPUTS_CHECK = "inputs: params.json and the files it names can be used"
 READ_MAZE_COMMAND = {"cmd": "read_maze", "mode": None, "file": None, "speed": None}  # cs/command fields
 PATH_SEPARATORS = ("/", "\\")  # both, so a name is checked the same way on Windows and Linux
@@ -500,6 +500,73 @@ def _checked_inputs(t, read, summary):
         return None
     t.check(INPUTS_CHECK, True, summary(inputs))
     return inputs
+
+
+class _FrameBus:
+    """The bus of VisionNode while a clip plays: keeps what it publishes, each with the index of the frame that was
+    being processed (the frames the grabber has given so far, minus one). EditMonitor publishes from its own thread,
+    so each message and its frame are kept in one list append, which is atomic."""
+
+    def __init__(self, grabber) -> None:
+        from vision.tests.clip_helpers import RecordingBus
+
+        self._bus = RecordingBus()
+        self._grabber = grabber
+        self._published: list[tuple[str, dict | bytes, int]] = []  # (topic, message, frame)
+
+    def __getattr__(self, name: str):
+        return getattr(self._bus, name)
+
+    def publish(self, topic: str, fields):
+        msg = self._bus.publish(topic, fields)
+        self._published.append((topic, msg, len(self._grabber.arrival_times_s) - 1))
+        return msg
+
+    def messages_with_frames(self, topic: str) -> list[tuple[int, dict]]:
+        return [(frame, msg) for published_topic, msg, frame in self._published if published_topic == topic]
+
+
+# ASSUMPTION (#242): a clip has no commands in it. As in C-T3, the test sends read_maze after the first frames, while
+# the plate is still and level at the start of the clip (Vision calibrates by itself at start-up, IF-04).
+def _play_clip_with_read_maze(clip_dir: Path, maze_files_dir: Path, setup: dict) -> tuple[_FrameBus, list[float]]:
+    """Plays a clip through Vision as `python -m vision --clip` does, with read_maze before frame
+    setup["read_maze_after_frames"]. Returns what Vision published (with frames) and the time of every frame from the
+    first one."""
+    from vision.board_calibrator import BoardCalibrator
+    from vision.frame_grabber import FrameGrabber
+    from vision.maze_reader import MazeReader
+    from vision.maze_scan_path import MazeScanPath
+    from vision.tests.clip_helpers import CommandGrabber
+    from vision.vision_node import VisionNode
+
+    config, variables = setup["config"], setup["variables"]
+    calibrator = BoardCalibrator(config)
+    scan_path = MazeScanPath(MazeReader(config.maze_grid, variables, calibrator),
+                             is_plate_level=lambda: calibrator.is_plate_level, maze_files_dir=maze_files_dir)
+    grabber = CommandGrabber(FrameGrabber(config.frame_width_px, config.frame_height_px, config.camera_fps_hz),
+                             {setup["read_maze_after_frames"]: READ_MAZE_COMMAND})
+    bus = _FrameBus(grabber)
+    grabber.node = VisionNode(variables, grabber, bus, calibrator, clip_dir=clip_dir, maze_scan_path=scan_path)
+    grabber.node.run()
+    return bus, [t_s - grabber.arrival_times_s[0] for t_s in grabber.arrival_times_s]
+
+
+def _clip_frame_count(clip_dir: Path) -> int:
+    """The number of frames of a clip folder: the rows of its arrival_times.csv."""
+    import csv
+
+    from vision.clip_format import ARRIVAL_TIMES_FILE_NAME
+
+    with open(clip_dir / ARRIVAL_TIMES_FILE_NAME, newline="", encoding="utf-8") as times_file:
+        return sum(1 for _ in csv.DictReader(times_file))
+
+
+def _maze_files_dir_with(maze, work_dir: Path) -> Path:
+    """A folder with only this maze file, which a scan of a synthetic clip is matched with."""
+    maze_files_dir = work_dir / "maze_files"
+    maze_files_dir.mkdir()
+    maze.save(str(maze_files_dir / f"{maze.maze_id}.json"))
+    return maze_files_dir
 
 
 # ------------------------------------------------------------ C-T3
@@ -835,16 +902,16 @@ def c_t3(t):
 C_T4_FULL_TURN_DEG = 360.0
 C_T4_ROLL_SPEED_MM_S = 50.0  # the rolling ball moves slowly; the exit decision does not use the speed
 C_T4_HALF = 0.5  # the maze centre is half the maze size from its origin corner
+C_T4_CLIP_KINDS = ("clip", "synthetic_clip")
+C_T4_SYNTHETIC_CLIP_FOLDER = "synthetic-clip"
+C_T4_SYNTHETIC_SPEED_MM_S = 200.0  # how fast the synthetic ball moves from one placement to the next
 
 
 def _load_c_t4_maze(t, maze_file: str):
     """Maze file of C-T4: a name in the input folder, or a path from the repository root."""
     from shared.mazes import MazeGrid
 
-    path = t.path(maze_file)
-    if not path.exists():
-        path = Path(__file__).resolve().parents[1] / maze_file
-    return MazeGrid.load(str(path))
+    return MazeGrid.load(str(_input_path(t, maze_file)))
 
 
 # ASSUMPTION (#56): the design document does not say how the ball is moved. The test gives EventDetector the ball
@@ -904,8 +971,170 @@ def _check_c_t4_roll(t, maze, outside_distance_mm: float, step_mm: float) -> Non
             + (f", wrong at {wrong} mm" if wrong else ""))
 
 
+# ASSUMPTION (#244): a clip of C-T4 comes with its placements, as the runs of C-T1 do: for each one its name, its
+# distance and direction from the marker centre, and the first and last frame in which the ball rests there (the
+# frames with the hand that places it are left out). The test computes the expected is_on_exit from the distance and
+# the exit_radius_mm of the maze Vision publishes. In the exit cell the ball can only lie 5 mm outside the marker
+# towards the inside of the maze; the other directions are in the direct checks above.
+def _c_t4_placements(placements: object, needs_frames: bool) -> list[dict]:
+    """The placements of a clip; InputError when they cannot be used."""
+    if not isinstance(placements, list) or not placements:
+        raise InputError(f"placements must be a list of at least one placement, got {placements!r}")
+    for placement in placements:
+        if not isinstance(placement, dict) or not isinstance(placement.get("name"), str):
+            raise InputError(f"each placement needs a name, got {placement!r}")
+        number(placement, "distance_mm", 0.0)
+        number(placement, "direction_deg")
+        if needs_frames:
+            first = whole_number(placement, "first_frame", 0)
+            whole_number(placement, "last_frame", first)
+    return placements
+
+
+def _c_t4_read_clip(t, clip: object) -> dict:
+    """One clip of params.json: a clip folder with its placements file, or a synthetic clip that the test writes."""
+    import json
+
+    kinds = [kind for kind in C_T4_CLIP_KINDS if isinstance(clip, dict) and kind in clip]
+    if len(kinds) != 1:
+        raise InputError(f"a clip needs exactly one of {', '.join(C_T4_CLIP_KINDS)}, got {clip!r}")
+    if kinds[0] == "synthetic_clip":
+        synthetic = clip["synthetic_clip"]
+        if not isinstance(synthetic, dict):
+            raise InputError(f"synthetic_clip must be an object, got {synthetic!r}")
+        for name in ("still_s", "rest_s", "noise_sigma"):
+            number(synthetic, name, 0.0)
+        whole_number(synthetic, "seed", 0)
+        _c_t4_placements(synthetic.get("placements"), needs_frames=False)
+        return {"kind": "synthetic_clip", "name": f"synthetic clip (seed {synthetic['seed']})",
+                "synthetic": synthetic}
+    if not isinstance(clip["clip"], str) or not isinstance(clip.get("placements"), str):
+        raise InputError(f"clip and placements must be folder and file names, got {clip!r}")
+    clip_dir = _input_path(t, clip["clip"])
+    if not clip_dir.is_dir():
+        raise InputError(f"clip folder {clip['clip']} not found")
+    placed = json.loads(_input_path(t, clip["placements"]).read_text(encoding="utf-8"))
+    if not isinstance(placed, dict):
+        raise InputError("a placements file must be an object with a list of placements")
+    placements = _c_t4_placements(placed.get("placements"), needs_frames=True)
+    frames = _clip_frame_count(clip_dir)
+    if any(placement["last_frame"] >= frames for placement in placements):
+        raise InputError(f"{clip['clip']}: a placement ends past the last frame of the clip ({frames - 1})")
+    return {"kind": "clip", "name": clip["clip"], "clip_dir": clip_dir, "placements": placements}
+
+
+def _c_t4_clip_inputs(t, params: dict) -> dict:
+    """The clips of params.json and what playing them needs; InputError when they cannot be used."""
+    from vision.vision_config import load_vision_config
+
+    if not isinstance(params["clips"], list):
+        raise InputError(f"clips must be a list, got {params['clips']!r}")
+    return {"clips": [_c_t4_read_clip(t, clip) for clip in params["clips"]],
+            "read_maze_after_frames": whole_number(params, "read_maze_after_frames", 0),
+            "min_seen_fraction": number(params, "min_seen_fraction", 0.0),
+            "variables": _vision_variables({}), "config": load_vision_config()}
+
+
+def _c_t4_placement_mm(maze, placement: dict) -> tuple[float, float]:
+    """Where a placement is on the board: its distance and direction from the exit marker centre."""
+    angle_rad = math.radians(placement["direction_deg"])
+    return (maze.exit_x_mm + placement["distance_mm"] * math.cos(angle_rad),
+            maze.exit_y_mm + placement["distance_mm"] * math.sin(angle_rad))
+
+
+# ASSUMPTION (#244): until the clip is recorded with the camera, a synthetic clip: the plate of maze.json with its
+# markers and camera noise, the ball still in the start cell for still_s (Vision calibrates and reads the maze), then
+# moving to each placement and resting there for rest_s. No hand places it. The ball is drawn where the camera sees
+# it: its centre is half a diameter above the plate.
+def _c_t4_write_synthetic_clip(maze, config, synthetic: dict, clip_dir: Path) -> list[dict]:
+    """Writes the clip folder and returns its placements with the first and last frame of each rest."""
+    from vision.board_calibrator import BoardCalibrator
+    from vision.tests.camera_frames import Lighting, apply_lighting, camera_frame, outline_mm, polygon_mask
+    from vision.tests.clip_helpers import write_clip
+    from vision.tests.maze_layouts import BALL_HSV, bgr_of
+
+    plate = camera_frame(maze, config)  # the frame without the ball; the ball is drawn on a copy of it
+    _, camera_height_mm = BoardCalibrator(config).calibrate(plate)
+    seen_further_out = camera_height_mm / (camera_height_mm - C_T4_HALF * maze.ball_diameter_mm)
+    fps_hz = config.camera_fps_hz
+    position_mm = maze.cell_centre_mm(*maze.start_cell)
+    positions_mm = [position_mm] * round(synthetic["still_s"] * fps_hz)
+    placements = []
+    for placement in synthetic["placements"]:
+        target_mm = _c_t4_placement_mm(maze, placement)
+        steps = max(1, math.ceil(math.dist(position_mm, target_mm) / C_T4_SYNTHETIC_SPEED_MM_S * fps_hz))
+        positions_mm += [(position_mm[0] + (target_mm[0] - position_mm[0]) * step / steps,
+                          position_mm[1] + (target_mm[1] - position_mm[1]) * step / steps)
+                         for step in range(1, steps + 1)]
+        first_frame = len(positions_mm)
+        positions_mm += [target_mm] * round(synthetic["rest_s"] * fps_hz)
+        placements.append({**placement, "first_frame": first_frame, "last_frame": len(positions_mm) - 1})
+        position_mm = target_mm
+    ball_bgr, ball_radius_mm = bgr_of(BALL_HSV), C_T4_HALF * maze.ball_diameter_mm
+    frames = []
+    for frame_index, (x_mm, y_mm) in enumerate(positions_mm):
+        frame = plate.copy()
+        seen_mm = (x_mm * seen_further_out, y_mm * seen_further_out)
+        frame[polygon_mask([outline_mm(seen_mm, ball_radius_mm, ball_radius_mm)], config, frame.shape) > 0] = ball_bgr
+        frames.append(apply_lighting(frame, Lighting(noise_sigma=synthetic["noise_sigma"],
+                                                     seed=synthetic["seed"] + frame_index)))
+    write_clip(clip_dir, frames, fps_hz)
+    return placements
+
+
+def _c_t4_placement_result(placement: dict, balls_by_frame: dict, exit_radius_mm: float,
+                           min_seen_fraction: float) -> str | None:
+    """None when is_on_exit is right in every frame of the placement where the ball is measured, and the ball is
+    measured in at least min_seen_fraction of its frames; otherwise what went wrong."""
+    expected = placement["distance_mm"] <= exit_radius_mm
+    frames = range(placement["first_frame"], placement["last_frame"] + 1)
+    measured = [balls_by_frame[frame] for frame in frames if frame in balls_by_frame
+                and balls_by_frame[frame]["is_visible"] and not balls_by_frame[frame]["is_predicted"]
+                and balls_by_frame[frame]["meas_x_mm"] is not None]
+    wrong = sum(ball["is_on_exit"] != expected for ball in measured)
+    if len(measured) < min_seen_fraction * len(frames):
+        return f"{placement['name']}: ball measured in {len(measured)} of {len(frames)} frames"
+    if wrong:
+        return f"{placement['name']}: is_on_exit {str(not expected).lower()} in {wrong} of {len(measured)} frames"
+    return None
+
+
+def _check_c_t4_clip(t, clip: dict, inputs: dict, work_dir: Path) -> None:
+    """Method of C-T4 with the camera: the clip through Vision; is_on_exit of vision/ball at every placement."""
+    from shared import topics as T
+    from vision.maze_scan_path import DEFAULT_MAZE_FILES_DIR
+
+    if clip["kind"] == "synthetic_clip":
+        maze = _load_c_t4_maze(t, inputs["maze_file"])
+        clip_dir = work_dir / C_T4_SYNTHETIC_CLIP_FOLDER
+        placements = _c_t4_write_synthetic_clip(maze, inputs["config"], clip["synthetic"], clip_dir)
+        bus, _ = _play_clip_with_read_maze(clip_dir, _maze_files_dir_with(maze, work_dir), inputs)
+    else:
+        placements = clip["placements"]
+        bus, _ = _play_clip_with_read_maze(clip["clip_dir"], DEFAULT_MAZE_FILES_DIR, inputs)
+    published_mazes = bus.messages_with_frames(T.VISION_MAZE)
+    if not published_mazes:
+        t.check(f"{clip['name']}: Vision reads the maze", False, "Vision published no maze for the clip")
+        return
+    exit_radius_mm = published_mazes[0][1]["exit_radius_mm"]
+    balls_by_frame = dict(bus.messages_with_frames(T.VISION_BALL))
+    for is_on_marker, where in ((True, "on the marker"), (False, "outside the marker")):
+        group = [placement for placement in placements
+                 if (placement["distance_mm"] <= exit_radius_mm) == is_on_marker]
+        if not group:
+            continue
+        results = [_c_t4_placement_result(placement, balls_by_frame, exit_radius_mm, inputs["min_seen_fraction"])
+                   for placement in group]
+        problems = [result for result in results if result is not None]
+        names = ", ".join(placement["name"] for placement in group)
+        t.check(f"{clip['name']}: ball {where}: is_on_exit {str(is_on_marker).lower()}", not problems,
+                "; ".join(problems) if problems else f"{len(group)} placements: {names}")
+
+
 @suite.test("C-T4", "Exit detection", requirement="C-R4")
 def c_t4(t):
+    import tempfile
+
     params = t.load_json("params.json")
     maze = _load_c_t4_maze(t, params["maze_file"])
     print(f"  maze {maze.maze_id}: exit marker at ({maze.exit_x_mm:g}, {maze.exit_y_mm:g}) mm, "
@@ -922,6 +1151,17 @@ def c_t4(t):
             _c_t4_is_on_exit(maze, _c_t4_ball(maze, 0.0, 0.0, is_predicted=True)) is False)
     t.check("lost ball on the marker: is_on_exit false",
             _c_t4_is_on_exit(maze, _c_t4_ball(maze, 0.0, 0.0, is_visible=False)) is False)
+    if "clips" not in params:
+        return
+    inputs = _checked_inputs(t, lambda: {**_c_t4_clip_inputs(t, params), "maze_file": params["maze_file"]},
+                             lambda read: f"clips: {', '.join(clip['name'] for clip in read['clips'])}")
+    if inputs is None:
+        return
+    with tempfile.TemporaryDirectory() as work:
+        for number_of_clip, clip in enumerate(inputs["clips"], start=1):
+            work_dir = Path(work) / str(number_of_clip)
+            work_dir.mkdir()
+            _check_c_t4_clip(t, clip, inputs, work_dir)
 
 
 # ------------------------------------------------------------ C-T5
@@ -1274,54 +1514,13 @@ def _c_t6_recording_hits(recording: list[dict], variables) -> tuple[list[dict], 
     return hits, minutes
 
 
-class _CT6FrameBus:
-    """The bus of VisionNode while a clip plays: keeps what it publishes, each with the index of the frame that was
-    being processed (the frames the grabber has given so far, minus one). EditMonitor publishes from its own thread,
-    so each message and its frame are kept in one list append, which is atomic."""
-
-    def __init__(self, grabber) -> None:
-        from vision.tests.clip_helpers import RecordingBus
-
-        self._bus = RecordingBus()
-        self._grabber = grabber
-        self._published: list[tuple[str, dict | bytes, int]] = []  # (topic, message, frame)
-
-    def __getattr__(self, name: str):
-        return getattr(self._bus, name)
-
-    def publish(self, topic: str, fields):
-        msg = self._bus.publish(topic, fields)
-        self._published.append((topic, msg, len(self._grabber.arrival_times_s) - 1))
-        return msg
-
-    def messages_with_frames(self, topic: str) -> list[tuple[int, dict]]:
-        return [(frame, msg) for published_topic, msg, frame in self._published if published_topic == topic]
-
-
-# ASSUMPTION (#242): a clip has no commands in it. As in C-T3, the test sends read_maze after the first frames, while
-# the plate is still and level at the start of the clip (Vision calibrates by itself at start-up, IF-04).
 def _c_t6_play_clip(clip_dir: Path, maze_files_dir: Path, setup: dict) -> tuple[list[dict], float, list[float]]:
-    """Plays a clip through Vision as `python -m vision --clip` does. Returns the wall hits of vision/event (t_s from
-    the first frame), the minutes from the first vision/maze to the last frame, and the time of every frame from the
-    first one. Raises InputError when Vision publishes no maze, so no wall hit can be found."""
+    """Plays a clip through Vision. Returns the wall hits of vision/event (t_s from the first frame), the minutes from
+    the first vision/maze to the last frame, and the time of every frame from the first one. Raises InputError when
+    Vision publishes no maze, so no wall hit can be found."""
     from shared import topics as T
-    from vision.board_calibrator import BoardCalibrator
-    from vision.frame_grabber import FrameGrabber
-    from vision.maze_reader import MazeReader
-    from vision.maze_scan_path import MazeScanPath
-    from vision.tests.clip_helpers import CommandGrabber
-    from vision.vision_node import VisionNode
 
-    config, variables = setup["config"], setup["variables"]
-    calibrator = BoardCalibrator(config)
-    scan_path = MazeScanPath(MazeReader(config.maze_grid, variables, calibrator),
-                             is_plate_level=lambda: calibrator.is_plate_level, maze_files_dir=maze_files_dir)
-    grabber = CommandGrabber(FrameGrabber(config.frame_width_px, config.frame_height_px, config.camera_fps_hz),
-                             {setup["read_maze_after_frames"]: READ_MAZE_COMMAND})
-    bus = _CT6FrameBus(grabber)
-    grabber.node = VisionNode(variables, grabber, bus, calibrator, clip_dir=clip_dir, maze_scan_path=scan_path)
-    grabber.node.run()
-    times_s = [t_s - grabber.arrival_times_s[0] for t_s in grabber.arrival_times_s]
+    bus, times_s = _play_clip_with_read_maze(clip_dir, maze_files_dir, setup)
     maze_frames = [frame for frame, _ in bus.messages_with_frames(T.VISION_MAZE)]
     if not maze_frames:
         raise InputError(f"Vision published no maze for the clip {clip_dir.name} ({len(times_s)} frames)")
@@ -1372,20 +1571,10 @@ def _c_t6_read_game(t, game: object) -> dict:
         read["clip_dir"] = _input_path(t, game[kind])
         if not read["clip_dir"].is_dir():
             raise InputError(f"clip folder {game[kind]} not found")
-        frames = _c_t6_clip_frame_count(read["clip_dir"])
+        frames = _clip_frame_count(read["clip_dir"])
         if any(hit["frame"] >= frames for hit in hits):
             raise InputError(f"{game[kind]}: a labelled frame is past the last frame of the clip ({frames - 1})")
     return read
-
-
-def _c_t6_clip_frame_count(clip_dir: Path) -> int:
-    """The number of frames of a clip folder: the rows of its arrival_times.csv."""
-    import csv
-
-    from vision.clip_format import ARRIVAL_TIMES_FILE_NAME
-
-    with open(clip_dir / ARRIVAL_TIMES_FILE_NAME, newline="", encoding="utf-8") as times_file:
-        return sum(1 for _ in csv.DictReader(times_file))
 
 
 def _c_t6_inputs(t) -> dict:
@@ -1429,10 +1618,7 @@ def _c_t6_play_game(game: dict, inputs: dict, work_dir: Path) -> tuple[list[dict
     if game["kind"] == "synthetic_clip":
         clip_dir = work_dir / C_T6_SYNTHETIC_CLIP_FOLDER
         maze, labels = _c_t6_load_simulation().write_synthetic_clip(clip_dir, game["synthetic"])
-        maze_files_dir = work_dir / "maze_files"  # the scan is matched with the maze of the clip
-        maze_files_dir.mkdir()
-        maze.save(str(maze_files_dir / f"{maze.maze_id}.json"))
-        detected, minutes, _ = _c_t6_play_clip(clip_dir, maze_files_dir, inputs)
+        detected, minutes, _ = _c_t6_play_clip(clip_dir, _maze_files_dir_with(maze, work_dir), inputs)
         return labels, detected, minutes
     detected, minutes, times_s = _c_t6_play_clip(game["clip_dir"], DEFAULT_MAZE_FILES_DIR, inputs)
     if any(hit["frame"] >= len(times_s) for hit in game["labels"]):
