@@ -22,6 +22,7 @@ python -m shared.tools.replay fixture vision/fixtures/demo/calibrate_camera.json
 python -m shared.tools.replay fixture vision/fixtures/demo/read_maze.jsonl
 ```
 
+- On the printed plate two control variables have to be set first, and with a recorded clip the commands must come at the right moments of the clip: see "Running on the printed plate" and "The demo with a recorded clip" in `vision/README.md` (`python -m vision.tools.demo_commands` sends the files by itself, `--side-by-side` shows the camera frame next to the overlay).
 - The replay tool adds the envelope (`timestamp_s`, `seq`, `version`) and sends as `cs_app`, the writer of `cs/command`, so Vision takes the command as live. With `mosquitto_pub` the envelope would have to be typed by hand, and the bus drops a wrong message without a word.
 - Without a fresh `game/state` (GameManager is off), Vision accepts both commands (`command_rules.py`).
 - `read_maze` scans only with the plate level (tilt below 1°): a tilted plate gives `vision/edit_state` with reason `plate_not_level`.

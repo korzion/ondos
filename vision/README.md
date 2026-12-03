@@ -27,6 +27,8 @@ python -m vision                       # USB camera (camera_index from config/vi
 python -m vision --clip DIR            # play a recorded clip folder instead of the camera
 python -m vision --record DIR          # also save every frame and its arrival time to DIR
 python -m vision --show                # also show the overlay of vision/image in a local window
+python -m vision --side-by-side        # also show the camera frame next to its overlay, for every frame
+python -m vision --save-view FILE      # write that side-by-side view to a video file (.mp4)
 python -m pytest vision/tests          # unit tests of Vision's own code
 ```
 
@@ -36,6 +38,24 @@ python -m pytest vision/tests          # unit tests of Vision's own code
 | `config/variables.json` | The C.7 control variables published as `vision/variables_spec`: default, range, live or not, description. Defaults are starting values, tuned in tests |
 
 A clip folder (record mode, `--clip`) holds `video.avi` and `arrival_times.csv` (`frame_index,t_arrival_s`); playback keeps the recorded gaps between frames. Videos are not committed (`.gitignore`): share them on the team Drive.
+
+## The demo with a recorded clip
+
+The backup of the Dec 4 demo (C.9, step 5): Vision plays a recorded clip of the real plate instead of the camera. The picture is a recording; everything Vision does with it (calibration, maze scan, ball, route, wall hits, overlay) happens while the clip plays. From the repository root, each in its own terminal:
+
+```
+mosquitto -c shared/bus/mosquitto.conf
+python control-station/tools/bus_narrator.py                    # optional: one line per command and state change
+python -m vision.tools.demo_commands --read-maze-after 10       # waits for Vision, then sends the commands
+python -m vision --clip DIR --side-by-side                      # the clip on the left, Vision's overlay on the right
+```
+
+- `vision/tools/demo_commands.py` waits until Vision is online and then plays three fixture files with `shared.tools.replay`: `fixtures/real-plate/variables.jsonl` after 1 s, `fixtures/demo/calibrate_camera.jsonl` after 3 s and `fixtures/demo/read_maze.jsonl` after `--read-maze-after` seconds. The walls, the distance map and the route appear in the overlay only after that `read_maze`; before it the overlay shows the markers and the ball. To show the commands one by one, leave the tool out and send the three files by hand ("Running on the printed plate").
+- `--read-maze-after` must fall on a moment of the clip with the plate still and level and the ball off the exit marker. In the clip of Dec 3 that is from 7 s to 20 s.
+- `--side-by-side` draws every frame (30 per second for a 30 fps clip), in a window that can be resized; `--show` and `vision/image` stay at `image_rate_hz`. `--save-view FILE.mp4` writes the same view to a file, with or without the window; the file plays at `camera_fps_hz` of the configuration, so a clip recorded at another rate plays faster or slower in it. The left half is labelled `camera` or `recorded clip`.
+- A clip is a folder recorded with `python -m vision --record DIR`. A video of a camera application is turned into one with `python -m vision.tools.video_to_clip VIDEO DIR`; the frames keep their size and the clip plays at the speed of the video. Record at 1920 × 1080 (see "Open for the team" below).
+
+Tried with the clip of Dec 3 (1106 frames, converted from an .mp4): the commands arrived by themselves, the maze was published at 10 s, and the clip with the side-by-side view written to a file played in 37.2 s for 36.9 s of video. Not tried: the window of `--side-by-side` (that run had no display).
 
 ## Running on the printed plate
 
