@@ -101,6 +101,16 @@ The replay tool skips every topic whose real writer is online, so stop the fixtu
 
 Then choose a file and a speed (0.5x, 1x, 2x) and press Play. Pause, Play (to continue) and Stop send `replay_pause`, `replay_resume` and `replay_stop`. While the replay runs, the top bar shows the "Replay" banner and the controls show the recorded state, mode, time, progress and result.
 
+## Watching the bus during the demo
+
+`mosquitto_sub` is hard to follow in the demo: game/state comes 10 times a second. `tools/bus_narrator.py` prints one line per change instead (a command, a state transition, a warning, a program going offline), with who wrote it:
+
+```
+python control-station/tools/bus_narrator.py      # from the repository root, venv active, broker running
+```
+
+It only listens and publishes nothing. Its unit tests: `python -m pytest control-station/tools -q`.
+
 ## Tests and Dec 4 demo
 
 Every test has its inputs in `fixtures/<TEST-ID>/` (input files + a README saying what can be edited) and runs with
