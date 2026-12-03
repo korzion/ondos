@@ -1,5 +1,5 @@
 {
-  "vision_config": null,
+  "vision_config": "vision/tests/synthetic_plate_config.json",
   "variables": {},
   "maze_file": "vision/fixtures/C-T8/c-t8-start.json",
   "synthetic": {

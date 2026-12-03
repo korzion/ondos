@@ -23,7 +23,7 @@ The clips play in real time: the default input takes under a minute.
 | `maze_files` | The maze files Vision knows (as `shared/mazes/` in a game): a scan with one of these layouts gets that file's `maze_id`. At least one; a path from the input folder or from the repository root. |
 | `start_maze_file` | The plate before the change; one of `maze_files`. |
 | `variables` | Vision control variables to change from their defaults; `{}` uses `vision/config/variables.json`. A name Vision does not know, or a value it does not take as given, is a FAIL. `edit_detection_enabled` is set by each scenario. |
-| `vision_config` | The Vision configuration (a name in the input folder or a path from the repository root); `null` is `vision/config/vision_config.json`. |
+| `vision_config` | The Vision configuration (a name in the input folder or a path from the repository root); `null` is `vision/config/vision_config.json`, the real plate. The default is `vision/tests/synthetic_plate_config.json`, the plate the synthetic clips are drawn on (markers outside the maze, the exit in a corner cell); a clip recorded on the real plate uses `null`. |
 | `synthetic` | How the clips are made (below); `null` reads recorded clips from the input folder instead. |
 | `scenarios` | The maze changes, at least one, each with its own `name` (a folder name, without `/` or `\`). |
 

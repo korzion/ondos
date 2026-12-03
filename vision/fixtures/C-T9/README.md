@@ -28,7 +28,7 @@ It prints how many `edit_state` lines had each state and reason, for example `oc
 
 | Field | Meaning |
 | --- | --- |
-| `vision_config` | The Vision configuration file; `null`: `vision/config/vision_config.json`. |
+| `vision_config` | The Vision configuration file; `null`: `vision/config/vision_config.json`, the real plate. The default is `vision/tests/synthetic_plate_config.json`, the plate the synthetic clips are drawn on (markers outside the maze, the exit in a corner cell); a clip recorded on the real plate uses `null`. |
 | `variables` | Changes to the Vision control variables (C.7), for example `{"edit_min_area_mm2": 2000}`; `{}`: the defaults. |
 | `maze_file` | The maze on the plate: a name in this folder or a path from the repository root (here the start maze of C-T8). |
 | `synthetic` | The synthetic clip (below); `null`: the recorded clips of `clips`. |

@@ -457,6 +457,18 @@ def _is_folder_name(name) -> bool:
             and not any(separator in name for separator in PATH_SEPARATORS))
 
 
+# The synthetic clips are drawn on the team's maze sheet from before the plate was printed (markers outside the maze,
+# the exit in a corner cell), not on the real plate of vision/config/vision_config.json, which has a marker there.
+SYNTHETIC_PLATE_CONFIG = Path(__file__).resolve().parent / "tests" / "synthetic_plate_config.json"
+
+
+def _synthetic_plate_config():
+    """The Vision configuration of the plate that the synthetic clips are drawn on."""
+    from vision.vision_config import load_vision_config
+
+    return load_vision_config(SYNTHETIC_PLATE_CONFIG)
+
+
 def _vision_config(t, name: str | None):
     """The Vision configuration of the input: vision/config/vision_config.json for null."""
     from vision.vision_config import load_vision_config
@@ -1034,7 +1046,8 @@ def _c_t4_clip_inputs(t, params: dict) -> dict:
     return {"clips": [_c_t4_read_clip(t, clip) for clip in params["clips"]],
             "read_maze_after_frames": whole_number(params, "read_maze_after_frames", 0),
             "min_seen_fraction": _c_t4_fraction(params, "min_seen_fraction"),
-            "variables": _vision_variables({}), "config": load_vision_config()}
+            "variables": _vision_variables({}), "config": load_vision_config(),
+            "synthetic_config": _synthetic_plate_config()}
 
 
 def _c_t4_fraction(fields: dict, name: str) -> float:
@@ -1117,11 +1130,11 @@ def _check_c_t4_clip(t, clip: dict, inputs: dict, work_dir: Path) -> None:
     # The expected values come from the test's input (the radius of the marker in maze_file, or of the printed
     # marker in the placements file), never from the maze Vision publishes, which is part of what is tested.
     if clip["kind"] == "synthetic_clip":
-        maze = inputs["maze"]
+        maze, synthetic_setup = inputs["maze"], {**inputs, "config": inputs["synthetic_config"]}
         clip_dir = work_dir / C_T4_SYNTHETIC_CLIP_FOLDER
-        placements = _c_t4_write_synthetic_clip(maze, inputs["config"], clip["synthetic"], clip_dir)
+        placements = _c_t4_write_synthetic_clip(maze, synthetic_setup["config"], clip["synthetic"], clip_dir)
         exit_radius_mm = maze.exit_radius_mm
-        bus, _ = _play_clip_with_read_maze(clip_dir, DEFAULT_MAZE_FILES_DIR, inputs)
+        bus, _ = _play_clip_with_read_maze(clip_dir, DEFAULT_MAZE_FILES_DIR, synthetic_setup)
     else:
         placements, exit_radius_mm = clip["placements"], clip["exit_radius_mm"]
         bus, _ = _play_clip_with_read_maze(clip["clip_dir"], DEFAULT_MAZE_FILES_DIR, inputs)
@@ -1610,7 +1623,7 @@ def _c_t6_inputs(t) -> dict:
             "min_found_fraction": number(params, "min_found_fraction", 0.0),
             "max_false_hits_per_min": number(params, "max_false_hits_per_min", 0.0),
             "read_maze_after_frames": whole_number(params, "read_maze_after_frames", 0) if has_clip else None,
-            "config": load_vision_config()}
+            "config": load_vision_config(), "synthetic_config": _synthetic_plate_config()}
 
 
 def _c_t6_load_simulation() -> Any:
@@ -1634,8 +1647,10 @@ def _c_t6_play_game(game: dict, inputs: dict, work_dir: Path) -> tuple[list[dict
         return game["labels"], detected, minutes
     if game["kind"] == "synthetic_clip":
         clip_dir = work_dir / C_T6_SYNTHETIC_CLIP_FOLDER
-        maze, labels = _c_t6_load_simulation().write_synthetic_clip(clip_dir, game["synthetic"])
-        detected, minutes, _ = _c_t6_play_clip(clip_dir, _maze_files_dir_with(maze, work_dir), inputs)
+        synthetic_setup = {**inputs, "config": inputs["synthetic_config"]}
+        maze, labels = _c_t6_load_simulation().write_synthetic_clip(clip_dir, game["synthetic"],
+                                                                    synthetic_setup["config"])
+        detected, minutes, _ = _c_t6_play_clip(clip_dir, _maze_files_dir_with(maze, work_dir), synthetic_setup)
         return labels, detected, minutes
     detected, minutes, times_s = _c_t6_play_clip(game["clip_dir"], DEFAULT_MAZE_FILES_DIR, inputs)
     if any(hit["frame"] >= len(times_s) for hit in game["labels"]):

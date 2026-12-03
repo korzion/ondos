@@ -3,7 +3,7 @@
   "scans_per_maze": 10,
   "min_correct_scans": 8,
   "read_maze_after_frames": 3,
-  "vision_config": null,
+  "vision_config": "vision/tests/synthetic_plate_config.json",
   "variables": {},
   "synthetic": {
     "frames_per_clip": 8,
