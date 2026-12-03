@@ -33,7 +33,9 @@ Before the run:
    order of the tab bar. The test compares this line with `layout.json`, in the same order.
 3. **The other tests:** every test in `params.json` `tests` runs in its own process, as
    `python run_test.py <TEST-ID>` runs it. Its output appears in the same window, so a manual question can still be
-   answered. A test passes when it ends with PASS.
+   answered. A test passes when it ends with PASS. All of them use the one broker E-T16 started, so a retained
+   message one test leaves behind reaches the next. If a test fails inside E-T16 but passes on its own, look
+   there first.
 
 ASSUMPTION (rule 9, recorded in #103): the `layout` line of the UI log is not in the design document. E-R12 asks
 for the same tabs and controls on both systems, and only the app knows what it shows.
@@ -87,7 +89,10 @@ names, and the one `ubuntu-latest` runs in CI).
 - Electron does not trust the virtual graphics card and turns WebGL off, so the window does not open or the Twin
   tab cannot start. Before the run, in the same terminal:
   `export ELECTRON_CLI_ARGS='["--ignore-gpu-blocklist","--enable-unsafe-swiftshader"]'`.
-  The tests pass these switches to every app they start.
+  The tests pass these switches to every app they start. When you start the app yourself (E-T1, E-T6, E-T9 and
+  E-T14 ask you to), give them after `--`, because electron-vite drops the variable when there is no `--`:
+  `npx electron-vite dev -- --ignore-gpu-blocklist --enable-unsafe-swiftshader`. (`npm run dev -- ...` does
+  not work: npm takes the first `--` for itself.)
 - If the host runs Hyper-V (VirtualBox shows a green turtle in the status bar, for example when Windows Memory
   integrity is on), the virtual machine's timing is uneven. GameManager then misses `platform/state` for more
   than 200 ms and pauses, and E-T10, E-T11 and E-T13 fail although the app is right.

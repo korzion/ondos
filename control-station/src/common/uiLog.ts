@@ -85,8 +85,9 @@ export interface VariableRemovedLogLine {
   name: string;
 }
 
-// The tabs and controls of the window, once at start, before any bus message (E-T16). Read from the window as it
-// is on screen: a button by its text, a choice list as "<select>", any other input as "<input TYPE>". Rows that
+// The tabs and controls of the window, once at start, before any bus message (E-T16). Read from the window's
+// elements, shown or hidden (none is hidden at start): a button by its text, a choice list as "<select>", any
+// other input as "<input TYPE>". Rows that
 // VariablesTab builds later from a spec are not in it yet; E-T5 checks those.
 // ASSUMPTION: not in the design document (rule 9, recorded in #103): E-R12 asks for the same tabs and controls on
 // Windows and Linux, and only the app knows what it shows.

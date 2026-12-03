@@ -3091,11 +3091,14 @@ def check_layout(t, log_path: Path, expected: dict) -> None:
                        "" if layout else f"no layout line in {log_path}"):
             return
         check_controls(t, "top bar controls", expected["top_bar"], layout["top_bar"])
-        expected_tabs = {tab["title"]: tab["controls"] for tab in expected["tabs"]}
-        shown_tabs = {tab["title"]: tab["controls"] for tab in layout["tabs"]}
-        check_controls(t, "tabs, in order", list(expected_tabs), list(shown_tabs))
-        for title, controls in expected_tabs.items():
-            check_controls(t, f"{title} tab controls", controls, shown_tabs.get(title, []))
+        # Lists, not a dict by title, so two tabs with the same title stay two tabs.
+        shown_tabs = layout["tabs"]
+        check_controls(t, "tabs, in order", [tab["title"] for tab in expected["tabs"]],
+                       [tab["title"] for tab in shown_tabs])
+        for i, tab in enumerate(expected["tabs"]):
+            is_same_tab = i < len(shown_tabs) and shown_tabs[i]["title"] == tab["title"]
+            check_controls(t, f"{tab['title']} tab controls", tab["controls"],
+                           shown_tabs[i]["controls"] if is_same_tab else [])
 
 
 def run_module_tests(t, test_ids: list[str]) -> None:
@@ -3113,15 +3116,28 @@ def run_module_tests(t, test_ids: list[str]) -> None:
                 "" if result.returncode == 0 else "not implemented" if result.returncode == 2 else "it failed: see above")
 
 
+def e_t16_params_problems(params: dict) -> list[str]:
+    """What is missing or wrong in E-T16's params.json, so the test ends with a FAIL line, not a traceback."""
+    problems = []
+    tests = params.get("tests")
+    if not (isinstance(tests, list) and tests and all(isinstance(test_id, str) for test_id in tests)):
+        problems.append("tests must be a list of test ids")
+    if not isinstance(params.get("ui_log_path"), str):
+        problems.append("ui_log_path must be a path")
+    timeout_s = params.get("build_timeout_s")
+    if isinstance(timeout_s, bool) or not isinstance(timeout_s, (int, float)) or timeout_s <= 0:
+        problems.append("build_timeout_s must be a number of seconds above 0")
+    return problems
+
+
 @suite.test("E-T16", "Windows and Linux", requirement="E-R12")
 def e_t16(t):
     params = t.load_json("params.json")
     expected_layout = t.load_json("layout.json")
-    tests = params["tests"]
-    is_test_list = isinstance(tests, list) and bool(tests) and all(isinstance(test_id, str) for test_id in tests)
-    if not t.check("params.json lists the tests to run", is_test_list,
-                   "" if is_test_list else "tests must be a list of test ids"):
+    problems = e_t16_params_problems(params)
+    if not t.check("params.json can be used", not problems, "; ".join(problems)):
         return
+    tests = params["tests"]
     # The same fixture files on both systems: when each system matches them, the two match each other (E-R12).
     print(f"  system: {host_platform.system()} {host_platform.release()}, Python {host_platform.python_version()}")
     if not check_build(t, params["build_timeout_s"]):
