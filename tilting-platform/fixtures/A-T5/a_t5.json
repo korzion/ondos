@@ -1,0 +1,17 @@
+{
+  "eye_check": true,
+  "eye_settle_s": 1.5,
+  "port": "COM4",
+  "tilt_deg": [10.0, 0.0],
+  "tilted_deg": 8.0,
+  "tilt_wait_s": 3.0,
+  "command_timeout_s": 0.2,
+  "level_deg": 1.0,
+  "level_within_s": 1.0,
+  "stay_level_s": 1.0,
+  "e_stop_seen_within_s": 0.3,
+  "lock_check_s": 2.0,
+  "ready_wait_s": 15.0,
+  "clear_wait_s": 3.0,
+  "button_wait_s": 30.0
+}
