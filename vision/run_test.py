@@ -974,8 +974,9 @@ def _check_c_t4_roll(t, maze, outside_distance_mm: float, step_mm: float) -> Non
 # ASSUMPTION (#244): a clip of C-T4 comes with its placements, as the runs of C-T1 do: for each one its name, its
 # distance and direction from the marker centre, and the first and last frame in which the ball rests there (the
 # frames with the hand that places it are left out). The test computes the expected is_on_exit from the distance and
-# the exit_radius_mm of the maze Vision publishes. In the exit cell the ball can only lie 5 mm outside the marker
-# towards the inside of the maze; the other directions are in the direct checks above.
+# the radius of the marker it is given: exit_radius_mm of maze_file for the synthetic clip, exit_radius_mm of the
+# placements file (the printed marker) for a recorded clip. The ball can lie 5 mm outside the marker only where no
+# wall of the exit cell is in the way; the other directions are in the direct checks above.
 def _c_t4_placements(placements: object, needs_frames: bool) -> list[dict]:
     """The placements of a clip; InputError when they cannot be used."""
     if not isinstance(placements, list) or not placements:
@@ -1020,7 +1021,8 @@ def _c_t4_read_clip(t, clip: object) -> dict:
     frames = _clip_frame_count(clip_dir)
     if any(placement["last_frame"] >= frames for placement in placements):
         raise InputError(f"{clip['clip']}: a placement ends past the last frame of the clip ({frames - 1})")
-    return {"kind": "clip", "name": clip["clip"], "clip_dir": clip_dir, "placements": placements}
+    return {"kind": "clip", "name": clip["clip"], "clip_dir": clip_dir, "placements": placements,
+            "exit_radius_mm": number(placed, "exit_radius_mm", 0.0)}
 
 
 def _c_t4_clip_inputs(t, params: dict) -> dict:
@@ -1031,8 +1033,16 @@ def _c_t4_clip_inputs(t, params: dict) -> dict:
         raise InputError(f"clips must be a list, got {params['clips']!r}")
     return {"clips": [_c_t4_read_clip(t, clip) for clip in params["clips"]],
             "read_maze_after_frames": whole_number(params, "read_maze_after_frames", 0),
-            "min_seen_fraction": number(params, "min_seen_fraction", 0.0),
+            "min_seen_fraction": _c_t4_fraction(params, "min_seen_fraction"),
             "variables": _vision_variables({}), "config": load_vision_config()}
+
+
+def _c_t4_fraction(fields: dict, name: str) -> float:
+    """fields[name], a share from 0 to 1."""
+    value = number(fields, name, 0.0)
+    if value > 1.0:
+        raise InputError(f"{name} must be a share from 0 to 1, got {value!r}")
+    return value
 
 
 def _c_t4_placement_mm(maze, placement: dict) -> tuple[float, float]:
@@ -1104,19 +1114,20 @@ def _check_c_t4_clip(t, clip: dict, inputs: dict, work_dir: Path) -> None:
     from shared import topics as T
     from vision.maze_scan_path import DEFAULT_MAZE_FILES_DIR
 
+    # The expected values come from the test's input (the radius of the marker in maze_file, or of the printed
+    # marker in the placements file), never from the maze Vision publishes, which is part of what is tested.
     if clip["kind"] == "synthetic_clip":
-        maze = _load_c_t4_maze(t, inputs["maze_file"])
+        maze = inputs["maze"]
         clip_dir = work_dir / C_T4_SYNTHETIC_CLIP_FOLDER
         placements = _c_t4_write_synthetic_clip(maze, inputs["config"], clip["synthetic"], clip_dir)
-        bus, _ = _play_clip_with_read_maze(clip_dir, _maze_files_dir_with(maze, work_dir), inputs)
+        exit_radius_mm = maze.exit_radius_mm
+        bus, _ = _play_clip_with_read_maze(clip_dir, DEFAULT_MAZE_FILES_DIR, inputs)
     else:
-        placements = clip["placements"]
+        placements, exit_radius_mm = clip["placements"], clip["exit_radius_mm"]
         bus, _ = _play_clip_with_read_maze(clip["clip_dir"], DEFAULT_MAZE_FILES_DIR, inputs)
-    published_mazes = bus.messages_with_frames(T.VISION_MAZE)
-    if not published_mazes:
+    if not bus.messages_with_frames(T.VISION_MAZE):
         t.check(f"{clip['name']}: Vision reads the maze", False, "Vision published no maze for the clip")
         return
-    exit_radius_mm = published_mazes[0][1]["exit_radius_mm"]
     balls_by_frame = dict(bus.messages_with_frames(T.VISION_BALL))
     for is_on_marker, where in ((True, "on the marker"), (False, "outside the marker")):
         group = [placement for placement in placements
@@ -1135,8 +1146,14 @@ def _check_c_t4_clip(t, clip: dict, inputs: dict, work_dir: Path) -> None:
 def c_t4(t):
     import tempfile
 
+    from shared.interfaces import ValidationError
+
     params = t.load_json("params.json")
-    maze = _load_c_t4_maze(t, params["maze_file"])
+    try:
+        maze = _load_c_t4_maze(t, params["maze_file"])
+    except (KeyError, TypeError, ValueError, OSError, ValidationError) as exc:
+        t.check(INPUTS_CHECK, False, f"maze_file cannot be used: {type(exc).__name__}: {exc}")
+        return
     print(f"  maze {maze.maze_id}: exit marker at ({maze.exit_x_mm:g}, {maze.exit_y_mm:g}) mm, "
           f"radius {maze.exit_radius_mm:g} mm")
     angles_deg = [i * C_T4_FULL_TURN_DEG / params["directions"] for i in range(params["directions"])]
@@ -1153,7 +1170,7 @@ def c_t4(t):
             _c_t4_is_on_exit(maze, _c_t4_ball(maze, 0.0, 0.0, is_visible=False)) is False)
     if "clips" not in params:
         return
-    inputs = _checked_inputs(t, lambda: {**_c_t4_clip_inputs(t, params), "maze_file": params["maze_file"]},
+    inputs = _checked_inputs(t, lambda: {**_c_t4_clip_inputs(t, params), "maze": maze},
                              lambda read: f"clips: {', '.join(clip['name'] for clip in read['clips'])}")
     if inputs is None:
         return
