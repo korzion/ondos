@@ -1230,12 +1230,11 @@ def c_t5(t):
 # ------------------------------------------------------------ C-T6
 C_T6_S_PER_MIN = 60.0
 C_T6_PERCENT = 100.0
-
-
-def _c_t6_input_path(t, name: str) -> Path:
-    """A name in the input folder, or a path from the repository root such as shared/samples/<game_id>.jsonl."""
-    path = t.path(name)
-    return path if path.exists() else Path(__file__).resolve().parents[1] / name
+C_T6_FIXTURE_DIR = Path(__file__).resolve().parent / "fixtures" / "C-T6"
+C_T6_GAME_KINDS = ("recording", "clip", "synthetic_clip")
+C_T6_WALL_SIDES = ("n", "e", "s", "w")  # IF-04 wall_side
+C_T6_WALL_HIT_KIND = "wall_hit"  # IF-04 vision/event kind
+C_T6_SYNTHETIC_CLIP_FOLDER = "synthetic-clip"
 
 
 def _c_t6_maze(msg: dict):
@@ -1253,18 +1252,14 @@ def _c_t6_maze(msg: dict):
         return MazeGrid.load(str(path))
 
 
-def _c_t6_detected_hits(recording: list[dict], variables: dict) -> tuple[list[dict], float]:
-    """Wall hits EventDetector finds in a recording, and the minutes of ball samples. The Vision variables are the
-    defaults with the given ones changed. A hit's t_s is the Recorder's t_recv_s of its vision/ball message, from the
-    start_time_s of the header."""
+def _c_t6_recording_hits(recording: list[dict], variables) -> tuple[list[dict], float]:
+    """Wall hits EventDetector finds in a recording, and the minutes of ball samples. A hit's t_s is the Recorder's
+    t_recv_s of its vision/ball message, from the start_time_s of the header."""
     from vision.ball_state import BallState
     from vision.event_detector import EventDetector
-    from vision.vision_variables import VisionVariables
 
-    vision_variables = VisionVariables.load()
-    vision_variables.apply(variables)
     start_s = recording[0]["start_time_s"]
-    detector, maze, hits, ball_times_s = EventDetector(vision_variables), None, [], []
+    detector, maze, hits, ball_times_s = EventDetector(variables), None, [], []
     for line in recording[1:]:
         msg = line["msg"]
         if line["topic"] == "vision/maze":
@@ -1277,6 +1272,173 @@ def _c_t6_detected_hits(recording: list[dict], variables: dict) -> tuple[list[di
             hits += [{"t_s": t_s, "wall_side": hit["wall_side"]} for hit in detector.update(state, maze)[1]]
     minutes = (ball_times_s[-1] - ball_times_s[0]) / C_T6_S_PER_MIN if len(ball_times_s) > 1 else 0.0
     return hits, minutes
+
+
+class _CT6FrameBus:
+    """The bus of VisionNode while a clip plays: keeps what it publishes, each with the index of the frame that was
+    being processed (the frames the grabber has given so far, minus one). EditMonitor publishes from its own thread,
+    so each message and its frame are kept in one list append, which is atomic."""
+
+    def __init__(self, grabber) -> None:
+        from vision.tests.clip_helpers import RecordingBus
+
+        self._bus = RecordingBus()
+        self._grabber = grabber
+        self._published: list[tuple[str, dict | bytes, int]] = []  # (topic, message, frame)
+
+    def __getattr__(self, name: str):
+        return getattr(self._bus, name)
+
+    def publish(self, topic: str, fields):
+        msg = self._bus.publish(topic, fields)
+        self._published.append((topic, msg, len(self._grabber.arrival_times_s) - 1))
+        return msg
+
+    def messages_with_frames(self, topic: str) -> list[tuple[int, dict]]:
+        return [(frame, msg) for published_topic, msg, frame in self._published if published_topic == topic]
+
+
+# ASSUMPTION (#242): a clip has no commands in it. As in C-T3, the test sends read_maze after the first frames, while
+# the plate is still and level at the start of the clip (Vision calibrates by itself at start-up, IF-04).
+def _c_t6_play_clip(clip_dir: Path, maze_files_dir: Path, setup: dict) -> tuple[list[dict], float, list[float]]:
+    """Plays a clip through Vision as `python -m vision --clip` does. Returns the wall hits of vision/event (t_s from
+    the first frame), the minutes from the first vision/maze to the last frame, and the time of every frame from the
+    first one. Raises InputError when Vision publishes no maze, so no wall hit can be found."""
+    from shared import topics as T
+    from vision.board_calibrator import BoardCalibrator
+    from vision.frame_grabber import FrameGrabber
+    from vision.maze_reader import MazeReader
+    from vision.maze_scan_path import MazeScanPath
+    from vision.tests.clip_helpers import CommandGrabber
+    from vision.vision_node import VisionNode
+
+    config, variables = setup["config"], setup["variables"]
+    calibrator = BoardCalibrator(config)
+    scan_path = MazeScanPath(MazeReader(config.maze_grid, variables, calibrator),
+                             is_plate_level=lambda: calibrator.is_plate_level, maze_files_dir=maze_files_dir)
+    grabber = CommandGrabber(FrameGrabber(config.frame_width_px, config.frame_height_px, config.camera_fps_hz),
+                             {setup["read_maze_after_frames"]: READ_MAZE_COMMAND})
+    bus = _CT6FrameBus(grabber)
+    grabber.node = VisionNode(variables, grabber, bus, calibrator, clip_dir=clip_dir, maze_scan_path=scan_path)
+    grabber.node.run()
+    times_s = [t_s - grabber.arrival_times_s[0] for t_s in grabber.arrival_times_s]
+    maze_frames = [frame for frame, _ in bus.messages_with_frames(T.VISION_MAZE)]
+    if not maze_frames:
+        raise InputError(f"Vision published no maze for the clip {clip_dir.name} ({len(times_s)} frames)")
+    hits = [{"t_s": times_s[frame], "wall_side": msg["wall_side"]}
+            for frame, msg in bus.messages_with_frames(T.VISION_EVENT) if msg["kind"] == C_T6_WALL_HIT_KIND]
+    return hits, (times_s[-1] - times_s[maze_frames[0]]) / C_T6_S_PER_MIN, times_s
+
+
+def _c_t6_label_list(labels: object, time_field: str) -> list[dict]:
+    """The hits of a labels file; each hit has time_field (t_s, or frame for a clip) and a wall_side."""
+    if not isinstance(labels, dict) or not isinstance(labels.get("hits"), list):
+        raise InputError("a hits file must be an object with a list of hits")
+    for hit in labels["hits"]:
+        if not isinstance(hit, dict) or hit.get("wall_side") not in C_T6_WALL_SIDES:
+            raise InputError(f"each hit needs a wall_side out of {', '.join(C_T6_WALL_SIDES)}, got {hit!r}")
+        if time_field == "frame":
+            whole_number(hit, "frame", 0)
+        else:
+            number(hit, "t_s", 0.0)
+    return labels["hits"]
+
+
+def _c_t6_read_game(t, game: object) -> dict:
+    """One game of params.json, with its files read: a recording (IF-09) or a clip folder with its hand labels, or a
+    synthetic clip that run_test.py writes."""
+    import json
+
+    kinds = [kind for kind in C_T6_GAME_KINDS if isinstance(game, dict) and kind in game]
+    if len(kinds) != 1:
+        raise InputError(f"a game needs exactly one of {', '.join(C_T6_GAME_KINDS)}, got {game!r}")
+    kind = kinds[0]
+    if kind == "synthetic_clip":
+        synthetic = game[kind]
+        if not isinstance(synthetic, dict):
+            raise InputError(f"synthetic_clip must be an object, got {synthetic!r}")
+        for name in ("game_s", "still_s", "noise_sigma"):
+            number(synthetic, name, 0.0)
+        whole_number(synthetic, "seed", 0)
+        return {"kind": kind, "name": f"synthetic clip (seed {synthetic['seed']})", "synthetic": synthetic}
+    if not isinstance(game[kind], str) or not isinstance(game.get("hits"), str):
+        raise InputError(f"{kind} and hits must be file or folder names, got {game!r}")
+    labels = json.loads(_input_path(t, game["hits"]).read_text(encoding="utf-8"))
+    hits = _c_t6_label_list(labels, "frame" if kind == "clip" else "t_s")  # also checks that labels is an object
+    read = {"kind": kind, "name": game[kind], "labelled_by": labels.get("labelled_by", "?"), "labels": hits}
+    if kind == "recording":
+        read["recording"] = t.load_jsonl(str(_input_path(t, game[kind])))
+    else:
+        read["clip_dir"] = _input_path(t, game[kind])
+        if not read["clip_dir"].is_dir():
+            raise InputError(f"clip folder {game[kind]} not found")
+        frames = _c_t6_clip_frame_count(read["clip_dir"])
+        if any(hit["frame"] >= frames for hit in hits):
+            raise InputError(f"{game[kind]}: a labelled frame is past the last frame of the clip ({frames - 1})")
+    return read
+
+
+def _c_t6_clip_frame_count(clip_dir: Path) -> int:
+    """The number of frames of a clip folder: the rows of its arrival_times.csv."""
+    import csv
+
+    from vision.clip_format import ARRIVAL_TIMES_FILE_NAME
+
+    with open(clip_dir / ARRIVAL_TIMES_FILE_NAME, newline="", encoding="utf-8") as times_file:
+        return sum(1 for _ in csv.DictReader(times_file))
+
+
+def _c_t6_inputs(t) -> dict:
+    """params.json and the files it names; InputError (or a JSON or file error) when they cannot be used."""
+    from vision.vision_config import load_vision_config
+
+    params = t.load_json("params.json")
+    if not isinstance(params, dict):
+        raise InputError("params.json must be a JSON object")
+    if not isinstance(params.get("games"), list) or not params["games"]:
+        raise InputError("games must be a list of at least one game")
+    games = [_c_t6_read_game(t, game) for game in params["games"]]
+    has_clip = any(game["kind"] != "recording" for game in games)
+    return {"games": games, "variables": _vision_variables(params["variables"]), "changed": params["variables"],
+            "match_window_s": number(params, "match_window_s", 0.0),
+            "min_found_fraction": number(params, "min_found_fraction", 0.0),
+            "max_false_hits_per_min": number(params, "max_false_hits_per_min", 0.0),
+            "read_maze_after_frames": whole_number(params, "read_maze_after_frames", 0) if has_clip else None,
+            "config": load_vision_config()}
+
+
+def _c_t6_load_simulation() -> Any:
+    """simulate_game.py of C-T6, loaded by its path. It is never taken from --input, so an edited input folder
+    cannot run code."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("c_t6_simulate_game", C_T6_FIXTURE_DIR / "simulate_game.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # its dataclasses look their module up while the file runs
+    spec.loader.exec_module(module)
+    return module
+
+
+def _c_t6_play_game(game: dict, inputs: dict, work_dir: Path) -> tuple[list[dict], list[dict], float]:
+    """The labelled hits (t_s, wall_side), the detected hits and the minutes of one game."""
+    from vision.maze_scan_path import DEFAULT_MAZE_FILES_DIR
+
+    if game["kind"] == "recording":
+        detected, minutes = _c_t6_recording_hits(game["recording"], inputs["variables"])
+        return game["labels"], detected, minutes
+    if game["kind"] == "synthetic_clip":
+        clip_dir = work_dir / C_T6_SYNTHETIC_CLIP_FOLDER
+        maze, labels = _c_t6_load_simulation().write_synthetic_clip(clip_dir, game["synthetic"])
+        maze_files_dir = work_dir / "maze_files"  # the scan is matched with the maze of the clip
+        maze_files_dir.mkdir()
+        maze.save(str(maze_files_dir / f"{maze.maze_id}.json"))
+        detected, minutes, _ = _c_t6_play_clip(clip_dir, maze_files_dir, inputs)
+        return labels, detected, minutes
+    detected, minutes, times_s = _c_t6_play_clip(game["clip_dir"], DEFAULT_MAZE_FILES_DIR, inputs)
+    if any(hit["frame"] >= len(times_s) for hit in game["labels"]):
+        raise InputError(f"{game['name']}: the clip played only {len(times_s)} frames")
+    labels = [{"t_s": times_s[hit["frame"]], "wall_side": hit["wall_side"]} for hit in game["labels"]]
+    return labels, detected, minutes
 
 
 def _c_t6_match(labelled: list[dict], detected: list[dict], window_s: float) -> tuple[int, list[dict], list[dict]]:
@@ -1300,34 +1462,42 @@ def _c_t6_times(hits: list[dict]) -> str:
 
 @suite.test("C-T6", "Wall hits", requirement="C-R6")
 def c_t6(t):
-    import json
+    import tempfile
 
-    params = t.load_json("params.json")
-    if params["variables"]:
-        print(f"  Vision variables changed from their defaults: {params['variables']}")
+    inputs = _checked_inputs(t, lambda: _c_t6_inputs(t),
+                             lambda read: f"games: {', '.join(game['name'] for game in read['games'])}")
+    if inputs is None:
+        return
+    if inputs["changed"]:
+        print(f"  Vision variables changed from their defaults: {inputs['changed']}")
     labelled_total = found_total = false_total = 0
     minutes_total = 0.0
-    for game in params["games"]:
-        recording = t.load_jsonl(str(_c_t6_input_path(t, game["recording"])))
-        labels = json.loads(_c_t6_input_path(t, game["hits"]).read_text(encoding="utf-8"))
-        detected, minutes = _c_t6_detected_hits(recording, params["variables"])
-        found, missed, false_hits = _c_t6_match(labels["hits"], detected, params["match_window_s"])
-        print(f"  {game['recording']}: {minutes:.1f} min, {len(labels['hits'])} labelled hits "
-              f"({labels['labelled_by']}), {len(detected)} detected")
-        if missed:
-            print(f"    missed: {_c_t6_times(missed)}")
-        if false_hits:
-            print(f"    false: {_c_t6_times(false_hits)}")
-        labelled_total, found_total = labelled_total + len(labels["hits"]), found_total + found
-        false_total, minutes_total = false_total + len(false_hits), minutes_total + minutes
+    with tempfile.TemporaryDirectory() as work:
+        for number_of_game, game in enumerate(inputs["games"], start=1):
+            work_dir = Path(work) / str(number_of_game)
+            work_dir.mkdir()
+            try:
+                labels, detected, minutes = _c_t6_play_game(game, inputs, work_dir)
+            except InputError as exc:
+                t.check(f"{game['name']}: can be played", False, str(exc))
+                return  # one input that cannot be used is one FAIL, not also the two checks over all games
+            found, missed, false_hits = _c_t6_match(labels, detected, inputs["match_window_s"])
+            print(f"  {game['name']}: {minutes:.1f} min, {len(labels)} labelled hits "
+                  f"({game.get('labelled_by', 'the simulation')}), {len(detected)} detected")
+            if missed:
+                print(f"    missed: {_c_t6_times(missed)}")
+            if false_hits:
+                print(f"    false: {_c_t6_times(false_hits)}")
+            labelled_total, found_total = labelled_total + len(labels), found_total + found
+            false_total, minutes_total = false_total + len(false_hits), minutes_total + minutes
     found_share = found_total / labelled_total if labelled_total else 0.0
-    t.check("labelled hits found", found_share >= params["min_found_fraction"],
+    t.check("labelled hits found", found_share >= inputs["min_found_fraction"],
             f"{found_total} of {labelled_total} ({C_T6_PERCENT * found_share:.0f} %), "
-            f"at least {C_T6_PERCENT * params['min_found_fraction']:.0f} %")
+            f"at least {C_T6_PERCENT * inputs['min_found_fraction']:.0f} %")
     false_per_min = false_total / minutes_total if minutes_total else float("inf")
-    t.check("false hits per minute", false_per_min <= params["max_false_hits_per_min"],
+    t.check("false hits per minute", false_per_min <= inputs["max_false_hits_per_min"],
             f"{false_total} in {minutes_total:.1f} min = {false_per_min:.2f}, at most "
-            f"{params['max_false_hits_per_min']:g}")
+            f"{inputs['max_false_hits_per_min']:g}")
 
 
 # ------------------------------------------------------------ C-T7
