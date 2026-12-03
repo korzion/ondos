@@ -20,6 +20,17 @@ Uses `shared/mazes/` (same route function as Vision) and recordings from `shared
 
 The internal folder layout of this module is decided by the module team.
 
+## Watching the answers during the demo
+
+`mosquitto_sub` is hard to follow in the demo: every ball sample gets its own command and ai/status comes 10 times a second. `tools/command_narrator.py` pairs each ball sample with its command through `ball_seq` instead and sums up the samples that were answered, or not answered, in one line, with the reason from ai/status when there is no command:
+
+```
+python auto-controller/tools/command_narrator.py           # from the repository root, venv active, broker running
+python auto-controller/tools/command_narrator.py --each    # one line for every ball sample, e.g. while D-T4 runs in another terminal
+```
+
+It only listens and publishes nothing. Its unit tests: `python -m pytest auto-controller/tools -q`.
+
 ## Tests and Dec 4 demo
 
 Every test has its inputs in `fixtures/<TEST-ID>/` (input files + a README saying what can be edited) and runs with
