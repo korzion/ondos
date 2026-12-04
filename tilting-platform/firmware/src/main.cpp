@@ -8,6 +8,9 @@
 #include "../../../shared/firmware/include/ondos_packets.h"
 #include "GloveHandler.h"
 #include "IMUHandler.h"
+#ifdef ONDOS_ENABLE_LED_PANEL
+#include "LedPanel.h"
+#endif
 #include "MotorController.h"
 #include "PlatformController.h"
 #include "SafetyManager.h"
@@ -24,6 +27,12 @@ constexpr uint8_t E_STOP_PIN = 10;
 // contact. R4 keeps it off while the ESP32 restarts.
 constexpr uint8_t SERVO_POWER_PIN = 11;
 constexpr uint32_t E_STOP_DEBOUNCE_MS = 20;
+
+// ASSUMPTION: bench value, not in the spec. Servo pulse per degree of plate tilt.
+// The default (1000 / 90 = 11.1) moves the real plate far less than commanded, so it is
+// raised. Raise it again until the IMU shows the commanded angle; the pulse range
+// (1000 to 2000 us) and max_mechanical_tilt_deg still limit the servos.
+constexpr float SERVO_US_PER_PLATE_DEG = 88.8f;
 
 // ASSUMPTION: not in the spec. The ESP32 restarts when loop() stops this long.
 constexpr uint32_t HW_WATCHDOG_TIMEOUT_MS = 1000;
@@ -60,6 +69,9 @@ ondos::PlatformController platform;
 ondos::MotorController motors;
 ondos::IMUHandler imu;
 ondos::GloveHandler glove;
+#ifdef ONDOS_ENABLE_LED_PANEL
+ondos::LedPanel ledPanel;
+#endif
 ondos::serial::PlatformState platformState{};
 ondos::serial::Warning warning{};
 bool hasWarning = false;
@@ -422,9 +434,17 @@ void setup() {
   Serial.setTxTimeoutMs(0);
 
   pinMode(E_STOP_PIN, INPUT_PULLUP);
+#ifdef ONDOS_ENABLE_LED_PANEL
+  platform.begin(ondos::PlatformController::MODE_BUTTON_PIN, -1);  // the five LEDs replace the one mode LED
+  ledPanel.begin(millis());
+#else
   platform.begin();
+#endif
   // A failed begin() is reported by the first loop as fault = motor / imu.
   motors.begin();
+  ondos::ServoCalibration servoCalibration;
+  servoCalibration.us_per_deg = SERVO_US_PER_PLATE_DEG;
+  motors.setCalibration(servoCalibration, servoCalibration);
   imu.begin();
   if (!glove.begin()) {
     ESP_LOGE("ondos", "GloveHandler::begin() failed; ESP-NOW glove disabled");
@@ -455,6 +475,9 @@ void loop() {
 
   const ondos::SafetyManager::Output decision = safety.update(nowMs);
   platform.update(decision, nowMs);
+#ifdef ONDOS_ENABLE_LED_PANEL
+  ledPanel.update(decision.mode, decision.is_e_stop, nowMs);
+#endif
   updateGloveOutbound(decision, nowMs);
   updateMotors(decision);
 
