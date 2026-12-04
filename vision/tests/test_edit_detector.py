@@ -27,7 +27,7 @@ HEIGHT_PX = 120
 PLATE_SIZE_MM = (200.0, 200.0)
 FLOOR_LEVEL = 30
 WALL_LEVEL = 240
-HAND_LEVEL = 150
+HAND_LEVEL = 190  # skin: the hand of the demo video (median 185) and the hand_bgr of C-T8
 HAND_SIZE_PX = (40, 30)  # about 2500 mm2 on this playfield, far above the 340 mm2 starting value
 NOISE_SIGMA = 2.0
 
@@ -319,3 +319,66 @@ def test_tilting_the_plate_alone_is_never_a_hand(detector):
 def test_before_the_first_scan_there_is_no_wall_mask(detector):
     feed(detector, maze_frame())
     assert feed(detector, with_blob(maze_frame(), (0.0, 0.0), 7), times=5).state == STATE_HAND_PRESENT
+
+
+# ------------------------------------------------------------ the printed plate (demo video, 2026-12-04)
+DARK_GREY_FLOOR_LEVEL = 90  # the printed plate's floor under side light
+MARKER_CENTRE_MM = (80.0, -80.0)
+MARKER_SIDE_MM = 18.0
+MARKER_BORDER_MM = 2.5  # the white border of the printed marker
+
+
+def marker_corners_mm(centre_mm: tuple[float, float], side_mm: float) -> np.ndarray:
+    half_mm = side_mm / 2
+    return np.array([[centre_mm[0] + dx * half_mm, centre_mm[1] + dy * half_mm]
+                     for dx, dy in ((-1, 1), (1, 1), (1, -1), (-1, -1))])
+
+
+def with_bright_marker(frame: np.ndarray) -> np.ndarray:
+    """The marker with its white border, shining like a hand (all of it bright)."""
+    result = frame.copy()
+    corners = marker_corners_mm(MARKER_CENTRE_MM, MARKER_SIDE_MM + 2 * MARKER_BORDER_MM)
+    left, top = pixel_of(corners[:, 0].min(), corners[:, 1].max())
+    right, bottom = pixel_of(corners[:, 0].max(), corners[:, 1].min())
+    result[top:bottom, left:right] = HAND_LEVEL
+    return result
+
+
+def test_a_dark_grey_floor_is_no_hand(detector):
+    floor = maze_frame()
+    floor[floor == FLOOR_LEVEL] = DARK_GREY_FLOOR_LEVEL
+    assert feed(detector, floor, times=5).state == STATE_CLEAR
+
+
+def test_a_shining_marker_square_is_ignored_when_the_marker_corners_are_given(detector):
+    bright = with_bright_marker(maze_frame())
+    feed(detector, maze_frame())
+    assert feed(detector, bright, times=5).state == STATE_HAND_PRESENT
+    other = EditDetector(VisionVariables.load(), PLATE_SIZE_MM, FakeClock(),
+                         [marker_corners_mm(MARKER_CENTRE_MM, MARKER_SIDE_MM)])
+    feed(other, maze_frame())
+    assert feed(other, bright, times=5).state == STATE_CLEAR
+
+
+def test_a_hand_next_to_an_ignored_marker_is_still_seen():
+    detector = EditDetector(VisionVariables.load(), PLATE_SIZE_MM, FakeClock(),
+                            [marker_corners_mm(MARKER_CENTRE_MM, MARKER_SIDE_MM)])
+    feed(detector, maze_frame())
+    assert feed(detector, with_hand(maze_frame()), times=5).state == STATE_HAND_PRESENT
+
+
+def test_a_hand_seen_before_the_first_maze_is_dropped_by_set_maze(detector):
+    """Before the first scan the walls of the printed plate look like a hand; read_maze must not end in hand_present."""
+    feed(detector, maze_frame())
+    assert feed(detector, with_hand(maze_frame()), times=5).state == STATE_HAND_PRESENT
+    detector.set_maze(EXAMPLE_MAZE)
+    assert detector.observation.state == STATE_CLEAR
+
+
+def test_no_rescan_is_due_for_an_edit_seen_before_a_valid_scan(detector, variables, clock):
+    feed(detector, maze_frame())
+    feed(detector, with_hand(maze_frame()), times=5)
+    feed(detector, maze_frame(), times=HAND_EXIT_CHECKS + 1)
+    detector.set_maze(EXAMPLE_MAZE)
+    clock.now_s += variables.get("edit_clear_time_s") * 2
+    assert feed(detector, maze_frame()).is_rescan_due is False

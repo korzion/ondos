@@ -100,7 +100,8 @@ class VisionNode:
         self._edit_monitor = EditMonitor(variables, calibrator.plate_size_mm, self._publish_edit_state,
                                          lambda: self._pending_commands.put(AUTO_RESCAN),
                                          lambda: self._pending_commands.put(CANCEL_SCAN),
-                                         lambda: self._pending_commands.put(STOP_ROUTES))
+                                         lambda: self._pending_commands.put(STOP_ROUTES),
+                                         marker_corners_mm=calibrator.marker_corners_mm)
         self._has_seen_markers = False
         self._is_calibrated_once = False  # calibrate() ran, at start-up or by the command
         self._next_start_up_calibration_s = 0.0

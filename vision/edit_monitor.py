@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 import numpy as np
 
@@ -42,13 +42,14 @@ class EditMonitor:
     def __init__(self, variables: VisionVariables, plate_size_mm: tuple[float, float],
                  publish: Callable[[dict], None], request_scan: Callable[[], None],
                  cancel_scan: Callable[[], None], stop_routes: Callable[[], None],
-                 clock: Callable[[], float] = now_s) -> None:
+                 clock: Callable[[], float] = now_s, marker_corners_mm: Sequence[np.ndarray] = ()) -> None:
+        """marker_corners_mm: the marker squares EditDetector ignores (BoardCalibrator.marker_corners_mm)."""
         self._variables = variables
         self._publish = publish  # gets the fields state, maze_id and reason of vision/edit_state
         self._request_scan = request_scan  # an automatic rescan starts (runs on the frame loop)
         self._cancel_scan = cancel_scan  # a running automatic scan is cancelled (runs on the frame loop)
         self._stop_routes = stop_routes  # an edit started: no plan/route until a new scan is valid (frame loop)
-        self._detector = EditDetector(variables, plate_size_mm, clock)
+        self._detector = EditDetector(variables, plate_size_mm, clock, marker_corners_mm)
         self._flow = EditStateFlow(clock)
         self._lock = threading.Lock()
         self._pending: tuple[np.ndarray, int, tuple[float, float] | None] | None = None
