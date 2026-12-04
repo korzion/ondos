@@ -80,3 +80,20 @@ which prints PASS or FAIL for every check. The test computes the expected result
 | A-T3 Laptop commands | A-R3 | [fixtures/A-T3](fixtures/A-T3/) |
 | A-T4 State publishing | A-R4 | [fixtures/A-T4](fixtures/A-T4/) |
 | A-T5 Safe state | A-R5 | [fixtures/A-T5](fixtures/A-T5/) |
+
+### Demo scripts (not A-T tests)
+
+These need the board on USB and the broker running. Start them from this folder; each starts the bridge itself, so do not run another bridge.
+
+| Script | What it does |
+| --- | --- |
+| `demo_live.py` | A live session through the bridge: simple mode with the arrow keys, ai mode (the A-T3 cases), glove mode (the fake hand of A-T2), the mode button, the software E-stop (`e`, `c`) and the physical E-stop button |
+| `demo_all.py` | The five A tests one after the other, without judging the IMU |
+| `demo_led.py` | The five-LED front panel |
+| `demo_glove.py`, `demo_maze.py` | The glove and the maze demos that the others reuse |
+
+```
+python demo_live.py --bridge-port COM4 --led
+```
+
+`--led` and the fake glove need the LED firmware (`pio run -e esp32-s3-n16r8-led -t upload`, from `firmware/`). It is the test build plus the front panel LEDs: white = simple, blue = ai, yellow = glove, red = E-stop (GPIO 38 to 42, see `firmware/src/LedPanel.h`).
