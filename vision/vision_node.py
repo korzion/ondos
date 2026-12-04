@@ -11,6 +11,7 @@ import logging
 import queue
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -52,6 +53,7 @@ NO_FRAME_WAIT_S = 0.01       # short pause when no frame came, so a missing came
 ENVELOPE_FIELDS = frozenset({"timestamp_s", "seq", "version", "writer"})
 CAMERA_SELECT_VARIABLES = frozenset({"camera_index"})
 EXPOSURE_VARIABLES = frozenset({"exposure", "gain"})
+FrameView = Callable[[np.ndarray, np.ndarray], None]  # (camera frame, its overlay), called for every frame
 AUTO_RESCAN = "auto_rescan"  # internal commands of the frame loop, not cs/command values
 CANCEL_SCAN = "cancel_scan"
 STOP_ROUTES = "stop_routes"
@@ -63,7 +65,7 @@ class VisionNode:
     def __init__(self, variables: VisionVariables, grabber: FrameGrabber, bus: Bus, calibrator: BoardCalibrator,
                  clip_dir: Path | None = None, path_planner: PathPlanner | None = None,
                  maze_scan_path: MazeScanPath | None = None, overlay_renderer: OverlayRenderer | None = None,
-                 overlay_window: OverlayWindow | None = None) -> None:
+                 overlay_window: OverlayWindow | None = None, frame_view: FrameView | None = None) -> None:
         self._variables = variables
         self._grabber = grabber
         self._bus = bus
@@ -80,6 +82,7 @@ class VisionNode:
         self._maze_match = NO_MAZE_MATCH
         self._overlay_renderer = overlay_renderer  # None: no vision/image (tests of other parts)
         self._overlay_window = overlay_window  # None: no local window (python -m vision without --show)
+        self._frame_view = frame_view  # None: no demo view (python -m vision without --side-by-side)
         self._next_image_s = 0.0
         # What the overlay shows besides the frame, the ball and the maze (OverlayExtras).
         self._distance_steps: list[list[int]] | None = None
@@ -270,6 +273,7 @@ class VisionNode:
         self._frame_stats.record_frame(t_arrival_s, now_s())
         # Last, so that the overlay never delays vision/ball and plan/route (C-R2).
         self._publish_image_if_due(frame, ball, is_on_exit)
+        self._show_frame_view(frame, ball, is_on_exit)
 
     def _handle_missing_frame(self) -> None:
         now = now_s()
@@ -345,6 +349,16 @@ class VisionNode:
         self._bus.publish(T.VISION_IMAGE, self._overlay_renderer.encode(image))
         if self._overlay_window is not None:
             self._overlay_window.show(image)
+
+    def _show_frame_view(self, frame: np.ndarray, ball: BallState, is_on_exit: bool) -> None:
+        """The demo view gets every frame with its overlay; vision/image and the window keep image_rate_hz.
+
+        ASSUMPTION: not in the C.5 table; for the Dec 4 demo (python -m vision --side-by-side), where the camera
+        frame is shown next to what Vision makes of it. Without a frame_view nothing is drawn here; with one, a frame
+        whose vision/image is due is drawn a second time (about 1 ms)."""
+        if self._frame_view is None or self._overlay_renderer is None:
+            return
+        self._frame_view(frame, self._overlay_renderer.draw(frame, ball, self._maze, self._overlay_extras(is_on_exit)))
 
     def _overlay_extras(self, is_on_exit: bool) -> OverlayExtras:
         return OverlayExtras(route_points_mm=self._route_points_mm, distance_steps=self._distance_steps,

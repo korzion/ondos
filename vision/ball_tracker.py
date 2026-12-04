@@ -83,10 +83,22 @@ class BallTracker:
             if area_px2 <= 0.0:  # a single pixel or a line has no area and no centre
                 continue
             centre_px = (moments["m10"] / area_px2, moments["m01"] / area_px2)
+            if not self._is_on_the_plate(centre_px):
+                continue
             size_error_mm = abs(self._diameter_mm(centre_px, area_px2) - self._ball_diameter_mm)
             if size_error_mm <= smallest_size_error_mm:
                 ball_centre_px, smallest_size_error_mm = centre_px, size_error_mm
         return ball_centre_px
+
+    def _is_on_the_plate(self, centre_px: tuple[float, float]) -> bool:
+        """True when the image point lies on the plate (BoardCalibrator.plate_size_mm, centred on the board origin).
+
+        ASSUMPTION: not in C.5. The camera also sees what is next to the plate; on the real plate red cables and
+        the red e-stop button were taken for the ball whenever they fitted the ball size better than the ball itself.
+        The ball cannot leave the plate, so a blob outside it is never the ball."""
+        x_mm, y_mm = self._calibrator.to_board_mm(*centre_px)
+        width_mm, height_mm = self._calibrator.plate_size_mm
+        return abs(x_mm) <= width_mm / 2 and abs(y_mm) <= height_mm / 2
 
     def _diameter_mm(self, centre_px: tuple[float, float], area_px2: float) -> float:
         """Diameter on the board of a round blob with this image centre and area."""

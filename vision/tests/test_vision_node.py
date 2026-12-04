@@ -566,7 +566,8 @@ class FakeWindow:
         self.is_closed = True
 
 
-def play_clip_with_overlay(tmp_path, image_rate_hz: int, window: FakeWindow | None = None) -> FakeBus:
+def play_clip_with_overlay(tmp_path, image_rate_hz: int, window: FakeWindow | None = None,
+                           frame_view=None) -> FakeBus:
     variables = ball_variables()
     variables.apply({"image_rate_hz": image_rate_hz})
     calibrator = make_calibrator()
@@ -574,7 +575,7 @@ def play_clip_with_overlay(tmp_path, image_rate_hz: int, window: FakeWindow | No
     grabber = FakeGrabber(clip_frames=ball_frames(IMAGE_CLIP_FRAMES))
     renderer = OverlayRenderer(calibrator, load_vision_config(), variables)
     node = VisionNode(variables, grabber, bus, calibrator, clip_dir=tmp_path, overlay_renderer=renderer,
-                      overlay_window=window)
+                      overlay_window=window, frame_view=frame_view)
     node.run()
     return bus
 
@@ -608,6 +609,27 @@ def test_the_window_shows_every_published_image_and_is_closed_at_the_end(tmp_pat
     assert len(window.shown_shapes) == len(bus.messages(T.VISION_IMAGE)) > 0
     assert window.shown_shapes[0][1] == IMAGE_WIDTH_PX
     assert window.is_closed
+
+
+def test_the_frame_view_gets_every_frame_with_its_overlay_while_the_image_rate_stays(tmp_path):
+    """The demo view (python -m vision --side-by-side) draws every frame; vision/image keeps image_rate_hz."""
+    viewed: list[tuple[tuple[int, ...], tuple[int, ...]]] = []
+    frame_shape = ball_frames(1)[0].shape
+
+    bus = play_clip_with_overlay(tmp_path, image_rate_hz=10,
+                                 frame_view=lambda frame, overlay: viewed.append((frame.shape, overlay.shape)))
+
+    assert len(viewed) == IMAGE_CLIP_FRAMES
+    assert all(shape == frame_shape for shape, _ in viewed)
+    assert all(overlay_shape[1] == IMAGE_WIDTH_PX for _, overlay_shape in viewed)
+    assert 0 < len(bus.messages(T.VISION_IMAGE)) < IMAGE_CLIP_FRAMES
+
+
+def test_the_frame_view_is_called_with_image_rate_hz_zero_too(tmp_path):
+    viewed = []
+    bus = play_clip_with_overlay(tmp_path, image_rate_hz=0, frame_view=lambda frame, overlay: viewed.append(1))
+    assert len(viewed) == IMAGE_CLIP_FRAMES
+    assert bus.messages(T.VISION_IMAGE) == []
 
 
 # ------------------------------------------------------------ calibration at start-up (#117)
