@@ -1,0 +1,5 @@
+{
+  "ui_log_path": "out/e-t16-ui-log.jsonl",
+  "build_timeout_s": 300,
+  "tests": ["E-T2", "E-T7", "E-T8", "E-T10", "E-T11", "E-T13", "E-T15"]
+}

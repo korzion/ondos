@@ -1,4 +1,4 @@
-// Renderer side of the UI log (tests E-T2 to E-T5). Does nothing unless the main process switched it on.
+// Renderer side of the UI log (tests E-T2 to E-T5 and E-T16). Does nothing unless the main process switched it on.
 import {
   UI_LOG_PREFIX, UI_LOG_QUERY_FLAG, type ButtonPanel, type UiLogLine, type VariableBuiltLogLine,
   type VariableValueLogLine,
@@ -65,6 +65,34 @@ export function log_variable_value(key: string, name: string, by: VariableValueL
   if (by === "app" && last !== undefined && last.by === "app" && last.value === value) return;
   last_variable_value.set(id, { by, value });
   write_line({ t_s: now_s(), kind: "variable_value", key, name, by, value });
+}
+
+// A tab as the tab bar shows it: the text of its button and the part of the window it opens.
+export interface ShownTab {
+  title: string;
+  root: HTMLElement;
+}
+
+// Called once by app.ts when the window is built (E-T16).
+export function log_layout(top_bar: HTMLElement, tabs: readonly ShownTab[]): void {
+  if (!is_ui_log_on) return;
+  write_line({
+    t_s: now_s(),
+    kind: "layout",
+    top_bar: controls_in(top_bar),
+    tabs: tabs.map((tab) => ({ title: tab.title, controls: controls_in(tab.root) })),
+  });
+}
+
+// The controls inside an element, in the order they appear.
+function controls_in(element: HTMLElement): string[] {
+  return [...element.querySelectorAll<HTMLElement>("button, select, input")].map(describe_control);
+}
+
+function describe_control(control: HTMLElement): string {
+  if (control instanceof HTMLButtonElement) return control.textContent?.trim() ?? "";
+  if (control instanceof HTMLSelectElement) return "<select>";
+  return `<input ${(control as HTMLInputElement).type}>`;
 }
 
 // Date.now() reads the same wall clock as Python's time.time() in the test, but the two can differ by a few ms

@@ -11,8 +11,13 @@ on:
 
 jobs:
   typecheck-and-build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # E-R12: the app must build on Windows and on Linux.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
