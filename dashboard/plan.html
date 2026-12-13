@@ -34,6 +34,7 @@ p{margin:0 0 12px;max-width:70ch}.mut{color:var(--mut)}.small{font-size:13px}
 button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;cursor:pointer}
 button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 button:focus-visible,.c:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}
 .go{all:unset;cursor:pointer}.go:hover{text-decoration:underline}
 .mapbox{position:relative;overflow:auto;border:1px solid var(--line);background:var(--card);border-radius:10px;max-height:78vh}
 #map{position:relative}
@@ -46,7 +47,7 @@ button:focus-visible,.c:focus-visible,a:focus-visible{outline:2px solid var(--ac
 .c.t{background:var(--bg);border-style:dashed;border-left-style:solid}
 .c .h{display:flex;justify-content:space-between;gap:6px;color:var(--mut);font-size:12px}
 .c .h i{font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.c .h i.none{color:var(--acc2)}
+.c .h i.none{color:var(--acc2)}.c .h i.po{font-style:italic}.lc{font-size:10px;margin-right:3px}
 .c .ti{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
 .sb{display:inline-block;font-size:11.5px;font-weight:500;white-space:nowrap;color:var(--mut)}
 .k-done{border-left-color:var(--ok)}.k-done .ti{color:var(--mut)}.sb.k-done{color:var(--ok)}
@@ -72,6 +73,7 @@ ul.il{list-style:none;margin:0;padding:0}ul.il li{padding:5px 0;border-top:1px s
 .person h3{font-size:17px;margin:0 0 6px;padding-bottom:6px;border-bottom:2px solid var(--ink)}
 .person ol{margin:0;padding-left:28px;font-size:14px}.person li{margin:5px 0}
 .person .w{display:block;color:var(--mut);font-size:13px}
+.person h4{margin:10px 0 2px;font-size:13px;color:var(--mut);font-weight:500}
 a{color:inherit}
 @media(max-width:900px){.people{grid-template-columns:repeat(2,minmax(0,1fr))}.prog{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.cols,.warn,.people{grid-template-columns:minmax(0,1fr)}.prog{grid-template-columns:repeat(2,minmax(0,1fr))}h1{padding-right:0;margin-top:40px}}
@@ -82,6 +84,7 @@ a{color:inherit}
 <div class="tools"><button id="bLang" type="button"></button><button id="bTheme" type="button"></button></div>
 
 <section class="band"><div class="wrap">
+<div class="tabs" id="tabs" role="group"><button data-tab="port"></button><button data-tab="demo"></button></div>
 <h1 id="title">Ondos issue plan</h1>
 <p id="lead" class="mut">Loading the issue data…</p>
 <div class="figs" id="figs"></div>
@@ -98,8 +101,10 @@ a{color:inherit}
 <span><i style="border-left:4px solid var(--warn)"></i><span data-i="lgWarn"></span></span><span><i style="border-left:4px solid var(--ink)"></i><span data-i="lgReady"></span></span>
 <span><i></i><span data-i="lgWait"></span></span><span><i style="border-style:dashed;background:var(--bg)"></i><span data-i="lgTest"></span></span>
 <span><i style="border:2px solid var(--ink)"></i><span data-i="lgUp"></span></span><span><i style="border:2px solid var(--acc)"></i><span data-i="lgDn"></span></span>
+<span id="lgLc"><span class="lc">▲</span><span data-i="lgLc"></span></span>
 </div>
 <div class="panel" id="panel" aria-live="polite"></div>
+<div class="panel" id="review"></div>
 </div></section>
 
 <section class="band" style="background:var(--card)"><div class="wrap">
@@ -127,9 +132,14 @@ a{color:inherit}
 <script>
 {
 const MOD={A:'Tilting Platform',B:'Glove',C:'Vision',D:'Auto Controller',E:'Control Station'};
+const isPhase=i=>/^Phase/.test(i.ms||'');
 const I18N={
 en:{locale:'en-GB',docTitle:'Ondos Issue Plan',loading:'Loading the issue data…',loadErr:m=>`Could not load data.json (${m}). The page is built by the team-stats workflow.`,
- langBtn:'TR',langAria:'Türkçeye geç',themeBtn:d=>d?'☀ Light':'☾ Dark',themeAria:d=>d?'Switch to light theme':'Switch to dark theme',
+ langBtn:'TR',langAria:'Türkçeye geç',tabPort:'C++ port (Phase 0–4)',tabDemo:'Module demos (Dec 4)',laneS:'Shared / project',
+ leadPort:(repo,e)=>`The C++ port issues (Phase 0–4) of ${repo}, the open older issues they wait for, and the ${e} "blocked by" links between them. Click a card: <b>black outlines must finish first</b>, <b>orange outlines are waiting for it</b>.`,
+ proposed:p=>`Proposed owner: ${p}`,propTag:'(proposed)',lgLc:'on the longest chain of open issues',
+ howChain:(n,l)=>`<b>Longest chain</b> of open issues (${n} steps; every issue counts as one step, whatever its size): ${l}.`,
+ hReview:'To review',pReview:'Open older issues that no C++ port issue is linked to.',noMs:'No milestone',themeBtn:d=>d?'☀ Light':'☾ Dark',themeAria:d=>d?'Switch to light theme':'Switch to dark theme',
  title:(d,t,r)=>`Ondos issue plan: ${d} of ${t} tasks done, ${r} can start now`,
  lead:(repo,e)=>`The module issues of ${repo} and the ${e} "blocked by" links between them, with the state of each issue and its pull requests. Click a card: <b>black outlines must finish first</b>, <b>orange outlines are waiting for it</b>.`,
  fDone:p=>`tasks done (${p}%)`,fPr:'pull requests open',fReady:'ready to start, no PR yet',fWait:'waiting for a blocker',
@@ -154,9 +164,13 @@ en:{locale:'en-GB',docTitle:'Ondos Issue Plan',loading:'Loading the issue data�
  hPeople:'Work order per person',pPeople:'Each person\'s open tasks in the order they can start. "Waiting for" lists open tasks owned by someone else.',
  personDone:(d,a)=>`${d}/${a} done`,waitingFor:'Waiting for',doneList:'Done',unassigned:'unassigned',
  badge:{merged:p=>`✓ Merged ${p}`,closed:()=>'✓ Closed',warn:p=>`PR ${p} merged, issue open`,pr:p=>`PR open ${p}`,draft:p=>`Draft PR ${p}`,ready:()=>'Ready · no PR',wait:()=>'Waiting'},
- foot:t=>`Data: GitHub, ${t} (Istanbul). Rebuilt by the team-stats workflow every hour and when an issue or pull request changes. Decisions D1–D14 are not shown. Page design: Yağmur Gül. <a href="../">Team activity</a>`},
+ foot:(t,demo)=>`Data: GitHub, ${t} (Istanbul). Rebuilt by the team-stats workflow every hour and when an issue or pull request changes.${demo?' Decisions D1–D14 are not shown.':''} Page design: Yağmur Gül. <a href="../">Team activity</a>`},
 tr:{locale:'tr-TR',docTitle:'Ondos Issue Planı',loading:'Issue verisi yükleniyor…',loadErr:m=>`data.json yüklenemedi (${m}). Sayfayı team-stats workflow'u oluşturur.`,
- langBtn:'EN',langAria:'Switch to English',themeBtn:d=>d?'☀ Açık':'☾ Koyu',themeAria:d=>d?'Açık temaya geç':'Koyu temaya geç',
+ langBtn:'EN',langAria:'Switch to English',tabPort:'C++ port (Phase 0–4)',tabDemo:'Modül demoları (4 Aralık)',laneS:'Ortak / proje',
+ leadPort:(repo,e)=>`${repo} reposundaki C++ port issue'ları (Phase 0–4), bekledikleri açık eski issue'lar ve aralarındaki ${e} "blocked by" bağlantısı. Bir karta tıkla: <b>siyah çerçeveliler önce bitmeli</b>, <b>turuncu çerçeveliler onu bekliyor</b>.`,
+ proposed:p=>`Önerilen sahip: ${p}`,propTag:'(öneri)',lgLc:'açık issue\'ların en uzun zincirinde',
+ howChain:(n,l)=>`<b>En uzun zincir</b> (açık issue'lar, ${n} adım; boyutu ne olursa olsun her issue bir adım sayılır): ${l}.`,
+ hReview:'Gözden geçirilecekler',pReview:'Hiçbir C++ port issue\'sunun bağlı olmadığı açık eski issue\'lar.',noMs:'Milestone yok',themeBtn:d=>d?'☀ Açık':'☾ Koyu',themeAria:d=>d?'Açık temaya geç':'Koyu temaya geç',
  title:(d,t,r)=>`Ondos issue planı: ${t} görevden ${d} tanesi bitti, ${r} tanesine şimdi başlanabilir`,
  lead:(repo,e)=>`${repo} reposundaki modül issue'ları, aralarındaki ${e} "blocked by" bağlantısı, her issue'nun ve PR'larının durumu. Bir karta tıkla: <b>siyah çerçeveliler önce bitmeli</b>, <b>turuncu çerçeveliler onu bekliyor</b>.`,
  fDone:p=>`görev bitti (%${p})`,fPr:'açık PR',fReady:'başlamaya hazır, PR yok',fWait:'bir blocker bekliyor',
@@ -181,14 +195,15 @@ tr:{locale:'tr-TR',docTitle:'Ondos Issue Planı',loading:'Issue verisi yükleniy
  hPeople:'Kişi başına iş sırası',pPeople:'Herkesin açık görevleri, başlayabilecekleri sırayla. "Bekliyor" başkasına ait açık görevleri listeler.',
  personDone:(d,a)=>`${d}/${a} bitti`,waitingFor:'Bekliyor',doneList:'Bitenler',unassigned:'sahipsiz',
  badge:{merged:p=>`✓ Merge edildi ${p}`,closed:()=>'✓ Kapandı',warn:p=>`PR ${p} merge edildi, issue açık`,pr:p=>`PR açık ${p}`,draft:p=>`Taslak PR ${p}`,ready:()=>'Hazır · PR yok',wait:()=>'Bekliyor'},
- foot:t=>`Veri: GitHub, ${t} (İstanbul). team-stats workflow'u her saat ve bir issue veya PR değişince yeniden oluşturur. D1–D14 kararları gösterilmez. Sayfa tasarımı: Yağmur Gül. <a href="../">Ekip etkinliği</a>`}};
+ foot:(t,demo)=>`Veri: GitHub, ${t} (İstanbul). team-stats workflow'u her saat ve bir issue veya PR değişince yeniden oluşturur.${demo?' D1–D14 kararları gösterilmez.':''} Sayfa tasarımı: Yağmur Gül. <a href="../">Ekip etkinliği</a>`}};
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
 const store=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 const saved=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 let lang=saved('lang')||((navigator.language||'').toLowerCase().startsWith('tr')?'tr':'en');if(!I18N[lang])lang='en';
-let DATA=null,cur={pick:()=>{},pos:new Map()};
+let DATA=null,cur={pick:()=>{},pos:new Map()},tab=saved('tab')==='demo'?'demo':'port';
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;store('tab',tab);applyStatic();if(DATA)render(DATA)});
 
 /* theme and language buttons */
 const isDark=()=>document.documentElement.dataset.theme?document.documentElement.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
@@ -198,7 +213,8 @@ $('bTheme').onclick=()=>{const t=isDark()?'light':'dark';document.documentElemen
 $('bLang').onclick=()=>{lang=lang==='en'?'tr':'en';store('lang',lang);applyStatic();if(DATA)render(DATA)};
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',paintTools);
 function applyStatic(){const T=I18N[lang];document.documentElement.lang=lang;document.title=T.docTitle;
- document.querySelectorAll('[data-i]').forEach(e=>{e.innerHTML=T[e.dataset.i]});$('map').setAttribute('aria-label',T.mapAria);paintTools()}
+ document.querySelectorAll('[data-i]').forEach(e=>{e.innerHTML=T[e.dataset.i]});$('map').setAttribute('aria-label',T.mapAria);
+ document.querySelectorAll('[data-tab]').forEach(b=>{b.textContent=T[b.dataset.tab==='port'?'tabPort':'tabDemo'];b.setAttribute('aria-pressed',String(b.dataset.tab===tab))});paintTools()}
 applyStatic();$('lead').textContent=I18N[lang].loading;
 
 /* map and list clicks, bound once; render() swaps cur */
@@ -210,14 +226,26 @@ document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(!
 
 fetch('data.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(d=>{DATA=d;render(d)}).catch(e=>{$('lead').textContent=I18N[lang].loadErr(e.message)});
 
-function render(D){
-const T=I18N[lang],GH='https://github.com/'+D.repo;
+/* the issues of the open tab: demo = the old one-module issues outside Phase 0–4;
+   port = Phase 0–4, plus open older issues a port issue is blocked by */
+const finished=i=>['merged','closed','pr_merged_issue_open'].includes(i.s);
+function pickTab(D){
+ if(tab==='demo'){const a=D.issues.filter(i=>i.old&&!isPhase(i)),k=new Set(a.map(i=>i.n));return {issues:a,edges:D.edges.filter(([x,y])=>k.has(x)&&k.has(y)),review:[]}}
+ const all=new Map(D.issues.map(i=>[i.n,i])),k=new Set(D.issues.filter(isPhase).map(i=>i.n)),port=new Set(k);
+ for(const [x,y] of D.edges)if(port.has(y)&&!finished(all.get(x)))k.add(x);
+ const linked=new Set(D.edges.flatMap(([x,y])=>port.has(x)||port.has(y)?[x,y]:[]));
+ return {issues:D.issues.filter(i=>k.has(i.n)),edges:D.edges.filter(([x,y])=>k.has(x)&&k.has(y)),
+  review:D.issues.filter(i=>!isPhase(i)&&!finished(i)&&!linked.has(i.n))};
+}
+function render(ALL){
+const T=I18N[lang],GH='https://github.com/'+ALL.repo,PORT=tab==='port',D={...ALL,...pickTab(ALL)};
+const LANES=PORT?{S:T.laneS,...MOD}:MOD;
 const by=new Map(D.issues.map(i=>[i.n,i]));
 const pre=new Map(),suc=new Map();
 for(const i of D.issues){pre.set(i.n,[]);suc.set(i.n,[])}
 for(const [a,b] of D.edges){suc.get(a).push(b);pre.get(b).push(a)}
 /* done for planning: closed, or its pull request is merged */
-const done=i=>['merged','closed','pr_merged_issue_open'].includes(i.s);
+const done=finished;
 const isOpen=n=>!done(by.get(n));
 const ready=i=>!done(i)&&pre.get(i.n).every(n=>!isOpen(n));
 const kind=i=>({merged:'done',closed:'done',pr_merged_issue_open:'warn',pr_open:'pr',pr_draft:'draft'}[i.s]||(ready(i)?'ready':'wait'));
@@ -237,8 +265,15 @@ const L=n=>{if(lvl.has(n))return lvl.get(n);const p=pre.get(n);const v=p.length?
 D.issues.forEach(i=>L(i.n));
 const walk=(n,m,s=new Set(),keep=()=>true)=>{for(const x of m.get(n))if(!s.has(x)&&keep(x)){s.add(x);walk(x,m,s,keep)}return s};
 const openDesc=new Map(D.issues.map(i=>[i.n,walk(i.n,suc,new Set(),isOpen).size]));
-const maxL=Math.max(...lvl.values());
-const who=i=>i.a.length?i.a.join(', '):T.unassigned;
+const maxL=Math.max(0,...lvl.values());
+/* longest chain of open issues, each issue one step (port tab only) */
+const cl=new Map(),CL=n=>{if(cl.has(n))return cl.get(n);const p=pre.get(n).filter(isOpen);const v=1+(p.length?Math.max(...p.map(CL)):0);cl.set(n,v);return v};
+const chain=[];if(PORT){const o=D.issues.filter(i=>!done(i));let e=o.sort((a,b)=>CL(b.n)-CL(a.n)||a.n-b.n)[0];
+ while(e&&CL(e.n)>1){chain.unshift(e.n);const p=pre.get(e.n).filter(isOpen).sort((a,b)=>CL(b)-CL(a)||a-b)[0];e=by.get(p)}if(e)chain.unshift(e.n)}
+const onChain=new Set(chain.length>1?chain:[]);
+const po=i=>!i.a.length&&(i.po||[]).length?i.po:[];
+const owners=i=>i.a.length?i.a:po(i);
+const who=i=>i.a.length?i.a.join(', '):po(i).length?T.proposed(po(i).join(', ')):T.unassigned;
 const lab=n=>`#${n} ${esc(by.get(n).t)}`;
 const go=n=>`<button class="go" data-go="${n}">${lab(n)}</button>`;
 const sb=i=>`<span class="sb k-${kind(i)}">${esc(badge(i))}</span>`;
@@ -248,10 +283,12 @@ const open=D.issues.filter(i=>!done(i)),nDone=D.issues.length-open.length;
 const rdy=open.filter(i=>i.s==='no_pr'&&ready(i)),inPr=open.filter(i=>i.s==='pr_open'||i.s==='pr_draft'),warn=D.issues.filter(i=>i.s==='pr_merged_issue_open');
 const reviewPrs=[...new Map(inPr.flatMap(i=>i.prs.filter(p=>p.s==='open').map(p=>[p.n,p]))).values()];
 $('title').textContent=T.title(nDone,D.issues.length,rdy.length);
-$('lead').innerHTML=T.lead(`<a href="${GH}/issues">${esc(D.repo)}</a>`,D.edges.length);
+$('lead').innerHTML=(PORT?T.leadPort:T.lead)(`<a href="${GH}/issues">${esc(D.repo)}</a>`,D.edges.length);
 $('figs').innerHTML=[[`${nDone} / ${D.issues.length}`,T.fDone(Math.round(100*nDone/D.issues.length))],[reviewPrs.length,T.fPr],[rdy.length,T.fReady],[open.length-rdy.length-inPr.length,T.fWait]]
  .map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
-$('prog').innerHTML=Object.entries(MOD).map(([m,name])=>{const a=D.issues.filter(i=>i.m===m),d=a.filter(done).length;
+const groups=PORT?[...new Set(D.issues.filter(isPhase).map(i=>i.ms))].sort().map(ms=>{const [b,...r]=ms.split(' – ');return [b,r.join(' – '),i=>i.ms===ms]})
+ :Object.entries(MOD).map(([m,name])=>[m,name,i=>i.m===m]);
+$('prog').innerHTML=groups.map(([m,name,f])=>{const a=D.issues.filter(f),d=a.filter(done).length;
  return `<div><b>${m}</b> ${name} <span class="mut">${d}/${a.length}</span><span class="t"><i style="width:${a.length?100*d/a.length:0}%"></i></span></div>`}).join('');
 
 /* how to proceed */
@@ -263,7 +300,8 @@ if(rv.length)how.push(T.howReview(rv.map(([p,u])=>`<a href="${GH}/pull/${p.n}">#
 if(warn.length)how.push(T.howClose(warn.map(i=>go(i.n)).join(', ')));
 how.push(T.howStart(rdy.length));
 if(bott.length)how.push(T.howBott(bott.slice(0,5).map(i=>`#${i.n} ${esc(i.t)} (${openDesc.get(i.n)})`).join(', ')));
-const un=open.filter(i=>!i.a.length);if(un.length)how.push(T.howOwner(un.map(i=>go(i.n)).join(', ')));
+if(chain.length>1)how.push(T.howChain(chain.length,chain.map(n=>`<button class="go" data-go="${n}">#${n}</button>`).join(' → ')));
+const un=open.filter(i=>!owners(i).length);if(un.length)how.push(T.howOwner(un.map(i=>go(i.n)).join(', ')));
 how.push(T.howTests);
 $('how').innerHTML=how.map(h=>`<li>${h}</li>`).join('');
 
@@ -273,7 +311,7 @@ const cells={};
 for(const i of D.issues){const k=i.m+lvl.get(i.n);(cells[k]=cells[k]||[]).push(i)}
 Object.values(cells).forEach(a=>a.sort((x,y)=>x.x-y.x||x.n-y.n));
 const pos=new Map();let y=TOP;const lanes=[];
-for(const m of Object.keys(MOD)){
+for(const m of Object.keys(LANES)){
  let rows=1;for(let l=0;l<=maxL;l++)rows=Math.max(rows,(cells[m+l]||[]).length);
  const h=rows*(CH+GY)-GY+PAD*2;lanes.push({m,y,h});
  for(let l=0;l<=maxL;l++)(cells[m+l]||[]).forEach((i,k)=>pos.set(i.n,{x:LX+l*GX,y:y+PAD+k*(CH+GY)}));
@@ -281,13 +319,13 @@ for(const m of Object.keys(MOD)){
 }
 const W=LX+maxL*GX+CW+24,H=y+8;
 map.style.width=W+'px';map.style.height=H+'px';
-let html=lanes.map((l,k)=>`<div class="lane${k%2?' alt':''}" style="top:${l.y}px;height:${l.h}px"></div><div class="ll" style="top:${l.y+PAD}px">${l.m}<small>${MOD[l.m]}</small></div>`).join('');
+let html=lanes.map((l,k)=>`<div class="lane${k%2?' alt':''}" style="top:${l.y}px;height:${l.h}px"></div><div class="ll" style="top:${l.y+PAD}px">${l.m}<small>${LANES[l.m]}</small></div>`).join('');
 for(let l=0;l<=maxL;l++)html+=`<div class="sh" style="left:${LX+l*GX}px">${T.stage(l)}</div>`;
 let svg=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">`;
 for(const [a,b] of D.edges){const p=pos.get(a),q=pos.get(b);
  const x1=p.x+CW,y1=p.y+CH/2,x2=q.x,y2=q.y+CH/2,dx=Math.max(30,(x2-x1)/2);
  svg+=`<path class="e${isOpen(a)?'':' met'}" data-a="${a}" data-b="${b}" d="M${x1} ${y1}C${x1+dx} ${y1} ${x2-dx} ${y2} ${x2} ${y2}"/>`}
-html+=svg+'</svg>'+D.issues.map(i=>{const p=pos.get(i.n);return `<div class="c k-${kind(i)}${i.x?' t':''}" tabindex="0" role="button" data-n="${i.n}" style="left:${p.x}px;top:${p.y}px" title="#${i.n} ${esc(i.t)}: ${esc(who(i))} · ${esc(badge(i))}"><span class="h"><span>#${i.n}</span><i class="${i.a.length?'':'none'}">${esc(who(i))}</i></span><span class="ti">${esc(i.t)}</span>${sb(i)}</div>`}).join('');
+html+=svg+'</svg>'+D.issues.map(i=>{const p=pos.get(i.n);return `<div class="c k-${kind(i)}${i.x?' t':''}" tabindex="0" role="button" data-n="${i.n}" style="left:${p.x}px;top:${p.y}px" title="#${i.n} ${esc(i.t)}: ${esc(who(i))} · ${esc(badge(i))}"><span class="h"><span>${onChain.has(i.n)?'<span class="lc">▲</span>':''}#${i.n}</span><i class="${i.a.length?'':po(i).length?'po':'none'}">${esc(who(i))}</i></span><span class="ti">${esc(i.t)}</span>${sb(i)}</div>`}).join('');
 map.innerHTML=html;
 
 /* selection */
@@ -301,7 +339,7 @@ function mark(sel,up,dn){
 }
 function pick(n){
  setMode(null);const up=walk(n,pre),dn=walk(n,suc),i=by.get(n);mark(new Set([n]),up,dn);
- panel.innerHTML=`<h3>#${n} ${esc(i.t)}</h3><p class="mut" style="margin:0">${T.module} ${i.m} · ${MOD[i.m]} · ${i.x?T.test:T.code} · ${T.stage(lvl.get(n))} · ${esc(who(i))} · ${sb(i)} · ${T.prsLabel}: ${prLinks(i)} · <a href="${GH}/issues/${n}">${T.openGh}</a></p>
+ panel.innerHTML=`<h3>#${n} ${esc(i.t)}</h3><p class="mut" style="margin:0">${T.module} ${i.m} · ${LANES[i.m]} · ${i.ms?esc(i.ms)+' · ':''}${i.x?T.test:T.code} · ${T.stage(lvl.get(n))} · ${esc(who(i))} · ${sb(i)} · ${T.prsLabel}: ${prLinks(i)} · <a href="${GH}/issues/${n}">${T.openGh}</a></p>
  <div class="cols"><div><h4>${T.mustFirst(up.size)}</h4>${list(up)}</div><div><h4>${T.waitingIt(dn.size)}</h4>${list(dn)}</div></div>`;
 }
 cur={pick,pos};
@@ -315,9 +353,10 @@ const FILTERS=[['ready',T.fiReady,i=>kind(i)==='ready'],['pr',T.fiPr,i=>['pr','d
 bar.insertAdjacentHTML('beforeend',FILTERS.map(([k,t])=>`<button data-f="${k}" aria-pressed="false">${t}</button>`).join('')+'<span class="sep"></span>');
 for(const [k,t,f] of FILTERS){const b=bar.querySelector(`[data-f="${k}"]`);btn['f:'+k]=b;b.onclick=()=>{const a=D.issues.filter(f).map(i=>i.n);mark(new Set(a),new Set(),new Set());setMode('f:'+k);
  panel.innerHTML=`<h3>${T.filterHead(t,a.length)}</h3>${list(a)}`}}
-const people=[...new Set(D.issues.flatMap(i=>i.a))].sort((a,b)=>a.localeCompare(b,'tr'));
+const people=[...new Set(D.issues.flatMap(owners))].sort((a,b)=>a.localeCompare(b,'tr'));
+const has=(i,p)=>owners(i).includes(p);
 bar.insertAdjacentHTML('beforeend',people.map(p=>`<button data-p="${esc(p)}" aria-pressed="false">${esc(p)}</button>`).join(''));
-bar.querySelectorAll('[data-p]').forEach(b=>{const p=b.dataset.p;btn[p]=b;b.onclick=()=>{const mine=D.issues.filter(i=>i.a.includes(p)).map(i=>i.n);const up=new Set(),dn=new Set();
+bar.querySelectorAll('[data-p]').forEach(b=>{const p=b.dataset.p;btn[p]=b;b.onclick=()=>{const mine=D.issues.filter(i=>has(i,p)).map(i=>i.n);const up=new Set(),dn=new Set();
  mine.forEach(n=>{walk(n,pre,up);walk(n,suc,dn)});mine.forEach(n=>{up.delete(n);dn.delete(n)});mark(new Set(mine),up,dn);setMode(p);
  panel.innerHTML=`<h3>${esc(T.personHead(p,mine.length))}</h3><p class="mut" style="margin:0">${esc(T.personNote(p))}</p><div class="cols"><div><h4>${T.byStage}</h4>${list(mine)}</div><div><h4>${T.waitingThem(dn.size)}</h4>${list(dn)}</div></div>`}});
 function setMode(m){for(const k in btn)btn[k].setAttribute('aria-pressed',String(k===(m||'none')))}
@@ -327,17 +366,21 @@ btn.all.onclick=()=>{mark(new Set(),new Set(),new Set());setMode('all');panel.in
 $('chains').innerHTML=bott.slice(0,8).map(i=>`<div>${go(i.n)} ${sb(i)}<br><span class="mut small">${T.module} ${i.m} · ${esc(who(i))} · ${T.bottInfo(openDesc.get(i.n))}</span></div>`).join('')||`<p class="mut">${T.noBott}</p>`;
 
 /* handoffs between people, open tasks only */
-const ho=[];for(const i of open){const others=new Map();for(const s of suc.get(i.n)){const j=by.get(s);if(done(j))continue;for(const p of j.a)if(!i.a.includes(p)){if(!others.has(p))others.set(p,[]);others.get(p).push(s)}}if(others.size)ho.push({i,others})}
+const ho=[];for(const i of open){const others=new Map();for(const s of suc.get(i.n)){const j=by.get(s);if(done(j))continue;for(const p of owners(j))if(!has(i,p)){if(!others.has(p))others.set(p,[]);others.get(p).push(s)}}if(others.size)ho.push({i,others})}
 ho.sort((a,b)=>b.others.size-a.others.size||openDesc.get(b.i.n)-openDesc.get(a.i.n));
 $('handoffs').innerHTML=ho.slice(0,12).map(({i,others})=>`<div>${go(i.n)} <span class="mut small">· ${esc(who(i))}</span> ${sb(i)}<br><span class="small">${T.waiting}: ${[...others].map(([p,ns])=>`${esc(p)} (${ns.map(n=>'#'+n).join(', ')})`).join(' · ')}</span></div>`).join('');
 
 /* per person queues */
-$('people').innerHTML=people.map(p=>{const all=D.issues.filter(i=>i.a.includes(p)),mine=all.filter(i=>!done(i)).sort((a,b)=>lvl.get(a.n)-lvl.get(b.n)||a.x-b.x||a.n-b.n),fin=all.filter(done);
- return `<div class="person"><h3>${esc(p)} · ${T.personDone(fin.length,all.length)}</h3><ol>${mine.map(i=>{const ext=pre.get(i.n).filter(n=>isOpen(n)&&!by.get(n).a.some(x=>i.a.includes(x)));
-  return `<li>${go(i.n)} ${sb(i)}${ext.length?`<span class="w">${T.waitingFor}: ${ext.map(n=>`#${n} ${esc(who(by.get(n)))}`).join(', ')}</span>`:''}</li>`}).join('')}</ol>${fin.length?`<p class="mut small" style="margin:6px 0 0">${T.doneList}: ${fin.map(i=>`<button class="go" data-go="${i.n}">#${i.n}</button>`).join(' ')}</p>`:''}</div>`}).join('');
+const item=i=>{const ext=pre.get(i.n).filter(n=>isOpen(n)&&!owners(by.get(n)).some(x=>has(i,x)));
+  return `<li>${go(i.n)}${po(i).length?` <span class="mut small">${T.propTag}</span>`:''} ${sb(i)}${ext.length?`<span class="w">${T.waitingFor}: ${ext.map(n=>`#${n} ${esc(who(by.get(n)))}`).join(', ')}</span>`:''}</li>`};
+$('people').innerHTML=people.map(p=>{const all=D.issues.filter(i=>has(i,p)),mine=all.filter(i=>!done(i)).sort((a,b)=>lvl.get(a.n)-lvl.get(b.n)||a.x-b.x||a.n-b.n),fin=all.filter(done);
+ const byMs=PORT?[...new Set(mine.map(i=>i.ms||''))].sort().map(ms=>`<h4>${esc(ms||T.noMs)}</h4><ol>${mine.filter(i=>(i.ms||'')===ms).map(item).join('')}</ol>`).join(''):`<ol>${mine.map(item).join('')}</ol>`;
+ return `<div class="person"><h3>${esc(p)} · ${T.personDone(fin.length,all.length)}</h3>${byMs}${fin.length?`<p class="mut small" style="margin:6px 0 0">${T.doneList}: ${fin.map(i=>`<button class="go" data-go="${i.n}">#${i.n}</button>`).join(' ')}</p>`:''}</div>`}).join('');
 
 const t=new Date(D.generated_at).toLocaleString(T.locale,{timeZone:'Europe/Istanbul',dateStyle:'medium',timeStyle:'short'});
-$('foot').innerHTML=T.foot(t);
+$('foot').innerHTML=T.foot(t,!PORT);
+$('lgLc').hidden=!PORT;$('review').hidden=!PORT;
+$('review').innerHTML=`<h3>${T.hReview}</h3><p class="mut small">${T.pReview}</p>`+(D.review.length?`<ul class="il">${D.review.map(i=>`<li><a href="${GH}/issues/${i.n}">#${i.n} ${esc(i.t)}</a> <span class="mut">· ${esc(who(i))}</span></li>`).join('')}</ul>`:`<p class="mut small">${T.none}</p>`);
 }
 }
 </script>

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Collect the issue plan for the Ondos repository.
 
-Reads every module issue ("[A] ..." to "[E] ..."), its assignees, its
-"blocked by" links, the pull requests that close it and the pull requests that
-only mention it, with one paged GraphQL query. Writes one JSON file used by dashboard/plan.html.
+Reads every issue: its module tag ("[A]", "[A, C]", "[Shared]", "[INT]"), milestone,
+assignees, proposed owner (from the issue text), "blocked by" links, the pull requests
+that close it and the pull requests that only mention it, with one paged GraphQL query.
+Writes one JSON file used by dashboard/plan.html, which picks the issues of each tab.
 
 Needs GITHUB_TOKEN and GITHUB_REPOSITORY. Only the Python standard library is used.
 """
@@ -20,7 +21,11 @@ import urllib.request
 from collect_stats import People
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TITLE = re.compile(r"^\[([A-E])\]\s*(.+)$")
+TITLE = re.compile(r"^\[([^\]]+)\]\s*(.+)$")
+MODULES = set("ABCDE")
+PROJECT_LANE = "S"  # [Shared], [INT] and issues without a module tag
+OLD_MODULE = re.compile(r"^\[[A-E]\]")  # the one-module titles of the module demo map
+PROPOSED = re.compile(r"^\*\*Proposed owner:\*\*\s*([^(;\n]*)", re.M)
 TEST = re.compile(r"^Test\s+(?=[A-E]-T\d+)")
 QUERY = """
 query($owner: String!, $name: String!, $after: String) {
@@ -28,7 +33,8 @@ query($owner: String!, $name: String!, $after: String) {
     issues(first: 50, after: $after, states: [OPEN, CLOSED]) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        number title state closedAt
+        number title state closedAt body
+        milestone { title }
         assignees(first: 10) { nodes { login } }
         blockedBy(first: 50) { nodes { number } }
         closedByPullRequestsReferences(first: 10, includeClosedPrs: true) {
@@ -120,28 +126,39 @@ def refs_of(node, repo):
     return [found[n] for n in sorted(found)]
 
 
+def lane_and_title(full_title):
+    """The lane is the first module of the title tag; [Shared], [INT] and untagged issues go to the project lane."""
+    m = TITLE.match(full_title)
+    if not m:
+        return PROJECT_LANE, full_title
+    tag, title = m.groups()
+    first = tag.split(",")[0].strip()
+    return (first if first in MODULES else PROJECT_LANE), title
+
+
 def build_plan(nodes, people, repo):
-    """Keep module issues only and turn them into the page's issue and edge lists."""
-    issues, kept = [], set()
+    """Turn every issue into the page's issue and edge lists."""
+    issues = []
     for node in nodes:
-        m = TITLE.match(node["title"])
-        if not m:
-            continue  # decisions (D1-D14) and anything without a module prefix
-        module, title = m.groups()
+        lane, title = lane_and_title(node["title"])
+        assignees = [people.short(a["login"]) for a in node["assignees"]["nodes"]]
         issues.append({
             "n": node["number"],
-            "m": module,
+            "m": lane,
             "t": TEST.sub("", title),
             "x": bool(TEST.match(title)),
-            "a": [people.short(a["login"]) for a in node["assignees"]["nodes"]],
+            "ms": (node.get("milestone") or {}).get("title"),
+            "old": bool(OLD_MODULE.match(node["title"])),
+            "a": assignees,
+            "po": [] if assignees else people.proposed(node.get("body") or ""),
             "s": status_of(node),
             "prs": [pr_entry(p) for p in node["closedByPullRequestsReferences"]["nodes"]],
             "refs": refs_of(node, repo),
             "closed": node["closedAt"],
         })
-        kept.add(node["number"])
+    kept = {i["n"] for i in issues}
     edges = sorted([b["number"], node["number"]]
-                   for node in nodes if node["number"] in kept
+                   for node in nodes
                    for b in node["blockedBy"]["nodes"] if b["number"] in kept)
     issues.sort(key=lambda i: i["n"])
     return {"issues": issues, "edges": edges}
@@ -151,10 +168,20 @@ class ShortNames(People):
     """Short display names ("Arif", "Talha T.") from members.json, by GitHub login."""
 
     def short(self, login):
+        name = self.by_key.get(login.strip().lower())  # GitHub login or one of its aliases
         for m in self.members:
-            if m.get("github", "").lower() == login.lower():
+            if m["name"] == name:
                 return m.get("short") or m["name"]
         return "@" + login
+
+    def proposed(self, body):
+        """Short names in the "Proposed owner:" line, up to the first "(" or ";" (later names only review)."""
+        m = PROPOSED.search(body)
+        if not m:
+            return []
+        words = set(re.findall(r"\w+", m.group(1).lower()))
+        return [s for s in (mb.get("short") or mb["name"] for mb in self.members)
+                if s.split()[0].lower() in words]
 
 
 def main():
