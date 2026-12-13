@@ -9,6 +9,8 @@ Generated:
   shared/interfaces/schemas.bundle.json     all schemas in one file (used by bus.ts)
   shared/protocol/packets.py                IF-01 / IF-02 packet pack/unpack (Python)
   shared/firmware/include/ondos_packets.h   IF-01 / IF-02 packet structs (C++)
+  shared/cpp/include/ondos/generated/*.h    topic constants, enums, message structs and checks (C++, gen_cpp.py)
+  shared/cpp/src/generated/*.cpp            their bodies
 
 Usage:
   python shared/interfaces/gen.py           write the files
@@ -198,7 +200,8 @@ def base_type(ftype: str) -> str:
 def gen_packets_h() -> str:
     out = [f"// {HEADER}", "// IF-01 (ESP-NOW) and IF-02 (serial) packets. STATUS: DRAFT until A and B confirm",
            "// shared/interfaces/packets/*.json. Packed, little endian, first byte = msg_type.",
-           "#pragma once", "#include <stdint.h>", "", "namespace ondos {", ""]
+           "// #pragma pack, not __attribute__((packed)): the same header builds with gcc (ESP32) and MSVC (laptop).",
+           "#pragma once", "#include <stdint.h>", "", "namespace ondos {", "", "#pragma pack(push, 1)", ""]
     for tname, table in codes.items():
         out.append(f"// codes.json: {tname}{'' if table['from_doc'] else ' (draft)'}")
         out.append(f"enum class {camel(tname)} : uint8_t {{")
@@ -217,7 +220,7 @@ def gen_packets_h() -> str:
         out.append("")
         for p in pf["packets"]:
             out.append(f"// {p['direction']}, {p['rate']}")
-            out.append(f"struct __attribute__((packed)) {p['name']} {{")
+            out.append(f"struct {p['name']} {{")
             out.append(f"  uint8_t msg_type = MSG_{snake_upper(p['name'])};")
             for fname, ftype in p["fields"]:
                 comment = f"  // {ftype[5:]} code" if ftype.startswith("enum:") else ("  // 0/1" if ftype == "bool" else "")
@@ -227,7 +230,7 @@ def gen_packets_h() -> str:
             out.append(f"static_assert(sizeof({p['name']}) == {size}, \"{p['name']} size\");")
             out.append("")
         out += [f"}}  // namespace {ns}", ""]
-    out += ["}  // namespace ondos", ""]
+    out += ["#pragma pack(pop)", "", "}  // namespace ondos", ""]
     return "\n".join(out)
 
 
@@ -274,12 +277,19 @@ def gen_bundle() -> str:
     return json.dumps({"$comment": HEADER, "schemas": schemas}, indent=1, ensure_ascii=False) + "\n"
 
 
+sys.path.insert(0, str(HERE))  # gen_cpp.py sits next to this file
+import gen_cpp  # noqa: E402
+
+CPP_SOURCES = {"header": HEADER, "topics": topics, "variables": variables, "constants": constants,
+               "schemas": schemas, "enums": enums}
+
 OUTPUTS = {
     SHARED / "topics.py": gen_topics_py,
     SHARED / "topics.ts": gen_topics_ts,
     HERE / "schemas.bundle.json": gen_bundle,
     SHARED / "protocol" / "packets.py": gen_packets_py,
     SHARED / "firmware" / "include" / "ondos_packets.h": gen_packets_h,
+    **gen_cpp.outputs(CPP_SOURCES, SHARED.parent),
 }
 
 

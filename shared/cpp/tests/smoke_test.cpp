@@ -1,6 +1,8 @@
-// Smoke test of the C++ build (#257): GoogleTest runs under ctest and the
-// firmware framing header compiles on the laptop with our warning settings.
+// Smoke test of the C++ build (#257): GoogleTest runs under ctest and the firmware headers compile on the laptop
+// with our warning settings. ondos_packets.h is included for its static_asserts: the packed sizes must hold on
+// MSVC and gcc as they do on the ESP32 (#258, #pragma pack).
 #include <ondos_framing.h>
+#include <ondos_packets.h>
 
 #include <gtest/gtest.h>
 
