@@ -6,8 +6,15 @@ Team: `@korzion/tilting-platform` · Design: *Ondos Module Design*, Part II-A
 | --- | --- |
 | Members | Beyzanur, Enis Talha, Mohammed, Aayan |
 | Runs on | Platform ESP32 (ESP32-S3); platform bridge on the station laptop |
-| Languages | C++ (PlatformIO) on the ESP32; Python 3.11 for the bridge |
+| Languages | C++ (PlatformIO) on the ESP32; Python 3.11 for the bridge (being ported to C++) |
 | Interfaces | Owns IF-02. Uses IF-01, IF-05, IF-06, IF-07. |
+
+## Port to C++
+
+- The C++ bridge and `pretend_esp32` go in `tilting-platform/cpp/`. The firmware stays as it is.
+- Plan, owners and status: row A in [PORTING.md, section 13](../docs/porting/PORTING.md#13-modules).
+- A-T1 … A-T4 run unchanged against the C++ bridge; the switch makes the bridge start command in `fixtures/laptop_stand_in.py` configurable. A-T5 talks to the ESP32 directly and does not change.
+- What the module keeps, ports or deletes (bridge unit tests, demo scripts) is listed in its first port issue.
 
 ## Parts (from the design document)
 

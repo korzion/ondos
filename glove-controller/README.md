@@ -6,8 +6,15 @@ Team: `@korzion/glove-controller` · Design: *Ondos Module Design*, Part II-B
 | --- | --- |
 | Members | Aayan, Arif, Mert |
 | Runs on | Glove ESP32 (ESP32-C3) |
-| Languages | C++ (PlatformIO) |
+| Languages | C++ (PlatformIO); Python 3.11 for the test analyses and bench tools (being ported to C++) |
 | Interfaces | Owns IF-01. B never talks to the laptop. |
+
+## Port to C++
+
+- The firmware is already C++. The analyses (`bt1`–`bt4`), the test runner and the bench tools go in `glove-controller/cpp/`.
+- Plan, owners and status: row B in [PORTING.md, section 13](../docs/porting/PORTING.md#13-modules).
+- B-T1 … B-T4 are rewritten in C++ and must give the same results from the same logs.
+- What the module keeps, ports or deletes is listed in its first port issue.
 
 ## Parts (from the design document)
 

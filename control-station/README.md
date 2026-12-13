@@ -6,8 +6,15 @@ Team: `@korzion/control-station` · Design: *Ondos Module Design*, Part II-E
 | --- | --- |
 | Members | Mohammed, Arif, Beyzanur, Süleyman, Yağmur |
 | Runs on | Station laptop: desktop app plus background services (Windows and Linux) |
-| Languages | TypeScript: Electron app, 3D Twin (Three.js), GameManager and Recorder (Node.js background processes) |
+| Languages | TypeScript: Electron app, 3D Twin (Three.js), GameManager and Recorder (Node.js background processes); being ported to C++ |
 | Interfaces | Owns IF-05, IF-07 and IF-09. |
+
+## Port to C++
+
+- GameManager, the Recorder, the replay tool (from `shared/tools/replay`), the one-page UI with the Twin, and the fixture tools go in `control-station/cpp/`.
+- Plan, owners and status: row E in [PORTING.md, section 13](../docs/porting/PORTING.md#13-modules).
+- All E tests start the programs and read the bus or the log files, so they run unchanged against the C++ binaries; the log lines they read stay the same. At the switch the runner's Electron start is replaced (the log-file environment variables stay) and the `npm` build step of E-T16 becomes the C++ build.
+- What the module keeps, ports or deletes is listed in its first port issue.
 
 ## Parts (from the design document)
 

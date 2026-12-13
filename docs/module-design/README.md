@@ -1,11 +1,11 @@
 # Ondos Module Design Document
 
-Final version sent to the instructor on Nov 9, 2026 (CSE396 Group 2). This is the design the code follows.
+`Ondos Module Design.md` is revision 2 (13 December 2026); its first section lists the changes since the version submitted to the instructor on 9 November 2026 (CSE396 Group 2). This is the design the code follows.
 
 | File | What |
 | --- | --- |
-| `CSE396 Group 2 - Ondos Module Design Document.pdf` | The document as submitted |
-| `Ondos Module Design.md` | Source of the document (edit this, never the DOCX/PDF) |
+| `CSE396 Group 2 - Ondos Module Design Document.pdf` | The version submitted on 9 November 2026 |
+| `Ondos Module Design.md` | Source of the document, revision 2 (edit this, never the DOCX/PDF) |
 | `ondos-diagrams/` | Figures used by the document |
 | `diagrams-src/` | Mermaid sources of the figures |
 | `build/` | Markdown → DOCX → PDF build |
@@ -21,6 +21,12 @@ python build/build.py "Ondos Module Design.md" <workdir> <outdir>
 
 Run `lint.py` first; its 16 known findings are false positives.
 
-## Known difference from the repository
+## Figures
 
-D.4 and D.5 say the Auto Controller code lives in the `ai/` folder. The repository uses `auto-controller/`, with the AI-only parts in `auto-controller/ai/`, so the paths `ai/common/`, `ai/models/` and `ai/requirements.txt` stay valid inside the module folder. To be corrected in the next revision of the document.
+Render a figure from its Mermaid source with mermaid-cli 11.17.1 (needs Node.js), run in this folder:
+
+```
+npx -y @mermaid-js/mermaid-cli@11.17.1 -i diagrams-src/<figure>.mmd -o ondos-diagrams/<figure>.png -w 1200 -s 2 -b white
+```
+
+Other versions give a different layout (12.x: square edges, shadows, narrower text).

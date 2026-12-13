@@ -4,7 +4,7 @@ Korzion (Group 2)
 
 CSE 396 Computer Engineering Project – Gebze Technical University
 
-November 9, 2026
+November 9, 2026 · Revision 2: December 13, 2026
 
 **Project team**
 
@@ -28,6 +28,30 @@ November 9, 2026
 | C Vision | Talha Tanrıverdi, Mert Sezer Güler, İbrahim Ahmetoğlu, Yağmur Gül |
 | D Auto Controller | İbrahim Ahmetoğlu, Süleyman Mevlid Uzun, Talha Tanrıverdi, Enis Talha Şahin, Yağmur Gül |
 | E Control Station | Mohammed Z A Alaklouk, Ahmet Arif Aygün, Beyzanur Bilir, Süleyman Mevlid Uzun, Yağmur Gül |
+
+**Changes in revision 2 (December 13, 2026)**
+
+Revision 1 is the version submitted on November 9, 2026. The port plan is in docs/porting/PORTING.md.
+
+| # | Section | Change |
+| --- | --- | --- |
+| 1 | 7 (D17), A, C, D.4, D.5, E, IF-02, IF-03 | Every laptop program is C++17 (CMake + vcpkg); the firmware stays C++. Only the learning step of training stays Python |
+| 2 | 7 (D9), IF-08 | Training environment in C++ (Bullet), used from Python through pybind11 (option B, planned); fallback A keeps the training chain in Python, decided December 20. IF-08 is a library API |
+| 3 | D.5 | The AI Controller computes the MLP in C++ from weights exported to JSON; no PyTorch at runtime. Code paths are auto-controller/ and auto-controller/ai/ |
+| 4 | 7 (D13), E.1, E.5, E.8, E.9, E.10, IF-07 | Control Station: one page with docking panels (Dear ImGui, ImPlot). StartTab, VariablesTab, PlotsTab, CameraTab become GamePanel, VariablesPanel, PlotsPanel, CameraPanel; TwinTab and ThreeTwinViewport become TwinPanel; the Tab base class is removed. The Camera panel is closed by default. TwinPanel shows the ball position and the plate tilt per axis as numbers |
+| 5 | 7 (D18), 5.3, C.1, C.2 (C-R4), C.5, C.6, C.8, C.9 (C-T4), D-R6, D.5, D-T6, E.1, E.5, E-T11, Words used, IF-04, IF-07, IF-09 | Target selection: cs/command set_target with target_cell, in setup and ready; vision/maze target_cell (null = exit marker); is_on_exit means on the target; a scan with a selected target does not need the exit marker; training rows are separated by target. A physical target change is open |
+| 6 | 2.3, 2.4, 7 (D3), IF-03 | Topic ownership in the broker (ACL on the station broker only, one user name per program); the launcher (start order, log files, clears retained topics of an exited program); one event loop per program with helper threads for blocking work |
+| 7 | IF-03, IF-07 | Shared rules (variable type, range and default; commands allowed per state) come from shared/interfaces/ |
+| 8 | A.7, C.7, IF-02, IF-03 | serial_port and camera_index are set at start in the launcher configuration and leave the control variables; changing one restarts that program |
+| 9 | 6.2, E.5, IF-03, IF-07, IF-09 | In the C++ versions: every command gets a reply (request_id; reply topic open); without a reply within the reply timeout the app shows "no reply"; cs/variables/<key> is not retained and each module keeps its own values in its configuration file |
+| 10 | IF-03 | Port 9001 (WebSocket) is removed after the Control Station switches to C++ |
+| 11 | 3, D.9 | Tests run with run_test <TEST-ID> |
+| 12 | 9 | The final day is 28 or 30 December (open) |
+| 13 | A.7 | max_tilt_deg is re-tested on the new platform (open) |
+| 14 | References | [4] Bullet, [5] Dear ImGui, [8] ImPlot |
+| 15 | B.3, C.3 (Figures 14, 15) | Diagram source aligned with the published figure |
+| 16 | 5.3, D.5, IF-04, IF-06 | plan/distance_map and plan/route carry target_cell (required; null = the exit marker), so a route for an old target can be told apart from the new one; start, resume and the controllers check target_cell as they check maze_id |
+| 17 | IF-07 | Receivers of cs/command and cs/variables clamp out-of-range numeric values and log a warning; they reject malformed messages and values that are not in their set (e.g. a target_cell outside the maze) |
 
 ## Part I – System
 
@@ -73,7 +97,7 @@ The glove talks only to the platform, over ESP-NOW. All other modules exchange m
 
 Figure 2 – Device view: what runs where
 
-The laptop runs the platform bridge (A), Vision (C), the Auto Controller runtime (D), the Control Station app with GameManager and Recorder (E) and the MQTT broker. Learning (D) runs offline, never during a game.
+The laptop runs the platform bridge (A), Vision (C), the Auto Controller runtime (D), the Control Station app with GameManager and Recorder (E) and the MQTT broker. A launcher starts the broker and these programs in a fixed order and stops them (IF-03). Learning (D) runs offline, never during a game.
 
 #### 2.4 The message bus
 
@@ -81,7 +105,7 @@ The laptop runs the platform bridge (A), Vision (C), the Auto Controller runtime
 
 Figure 3 – Bus view: who publishes and who subscribes
 
-Programs on the laptop exchange messages through MQTT. Readers subscribe directly to the topics they need; nothing is forwarded. Every topic has exactly one live writer; replay writes a topic only when its real writer is off. Replay never reaches the motors: the platform bridge, GameManager and the controllers ignore every message whose writer is replay (IF-09). Standalone tests run on a local test broker with no live system.
+Programs on the laptop exchange messages through MQTT. Readers subscribe directly to the topics they need; nothing is forwarded. In the running station every topic has exactly one writer (IF-03). The allowed exceptions are replay (only while the real writer is off), the stand-ins, the fixture publisher, and the launcher, which clears retained topics. The broker's ACL enforces this only on the station broker that the launcher starts. Replay never reaches the motors: the platform bridge, GameManager and the controllers ignore every message whose writer is replay (IF-09). Standalone tests run on a local test broker with no ACL and no live system.
 
 #### 2.5 Modes
 
@@ -132,7 +156,7 @@ Every module is demonstrated on December 4 with no other module running. Each mo
 - **Rule checks** that hold for any input and need no expected value, e.g. "no command in paused", "the output stays within ±max_tilt_deg", "every cell of the distance map is 1 + its smallest open neighbour".
 - **Reference computation** where an exact number is needed (PID output, the finish frame): the test script computes the expected value itself with a small independent formula.
 
-Fixed expected files are kept only for a few golden examples. Bus inputs are played by the shared playback tool in fixture mode (IF-09), so the instructor edits only the message fields. Layout: <module>/fixtures/<TEST-ID>/ with the input files, a README saying what can be edited, and run_test.py <TEST-ID> printing pass or fail for every check. Windows, plots and mosquitto_sub only show what happens; the pass/fail decision comes from run_test.py. To show that a test can fail, each demo ends with a deliberately broken version of the code (or a wrong input the instructor can check by hand) that gives FAIL.
+Fixed expected files are kept only for a few golden examples. Bus inputs are played by the shared playback tool in fixture mode (IF-09), so the instructor edits only the message fields. Layout: <module>/fixtures/<TEST-ID>/ with the input files, a README saying what can be edited, and run_test <TEST-ID> (one test program per module) printing pass or fail for every check. Windows, plots and mosquitto_sub only show what happens; the pass/fail decision comes from run_test. To show that a test can fail, each demo ends with a deliberately broken version of the code (or a wrong input the instructor can check by hand) that gives FAIL.
 
 | Module | Real part in the demo | Test inputs (fixtures) | What is checked |
 | --- | --- | --- | --- |
@@ -203,7 +227,7 @@ During a maze change the game stays in paused; read_maze is accepted there (sect
 
 - **Mode:** chosen in the Control Station or by a short press on the platform button; GameManager decides. It changes only in setup and ready. Requests during play are refused.
 
-- **Finish:** GameManager decides. While the ball is on the exit marker, Vision sends is_on_exit = true in vision/ball every frame. GameManager counts consecutive frames on every message and resets the count on a false frame. exit_hold_frames is set in tests (about 0.5 s, e.g. 15 frames at 30 fps or 30 frames at 60 fps).
+- **Finish:** GameManager decides. While the ball is on the target (the exit marker, or the cell the operator selected, IF-04), Vision sends is_on_exit = true in vision/ball every frame. GameManager counts consecutive frames on every message and resets the count on a false frame. exit_hold_frames is set in tests (about 0.5 s, e.g. 15 frames at 30 fps or 30 frames at 60 fps).
 
 - **Ball lost:** short gaps keep the game running and the Control Station shows "ball not visible". After ball_lost_pause_s (2 s) the game goes to paused. No vision/ball message for the same time counts as lost.
 
@@ -212,7 +236,7 @@ During a maze change the game stays in paused; read_maze is accepted there (sect
 - **Warnings:** only in playing. In AI and PID modes they are published for the Control Station, with no vibration.
 
 - **Platform:** the ESP32 stops following the glove and holds level in ready, paused and finished.
-- **Resume:** accepted only when all of these hold: edit_state = clear with timestamp_s younger than 2 s and sys/online/vision = true (the same check applies to start); the ball visible and vision/ball younger than 200 ms; platform/state younger than 200 ms with fault = none and is_e_stop = false; a valid route younger than 300 ms whose maze_id matches vision/maze and plan/distance_map; in glove mode the glove connected. Otherwise resume is refused and the Control Station shows which condition is missing.
+- **Resume:** accepted only when all of these hold: edit_state = clear with timestamp_s younger than 2 s and sys/online/vision = true (the same check applies to start); the ball visible and vision/ball younger than 200 ms; platform/state younger than 200 ms with fault = none and is_e_stop = false; a valid route younger than 300 ms whose maze_id and target_cell match vision/maze and plan/distance_map; in glove mode the glove connected. Otherwise resume is refused and the Control Station shows which condition is missing.
 
 #### 5.4 Lost links
 
@@ -243,7 +267,7 @@ Every maze plate carries its own 4 ArUco markers on its corners, at the same pos
 
 ### 6. Interfaces
 
-An interface is the agreement about what passes between two modules: messages on the bus, packets on a wireless or serial link, a Python API or a file format. Each interface is owned by the module that provides the data; the modules that use it check that it gives them what they need. This section gives the overview. Every module chapter lists its own inputs and outputs in section X.6, and the full specification (field tables, rates, timeouts and what a reader does when data is missing) is in the Appendix.
+An interface is the agreement about what passes between two modules: messages on the bus, packets on a wireless or serial link, a library API or a file format. Each interface is owned by the module that provides the data; the modules that use it check that it gives them what they need. This section gives the overview. Every module chapter lists its own inputs and outputs in section X.6, and the full specification (field tables, rates, timeouts and what a reader does when data is missing) is in the Appendix.
 
 #### 6.1 Interfaces at a glance
 
@@ -256,10 +280,10 @@ An interface is the agreement about what passes between two modules: messages on
 | IF-05 | game/state and game/warning | Bus topics | E | A, C, D, E UI |
 | IF-06 | AI and PID target commands | Bus topics | D | A, E |
 | IF-07 | Commands and component settings | Bus topics | E; specs by each owner | A, C, D, E |
-| IF-08 | Learning reset/step boundary | Python API | D internal | D Learning and Evaluator |
+| IF-08 | Learning reset/step boundary | Library API | D internal | D Learning and Evaluator |
 | IF-09 | Recordings and Replay | Files | E | E (replay controls), D Learning, shared replay tool |
 
-**Not on the bus:** IF-01 (glove ↔ platform ESP32, ESP-NOW), the serial link in IF-02, IF-08 (training environment, Python API) and IF-09 (recording files). The Recorder subscribes to every topic except vision/image.
+**Not on the bus:** IF-01 (glove ↔ platform ESP32, ESP-NOW), the serial link in IF-02, IF-08 (training environment, library API) and IF-09 (recording files). The Recorder subscribes to every topic except vision/image.
 
 #### 6.2 Topics on the bus
 
@@ -274,7 +298,7 @@ An interface is the agreement about what passes between two modules: messages on
 | ai/target_tilt; control/target_tilt | D AI / PID | A, E | Each answered sample / no |
 | ai/status | D runtime | E | 10 Hz / no |
 | platform/state; glove/state | A bridge | D and E; glove to E | 50 Hz / no |
-| cs/command; cs/variables/<key> | E UI | Owning component | On action / settings retained |
+| cs/command; cs/variables/<key> | E UI | Owning component | On action / settings retained (not retained in the C++ versions, IF-07) |
 | \*/variables_spec; sys/online/\* | Owning component | E | On change / yes |
 
 The rates and timeouts in the field tables are the values we design for. Most of them are control variables (IF-07), so they are tuned in tests without changing any interface.
@@ -295,7 +319,7 @@ IF-01 – Glove ↔ Platform (ESP-NOW). The glove sends the hand tilt (GloveData
 
 IF-02 – Platform bridge ↔ Platform ESP32. A USB serial link with framed, checksummed packets (COBS + CRC-16). The bridge publishes platform/state and glove/state at 50 Hz and forwards a target tilt only through the gate: state playing, the matching mode and a fresh game/state.
 
-IF-03 – Bus basics. One MQTT broker on the laptop (Mosquitto [2]); every message is a JSON object with the same envelope (timestamp_s, seq, version, writer); topic names, retained topics, delivery levels, sys/online/<program> and the shared helpers.
+IF-03 – Bus basics. One MQTT broker on the laptop (Mosquitto [2]); every message is a JSON object with the same envelope (timestamp_s, seq, version, writer); topic names, topic ownership in the broker, retained topics, delivery levels, sys/online/<program>, the launcher, one event loop per program and the shared helpers.
 
 IF-04 – Vision topics. vision/ball every frame; vision/maze and plan/distance_map for each validated maze; plan/route for each ball sample; vision/edit_state for hand detection; vision/status, vision/event and vision/image. Also the board frame, cells and walls.
 
@@ -303,7 +327,7 @@ IF-05 – Game topics. game/state (state, mode, game_id, maze_id, progress, resu
 
 IF-06 – Controller topics. ai/target_tilt and control/target_tilt, each tied to the ball sample it answers; ai/status; the delay budget from camera frame to motor.
 
-IF-07 – Commands and control variables. cs/command (game, safety, Vision and replay commands), cs/variables/<key> and the variables_spec format every module uses.
+IF-07 – Commands and control variables. cs/command (game, safety, Vision, target and replay commands), cs/variables/<key> and the variables_spec format every module uses.
 
 IF-08 – Learning environment. The reset/step API inside D, with observation and action units and the randomised parameters.
 
@@ -315,20 +339,22 @@ IF-09 – Recordings and replay. One JSONL file per game with every message, the
 | --- | --- | --- | --- |
 | D1 | Platform computer | Platform ESP32 + one station laptop | Decided |
 | D2 | Glove link | ESP-NOW between the glove ESP32 and the platform ESP32 | Decided |
-| D3 | Laptop communication | MQTT bus, one writer per topic | Decided |
+| D3 | Laptop communication | MQTT bus, one writer per topic, enforced by the broker (IF-03) | Decided |
 | D4 | Shared conventions | Section 4 | Decided |
 | D5 | Game states | Section 5 | Decided |
 | D6 | Recording and training data | JSONL per game (Recorder); playback tool in shared/ | Decided |
 | D7 | Motor type | Two MG996R servos with a separate ≥ 5 A supply; the tilt limit is a control variable (A.7) | Decided |
 | D8 | Camera model and mounting | USB camera above the maze centre on the fixed base, 30–60 fps, manual exposure (C.4) | Open – model only |
-| D9 | Training environment and 3D view | Learning builds its training environment with ready libraries [3], [4] (Gymnasium API, physics library such as PyBullet); no separate simulator module. Three.js 3D Twin inside the Control Station | Decided |
+| D9 | Training environment and 3D view | Learning builds its training environment with ready libraries [3], [4] (Gymnasium API; Bullet physics in C++, used from Python through pybind11 for the learning step); no separate simulator module. 3D Twin (OpenGL) inside the Control Station | Decided; option B (environment in C++) planned, fallback A (whole training chain in Python) open until December 20 |
 | D10 | AI approach | Follow the route from Vision; imitation, then reinforcement learning; compared with players and the PID Controller. Targets: ≥ 95 % in the training environment and faster than the PID Controller there; ≥ 7/10 runs within 120 s on the real board | Decided (targets are starting values) |
 | D11 | Motor control on the ESP32 | Target tilt as the only input; glove mode without the laptop | Decided |
 | D12 | Runtime roles on the laptop | GameManager (game state), platform bridge (gate), Recorder | Decided |
-| D13 | Control Station | Electron desktop app [5]; every laptop program runs on Windows and Linux with the same interface | Decided |
+| D13 | Control Station | C++ desktop app with Dear ImGui [5], one page with docking; every laptop program runs on Windows and Linux with the same interface | Decided |
 | D14 | Maze grid | Cells with walls on edges; maze files in shared/; Vision owns maze reading and route planning | Decided |
 | D15 | Modules | Five modules A–E; each demonstrated alone with its own fixtures, which the instructor can edit | Decided |
 | D16 | Maze change during a game | Pause, rescan, new maze_id and route, explicit resume (section 5.5); mazes with at least two routes on a removable plate | Decided |
+| D17 | Language of the laptop programs | C++17 for every laptop program (CMake + vcpkg); the firmware stays C++ (PlatformIO); only the learning step of training stays Python (D9) | Decided |
+| D18 | Target selection | The operator selects the target cell in the Control Station's 2D maze view in setup and ready (set_target, IF-07); without a selection the exit marker is the target | Decided; a physical target change is open |
 
 ### 8. Budget and weight
 
@@ -344,7 +370,7 @@ Prices are November 2026 estimates from Turkish online shops, not final quotes. 
 
 ### 9. Demo plan and schedule
 
-December 4 demonstrates each module independently. December 30 validates the integrated physical system, including changed-maze scenarios.
+December 4 demonstrates each module independently. The final on 28 or 30 December (open) validates the integrated physical system, including changed-maze scenarios.
 
 Dec 4 – each module on its own, 3–5 minutes:
 
@@ -391,12 +417,12 @@ The layouts, trial counts and success rates for INT-02 and INT-03 are set when t
 | Property | Design |
 | --- | --- |
 | Runs on | Platform ESP32; platform bridge on the station laptop |
-| Languages | C++ (PlatformIO) on the ESP32; Python for the bridge |
+| Languages | C++ (PlatformIO) on the ESP32; C++17 for the bridge |
 | Interfaces | IF-02 · IF-01 |
 
 #### A.1 Purpose and scope
 
-A uses a nested-frame mechanism inspired by the classic Labyrinth game: a fixed outer frame, a middle frame that rotates around one axis, and an inner tilting plate that rotates around the perpendicular axis. Two servos mounted on the sides drive these axes through mechanical couplings. The ESP32-S3 controls both servos, reads the IMU on the moving plate, and enforces the tilt limits, the E-stop, the 200 ms command timeout and the software watchdog. Clearances and the servo torque needed are checked on the first prototype build. A also includes the Python platform bridge on the laptop, which connects the ESP32 over USB serial to the MQTT bus.
+A uses a nested-frame mechanism inspired by the classic Labyrinth game: a fixed outer frame, a middle frame that rotates around one axis, and an inner tilting plate that rotates around the perpendicular axis. Two servos mounted on the sides drive these axes through mechanical couplings. The ESP32-S3 controls both servos, reads the IMU on the moving plate, and enforces the tilt limits, the E-stop, the 200 ms command timeout and the software watchdog. Clearances and the servo torque needed are checked on the first prototype build. A also includes the platform bridge on the laptop, which connects the ESP32 over USB serial to the MQTT bus.
 
 A removable maze plate sits on top of the tilting plate. It can be removed and replaced without taking the two-axis mechanism apart, so the maze can be changed by swapping the plate (section 5.5). The maze walls are separate 3D-printed snap-in pieces on the grid edges of the plate; they can be moved to build different layouts. Four ArUco markers sit at fixed corner positions on every maze plate. After a plate or layout change, the game is paused while the camera reads and validates the new maze.
 
@@ -457,7 +483,7 @@ The support plate and the removable maze plates are made by the team by 3D print
 
 The ESP32 continuously reads IMU data, processes glove and serial messages, checks safety conditions, determines the active control mode, and updates the motor outputs. Platform state and glove data are periodically transmitted to the Platform Bridge.
 
-The Python Platform Bridge continuously handles USB serial and MQTT communication. It forwards ESP32 status messages to MQTT and validates incoming commands before forwarding them to the ESP32. AI and PID tilt commands are sent only when the corresponding mode and game-state conditions are satisfied.
+The Platform Bridge handles USB serial and MQTT communication in one event loop (IF-03). It forwards ESP32 status messages to MQTT and validates incoming commands before forwarding them to the ESP32. AI and PID tilt commands are sent only when the corresponding mode and game-state conditions are satisfied.
 
 #### A.6 Inputs and outputs
 
@@ -478,11 +504,11 @@ A owns IF-02. It uses IF-01 (owned by B), IF-05, IF-06 and IF-07.
 
 | Name (unit in the name) | Live? | Meaning |
 | --- | --- | --- |
-| max_tilt_deg (deg) | yes | Maximum allowed platform tilt angle. |
+| max_tilt_deg (deg) | yes | Maximum allowed platform tilt angle. The value is re-tested on the new platform (open). |
 | max_tilt_speed_deg_s (deg/s) | yes | Maximum platform tilt speed. |
 | glove_gain | yes | Controls the sensitivity of platform response to glove movements. |
 | glove_deadzone_deg (deg) | yes | Minimum glove angle required to generate platform movement. |
-| serial_port (choice) | yes | Serial port of the ESP32, chosen from the ports the bridge finds (e.g. COM3 or /dev/ttyUSB0); starts from a config file; the bridge reopens the port. |
+| serial_port | no (set at start) | Serial port of the ESP32 (e.g. COM3 or /dev/ttyUSB0). Set at start in the launcher configuration (IF-03), not in platform/variables_spec; changing it restarts the bridge. |
 
 #### A.8 Errors and safety
 
@@ -628,12 +654,12 @@ Demo on Dec 4 (3–5 min): the glove sends the hand tilt at 50 Hz to a receiver 
 | Property | Design |
 | --- | --- |
 | Runs on | Station laptop (own process) |
-| Languages | Python (OpenCV, NumPy) |
+| Languages | C++17 (OpenCV 4.x) |
 | Interfaces | IF-04 |
 
 #### C.1 Purpose and scope
 
-C turns the camera image into data for the rest of the system. It finds the ball and its speed, reads the maze walls, the start and the exit, plans the route from the ball to the exit and notices when a hand enters the playfield. It publishes the ball state, the maze, the distance map, the route and the edit state. Pixels never leave Vision. C does not decide the game state (E does) and never moves the platform.
+C turns the camera image into data for the rest of the system. It finds the ball and its speed, reads the maze walls, the start and the exit, plans the route from the ball to the target (the exit, or the cell the operator selected) and notices when a hand enters the playfield. It publishes the ball state, the maze, the distance map, the route and the edit state. Pixels never leave Vision. C does not decide the game state (E does) and never moves the platform.
 
 #### C.2 Requirements
 
@@ -642,7 +668,7 @@ C turns the camera image into data for the rest of the system. It finds the ball
 | C-R1 | Report the ball position | ≥ 20 Hz, error ≤ 3 mm | Ball at known positions, live and in recorded video |
 | C-R2 | Low delay | frame_age_ms < 40 ms | Logged frame_age_ms |
 | C-R3 | Read the maze | All walls, start and exit correct in ≥ 8 of 10 scans; a scan that fails validation or differs between two scans in a row is never published; a scan that differs from the maze file is published and marked (maze_match = none) | 10 scans per test maze |
-| C-R4 | Detect the ball on the exit | is_on_exit true while the ball centre is inside the marker; false 5 mm outside | Ball placed on and next to the marker |
+| C-R4 | Detect the ball on the target | is_on_exit true while the ball centre is inside the exit marker, or within exit_radius_mm of the selected target cell centre; false 5 mm outside | Ball placed on and next to the exit marker and a selected target |
 | C-R5 | Handle a lost ball | is_visible = false within lost_timeout_ms (200 ms); tracking back within 3 frames | Ball covered by hand |
 | C-R6 | Detect wall hits | ≥ 80 % of hits found, ≤ 1 false hit per minute | Recorded games, hits labelled by hand from the video |
 | C-R7 | Plan the route | Correct distance map and route on known mazes; no_path when the exit cannot be reached | Five maze files with known answers, one without a path |
@@ -669,7 +695,7 @@ Parts for one station. The camera is a UVC USB camera with 30–60 fps and manua
 
 #### C.5 Software design
 
-Python 3.11, OpenCV (with cv2.aruco), NumPy and paho-mqtt through the shared bus helper (shared/bus/). The maze format and helper live in shared/mazes/ and are owned by Vision.
+C++17, OpenCV 4.x (with its ArUco module) and the shared C++ bus helper (shared/cpp/). VisionNode runs one event loop (IF-03); FrameGrabber reads frames in a helper thread and keeps only the latest one, and EditDetector runs in its own helper thread. The maze format and helper live in shared/ (MazeGrid, BFS and route) and are owned by Vision.
 
 | Class | Responsibility (one sentence) | Main public methods |
 | --- | --- | --- |
@@ -681,19 +707,19 @@ Python 3.11, OpenCV (with cv2.aruco), NumPy and paho-mqtt through the shared bus
 | MazeReader | Scans walls, start and exit with the plate flat and compares the scan with the maze files | scan(frame) -> MazeGrid \| None; match(scan: MazeGrid, files: list[MazeGrid]) -> MazeGrid \| None |
 | MazeGrid (shared/mazes/) | Maze format and helper shared with the other modules | load(path: str) -> MazeGrid; save(path: str) -> None; validate() -> bool; cell_centre_mm(row: int, col: int) -> (x_mm, y_mm); cell_of(x_mm: float, y_mm: float) -> (row, col); to_ascii() -> str |
 | OverlayRenderer | Draws walls, exit, ball and markers on a small copy of the frame and encodes it as JPEG | render(frame, state: BallState, maze: MazeGrid) -> bytes |
-| PathPlanner | Calls the shared maze helper (shared/mazes/) to build the distance map and the next route points from the ball cell | build(maze: MazeGrid) -> int[rows][cols]; route(ball: BallState) -> Route; invalidate() -> None |
+| PathPlanner | Calls the shared maze helper to build the distance map to the target (the exit, or the selected target cell) and the next route points from the ball cell | build(maze: MazeGrid) -> int[rows][cols]; route(ball: BallState) -> Route; invalidate() -> None |
 | EditDetector | Detects a large foreign object in the playfield and decides when it is still again; runs on a 160×120 rectified copy at edit_rate_hz in its own thread, so ball tracking keeps its frame rate | update(frame, markers_found: int) -> state |
 
 ArUco detection and camera calibration follow the OpenCV tutorials [6].
 
-Each frame VisionNode updates the calibration, the ball state, the events and the edit state, then asks PathPlanner for the route for that ball sample. read_maze is accepted in setup, ready and paused, with the board level. A changed maze gets a new maze_id and makes the old route invalid; no_path and a failed scan keep automatic play blocked.
+Each frame VisionNode updates the calibration, the ball state, the events and the edit state, then asks PathPlanner for the route for that ball sample. read_maze is accepted in setup, ready and paused, with the board level. A changed maze gets a new maze_id and makes the old route invalid; no_path and a failed scan keep automatic play blocked. set_target is accepted in setup and ready: the maze_id stays, vision/maze is published again with target_cell, and the distance map and the route are built to the new target. With a selected target the scan does not need the exit marker (IF-04).
 
 #### C.6 Inputs and outputs
 
 | Direction | Message or topic | From / to | Rate | Interface |
 | --- | --- | --- | --- | --- |
 | In | Camera frames | USB camera | 30–60 Hz | – |
-| In | cs/command (read_maze, calibrate_camera), cs/variables/vision | from E | on action | IF-07 |
+| In | cs/command (read_maze, calibrate_camera, set_target), cs/variables/vision | from E | on action | IF-07 |
 | In | game/state | from E | 10 Hz + changes | IF-05 |
 | Out | vision/ball | to D, E | every frame | IF-04 |
 | Out | vision/maze, plan/distance_map | to D, E | each validated maze (retained) | IF-04 |
@@ -709,7 +735,7 @@ C owns IF-04 and the maze file format. Path planning can be tested without the c
 
 | Name (unit in the name) | Live? | Meaning |
 | --- | --- | --- |
-| camera_index | yes (reopens the camera) | Which USB camera is used; starts from a config file |
+| camera_index | no (set at start) | Which USB camera is used. Set at start in the launcher configuration (IF-03), not in vision/variables_spec; changing it restarts Vision |
 | ball colour thresholds (ball_h_min … ball_v_max) | yes | HSV range of the ball |
 | exit colour thresholds (exit_h_min … exit_v_max) | yes | HSV range of the exit marker |
 | ball_diameter_mm | no (next read_maze) | Ball size used for detection and the parallax correction |
@@ -736,7 +762,7 @@ C owns IF-04 and the maze file format. Path planning can be tested without the c
 | Wrong maze scan | Validation fails (wall flags disagree, open border) or two scans in a row differ | Not published; keeps the last maze; the problem is shown on vision/image |
 | Maze without a path | Valid maze, but the exit cannot be reached | Published with a new maze_id; plan/route status = no_path; the game stays paused |
 | Laptop overloaded | fps_hz drops, frame_age_ms > 40 ms | Reported in vision/status; lower resolution or image rate |
-| Command at the wrong time | read_maze while playing, or calibrate_camera while playing or paused | Refused and logged; the game is not disturbed |
+| Command at the wrong time | read_maze while playing, or calibrate_camera or set_target while playing or paused | Refused and logged; the game is not disturbed |
 | Hand in the playfield | EditDetector | edit_state = hand_present; GameManager pauses; routes stop until a new scan is valid |
 
 Vision never moves the platform. If Vision stops, the readers see vision/ball missing and sys/online/vision = false: the Auto Controller stops sending at once (A's command timeout fires after 200 ms and levels the plate), and GameManager pauses the game after ball_lost_pause_s (2 s).
@@ -748,7 +774,7 @@ Vision never moves the platform. If Vision stops, the readers see vision/ball mi
 | C-T1 Position accuracy | C-R1 | Ball in a small ring on a sheet printed with the markers and crosshairs at 9 known positions; plate flat and on a 10° wedge | Error ≤ 3 mm at ≥ 20 Hz (edit_state = hand_present while a hand places the ball is expected) |
 | C-T2 Delay | C-R2 | Log frame_age_ms | frame_age_ms < 40 ms |
 | C-T3 Maze scan | C-R3 | 10 scans per test maze under lab light, plus one scan with the ball on the exit marker | ≥ 8 of 10 fully correct; invalid or unstable scans not published; ball on the exit: exit_hidden, nothing published |
-| C-T4 Exit detection | C-R4 | Ball moved onto the marker and next to it | true on the marker, false 5 mm outside |
+| C-T4 Exit detection | C-R4 | Ball moved onto the exit marker and next to it; the same with a selected target cell | true on the target, false 5 mm outside |
 | C-T5 Lost ball | C-R5 | Ball covered by hand | is_visible = false within 200 ms; back within 3 frames |
 | C-T6 Wall hits | C-R6 | Recorded games; hits labelled by hand from the video | ≥ 80 % found, ≤ 1 false hit per minute |
 | C-T7 Route | C-R7 | Five maze files in fixtures/ with expected distance maps and routes | All match; the maze without a path gives no_path |
@@ -797,7 +823,7 @@ D does not plan the route (C does), does not decide the game state (E does) and 
 | D-R3 | Fast decisions | 99th percentile < 5 ms from the arrival of the later of the ball and route messages with the same ball_seq to the published command | Timestamps in the log |
 | D-R4 | Publish only valid commands | Only in playing, only for the selected mode, only with fresh valid inputs; output stops on missing, stale or invalid data | Input sequences from fixtures/ |
 | D-R5 | PID with bounded output | Output within max_tilt_deg; no integral windup | Reference sequences with saturation, stop and restart |
-| D-R6 | Correct training data from recordings | A training row never uses data recorded after its ball sample or from another maze_id | Recordings in fixtures/ with known rows |
+| D-R6 | Correct training data from recordings | A training row never uses data recorded after its ball sample, or from another maze_id or another target | Recordings in fixtures/ with known rows |
 | D-R7 | Correct signs | A positive target tilt moves the ball towards the positive axis (D4) | Check in the training environment |
 
 #### D.3 Module diagram
@@ -808,11 +834,11 @@ Figure 16 – D Auto Controller: parts and connections
 
 #### D.4 Hardware
 
-No hardware of its own, so no parts: 0 TL, 0 g. The controllers run on the station laptop. Learning runs offline on a team laptop, never during a game. Python 3.11; package versions are pinned in ai/requirements.txt.
+No hardware of its own, so no parts: 0 TL, 0 g. The controllers run on the station laptop. Learning runs offline on a team laptop, never during a game. The runtime is C++17. The learning step (BC, PPO) stays in Python 3.11, with its package versions pinned in auto-controller/ai/requirements.txt (D9).
 
 #### D.5 Software design
 
-The code lives in the ai/ folder of the repository. The AI learns in two steps; each step gives a working model, and a later step can fall back to the earlier one.
+The code lives in the auto-controller/ folder of the repository; the AI-only parts are in auto-controller/ai/. The AI learns in two steps; each step gives a working model, and a later step can fall back to the earlier one.
 
 | Step | What | Data | When |
 | --- | --- | --- | --- |
@@ -821,13 +847,13 @@ The code lives in the ai/ folder of the repository. The AI learns in two steps; 
 
 After integration the step 2 model drives the real platform; recorded player games are added to step 1 when enough are available.
 
-Observation, action and reward. One implementation in ai/common/, used in training and in the AI Controller, so the model sees the same numbers in both.
+Observation, action and reward. One implementation, used in training and in the AI Controller, so the model sees the same numbers in both.
 
 - Observation (board frame, D4 units): ball velocity, measured tilt, the previous command, and the next 3 route points relative to the ball. Because positions are relative to the ball, the network does not need to know where in the maze it is, so it also works on a changed maze.
 
 - **Action:** target_tilt_x_deg, target_tilt_y_deg. The network outputs −1…1, scaled by max_tilt_deg; signs as in D4.
 
-- **Network:** a small MLP, starting with the Stable-Baselines3 [7] default; its size is a training setting, saved with each model.
+- **Network:** a small MLP, starting with the Stable-Baselines3 [7] default; its size is a training setting, saved with each model. At runtime the AI Controller computes the MLP in C++ from weights exported to JSON, checked against golden vectors; no PyTorch at runtime.
 
 **Reward:** progress along the route, minus time, wall hits and large changes in tilt. Every evaluation uses fixed maze/seed pairs, the 120 s time limit and the same limits for AI and PID.
 
@@ -839,9 +865,9 @@ Observation, action and reward. One implementation in ai/common/, used in traini
 | OutputShaper | Apply output bounds and optional smoothing | shape(action, limits); reset() |
 | ObservationBuilder | Builds the same observation in training and at runtime | build(ball, tilt, previous_action, targets) |
 | TrainEnv | Training environment built with a physics library (IF-08) | reset(seed, options); step(action) |
-| RecordingReader | Turns recordings into training rows, using only earlier data of the same maze_id | load; training_rows |
+| RecordingReader | Turns recordings into training rows, using only earlier data of the same maze_id and target | load; training_rows |
 | BCTrainer and PPOTrainer | Imitation and reinforcement learning | fit; train; save |
-| Evaluator | Compare AI/PID on fixed scenarios | run(controller, scenarios); report |
+| Evaluator | Compare AI/PID on fixed scenarios, including targets other than the exit | run(controller, scenarios); report |
 
 PID Controller, per axis: e = first route point (target_points_mm[0]) − ball position; dt = difference of the timestamp_s of consecutive vision/ball messages; output = Kp·e + Ki·∫e·dt − Kd·ball velocity, clamped to max_tilt_deg. The integral term Ki·∫e·dt is limited to ±pid_integral_limit_deg and is not increased while the output is saturated (anti-windup). Gains are control variables, tuned in tests.
 
@@ -851,7 +877,7 @@ Both controllers return target_tilt_x_deg and target_tilt_y_deg: AIController.ac
 
 - **On start:** load the newest model (or the one set in model_version), publish ai/variables_spec, subscribe to the topics in D.6; ai/status = idle.
 
-- **On a new maze_id:** drop the old route and reset the PID integral. A route is used only when its maze_id matches vision/maze and its ball_seq matches the ball sample being answered. Without a valid route: ai/status = no_path and no output.
+- **On a new maze_id:** drop the old route and reset the PID integral. A route is used only when its maze_id and target_cell match vision/maze and its ball_seq matches the ball sample being answered. Without a valid route: ai/status = no_path and no output.
 
 - For each ball sample, the controller answers once both the vision/ball message and the plan/route with the same ball_seq have arrived. If the state is playing, the mode is ai or simple, game and platform state are fresh, there is no fault and the route is valid, run the selected controller and publish to its topic. Otherwise publish nothing; without platform/variables_spec (max_tilt_deg) there is no output either (ai/status = stale_platform). The bridge is still the final gate.
 
@@ -865,7 +891,7 @@ PPOTrainer trains in TrainEnv (several copies in parallel) from the step 1 weigh
 
 Evaluator runs the AI and the PID Controller on the same mazes, seeds, limits and time limit in TrainEnv and reports success, time, wall hits and tilt smoothness.
 
-A model is a file in ai/models/ named by model_version, <method>-<YYYYMMDD>-<n> (e.g. ppo-20261201-2), with a small JSON beside it (observation scales, training data, evaluation results). Model files must be small enough for the repo.
+A model is a file in auto-controller/ai/models/ named by model_version, <method>-<YYYYMMDD>-<n> (e.g. ppo-20261201-2), with a small JSON beside it (observation scales, training data, evaluation results) and the weights exported to JSON for the runtime. Model files must be small enough for the repo.
 
 #### D.6 Inputs and outputs
 
@@ -922,7 +948,7 @@ A owns final actuator limits and safety. Auto Controller can fail by stopping or
 | D-T3 Decision time | D-R3 | Time from the later of ball and route to publish, 10 000 samples | 99th percentile < 5 ms |
 | D-T4 Only valid commands | D-R4 | Fixture sequences for every state, both modes, stale and missing inputs, wrong maze_id, no_path, fault | Commands only when all conditions hold; otherwise none |
 | D-T5 PID output | D-R5 | Reference sequences with saturation, stop and restart | Matches the expected outputs; no windup |
-| D-T6 Training rows | D-R6 | Recording with a maze change | Rows as expected; none mixes the two mazes |
+| D-T6 Training rows | D-R6 | Recording with a maze change and a target change | Rows as expected; none mixes two mazes or two targets |
 | D-T7 Signs | D-R7 | Positive target tilt on each axis in TrainEnv | Ball moves towards the positive axis |
 
 Demo on Dec 4 (3–5 min), with no other module running. A fixture script plays ball, route, platform and game state sequences from fixtures/ on a local broker; mosquitto_sub shows the answers.
@@ -931,7 +957,7 @@ Demo on Dec 4 (3–5 min), with no other module running. A fixture script plays 
 2. PID mode: the same sequence with the PID Controller.
 3. Wrong conditions: paused state, wrong mode, stale data, a different maze_id and no_path – no command is sent.
 4. Instructor's input: the instructor can edit a sequence file (ball position, route, state) and run it again.
-5. Training environment: run_test.py runs D-T1, D-T2 and D-T7 (the AI and the PID Controller on the demo maze), D-T6 builds the rows of a recording with a maze change, and the learning curves are shown.
+5. Training environment: run_test runs D-T1, D-T2 and D-T7 (the AI and the PID Controller on the demo maze), D-T6 builds the rows of a recording with a maze change, and the learning curves are shown.
 
 #### D.10 Risks and fallback
 
@@ -950,12 +976,12 @@ Demo on Dec 4 (3–5 min), with no other module running. A fixture script plays 
 | --- | --- |
 | Runs on | Station laptop, UI plus background services |
 | Components | GameManager, UI, 3D Twin, Recorder and the replay controls |
-| Languages | TypeScript: desktop app, 3D Twin (Three.js [8]), GameManager and Recorder (Node.js background processes) |
+| Languages | C++17: desktop app with Dear ImGui [5] and ImPlot [8], 3D Twin (OpenGL 3.3), GameManager and Recorder (separate background processes) |
 | Interfaces | IF-05 · IF-07 · IF-09 |
 
 #### E.1 Purpose and scope
 
-E runs the game and is the operator's window into the system. GameManager decides the game state, the mode, the progress, the finish and the warnings. The desktop app shows live plots, the camera image, the 2D maze, the 3D Twin and the control variables of every module, and sends the operator's commands. Recorder writes every game to a file. The app's replay controls play a recorded game in the same views through the shared replay tool. Because GameManager keeps running, game/state is not replayed on the bus; during replay the app shows the state, time, progress and result of the recording from ReplayController's file reader. GameManager and Recorder keep running when the app is closed. E never drives the motors; physical safety stays in A.
+E runs the game and is the operator's window into the system. GameManager decides the game state, the mode, the progress, the finish and the warnings. The desktop app shows live plots, the camera image, the 2D maze, the 3D Twin and the control variables of every module on one page, and sends the operator's commands, including the target cell selected in the 2D maze. Recorder writes every game to a file. The app's replay controls play a recorded game in the same views through the shared replay tool. Because GameManager keeps running, game/state is not replayed on the bus; during replay the app shows the state, time, progress and result of the recording from ReplayController's file reader. GameManager and Recorder keep running when the app is closed. E never drives the motors; physical safety stays in A.
 
 #### E.2 Requirements
 
@@ -989,37 +1015,35 @@ No hardware of its own, so no parts, price or weight. It runs on the station lap
 | Class | Responsibility (one sentence) | Main public methods |
 | --- | --- | --- |
 | BusClient | Connects to the broker, keeps the latest message per topic, and handles all reads and writes for the app. | connect(url: string) -> void<br>publish(topic: string, data: object) -> void<br>subscribe(topic: string, callback: function) -> void<br>unsubscribe(topic: string, callback: function) -> void<br>get_latest(topic: string) -> object \| null |
-| TopBar | Shows state, mode, time and banners on every tab (including a "Maze change" banner with the edit_state reason while the game is paused for a maze edit), and sends the E-stop. | on_game_state(msg: object) -> void<br>on_ball(msg: object) -> void<br>set_banner(kind: string, is_on: boolean) -> void<br>send_e_stop() -> void |
-| Tab (base class) | Shows or hides a tab when it opens or closes. | on_open() -> void<br>on_close() -> void |
-| StartTab | Sends game and replay commands, has Pause, Read maze and Resume buttons (Resume greyed out until there is a valid route for the new maze_id, section 5.5), greys out buttons not allowed in the current state, and shows the log. | send_command(cmd: string, args?: object) -> void<br>start_replay(file: string, speed: number) -> void<br>update_buttons(state: string \| null) -> void<br>add_log(topic: string, msg: object) -> void |
-| StatusPanel | Shows Vision, glove and AI status, and vision/edit_state with its reason, on the Start tab. | on_status(topic: string, msg: object) -> void<br>set_missing(topic: string) -> void |
-| MazeView | Draws the maze, the path to the exit and the ball on the Start tab. | on_maze(msg: object) -> void<br>on_distance_map(msg: object) -> void<br>on_ball(msg: object) -> void<br>draw() -> void |
-| VariablesTab | Builds controls from each module’s variables_spec and sends changes. | render(key: string, spec: object) -> void<br>apply(key: string, name: string, value: number \| boolean \| string) -> void |
-| PlotsTab | Manages the charts and passes each message to the right one. | add_field(topic: string, field: string) -> void<br>remove_field(topic: string, field: string) -> void<br>on_message(topic: string, msg: object, t_recv_s: number) -> void<br>draw() -> void |
-| Plot | Stores the time and value data for one chart, drops anything older than the plot window, and draws it with uPlot. | add_field(field: string) -> void<br>remove_field(field: string) -> void<br>add_message(msg: object, t_recv_s: number) -> void<br>draw() -> void |
-| TwinTab | Hosts the 3D Twin owned by E. | on_open() -> void<br>on_close() -> void |
-| CameraTab | Shows the camera feed, subscribing only while the tab is open. | on_image(jpeg: Uint8Array) -> void |
+| TopBar | Shows state, mode, time and banners at the top of the page (including a "Maze change" banner with the edit_state reason while the game is paused for a maze edit), and sends the E-stop. | on_game_state(msg: object) -> void<br>on_ball(msg: object) -> void<br>set_banner(kind: string, is_on: boolean) -> void<br>send_e_stop() -> void |
+| GamePanel | Sends game and replay commands, has Pause, Read maze and Resume buttons (Resume greyed out until there is a valid route for the new maze_id, section 5.5), greys out buttons not allowed in the current state, and shows the log. | send_command(cmd: string, args?: object) -> void<br>start_replay(file: string, speed: number) -> void<br>update_buttons(state: string \| null) -> void<br>add_log(topic: string, msg: object) -> void |
+| StatusPanel | Shows Vision, glove and AI status, and vision/edit_state with its reason. | on_status(topic: string, msg: object) -> void<br>set_missing(topic: string) -> void |
+| MazeView | Draws the maze, the path to the target, the target and the ball, and sends set_target when the operator clicks a cell in setup or ready. | on_maze(msg: object) -> void<br>on_distance_map(msg: object) -> void<br>on_ball(msg: object) -> void<br>select_target(row: number, col: number) -> void<br>draw() -> void |
+| VariablesPanel | Builds controls from each module’s variables_spec and sends changes. | render(key: string, spec: object) -> void<br>apply(key: string, name: string, value: number \| boolean \| string) -> void |
+| PlotsPanel | Manages the charts and passes each message to the right one. | add_field(topic: string, field: string) -> void<br>remove_field(topic: string, field: string) -> void<br>on_message(topic: string, msg: object, t_recv_s: number) -> void<br>draw() -> void |
+| Plot | Stores the time and value data for one chart, drops anything older than the plot window, and draws it with ImPlot. | add_field(field: string) -> void<br>remove_field(field: string) -> void<br>add_message(msg: object, t_recv_s: number) -> void<br>draw() -> void |
+| TwinPanel | Draws the maze, the ball, the plate tilt and the target in 3D from live or replayed messages, and shows the ball position (x, y in mm) and the plate tilt per axis (roll and pitch in degrees) as plain numbers. | set_maze(msg) -> void<br>update(msg) -> void<br>set_stale(is_stale: boolean) -> void |
+| CameraPanel | Shows the camera feed; closed by default, subscribing to vision/image only while it is open. | on_image(jpeg: bytes) -> void |
 | TopicHealthMonitor | Tracks topic age and programs online, warns about two writers, and triggers missing-data warnings. | on_message(topic: string, seq: number, t_recv_s: number) -> void<br>on_online(program: string, is_online: boolean) -> void<br>check_topics(now_s: number) -> void |
 | Recorder | Writes one file per game, re-subscribing at the start of each so it includes the retained maze data, and ignores every message whose writer is replay. | on_message(topic: string, msg: object, t_recv_s: number) -> void<br>open_file(game_id: string) -> void<br>close_file() -> void |
 
 
-Background processes and the 3D Twin:
+Background process and replay:
 
 | Class | Responsibility (one sentence) | Main public methods |
 | --- | --- | --- |
 | GameManager | Decides state, mode, progress, finish and warnings and publishes game/state and game/warning. | on_command(msg: object) -> void; on_ball(msg: object) -> void; on_maze(msg: object) -> void; on_route(msg: object) -> void; on_edit_state(msg: object) -> void; on_platform_state(msg: object) -> void; on_glove_state(msg: object) -> void; tick(now_s: number) -> void |
-| ThreeTwinViewport | Draws the maze, the ball and the plate tilt in 3D from live or replayed messages. | set_maze(msg) -> void; update(msg) -> void; set_stale(is_stale: boolean) -> void |
 | ReplayController | Gives the app its replay controls and calls the shared replay tool (shared/tools/replay) in replay mode; reads the game/state lines of the recording file and gives the app the state, time, progress and result in step with the replay tool. | open(file: string) -> void; play(speed: number) -> void; pause() -> void; stop() -> void |
 
-StartTab, VariablesTab, PlotsTab, TwinTab and CameraTab extend Tab.
+The app is one window with docking panels; details open in pop-ups, and every panel can be shown or hidden. The app runs one event loop (IF-03); file dialogs run in a helper thread.
 
-- **On start:** main.ts creates the classes, connects BusClient and sets up the subscriptions.
+- **On start:** the app creates the classes, connects BusClient and sets up the subscriptions.
 
 - **On each message:** BusClient saves the latest message and calls the subscribed classes.
 
-- **On each timer tick:** PlotsTab and MazeView redraw while the Start or Plots tab is open, and TopicHealthMonitor checks topic ages and turns warnings on or off.
+- **On each frame:** the visible panels redraw (PlotsPanel at plot_rate_hz, MazeView at maze_view_rate_hz), and TopicHealthMonitor checks topic ages and turns warnings on or off.
 
-- **On a user action:** the tab publishes cs/command or cs/variables/<key>, and the app shows the result only when game/state or variables_spec reports it.
+- **On a user action:** the panel publishes cs/command or cs/variables/<key>, and the app shows the result only when game/state or variables_spec reports it. In the C++ versions it also waits for the command reply (IF-07); if no reply arrives within the reply timeout, it shows "no reply" and stops waiting.
 
 Recorder runs independently of the app, opens a file for each new game_id and records the retained maze and planning data first. During a maze change it records every new maze_id and route. Replay messages carry writer = replay: the Recorder, GameManager, the controllers and the platform bridge ignore them, so nothing built from them reaches the ESP32 or the glove.
 
@@ -1063,7 +1087,7 @@ E owns IF-05, IF-07 and IF-09.
 | What can go wrong | How we detect it | What the module does |
 | --- | --- | --- |
 | E-stop command isn’t confirmed | platform/state does not confirm is_e_stop within 1 s | Shows “E-stop not confirmed: use the E-stop button” |
-| Broker connection lost | mqtt.js connection event | Shows “Bus not connected”, disables the buttons (the physical E-stop button still works) and keeps trying to reconnect |
+| Broker connection lost | BusClient connection event | Shows “Bus not connected”, disables the buttons (the physical E-stop button still works) and keeps trying to reconnect |
 | GameManager stops | No game/state for 300 ms | Shows “No GameManager” and disables game buttons; E-stop stays enabled |
 | Platform bridge stops | No platform/state for 200 ms | Shows “Platform not connected” |
 | Vision stops | No vision/ball for 200 ms, or no vision/status for 3 s | Freezes the plots, turns the health panel red, and shows “no status” on the Vision panel |
@@ -1088,14 +1112,14 @@ The Control Station app can request a software E-stop. A enforces the physical s
 | E-T6 Missing data | E-R4 | Stop each topic in turn | Warning appears within 1 s after that topic’s max delay |
 | E-T7 Recording | E-R5 | Run two test games with new game_ids; close the app during the second | Two files, each starting with the maze data; the second keeps growing |
 | E-T8 No replay in the recording | E-R5 | Replay a game during a live test game | No replay message in the file; live messages are still recorded |
-| E-T9 Camera and 3D | E-R6 | Publish test JPEGs at 10 Hz, then open the 3D tab during a replay | Camera keeps up; the twin shows the replayed game |
+| E-T9 Camera and 3D | E-R6 | Publish test JPEGs at 10 Hz, then open the Twin panel during a replay | Camera keeps up; the twin shows the replayed game |
 | E-T10 Game states | E-R7 | Fixture sends every command in every state, including pause, rescan and resume | Transitions match section 5 |
-| E-T11 Finish | E-R8 | 20 fixture games with the ball near and on the exit | No early or false finish |
+| E-T11 Finish | E-R8 | 20 fixture games with the ball near and on the target (the exit marker or a selected target cell) | No early or false finish |
 | E-T12 Heartbeat | E-R9 | Log game/state for 10 minutes | 10 Hz, no gap above 200 ms |
 | E-T13 Warnings | E-R10 | Fixture games that cross the thresholds | Warnings within 0.5 s |
 | E-T14 3D Twin | E-R6 | Fixture telemetry at 50 Hz | 60 FPS, ≤ 20 ms from message to screen |
 | E-T15 Safe replay | E-R11 | Replay a game with a maze change while the platform bridge and GameManager run | No TargetTilt, HostState or Warning from replayed messages; GameManager's state and the live recording do not change |
-| E-T16 Windows and Linux | E-R12 | Build the app on both systems and run the fixture tests | All tests pass on both; same tabs and controls |
+| E-T16 Windows and Linux | E-R12 | Build the app on both systems and run the fixture tests | All tests pass on both; same panels and controls |
 
 Demo on Dec 4 (3–5 min), with no other module running. A fixture publisher script in fixtures/ publishes telemetry and answers commands on a local broker; the instructor can edit its input files (ball path, maze, platform state) and run it again.
 
@@ -1119,12 +1143,12 @@ Demo on Dec 4 (3–5 min), with no other module running. A fixture publisher scr
 | --- | --- | --- | --- |
 | Other modules are not ready for Dec 4 | High | Low | Sample replay and our fixture publisher stand in for them |
 | Playback tool or sample recordings are late | Medium | High | The fixture publisher publishes sample messages from the agreed message structure |
-| 3D Twin is late or can’t stop drawing while hidden | Medium | Low | App works without the 3D tab; skip that demo step, or keep it hidden and accept the CPU use |
-| Live plots and camera feed slow the app on the shared laptop | Medium | Medium | Lower plot_rate_hz, limit the number of charts, and stop drawing on hidden tabs |
-| Agreed message formats change late | Medium | Medium | Change only the class that reads them; hide the 2D maze if needed, since the Camera and 3D tabs also show the maze |
+| 3D Twin is late or can’t stop drawing while hidden | Medium | Low | App works without the Twin panel; skip that demo step, or keep it hidden and accept the CPU use |
+| Live plots and camera feed slow the app on the shared laptop | Medium | Medium | Lower plot_rate_hz, limit the number of charts, and stop drawing hidden panels |
+| Agreed message formats change late | Medium | Medium | Change only the class that reads them; hide the 2D maze if needed, since the Camera and Twin panels also show the maze |
 | Replay mixes with live data and spoils a recording | Medium | High | Replay skips topics whose real writer runs; Recorder ignores writer = replay |
 | Recorder misses messages under load or the disk fills up | Low | High | Missing seq numbers show the gaps; change recording_folder or delete old files; Recorder exits on a write error and the health panel shows it offline |
-| A wrong topic name fails silently | Low | Medium | Use names only from shared/topics.ts; the topic-health panel shows topics that aren’t arriving |
+| A wrong topic name fails silently | Low | Medium | Use names only from the topic constants generated from shared/interfaces/; the topic-health panel shows topics that aren’t arriving |
 
 ## Appendix – Interface specification
 
@@ -1141,6 +1165,8 @@ This appendix gives the full specification of every interface. Common to every b
 - **Tilt axes (D4)** – tilt_x_deg = positive rotation about +y; tilt_y_deg = negative rotation about +x. Then tilt_x_deg > 0 rolls the ball to +x and tilt_y_deg > 0 to +y.
 
 - **Modes** – glove, ai, simple (PID controller). States – setup, ready, playing, paused, finished, e_stop (D5).
+
+- **Target** – the exit marker, or the cell the operator selected with set_target (IF-07, vision/maze target_cell). Where a field or rule says "exit" (is_on_exit, distance_to_exit_cells, exit_hold_frames, the route and the distance map), it means the target.
 
 - **Stand-in** – a module-owned test publisher or fixture reader running on a local test broker. Other production modules remain stopped during a standalone demo.
 
@@ -1244,11 +1270,11 @@ Not on the bus; the glove and the platform use ESP-NOW [9]. The platform bridge 
 
 ### IF-02 – Platform bridge ↔ Platform ESP32
 
-The bridge is a Python program on the laptop (Platform module). It is the only program on the serial port. It writes platform/\* and glove/\* on the bus and forwards commands to the ESP32.
+The bridge is a C++ program on the laptop (Platform module). It is the only program on the serial port. It writes platform/\* and glove/\* on the bus and forwards commands to the ESP32.
 
 #### Serial link
 
-921600 baud, 8N1. Frame format: COBS encoding + CRC-16/CCITT-FALSE. Multi-byte fields use Little Endian byte order. Frame definitions are shared between ESP32 (C/C++) and Platform Bridge (Python) in shared/.
+921600 baud, 8N1. Frame format: COBS encoding + CRC-16/CCITT-FALSE. Multi-byte fields use Little Endian byte order. Frame definitions are shared between the ESP32 and the Platform Bridge (both C++) in shared/ (ondos_framing.h, ondos_packets.h).
 
 | Direction | Message | Rate | Content |
 | --- | --- | --- | --- |
@@ -1315,7 +1341,7 @@ The bridge is a Python program on the laptop (Platform module). It is the only p
 
 - **Format:** IF-07. The bridge publishes the glove's variables too, because the glove is not on the bus.
 
-- platform: max_tilt_deg, max_tilt_speed_deg_s (physical limits, from Platform; the values are set once the platform is built and measured), glove_gain, glove_deadzone_deg (initial values set in tests), serial_port (choice: the ports the bridge finds, e.g. COM3; live – the bridge reopens the port).
+- platform: max_tilt_deg, max_tilt_speed_deg_s (physical limits, from Platform; the values are set once the platform is built and measured), glove_gain, glove_deadzone_deg (initial values set in tests). serial_port is not a variable: it is set at start in the launcher configuration (IF-03).
 
 - glove: is_vibration_enabled, vibration_intensity_pct, filter_strength (Glove).
 
@@ -1339,7 +1365,7 @@ The bridge accepts only commands for the active game maze and current mode, neve
 
 - **E-stop:** a latching mushroom E-stop button (22 mm, 1NO + 1NC, turn to release, e.g. XB2 or LAY37-11ZS series). The NC contact cuts the servo power directly – no software. The NO contact goes to an ESP32 input; the ESP32 is powered before the button, so it sets is_e_stop = true and GameManager goes to e_stop. The e_stop command → level and locked. With the laptop, the ESP32 leaves the E-stop only on clear_e_stop and then levels before it follows targets again; without the laptop it leaves it when the button is released and stays level until one short press (see above). The ESP32 software watchdog stays.
 
-- **Bridge:** reconnects to the serial port by itself after a USB unplug or laptop sleep. The port (e.g. COM3 on Windows, /dev/ttyUSB0 on Linux) starts from a config file and can be changed from a drop-down in the Control Station (serial_port).
+- **Bridge:** reconnects to the serial port by itself after a USB unplug or laptop sleep. The port (e.g. COM3 on Windows, /dev/ttyUSB0 on Linux) is set at start in the launcher configuration (serial_port); changing it restarts the bridge.
 
 **Notes**
 
@@ -1351,15 +1377,30 @@ The bridge accepts only commands for the active game maze and current mode, neve
 
 #### Broker
 
-- Mosquitto on the station laptop, localhost only, no password. Port 1883 (TCP – every program except the app’s UI: the Python programs and the Node.js GameManager and Recorder) and port 9001 (WebSocket – the Control Station app’s UI). Settings in shared/bus/mosquitto.conf.
+- Mosquitto on the station laptop, localhost only, port 1883 (TCP) for every program. Port 9001 (WebSocket) serves only the Electron UI of the Control Station and is removed after the Control Station switches to C++. Settings in shared/bus/mosquitto.conf.
+
+- **Topic ownership:** each program connects with its own user name, and the broker's ACL file lets only the writer of a topic (shared/interfaces/topics.json) publish it. Replay, the stand-ins and the fixture publisher publish on real topics, so the ACL allows them too. The launcher has its own user name, allowed to clear retained topics. The ACL is used only on the station broker that the launcher starts; test brokers have none.
 
 - Every developer runs the same broker on their own laptop for standalone work.
+
+#### Launcher
+
+- One launcher program starts the broker and the programs in a fixed order. Per module the setting is cpp, python, stub or off. It waits for each program's sys/online/<program>, writes each program's output to its own log file and stops everything cleanly.
+- When a program exits, the launcher clears the retained topics that program owns, and again before restarting it.
+- Hardware settings (serial_port, camera_index) are in the launcher configuration; changing one restarts that program.
+- The safety checks (the bridge's gate, the ESP32's own checks, the E-stop path) do not depend on the launcher: they work if it is not used or crashes.
+
+#### Inside a program
+
+- Each program runs one event loop: serial data, bus messages and timers are handled one after another in one thread.
+- Work that blocks (reading camera frames, edit detection, file dialogs, heavy computation) runs in a helper thread and posts its result into the loop. For camera frames only the latest one is kept.
+- Every reader keeps its freshness checks (the max delays in the field tables), because each program publishes at its own rate.
 
 #### Envelope (every message)
 
 | Field | Type | Unit | Values / range | Meaning |
 | --- | --- | --- | --- | --- |
-| timestamp_s | float | s | Unix time | Laptop clock when the message was published. The shared helper takes the wall clock once at start-up and adds the time.perf_counter() difference (time.time() is too coarse on Windows) |
+| timestamp_s | float | s | Unix time | Laptop clock when the message was published. The shared helper takes the wall clock once at start-up and adds the difference of a monotonic clock (the wall clock is too coarse on Windows) |
 | seq | int | – | 0, 1, 2 … | +1 per message, per topic, per program; restarts at 0 when the program starts |
 | version | int | – | 1, 2 … | Message format version of that topic; +1 when a field changes meaning. Readers reject versions they do not support |
 | writer | string | – | bridge, vision, auto_controller, game_manager, cs_app, recorder, replay | Program that published the message. Filled in by the shared helper; replay sets "replay" |
@@ -1373,7 +1414,7 @@ The bridge accepts only commands for the active game maze and current mode, neve
 
 #### Topic names
 
-- Constants in shared/topics.py and shared/topics.ts; nobody types a topic string by hand.
+- Constants generated from shared/interfaces/ by gen.py (a C++ header for the C++ programs; shared/topics.py and shared/topics.ts while Python and TypeScript programs remain); nobody types a topic string by hand.
 
 Configuration keys are platform, glove, vision, ai, pid, game and cs. E owns game and cs, D owns ai and pid. Game settings and PID settings use separate configuration keys.
 
@@ -1383,7 +1424,7 @@ Runtime program identifiers are bridge, vision, auto_controller, game_manager, c
 
 |  | Topics |
 | --- | --- |
-| Retained | game/state, plan/distance_map, vision/maze, vision/status, vision/edit_state, cs/variables/\*, \*/variables_spec, sys/online/\* |
+| Retained | game/state, plan/distance_map, vision/maze, vision/status, vision/edit_state, cs/variables/\* (not retained in the C++ versions, IF-07), \*/variables_spec, sys/online/\* |
 | QoS 1 (delivered at least once) | cs/command, vision/event, game/warning, all retained topics |
 | QoS 0 (fast, may drop) | vision/ball, vision/image, plan/route, platform/state, glove/state, ai/target_tilt, control/target_tilt, ai/status |
 
@@ -1409,10 +1450,11 @@ shared/ holds code and data that more than one module uses; it is a library in t
 
 | Item | Owner | Used by |
 | --- | --- | --- |
-| Topic names, message constants, bus helpers (envelope, sys/online) | Shared (integration) | all laptop programs |
+| Topic names, message constants, bus helpers (envelope, sys/online), event loop, clock, freshness helper, test base | Shared (integration) | all laptop programs |
+| Shared rules: type, range and default of every variable, and the commands allowed in each game state (shared/interfaces/, generated by gen.py for the firmware, the C++ programs and the UI) | Shared (integration) | all programs |
 | ESP-NOW packet headers (IF-01) | B | A, B |
 | Serial packet headers (IF-02) | A | A (ESP32 and bridge) |
-| Maze file format, consistency check, distance map and route function (shared/mazes/) | C | C at runtime, D in training |
+| Maze file format, consistency check, distance map and route function, ball filter | C | C at runtime, D in training |
 | Playback tool (shared/tools/replay) | Shared (integration) | any module; E for its replay controls |
 | Sample recordings (shared/samples/) | E | E, D |
 
@@ -1420,15 +1462,15 @@ shared/ holds code and data that more than one module uses; it is a library in t
 - Each owner's tests cover the item (e.g. C-T7 for the route function), so a change that breaks another module shows up at once.
 - Every module owns its own fixtures and test publishers.
 
-Python 3.11 is used by every Python program. The Control Station app uses TypeScript; GameManager and Recorder run as separate background processes of E, written in TypeScript (Node.js). Learning pins its libraries in its own requirements file.
+Every laptop program is C++17 (required, no compiler extensions), built with CMake and vcpkg; compilers MSVC 2022 on Windows and the gcc of Ubuntu 24.04 on Linux. Libraries: libmosquitto, nlohmann/json and GoogleTest everywhere; OpenCV 4.x in Vision; standalone Asio for the serial port (bridge, glove bench tools); Dear ImGui with docking, ImPlot, GLFW and OpenGL 3.3 in the Control Station; Bullet3 and pybind11 for the training environment. Messages are checked by code that gen.py generates from the schemas; no JSON Schema library is used at runtime. GameManager and Recorder run as separate background processes of E. Learning keeps its learning step in Python and pins its libraries in its own requirements file. While a module has not switched to C++ it runs its earlier Python or TypeScript version; the programs on the other side of a topic do not depend on it.
 
 - **Missing values (D4):** a field that has no value right now is sent as null (e.g. cell while the ball is not visible, game_id before the first game) – never left out. Required fields are never null; each field table says which fields may be null.
 
-**Station laptop:** a team member's laptop. Every laptop program – the platform bridge, Vision, the Auto Controller, GameManager, the Recorder, the Control Station app and the playback tool – runs on **Windows and Linux** (e.g. Ubuntu 24.04 LTS), and the Control Station looks and works the same on both. Therefore:
+**Station laptop:** a team member's laptop. Every laptop program – the launcher, the platform bridge, Vision, the Auto Controller, GameManager, the Recorder, the Control Station app and the playback tool – runs on **Windows and Linux** (e.g. Ubuntu 24.04 LTS), and the Control Station looks and works the same on both. Therefore:
 
-- Only cross-platform parts: Python 3.11, Electron, Mosquitto, OpenCV; no operating-system-specific libraries.
-- Mosquitto runs as a Windows service or a Linux systemd service.
-- Serial port (e.g. COM3 on Windows, /dev/ttyUSB0 or /dev/ttyACM0 on Linux) and camera index start from a config file, not the code, and can be changed from drop-downs in the Control Station (serial_port, camera_index – choice variables, IF-07).
+- Only cross-platform parts: the libraries above and Mosquitto; no operating-system-specific libraries.
+- The launcher starts Mosquitto; it can also run as a Windows service or a Linux systemd service.
+- Serial port (e.g. COM3 on Windows, /dev/ttyUSB0 or /dev/ttyACM0 on Linux) and camera index are set at start in the launcher configuration, not in the code (serial_port, camera_index); changing one restarts that program.
 - File paths are built with the language's path functions, never written with `\` or `/` by hand. On Linux the user is added to the dialout and video groups so the bridge can open the serial port and Vision the camera.
 - USB power saving off so the serial link and the camera do not drop.
 
@@ -1458,7 +1500,7 @@ Cell {0, 0} is the front-left cell (−x, −y corner as seen by the player). Ro
 | vx_mm_s, vy_mm_s | float | mm/s |  | Ball velocity (filtered). 0 while is_visible = false |
 | is_visible | bool | – |  | false after lost_timeout_ms (200 ms) without a detection |
 | is_predicted | bool | – |  | true while the filter bridges a short gap (ball hidden) |
-| is_on_exit | bool | – |  | The measured ball centre is inside the exit marker in this frame (distance to exit_x_mm, exit_y_mm ≤ exit_radius_mm). false when is_predicted or not visible. Sent every frame; GameManager counts |
+| is_on_exit | bool | – |  | The measured ball centre is on the target in this frame: distance to exit_x_mm, exit_y_mm ≤ exit_radius_mm, or, when target_cell is set (vision/maze), distance to the centre of target_cell ≤ exit_radius_mm. false when is_predicted or not visible. Sent every frame; GameManager counts |
 | frame_age_ms | float | ms | 0–100 | Time from the frame's arrival at the laptop to publish (target < 40 ms). Does not include the camera's own internal delay |
 | meas_x_mm, meas_y_mm | Float or null | mm |  | Unfiltered measurement in this frame; null when the ball was not detected. For wall-hit tuning and training |
 
@@ -1494,6 +1536,7 @@ Cell {0, 0} is the front-left cell (−x, −y corner as seen by the player). Ro
 | exit_cell | cell | – |  | Cell that contains the centre of the exit marker ("exit", never "goal") |
 | exit_x_mm, exit_y_mm | float | mm |  | Centre of the exit marker in the board frame |
 | exit_radius_mm | float | mm |  | Radius of the exit marker |
+| target_cell | cell or null | – |  | Target selected with set_target (IF-07); null = the exit marker is the target |
 | ball_diameter_mm | float | mm |  | Ball size used by Vision |
 
 Readers are D Auto Controller and E GameManager / 3D Twin. A missing or invalid maze blocks automatic play. The Twin shows unavailable or stale data instead of substituting a different maze.
@@ -1506,7 +1549,8 @@ Readers are D Auto Controller and E GameManager / 3D Twin. A missing or invalid 
 
 - read_maze runs with the board level: Vision estimates the plate tilt from the ArUco markers and rejects the scan above 1°. A scan is published only when it passes validation and two scans in a row agree; if it differs from the matching file, it is published with maze_match = none and the differing walls are marked on vision/image. A failed rescan invalidates the pending route and keeps the game paused. The last valid map may remain visible with a stale indicator but cannot authorize resume.
 
-- read_maze is accepted in setup, ready or paused. During play, hand_present or occluded pauses the game (section 5.5). When the playfield has been clear and still for edit_clear_time_s, Vision rescans by itself (state = rescanning). If the rescan fails or hand detection is off, the operator can send read_maze in paused. The game continues only after an explicit Resume. read_maze needs the exit marker fully visible; if the ball or a hand covers it, the scan is not published and edit_state reason = exit_hidden. The full maze change sequence is in section 5.5. calibrate_camera is accepted only in setup and ready.
+- read_maze is accepted in setup, ready or paused. During play, hand_present or occluded pauses the game (section 5.5). When the playfield has been clear and still for edit_clear_time_s, Vision rescans by itself (state = rescanning). If the rescan fails or hand detection is off, the operator can send read_maze in paused. The game continues only after an explicit Resume. read_maze needs the exit marker fully visible; if the ball or a hand covers it, the scan is not published and edit_state reason = exit_hidden. When a target is selected (target_cell not null), the scan does not need the exit marker. The full maze change sequence is in section 5.5. calibrate_camera is accepted only in setup and ready.
+- **Target selection:** set_target (IF-07) is accepted in setup and ready. The maze_id stays the same; vision/maze is published again with the new target_cell, and plan/distance_map and plan/route are built to the new target. How the exit fields are filled when a target is selected and no exit marker is found is set with the interface change (open).
 
 - The start cell is established at the beginning of a game from the validated file or observed ball. After an in-game map edit, planning resumes from the current ball cell. The original game_id and elapsed active time are retained, while maze_id changes. Replan progress baselines and exit counters are reset.
 - If start_cell is null (no start marker and none in the maze file), start is accepted with the ball visible in any cell; that cell becomes the start cell of the game.
@@ -1601,9 +1645,10 @@ Writer is C Vision. The retained distance map is rebuilt for each validated maze
 | --- | --- | --- | --- | --- |
 | maze_id | string | – |  | Maze this map belongs to |
 | rows, cols | int | – |  | Maze size in cells, same as vision/maze |
-| steps | int[rows][cols] | cells | ≥ 0, −1 = unreachable | Steps to the exit along the maze (BFS). Walls are on edges, so −1 means only "no path" |
+| target_cell | cell or null | – |  | Target this map leads to, as in vision/maze; null = the exit marker |
+| steps | int[rows][cols] | cells | ≥ 0, −1 = unreachable | Steps to the target (the exit, or target_cell) along the maze (BFS). Walls are on edges, so −1 means only "no path" |
 
-Auto Controller consumes only matching Vision planning data. If the distance map or route is missing, unreachable, stale or for a different maze_id, it stops target publication and reports no_path. E blocks start or resume. Path planning is owned by C.
+Auto Controller consumes only matching Vision planning data. If the distance map or route is missing, unreachable, stale or for a different maze_id or target_cell, it stops target publication and reports no_path. E blocks start or resume. Path planning is owned by C.
 
 #### plan/route
 
@@ -1612,6 +1657,7 @@ Auto Controller consumes only matching Vision planning data. If the distance map
 | Field | Type | Unit | Values / range | Meaning |
 | --- | --- | --- | --- | --- |
 | maze_id | string | – |  | Maze the route belongs to; must match vision/maze and plan/distance_map |
+| target_cell | cell or null | – |  | Target the route leads to, as in vision/maze; null = the exit marker |
 | ball_seq | int | – |  | seq of the vision/ball message this route answers |
 | status | string | – | valid / no_path / invalid | invalid = no valid maze or ball not visible |
 | ball_cell | cell or null | – |  | Cell of the ball used for planning |
@@ -1625,7 +1671,7 @@ Auto Controller consumes only matching Vision planning data. If the distance map
 
 **Rules**
 
-- A route is used only when its maze_id matches the current vision/maze and its ball_seq matches the ball sample being answered. Routes for an older maze_id are dropped.
+- A route is used only when its maze_id and target_cell match the current vision/maze and its ball_seq matches the ball sample being answered. Routes for an older maze_id or another target are dropped.
 - From each cell the route steps to the open neighbour with the smallest distance; when two neighbours have the same distance, the first in the order N, E, S, W wins. So every maze and ball cell has exactly one route.
 - If the ball is in the exit cell, the only route point is the centre of the exit marker.
 - The distance map and the route are computed by one function in the shared maze helper (shared/mazes/, owned by C). C uses it at runtime and D uses the same code in training, so the AI sees the same routes in training and in a game.
@@ -1769,7 +1815,7 @@ Published in both automatic modes.
 
 #### What the AI Controller reads
 
-Runtime reads vision/ball, vision/maze, plan/distance_map, plan/route, platform/state, platform/variables_spec, game/state and its ai/pid settings. Ball and platform data expire after 100 ms, game state after 300 ms. The route must match ball_seq and maze_id. Missing data disables target output. Retained maps remain valid only for the active maze identity and a live Vision producer.
+Runtime reads vision/ball, vision/maze, plan/distance_map, plan/route, platform/state, platform/variables_spec, game/state and its ai/pid settings. Ball and platform data expire after 100 ms, game state after 300 ms. The route must match ball_seq, maze_id and target_cell. Missing data disables target output. Retained maps remain valid only for the active maze identity and target and a live Vision producer.
 
 #### ai/variables_spec
 
@@ -1821,6 +1867,8 @@ Writer is D Auto Controller. Published on start and on configuration change, ret
 
 ### IF-07 – Control Station topics and the variables convention
 
+**Checks:** every receiver of cs/command and cs/variables/<key> checks each message. An out-of-range value is clamped and a warning is logged; a malformed message (missing field, wrong type) is rejected. Clamping applies only to numeric values with a range. A value that must come from a set (a cell inside the maze, an id, a command name, an enum) and is not in it makes the message rejected. Example: a set_target whose target_cell is outside the maze is rejected.
+
 #### cs/command
 
 **Writer:** Control Station app   ·   **Rate:** on user action   ·   **Retained:** no   ·   **QoS:** 1
@@ -1831,6 +1879,7 @@ Writer is D Auto Controller. Published on start and on configuration change, ret
 | mode | string | – | glove / ai / simple | set_mode only (simple = PID) |
 | file | string | – | recording file name | replay only |
 | speed | float | – | 0.5 / 1 / 2 | replay only |
+| target_cell | cell | – |  | set_target only |
 
 | cmd | Acted on by | Allowed in | Effect |
 | --- | --- | --- | --- |
@@ -1844,15 +1893,18 @@ Writer is D Auto Controller. Published on start and on configuration change, ret
 | clear_e_stop | GameManager + platform bridge | e_stop | → setup once platform/state shows is_e_stop = false; motors unlocked |
 | read_maze | Vision | setup, ready, paused | scan the maze; ready → setup; in paused: manual retry during a maze change (normally Vision rescans by itself, section 5.5) |
 | calibrate_camera | Vision | setup, ready | camera / marker calibration |
+| set_target | Vision | setup, ready | select the target cell; maze_id stays; vision/maze, plan/distance_map and plan/route follow the new target (IF-04) |
 | calibrate_glove | platform bridge → ESP32 → glove | setup, ready, paused | glove calibration, same as the long press |
 | replay | Shared replay tool, started by the Control Station | any; topics whose real writer runs are skipped | play a recording; replayed messages are published with retain = false; the replay tool never publishes cs/command or cs/variables/\* |
 | replay_pause / replay_resume / replay_stop | Shared replay tool | during replay | pause, continue or stop playback |
 
-The app greys out buttons that are not allowed in the current state. E-stop is always enabled.
+The app greys out buttons that are not allowed in the current state. E-stop is always enabled. The commands allowed in each state come from shared/interfaces/ (IF-03).
+
+- **Replies (in the C++ versions):** every command carries a request_id. The program that acts on it answers accepted, or rejected with a reason, on a reply topic (named with the interface change; open). The Control Station waits for the reply; if none arrives within the reply timeout (set with the interface change), it shows "no reply" and stops waiting.
 
 #### cs/variables/<key>
 
-**Writer:** Control Station app   ·   **Rate:** on Apply / Enter, or while sliding for live variables (10 per second max)  ·   **Retained:** yes
+**Writer:** Control Station app   ·   **Rate:** on Apply / Enter, or while sliding for live variables (10 per second max)  ·   **Retained:** yes; no in the C++ versions
 
 | Field | Type | Unit | Values / range | Meaning |
 | --- | --- | --- | --- | --- |
@@ -1861,6 +1913,7 @@ The app greys out buttons that are not allowed in the current state. E-stop is a
 **Rules**
 
 - Retained, so a module that restarts gets the values again.
+- **In the C++ versions:** a message carries one change and is not retained. Each module stores its own values in its own configuration file and loads them at start.
 
 #### <key>/variables_spec (format for every module)
 
@@ -1880,7 +1933,7 @@ The app greys out buttons that are not allowed in the current state. E-stop is a
 
 - The module checks and clamps every value it receives, applies it and republishes the spec with the new value. The app shows value, never its own guess.
 
-- The app builds the sliders from the spec; nothing is hard-coded per module.
+- The app builds the sliders from the spec; nothing is hard-coded per module. The type, range and default of every variable come from shared/interfaces/ (IF-03).
 
 #### What the app reads
 
@@ -1902,7 +1955,7 @@ The app greys out buttons that are not allowed in the current state. E-stop is a
 
 The 3D Twin is built into E Control Station and uses the same selected live/replay stream as the plots. It renders telemetry only. Learning environment visualisation stays inside D.
 
-- vision/image is shown in its own Camera tab.
+- vision/image is shown in the Camera panel, closed by default; the app subscribes to vision/image only while it is open.
 
 ### IF-08 – Learning environment API
 
@@ -1959,7 +2012,7 @@ Environment parameters are offline Learning configuration, saved with the model.
 
 **Notes**
 
-- IF-08 is internal to D: it is a Python API, not a bus interface. Observation and action use the D4 units and signs; the physics library may use other units inside and converts at this boundary.
+- IF-08 is internal to D: it is a library API, not a bus interface. Option B (planned): the environment is C++ (Bullet) and the learning step uses it from Python through pybind11; fallback A keeps the whole training chain in Python (decided December 20). Observation and action use the D4 units and signs; the physics library may use other units inside and converts at this boundary.
 
 - Tilt limits come from platform/variables_spec, sizes from the maze file, plate size and ball mass from Learning's config; friction and restitution are fitted to recordings.
 
@@ -1971,7 +2024,7 @@ IF-09 defines the JSONL recording format used by Control Station and Learning. E
 
 - **One file per game:** <game_id>.jsonl, UTF-8, one JSON object per line. Folder: recording_folder (Control Station variable, IF-07); default recordings/ in the folder the Recorder starts in, listed in .gitignore. Files are shared on the team Drive; a few short games are copied to shared/samples/ for standalone demos.
 
-Starts when game/state shows a new game_id (state ready). Maze, distance map and route updates during a game (section 5.5) are recorded when they arrive, so a replay shows the right maze at each moment. The Recorder then re-subscribes, so the retained topics (game/state, vision/maze, plan/distance_map, \*/variables_spec, cs/variables/\*) come right after the header.
+Starts when game/state shows a new game_id (state ready). Maze, distance map and route updates during a game (section 5.5) are recorded when they arrive, so a replay shows the right maze at each moment. The Recorder then re-subscribes, so the retained topics (game/state, vision/maze, plan/distance_map, \*/variables_spec, and cs/variables/\* while it is retained) come right after the header.
 
 - Ends recording_tail_s (2 s) after the state becomes finished or e_stop, or when the state goes back to setup before playing.
 
@@ -1996,7 +2049,7 @@ Gaps show up as missing seq numbers.
 
 Built by Auto Controller Learning (RecordingReader) from the file; the Recorder only writes the JSONL.
 
-Each training row joins a vision/ball sample with the latest platform/state and game/state received at or before it (by the Recorder's t_recv_s, one clock), only from rows where the game was playing, plus the matching maze_id and planning snapshot valid at that time. A later map revision must never be joined to an earlier sample. Unmatched, invalid or stale rows are excluded and counted.
+Each training row joins a vision/ball sample with the latest platform/state and game/state received at or before it (by the Recorder's t_recv_s, one clock), only from rows where the game was playing, plus the matching maze_id, target and planning snapshot valid at that time. A later map revision must never be joined to an earlier sample. Unmatched, invalid or stale rows are excluded and counted.
 
 - **Label for learning from players:** applied_tilt_x_deg, applied_tilt_y_deg from platform/state (not the raw hand tilt); source says glove, ai or simple. Rows whose platform/state is older than 100 ms are marked and not used for imitation.
 
@@ -2031,14 +2084,14 @@ The playback tool is shared infrastructure, not a module. Any module can call it
 
 [3] Farama Foundation, "Gymnasium – Create a Custom Environment." https://gymnasium.farama.org/introduction/create_custom_env/
 
-[4] E. Coumans and Y. Bai, "PyBullet, a Python module for physics simulation." https://pybullet.org
+[4] E. Coumans et al., "Bullet Physics SDK." https://github.com/bulletphysics/bullet3
 
-[5] Electron documentation. https://www.electronjs.org/docs
+[5] O. Cornut et al., "Dear ImGui." https://github.com/ocornut/imgui
 
 [6] OpenCV, "Detection of ArUco Markers" and "Camera Calibration" tutorials. https://docs.opencv.org/4.x/
 
 [7] A. Raffin et al., "Stable-Baselines3: Reliable Reinforcement Learning Implementations," JMLR 22(268), 2021. https://stable-baselines3.readthedocs.io
 
-[8] Three.js documentation. https://threejs.org/docs/
+[8] E. Pezent et al., "ImPlot." https://github.com/epezent/implot
 
 [9] Espressif Systems, "ESP-NOW," ESP-IDF Programming Guide. https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/network/esp_now.html
