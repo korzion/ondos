@@ -43,14 +43,14 @@ Revision 1 is the version submitted on November 9, 2026. The port plan is in doc
 | 6 | 2.3, 2.4, 7 (D3), IF-03 | Topic ownership in the broker (ACL on the station broker only, one user name per program); the launcher (start order, log files, clears retained topics of an exited program); one event loop per program with helper threads for blocking work |
 | 7 | IF-03, IF-07 | Shared rules (variable type, range and default; commands allowed per state) come from shared/interfaces/ |
 | 8 | A.7, C.7, IF-02, IF-03 | serial_port and camera_index are set at start in the launcher configuration and leave the control variables; changing one restarts that program |
-| 9 | 6.2, IF-03, IF-07, IF-09 | In the C++ versions: every command gets a reply (request_id; reply topic open); cs/variables/<key> is not retained and each module keeps its own values in its configuration file |
+| 9 | 6.2, E.5, IF-03, IF-07, IF-09 | In the C++ versions: every command gets a reply (request_id; reply topic open); without a reply within the reply timeout the app shows "no reply"; cs/variables/<key> is not retained and each module keeps its own values in its configuration file |
 | 10 | IF-03 | Port 9001 (WebSocket) is removed after the Control Station switches to C++ |
 | 11 | 3, D.9 | Tests run with run_test <TEST-ID> |
 | 12 | 9 | The final day is 28 or 30 December (open) |
 | 13 | A.7 | max_tilt_deg is re-tested on the new platform (open) |
 | 14 | References | [4] Bullet, [5] Dear ImGui, [8] ImPlot |
 | 15 | B.3, C.3 (Figures 14, 15) | Diagram source aligned with the published figure |
-| 16 | IF-04 | plan/distance_map and plan/route carry target_cell (required; null = the exit marker), so a route for an old target can be told apart from the new one |
+| 16 | 5.3, D.5, IF-04, IF-06 | plan/distance_map and plan/route carry target_cell (required; null = the exit marker), so a route for an old target can be told apart from the new one; start, resume and the controllers check target_cell as they check maze_id |
 | 17 | IF-07 | Receivers of cs/command and cs/variables clamp out-of-range numeric values and log a warning; they reject malformed messages and values that are not in their set (e.g. a target_cell outside the maze) |
 
 ## Part I – System
@@ -236,7 +236,7 @@ During a maze change the game stays in paused; read_maze is accepted there (sect
 - **Warnings:** only in playing. In AI and PID modes they are published for the Control Station, with no vibration.
 
 - **Platform:** the ESP32 stops following the glove and holds level in ready, paused and finished.
-- **Resume:** accepted only when all of these hold: edit_state = clear with timestamp_s younger than 2 s and sys/online/vision = true (the same check applies to start); the ball visible and vision/ball younger than 200 ms; platform/state younger than 200 ms with fault = none and is_e_stop = false; a valid route younger than 300 ms whose maze_id matches vision/maze and plan/distance_map; in glove mode the glove connected. Otherwise resume is refused and the Control Station shows which condition is missing.
+- **Resume:** accepted only when all of these hold: edit_state = clear with timestamp_s younger than 2 s and sys/online/vision = true (the same check applies to start); the ball visible and vision/ball younger than 200 ms; platform/state younger than 200 ms with fault = none and is_e_stop = false; a valid route younger than 300 ms whose maze_id and target_cell match vision/maze and plan/distance_map; in glove mode the glove connected. Otherwise resume is refused and the Control Station shows which condition is missing.
 
 #### 5.4 Lost links
 
@@ -877,7 +877,7 @@ Both controllers return target_tilt_x_deg and target_tilt_y_deg: AIController.ac
 
 - **On start:** load the newest model (or the one set in model_version), publish ai/variables_spec, subscribe to the topics in D.6; ai/status = idle.
 
-- **On a new maze_id:** drop the old route and reset the PID integral. A route is used only when its maze_id matches vision/maze and its ball_seq matches the ball sample being answered. Without a valid route: ai/status = no_path and no output.
+- **On a new maze_id:** drop the old route and reset the PID integral. A route is used only when its maze_id and target_cell match vision/maze and its ball_seq matches the ball sample being answered. Without a valid route: ai/status = no_path and no output.
 
 - For each ball sample, the controller answers once both the vision/ball message and the plan/route with the same ball_seq have arrived. If the state is playing, the mode is ai or simple, game and platform state are fresh, there is no fault and the route is valid, run the selected controller and publish to its topic. Otherwise publish nothing; without platform/variables_spec (max_tilt_deg) there is no output either (ai/status = stale_platform). The bridge is still the final gate.
 
@@ -1043,7 +1043,7 @@ The app is one window with docking panels; details open in pop-ups, and every pa
 
 - **On each frame:** the visible panels redraw (PlotsPanel at plot_rate_hz, MazeView at maze_view_rate_hz), and TopicHealthMonitor checks topic ages and turns warnings on or off.
 
-- **On a user action:** the panel publishes cs/command or cs/variables/<key>, and the app shows the result only when game/state or variables_spec reports it. In the C++ versions it also waits for the command reply (IF-07).
+- **On a user action:** the panel publishes cs/command or cs/variables/<key>, and the app shows the result only when game/state or variables_spec reports it. In the C++ versions it also waits for the command reply (IF-07); if no reply arrives within the reply timeout, it shows "no reply" and stops waiting.
 
 Recorder runs independently of the app, opens a file for each new game_id and records the retained maze and planning data first. During a maze change it records every new maze_id and route. Replay messages carry writer = replay: the Recorder, GameManager, the controllers and the platform bridge ignore them, so nothing built from them reaches the ESP32 or the glove.
 
@@ -1648,7 +1648,7 @@ Writer is C Vision. The retained distance map is rebuilt for each validated maze
 | target_cell | cell or null | – |  | Target this map leads to, as in vision/maze; null = the exit marker |
 | steps | int[rows][cols] | cells | ≥ 0, −1 = unreachable | Steps to the target (the exit, or target_cell) along the maze (BFS). Walls are on edges, so −1 means only "no path" |
 
-Auto Controller consumes only matching Vision planning data. If the distance map or route is missing, unreachable, stale or for a different maze_id, it stops target publication and reports no_path. E blocks start or resume. Path planning is owned by C.
+Auto Controller consumes only matching Vision planning data. If the distance map or route is missing, unreachable, stale or for a different maze_id or target_cell, it stops target publication and reports no_path. E blocks start or resume. Path planning is owned by C.
 
 #### plan/route
 
@@ -1815,7 +1815,7 @@ Published in both automatic modes.
 
 #### What the AI Controller reads
 
-Runtime reads vision/ball, vision/maze, plan/distance_map, plan/route, platform/state, platform/variables_spec, game/state and its ai/pid settings. Ball and platform data expire after 100 ms, game state after 300 ms. The route must match ball_seq and maze_id. Missing data disables target output. Retained maps remain valid only for the active maze identity and a live Vision producer.
+Runtime reads vision/ball, vision/maze, plan/distance_map, plan/route, platform/state, platform/variables_spec, game/state and its ai/pid settings. Ball and platform data expire after 100 ms, game state after 300 ms. The route must match ball_seq, maze_id and target_cell. Missing data disables target output. Retained maps remain valid only for the active maze identity and target and a live Vision producer.
 
 #### ai/variables_spec
 
@@ -1900,7 +1900,7 @@ Writer is D Auto Controller. Published on start and on configuration change, ret
 
 The app greys out buttons that are not allowed in the current state. E-stop is always enabled. The commands allowed in each state come from shared/interfaces/ (IF-03).
 
-- **Replies (in the C++ versions):** every command carries a request_id. The program that acts on it answers accepted, or rejected with a reason, on a reply topic (named with the interface change; open). The Control Station waits for the reply.
+- **Replies (in the C++ versions):** every command carries a request_id. The program that acts on it answers accepted, or rejected with a reason, on a reply topic (named with the interface change; open). The Control Station waits for the reply; if none arrives within the reply timeout (set with the interface change), it shows "no reply" and stops waiting.
 
 #### cs/variables/<key>
 

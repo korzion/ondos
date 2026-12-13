@@ -69,7 +69,7 @@ The rules are in [CONTRIBUTING.md](../../CONTRIBUTING.md#c-port) (folder, frozen
 - **Integration first:** this week the INT tests run on today's Python system. A part whose behaviour depends on integration switches to C++ only after its INT tests pass on Python, so bugs are not ported.
 - **Parts that will not change** (PID, MazeGrid, Twin, GameManager, …) start at once, once the `shared/cpp` headers exist.
 - **Python is frozen.** Integration fixes are labelled `also-fix-in-cpp` and linked to the port issue.
-- **Switch order:** the Control Station app switches last, after A, C and D, because it waits for the command replies of the C++ programs.
+- **Switch order:** the Control Station app switches last: after every program that acts on `cs/command` (the bridge, Vision, GameManager, the replay tool), because it waits for their replies, and after the Auto Controller, which reads `cs/variables` and would lose its values once they are no longer retained.
 - **Folder:** `<module>/cpp/` during the transition; the final cleanup PR moves it to the module root.
 - **Ownership:** whoever wrote a part in the earlier issues ports it, tests included. New work is assigned at the check-in; load is rebalanced when needed.
 - **AI tools:** see [CONTRIBUTING.md](../../CONTRIBUTING.md#ai-tools).
@@ -90,7 +90,7 @@ Unchanged in principle:
 | # | Fix | When | Owner |
 | --- | --- | --- | --- |
 | 1 | **Topic ownership in the broker:** Mosquitto `acl_file`; each process connects with its own username; only the owner may publish a topic. Replay, stubs and the fixture publisher publish on real topics, so the ACL allows them too. The launcher has its own username, allowed to clear retained topics. The ACL is used only on the station broker that the launcher starts; the brokers of the test runners stay open, because the runners publish as stand-ins for other writers. | Now, today's system too | Mohammed |
-| 2 | **Every command gets a reply:** commands carry a `request_id`; the owner answers `accepted`, or `rejected` with a reason, on a reply topic (named in the interface issue; open); the Control Station waits for the reply. Until the Control Station switches to C++, `request_id` is optional; a C++ receiver replies when it is present. | In the C++ versions | Mohammed + Arif |
+| 2 | **Every command gets a reply:** commands carry a `request_id`; the owner answers `accepted`, or `rejected` with a reason, on a reply topic (named in the interface issue; open); the Control Station waits for the reply and, if none arrives within the reply timeout, shows "no reply" and stops waiting. Until the Control Station switches to C++, `request_id` is optional; a C++ receiver replies when it is present. | In the C++ versions | Mohammed + Arif |
 | 3 | **Commands are never retained:** `cs/variables/<key>` carries one change and is not retained; each module stores its own values in its own config file. For Vision this replaces the `fixtures/real-plate/variables.jsonl` workflow. C++ modules ignore retained `cs/variables` messages. | In the C++ versions | Mohammed + Arif |
 | 4 | **The launcher owns the lifecycle:** fixed start order; when a process exits, the launcher clears the retained topics it owns, and again before restarting it. | Now | Arif + Mohammed |
 | 5 | **One source for shared rules:** type, range and default of every variable and the commands allowed in each game state live in `shared/interfaces`; `gen.py` generates them for the firmware, the C++ processes and the UI. | Now | Arif + owners |
