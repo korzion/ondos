@@ -2,14 +2,19 @@
 
 Team: `@korzion/auto-controller` · Design: *Ondos Module Design*, Part II-D
 
-> **Folder name:** The design document (D.4, D.5) says `ai/`; the repo uses `auto-controller/` with AI-only parts in `auto-controller/ai/`, so `ai/common/`, `ai/models/` and `ai/requirements.txt` stay valid inside the module folder.
-
 | | |
 | --- | --- |
 | Members | İbrahim, Süleyman, Talha, Enis Talha, Yağmur |
 | Runs on | Runtime on the station laptop; Learning offline |
-| Languages | Python 3.11 |
+| Languages | Python 3.11 (being ported to C++; the learning step stays Python) |
 | Interfaces | Owns IF-06 and IF-08. Uses IF-04, IF-02, IF-05, IF-07, IF-09. |
+
+## Port to C++
+
+- The C++ runtime (AutoControllerApp, PIDController, OutputShaper, ObservationBuilder, AIController) and the training environment go in `auto-controller/cpp/`. The learning step (BC, PPO) stays Python; see PORTING.md, section 7.
+- Plan, owners and status: row D in [PORTING.md, section 13](../docs/porting/PORTING.md#13-modules).
+- D-T4 runs unchanged against the C++ runtime. D-T1, D-T2, D-T3, D-T5, D-T6 and D-T7 import Python classes and are rewritten in C++. The runner imports `pid_controller` and `ai.recording_reader` at the top; the switch removes these imports.
+- What the module keeps, ports or deletes is listed in its first port issue.
 
 ## Parts (from the design document)
 

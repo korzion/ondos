@@ -5,7 +5,7 @@ flowchart TB
   D["D Auto Controller"]:::D
   MQ(["MQTT broker"]):::X
   GM["<b>GameManager</b> (background)<br/>state, mode, progress,<br/>finish, warnings"]:::E
-  APP["<b>Desktop app</b> (TypeScript)<br/>tabs: Start, Plots, Camera, Variables<br/>3D Twin (Three.js), topic health, Replay"]:::E
+  APP["<b>Desktop app</b> (C++, Dear ImGui)<br/>one page: game, plots, camera, variables<br/>3D Twin, topic health, Replay"]:::E
   REC["<b>Recorder</b> (background)<br/>one file per game"]:::E
   A <--> MQ
   C <--> MQ

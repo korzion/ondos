@@ -2,7 +2,7 @@
 flowchart LR
   E["E Control Station"]:::E
   D["D Auto Controller"]:::D
-  subgraph C["C Vision (laptop, Python + OpenCV)"]
+  subgraph C["C Vision (laptop, C++ + OpenCV)"]
     direction TB
     cam["USB camera"]:::X
     fg["FrameGrabber"]:::C
@@ -19,9 +19,9 @@ flowchart LR
     bt --> pp
   end
   cam --> fg
-  E -->|"cs/command, cs/variables/vision,<br/>game/state"| vn
-  vn -->|"vision/*, plan/*"| E
-  vn -->|"vision/ball, vision/maze, plan/*"| D
+  E -->|"cs/command, cs/variables/vision,<br/>game/state"| C
+  C -->|"vision/*, plan/*"| E
+  C -->|"vision/ball, vision/maze, plan/*"| D
   classDef A fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
   classDef B fill:#ffedd5,stroke:#c2410c,color:#0f172a
   classDef C fill:#dcfce7,stroke:#15803d,color:#0f172a

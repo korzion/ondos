@@ -6,8 +6,15 @@ Team: `@korzion/vision` · Design: *Ondos Module Design*, Part II-C
 | --- | --- |
 | Members | Talha, Mert, İbrahim, Yağmur |
 | Runs on | Station laptop (own process) |
-| Languages | Python 3.11 (OpenCV, NumPy) |
+| Languages | Python 3.11 (OpenCV, NumPy); being ported to C++ |
 | Interfaces | Owns IF-04 and the maze file format. |
+
+## Port to C++
+
+- The C++ Vision goes in `vision/cpp/`; MazeGrid, BFS and route and BallFilter go in `shared/cpp/`.
+- Plan, owners and status: row C in [PORTING.md, section 13](../docs/porting/PORTING.md#13-modules).
+- All C tests import Python classes, so C-T1 … C-T9 are rewritten in C++ together with the parts they test.
+- What the module keeps, ports or deletes is listed in its first port issue.
 
 ## Parts (from the design document)
 

@@ -56,7 +56,13 @@ A cinematic, hardware-led interpretation that presents Ondos as a complete physi
 
 The design is described in the *Ondos Module Design* document (CSE396 Group 2).
 
+## C++ port
+
+The laptop programs are being ported to C++ (target: 27 December 2026). Goal, current phase, calendar and who does what: [docs/porting/PORTING.md](docs/porting/PORTING.md). Rules: [CONTRIBUTING.md](CONTRIBUTING.md#c-port).
+
 ## Getting started (developers)
+
+> **Being replaced:** these steps set up today's Python and TypeScript programs. Each module's README gets its C++ build, run and test steps when the module switches (PORTING.md, section 13).
 
 ```
 pip install -e .                              # Python 3.11: shared library (bus, interfaces, replay, tests)

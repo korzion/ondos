@@ -2,7 +2,7 @@
 flowchart LR
   B["B Glove"]:::B
   ESP["<b>Platform ESP32</b> (C++)<br/>glove link (ESP-NOW)<br/>tilt control and glove mapping<br/>plate IMU<br/>servo PWM<br/>limits, command timeout,<br/>watchdog, E-stop"]:::A
-  BR["<b>Platform bridge</b> (laptop, Python)<br/>serial link (COBS + CRC-16)<br/>gate: mode, state, freshness,<br/>maze_id, version 2, not replay<br/>MQTT client"]:::A
+  BR["<b>Platform bridge</b> (laptop, C++)<br/>serial link (COBS + CRC-16)<br/>gate: mode, state, freshness,<br/>maze_id, version 2, not replay<br/>MQTT client"]:::A
   D["D Auto Controller"]:::D
   E["E Control Station"]:::E
   B <-->|"IF-01"| ESP
