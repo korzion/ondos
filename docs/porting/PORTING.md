@@ -69,6 +69,7 @@ The rules are in [CONTRIBUTING.md](../../CONTRIBUTING.md#c-port) (folder, frozen
 - **Integration first:** this week the INT tests run on today's Python system. A part whose behaviour depends on integration switches to C++ only after its INT tests pass on Python, so bugs are not ported.
 - **Parts that will not change** (PID, MazeGrid, Twin, GameManager, …) start at once, once the `shared/cpp` headers exist.
 - **Python is frozen.** Integration fixes are labelled `also-fix-in-cpp` and linked to the port issue.
+- **Switch order:** the Control Station app switches last, after A, C and D, because it waits for the command replies of the C++ programs.
 - **Folder:** `<module>/cpp/` during the transition; the final cleanup PR moves it to the module root.
 - **Ownership:** whoever wrote a part in the earlier issues ports it, tests included. New work is assigned at the check-in; load is rebalanced when needed.
 - **AI tools:** see [CONTRIBUTING.md](../../CONTRIBUTING.md#ai-tools).
@@ -110,6 +111,8 @@ The C++ counterpart of today's `shared/`. Header owner: **Arif**. Headers ready 
 
 CMake and the common CI: Arif. Mosquitto ACL: Mohammed.
 
+**Checks in the generated code** follow the Checks rule of IF-07.
+
 **`gen.py`:** stays Python during the transition (old versions need its `.py`/`.ts` output) and gains a C++ output now. At the end it is rewritten as a small C++ command-line tool run by CMake; if there is no time, it stays with a written reason (0.7% of the repository).
 
 ## 6. Libraries
@@ -145,7 +148,8 @@ Compilers: MSVC 2022 on Windows, the gcc of Ubuntu 24.04 on Linux.
 - The target is selected **only in the Control Station**, by clicking a cell in the 2D maze view, and only in `setup` and `ready`. The Twin only shows the current target.
 - `cs/command` gets `set_target` with the field `target_cell` (a cell).
 - `vision/maze` gets `target_cell` (cell or null; null = the exit marker). `maze_id` stays the same when the target changes.
-- `target_cell` is required; today's Python Vision sends null.
+- `plan/distance_map` and `plan/route` carry `target_cell` too, so a route for an old target can be told apart from the new one.
+- `target_cell` is required in all three topics; today's Python Vision writes the current target, or null. The interface change adds `"target_cell": null` to every committed fixture that carries these topics, with a script; null is the exit marker, today's behaviour, so every existing test passes unchanged. The owners of the touched fixtures (C, D, E) review it.
 - `is_on_exit` means "on the selected target": the measured ball centre is within `exit_radius_mm` of the target cell centre.
 - With a selected target the maze scan does not need the physical exit marker. Without a selection, today's exit marker behaviour stays. How the exit fields of `vision/maze` are filled when no exit marker is found is set with the interface change (open).
 - Owners: schema and UI E (Arif); Vision side C (Talha).
@@ -174,6 +178,7 @@ Compilers: MSVC 2022 on Windows, the gcc of Ubuntu 24.04 on Linux.
   - E: the Electron start is replaced; the log-file environment variables stay; the `npm` build step of E-T16 becomes the C++ build.
 - **New command:** `run_test <TEST-ID>` (one C++ executable per module), same PASS/FAIL output as today.
 - **Comparison test** in every part PR (CONTRIBUTING). Existing fixtures are used where they fit, e.g. D-T5 `sequences.json`.
+- **Redundant guards:** guards that the new design makes impossible (e.g. the bridge's runtime port switch, its locks, handling of retained or repeated `cs/variables`) are not ported to C++ and are left out of the comparison tests. Each module lists them in its first port issue. The Python code keeps them until it is deleted.
 - **Unit tests are ported selectively.** Tests of logic-heavy parts stay: PID, filter, BFS and route, framing, bridge gate, GameManager states, maze reading. Each module lists what it keeps, ports or deletes in its first port issue.
 - Small `.jsonl` golden recordings may go into the repository; video clips go to Drive (CONTRIBUTING rule 5).
 - **INT tests** (design document 9.1) are mostly manual bench procedures: run by hand following the document, with the Recorder on, results in a checklist. Checks that we automate are written in C++ with the TestSuite. No new Python test code.
@@ -229,6 +234,8 @@ Done after the tag `v0.3-module-demo`. Cleanup PRs: Arif.
 | D Auto Controller | Runtime and training Python | PIDController, OutputShaper and D-T5 (Süleyman); ObservationBuilder and action scaling (owner open); AIController, MLP from JSON with golden vectors (Talha); TrainEnv family with Bullet and pybind11 (Yağmur). No bus needed for the first PR. | `auto-controller/cpp/` | no |
 | E Control Station | GameManager, Recorder and app TypeScript; replay tool Python | GameManager as a headless C++ process (Süleyman); E-T2 and E-T9 also start GameManager. IF-09 recording, Recorder and replay (Arif). UI, one page (Arif + Mohammed). Twin (Yağmur). Test runner parts are ported by the owner of the part each test checks. | `control-station/cpp/` | no |
 | Shared | Python and TypeScript | Section 5 | `shared/cpp/` | – |
+
+Each module's first port issue lists what it keeps, ports or deletes, including the redundant guards it does not port (section 10).
 
 ## 14. What stays outside C/C++
 

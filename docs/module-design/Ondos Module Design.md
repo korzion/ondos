@@ -40,7 +40,7 @@ Revision 1 is the version submitted on November 9, 2026. The port plan is in doc
 | 3 | D.5 | The AI Controller computes the MLP in C++ from weights exported to JSON; no PyTorch at runtime. Code paths are auto-controller/ and auto-controller/ai/ |
 | 4 | 7 (D13), E.1, E.5, E.8, E.9, E.10, IF-07 | Control Station: one page with docking panels (Dear ImGui, ImPlot). StartTab, VariablesTab, PlotsTab, CameraTab become GamePanel, VariablesPanel, PlotsPanel, CameraPanel; TwinTab and ThreeTwinViewport become TwinPanel; the Tab base class is removed. The Camera panel is closed by default. TwinPanel shows the ball position and the plate tilt per axis as numbers |
 | 5 | 7 (D18), 5.3, C.1, C.2 (C-R4), C.5, C.6, C.8, C.9 (C-T4), D-R6, D.5, D-T6, E.1, E.5, E-T11, Words used, IF-04, IF-07, IF-09 | Target selection: cs/command set_target with target_cell, in setup and ready; vision/maze target_cell (null = exit marker); is_on_exit means on the target; a scan with a selected target does not need the exit marker; training rows are separated by target. A physical target change is open |
-| 6 | 2.3, 2.4, 7 (D3), IF-03 | Topic ownership in the broker (ACL, one user name per program); the launcher (start order, log files, clears retained topics of an exited program); one event loop per program with helper threads for blocking work |
+| 6 | 2.3, 2.4, 7 (D3), IF-03 | Topic ownership in the broker (ACL on the station broker only, one user name per program); the launcher (start order, log files, clears retained topics of an exited program); one event loop per program with helper threads for blocking work |
 | 7 | IF-03, IF-07 | Shared rules (variable type, range and default; commands allowed per state) come from shared/interfaces/ |
 | 8 | A.7, C.7, IF-02, IF-03 | serial_port and camera_index are set at start in the launcher configuration and leave the control variables; changing one restarts that program |
 | 9 | 6.2, IF-03, IF-07, IF-09 | In the C++ versions: every command gets a reply (request_id; reply topic open); cs/variables/<key> is not retained and each module keeps its own values in its configuration file |
@@ -50,6 +50,8 @@ Revision 1 is the version submitted on November 9, 2026. The port plan is in doc
 | 13 | A.7 | max_tilt_deg is re-tested on the new platform (open) |
 | 14 | References | [4] Bullet, [5] Dear ImGui, [8] ImPlot |
 | 15 | B.3, C.3 (Figures 14, 15) | Diagram source aligned with the published figure |
+| 16 | IF-04 | plan/distance_map and plan/route carry target_cell (required; null = the exit marker), so a route for an old target can be told apart from the new one |
+| 17 | IF-07 | Receivers of cs/command and cs/variables clamp out-of-range numeric values and log a warning; they reject malformed messages and values that are not in their set (e.g. a target_cell outside the maze) |
 
 ## Part I – System
 
@@ -103,7 +105,7 @@ The laptop runs the platform bridge (A), Vision (C), the Auto Controller runtime
 
 Figure 3 – Bus view: who publishes and who subscribes
 
-Programs on the laptop exchange messages through MQTT. Readers subscribe directly to the topics they need; nothing is forwarded. Every topic has exactly one live writer, and the broker lets only that writer publish it (IF-03); replay writes a topic only when its real writer is off. Replay never reaches the motors: the platform bridge, GameManager and the controllers ignore every message whose writer is replay (IF-09). Standalone tests run on a local test broker with no live system.
+Programs on the laptop exchange messages through MQTT. Readers subscribe directly to the topics they need; nothing is forwarded. In the running station every topic has exactly one writer (IF-03). The allowed exceptions are replay (only while the real writer is off), the stand-ins, the fixture publisher, and the launcher, which clears retained topics. The broker's ACL enforces this only on the station broker that the launcher starts. Replay never reaches the motors: the platform bridge, GameManager and the controllers ignore every message whose writer is replay (IF-09). Standalone tests run on a local test broker with no ACL and no live system.
 
 #### 2.5 Modes
 
@@ -1377,7 +1379,7 @@ The bridge accepts only commands for the active game maze and current mode, neve
 
 - Mosquitto on the station laptop, localhost only, port 1883 (TCP) for every program. Port 9001 (WebSocket) serves only the Electron UI of the Control Station and is removed after the Control Station switches to C++. Settings in shared/bus/mosquitto.conf.
 
-- **Topic ownership:** each program connects with its own user name, and the broker's ACL file lets only the writer of a topic (shared/interfaces/topics.json) publish it. Replay, the stand-ins and the fixture publisher publish on real topics, so the ACL allows them too. The launcher has its own user name, allowed to clear retained topics.
+- **Topic ownership:** each program connects with its own user name, and the broker's ACL file lets only the writer of a topic (shared/interfaces/topics.json) publish it. Replay, the stand-ins and the fixture publisher publish on real topics, so the ACL allows them too. The launcher has its own user name, allowed to clear retained topics. The ACL is used only on the station broker that the launcher starts; test brokers have none.
 
 - Every developer runs the same broker on their own laptop for standalone work.
 
@@ -1643,6 +1645,7 @@ Writer is C Vision. The retained distance map is rebuilt for each validated maze
 | --- | --- | --- | --- | --- |
 | maze_id | string | – |  | Maze this map belongs to |
 | rows, cols | int | – |  | Maze size in cells, same as vision/maze |
+| target_cell | cell or null | – |  | Target this map leads to, as in vision/maze; null = the exit marker |
 | steps | int[rows][cols] | cells | ≥ 0, −1 = unreachable | Steps to the target (the exit, or target_cell) along the maze (BFS). Walls are on edges, so −1 means only "no path" |
 
 Auto Controller consumes only matching Vision planning data. If the distance map or route is missing, unreachable, stale or for a different maze_id, it stops target publication and reports no_path. E blocks start or resume. Path planning is owned by C.
@@ -1654,6 +1657,7 @@ Auto Controller consumes only matching Vision planning data. If the distance map
 | Field | Type | Unit | Values / range | Meaning |
 | --- | --- | --- | --- | --- |
 | maze_id | string | – |  | Maze the route belongs to; must match vision/maze and plan/distance_map |
+| target_cell | cell or null | – |  | Target the route leads to, as in vision/maze; null = the exit marker |
 | ball_seq | int | – |  | seq of the vision/ball message this route answers |
 | status | string | – | valid / no_path / invalid | invalid = no valid maze or ball not visible |
 | ball_cell | cell or null | – |  | Cell of the ball used for planning |
@@ -1667,7 +1671,7 @@ Auto Controller consumes only matching Vision planning data. If the distance map
 
 **Rules**
 
-- A route is used only when its maze_id matches the current vision/maze and its ball_seq matches the ball sample being answered. Routes for an older maze_id are dropped.
+- A route is used only when its maze_id and target_cell match the current vision/maze and its ball_seq matches the ball sample being answered. Routes for an older maze_id or another target are dropped.
 - From each cell the route steps to the open neighbour with the smallest distance; when two neighbours have the same distance, the first in the order N, E, S, W wins. So every maze and ball cell has exactly one route.
 - If the ball is in the exit cell, the only route point is the centre of the exit marker.
 - The distance map and the route are computed by one function in the shared maze helper (shared/mazes/, owned by C). C uses it at runtime and D uses the same code in training, so the AI sees the same routes in training and in a game.
@@ -1862,6 +1866,8 @@ Writer is D Auto Controller. Published on start and on configuration change, ret
 - The platform parts of the delay budget are estimated from the servo data and measured once the platform is built.
 
 ### IF-07 – Control Station topics and the variables convention
+
+**Checks:** every receiver of cs/command and cs/variables/<key> checks each message. An out-of-range value is clamped and a warning is logged; a malformed message (missing field, wrong type) is rejected. Clamping applies only to numeric values with a range. A value that must come from a set (a cell inside the maze, an id, a command name, an enum) and is not in it makes the message rejected. Example: a set_target whose target_cell is outside the maze is rejected.
 
 #### cs/command
 
