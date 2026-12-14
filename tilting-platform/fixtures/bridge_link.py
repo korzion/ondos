@@ -47,14 +47,22 @@ class BridgeLink:
         self.laptop.set_game("playing", "simple", MAZE_ID)
         self.bridge.start()
         print(f"  bridge on {self.serial_port}, its log: {self.bridge.log_path}")
-        if self.wait_for(lambda s: True, timeout_s) is None:
-            raise AssertionError(f"no platform/state from the bridge on {self.serial_port}, see {self.bridge.log_path}")
+        deadline_s = time.monotonic() + timeout_s
+        while self.latest() is None:
+            if self.bridge.has_exited():
+                raise AssertionError(f"the bridge stopped, see {self.bridge.log_path}")
+            if time.monotonic() > deadline_s:
+                raise AssertionError(f"no platform/state from the bridge on {self.serial_port}, "
+                                     f"see {self.bridge.log_path}")
+            time.sleep(0.01)
         self._thread.start()
 
     # ------------------------------------------------------------ control
     def set_target(self, target_deg: tuple[float, float] | None) -> None:
         with self.lock:
             self.target_deg = target_deg
+            if target_deg is not None:
+                self._send_target()  # at once, so stop_targets() always has a send time
 
     def stop_targets(self) -> float | None:
         """Stops the target stream; returns when the last one was sent."""
@@ -100,11 +108,14 @@ class BridgeLink:
     def _send_targets(self) -> None:
         while not self._stop.wait(SEND_PERIOD_S):
             with self.lock:
-                if self.target_deg is None:
-                    continue
-                x_deg, y_deg = self.target_deg
-                self.laptop.send_target(T.CONTROL_TARGET_TILT, x_deg, y_deg, MAZE_ID, CONTROLLER)
-                self.last_target_sent_s = time.monotonic()
+                if self.target_deg is not None:
+                    self._send_target()
+
+    def _send_target(self) -> None:
+        """The caller holds the lock."""
+        x_deg, y_deg = self.target_deg
+        self.laptop.send_target(T.CONTROL_TARGET_TILT, x_deg, y_deg, MAZE_ID, CONTROLLER)
+        self.last_target_sent_s = time.monotonic()
 
     def _on_platform_state(self, topic: str, msg: dict, t_recv: float) -> None:
         with self.lock:
