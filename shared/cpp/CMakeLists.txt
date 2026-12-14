@@ -6,8 +6,10 @@
 
 find_package(asio CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
+find_package(unofficial-mosquitto CONFIG REQUIRED)
 
 add_library(ondos_shared STATIC
+  src/bus_rules.cpp
   src/freshness.cpp
   src/message_checks.cpp
   src/generated/messages.cpp
@@ -24,7 +26,9 @@ add_library(ondos_shared_fakes STATIC
   fakes/src/fake_clock.cpp
   fakes/src/fake_event_loop.cpp)
 add_library(ondos::shared_fakes ALIAS ondos_shared_fakes)
-target_include_directories(ondos_shared_fakes PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/fakes/include")
+target_include_directories(ondos_shared_fakes
+  PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/fakes/include"
+  PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")  # bus_rules.h, shared with the real Bus
 target_link_libraries(ondos_shared_fakes PUBLIC ondos::shared PRIVATE asio::asio)
 if(WIN32)
   target_compile_definitions(ondos_shared_fakes PRIVATE _WIN32_WINNT=0x0A00)  # Windows 10, for Asio
@@ -32,10 +36,14 @@ endif()
 ondos_target_settings(ondos_shared_fakes)
 
 add_library(ondos_shared_runtime STATIC
+  src/runtime/bus.cpp
   src/runtime/clock.cpp
   src/runtime/event_loop.cpp)
 add_library(ondos::shared_runtime ALIAS ondos_shared_runtime)
-target_link_libraries(ondos_shared_runtime PUBLIC ondos::shared PRIVATE asio::asio)
+target_include_directories(ondos_shared_runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")  # bus_rules.h
+target_link_libraries(ondos_shared_runtime
+  PUBLIC ondos::shared
+  PRIVATE asio::asio unofficial::mosquitto::mosquitto)
 if(WIN32)
   target_compile_definitions(ondos_shared_runtime PRIVATE _WIN32_WINNT=0x0A00)  # Windows 10, for Asio
 endif()
@@ -68,10 +76,21 @@ target_link_libraries(ondos_shared_tests PRIVATE ondos::shared ondos::shared_fak
 target_compile_definitions(ondos_shared_tests PRIVATE
   ONDOS_INTERFACES_DIR="${PROJECT_SOURCE_DIR}/shared/interfaces")
 
+# The Bus tests start a Mosquitto broker of their own; without the mosquitto program they are skipped.
+find_program(ONDOS_MOSQUITTO_EXECUTABLE mosquitto PATHS "C:/Program Files/mosquitto" /usr/sbin)
+if(NOT ONDOS_MOSQUITTO_EXECUTABLE)
+  message(WARNING "mosquitto not found: the RuntimeBus tests will be skipped")
+  set(ONDOS_MOSQUITTO_EXECUTABLE "")
+endif()
+
 ondos_add_gtest(ondos_shared_runtime_tests
+  tests/runtime/bus_test.cpp
   tests/runtime/clock_test.cpp
-  tests/runtime/event_loop_test.cpp)
+  tests/runtime/event_loop_test.cpp
+  tests/runtime/test_broker.cpp)
 target_link_libraries(ondos_shared_runtime_tests PRIVATE ondos::shared ondos::shared_runtime asio::asio)
+target_compile_definitions(ondos_shared_runtime_tests PRIVATE
+  ONDOS_MOSQUITTO_EXECUTABLE="${ONDOS_MOSQUITTO_EXECUTABLE}")
 if(WIN32)
   target_compile_definitions(ondos_shared_runtime_tests PRIVATE _WIN32_WINNT=0x0A00)
 endif()

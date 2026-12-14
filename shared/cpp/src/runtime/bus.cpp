@@ -1,0 +1,481 @@
+// The real Bus (#267) on libmosquitto.
+//
+// libmosquitto's own network thread (mosquitto_loop_start) reads and writes the socket and reconnects by itself.
+// Every connect and message callback is posted into the program's EventLoop, so the subscriptions, the latest
+// messages and the callbacks are touched only in the loop thread (PORTING.md: one event loop per C++ process, no
+// locks). publish() hands the message to libmosquitto, which is thread-safe, and returns at once.
+//
+// Retained messages go only to subscriptions that have no message of that topic yet: MQTT sends the retained
+// messages of a pattern again on every SUBSCRIBE of it, also when a second subscription shares the pattern.
+#include <mosquitto.h>
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <iostream>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <set>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "bus_rules.h"
+#include "ondos/bus.h"
+#include "ondos/clock.h"
+#include "ondos/generated/messages.h"
+#include "ondos/generated/topics.h"
+#include "ondos/topic_info.h"
+
+namespace ondos {
+namespace {
+
+constexpr int kKeepaliveS = 10;  // as bus.py
+constexpr unsigned kReconnectMinDelayS = 1;
+constexpr unsigned kReconnectMaxDelayS = 5;
+constexpr int kQosOnline = 1;
+constexpr auto kCloseWait = std::chrono::seconds(2);  // for sys/online = false, as bus.py
+constexpr std::chrono::milliseconds kFirstConnectRetry{1000};
+
+void log_warning(const std::string& program, const std::string& text) {
+  std::clog << "ondos bus (" << program << "): " << text << '\n';
+}
+
+void init_library() {
+  // Once per process. Never cleaned up: buses may live until the process ends.
+  static const int rc = mosquitto_lib_init();
+  if (rc != MOSQ_ERR_SUCCESS) {
+    throw std::runtime_error(std::string("libmosquitto: ") + mosquitto_strerror(rc));
+  }
+}
+
+struct Subscription {
+  std::string pattern;
+  Bus::Callback callback;
+  ReplayMessages replay = ReplayMessages::Ignore;
+  std::set<std::string> topics_seen;  // topics delivered since the (re)subscribe; their retained message is old
+};
+
+struct Arrived {
+  std::string topic;
+  std::vector<std::uint8_t> payload;
+  bool is_retained = false;
+  double t_recv_s = 0.0;
+};
+
+// Shared with libmosquitto's thread and with the tasks queued in the loop. Tasks hold a weak_ptr, so a Bus may go
+// away while tasks are queued.
+struct Client : std::enable_shared_from_this<Client> {
+  Client(EventLoop& loop_, std::string program_, BusOptions options_)
+      : loop(loop_), program(std::move(program_)), options(std::move(options_)) {}
+
+  EventLoop& loop;
+  const std::string program;
+  const BusOptions options;
+  mosquitto* mosq = nullptr;
+
+  // Any thread.
+  std::atomic<bool> is_link_up{false};    // set by the network thread: messages can be handed to libmosquitto
+  std::atomic<bool> is_connected{false};  // set in the loop once every pattern is subscribed again, as bus.py
+  std::atomic<std::uint64_t> connection{0};  // +1 on every connect and disconnect
+  std::atomic<std::uint64_t> rejected_count{0};
+  std::atomic<std::uint64_t> dropped_count{0};
+  std::atomic<std::uint64_t> dropped_at_disconnect{0};
+  std::atomic<bool> is_drop_logged{false};
+
+  // close() waits until its sys/online = false has been sent.
+  std::mutex close_mutex;
+  std::condition_variable close_sent;
+  int close_mid = 0;
+  bool is_close_sent = false;
+
+  // Loop thread only.
+  bool is_started = false;         // connect() was called and close() was not
+  bool is_thread_running = false;  // libmosquitto's network thread
+  bool is_first_connect_logged = false;
+  std::optional<EventLoop::TimerId> retry_timer;
+  std::map<std::uint64_t, Subscription> subscriptions;
+  std::uint64_t next_subscription = 1;
+  std::map<std::string, std::uint64_t> seq_by_topic;
+  std::map<std::string, ReceivedMessage> latest;
+  detail::RepeatFilter repeats;
+
+  // Hands a message to libmosquitto; drops and counts it while disconnected (bus.h).
+  void send(const std::string& topic, const void* payload, std::size_t size, int qos, bool retain, int* mid);
+  void subscribe_pattern(const std::string& pattern);
+  void subscribe_all_again();
+  void receive(Arrived arrived);
+  [[nodiscard]] bool has_pattern(const std::string& pattern) const;
+  void try_first_connect();
+
+  // libmosquitto callbacks, in its network thread.
+  static void on_connect(mosquitto* mosq, void* obj, int rc);
+  static void on_disconnect(mosquitto* mosq, void* obj, int rc);
+  static void on_publish(mosquitto* mosq, void* obj, int mid);
+  static void on_message(mosquitto* mosq, void* obj, const mosquitto_message* message);
+};
+
+void Client::send(const std::string& topic, const void* payload, std::size_t size, int qos, bool retain, int* mid) {
+  int rc = MOSQ_ERR_NO_CONN;
+  if (is_link_up) {
+    rc = mosquitto_publish(mosq, mid, topic.c_str(), static_cast<int>(size), payload, qos, retain);
+  }
+  if (rc == MOSQ_ERR_NO_CONN) {
+    ++dropped_count;
+    if (!is_drop_logged.exchange(true)) {
+      log_warning(program, "broker disconnected: messages are dropped until it is back (first: " + topic + ")");
+    }
+  } else if (rc != MOSQ_ERR_SUCCESS) {
+    log_warning(program, "publish on " + topic + " failed: " + mosquitto_strerror(rc));
+  }
+}
+
+bool Client::has_pattern(const std::string& pattern) const {
+  for (const auto& [id, subscription] : subscriptions) {
+    if (subscription.pattern == pattern) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void Client::subscribe_pattern(const std::string& pattern) {
+  const int rc = mosquitto_subscribe(mosq, nullptr, pattern.c_str(), 1);
+  if (rc != MOSQ_ERR_SUCCESS && rc != MOSQ_ERR_NO_CONN) {  // no connection: the reconnect subscribes again
+    log_warning(program, "subscribe to " + pattern + " failed: " + mosquitto_strerror(rc));
+  }
+}
+
+void Client::subscribe_all_again() {
+  std::set<std::string> patterns;
+  for (auto& [id, subscription] : subscriptions) {
+    subscription.topics_seen.clear();  // every subscription takes the retained messages again
+    patterns.insert(subscription.pattern);
+  }
+  for (const auto& pattern : patterns) {
+    subscribe_pattern(pattern);
+  }
+}
+
+void Client::receive(Arrived arrived) {
+  if (arrived.payload.empty()) {
+    return;  // a retained message was cleared
+  }
+  const TopicInfo* info = find_topic(arrived.topic);
+  if (info == nullptr) {
+    ++rejected_count;
+    log_warning(program, "message on unknown topic " + arrived.topic + " dropped");
+    return;
+  }
+  ReceivedMessage received{arrived.topic, nullptr, {}, arrived.t_recv_s, arrived.is_retained};
+  if (info->payload == Payload::Jpeg) {
+    received.jpeg = std::move(arrived.payload);
+  } else {
+    received.message = Json::parse(arrived.payload.begin(), arrived.payload.end(), nullptr, false);
+    if (received.message.is_discarded()) {
+      ++rejected_count;
+      log_warning(program, "message on " + arrived.topic + " dropped: not JSON");
+      return;
+    }
+  }
+  CheckLog log;
+  const auto verdict = detail::check_received(*info, received, options.check_messages, repeats, log);
+  for (const auto& warning : log.warnings) {
+    log_warning(program, received.topic + ": " + warning);
+  }
+  if (verdict == detail::ReceiveVerdict::Reject) {
+    ++rejected_count;
+    log_warning(program, "message on " + received.topic + " dropped: " + log.rejection);
+  }
+  if (verdict != detail::ReceiveVerdict::Accept) {
+    return;
+  }
+
+  const bool is_replay = detail::is_replay(received.message);
+  std::vector<std::uint64_t> targets;
+  for (auto& [id, subscription] : subscriptions) {
+    if (!detail::topic_matches(subscription.pattern, received.topic) ||
+        (is_replay && subscription.replay == ReplayMessages::Ignore)) {
+      continue;
+    }
+    const bool is_new_topic = subscription.topics_seen.insert(received.topic).second;
+    if (!received.is_retained || is_new_topic) {
+      targets.push_back(id);
+    }
+  }
+  if (targets.empty()) {
+    return;
+  }
+  if (info->payload != Payload::Jpeg) {
+    latest[received.topic] = received;
+  }
+  for (const auto id : targets) {
+    const auto it = subscriptions.find(id);  // an earlier callback may have unsubscribed it
+    if (it != subscriptions.end()) {
+      const Bus::Callback callback = it->second.callback;
+      callback(received);
+    }
+  }
+}
+
+// libmosquitto reconnects by itself only after a connection that was up once; until the first connect succeeds
+// (the broker is not running yet) the loop tries again every second.
+void Client::try_first_connect() {
+  retry_timer.reset();
+  const std::string host = options.host.empty() ? std::string(constants::kBrokerHost) : options.host;
+  const int port = options.port == 0 ? constants::kBrokerTcpPort : options.port;
+  const int rc = mosquitto_connect_async(mosq, host.c_str(), port, kKeepaliveS);
+  if (rc != MOSQ_ERR_SUCCESS) {
+    if (!is_first_connect_logged) {
+      is_first_connect_logged = true;
+      log_warning(program, "no broker at " + host + ":" + std::to_string(port) + " yet (" + mosquitto_strerror(rc) +
+                               "); retrying");
+    }
+    std::weak_ptr<Client> weak = weak_from_this();
+    retry_timer = loop.call_after(kFirstConnectRetry, [weak] {
+      if (auto c = weak.lock()) {
+        c->try_first_connect();
+      }
+    });
+    return;
+  }
+  const int loop_rc = mosquitto_loop_start(mosq);
+  if (loop_rc != MOSQ_ERR_SUCCESS) {
+    throw std::runtime_error(std::string("libmosquitto network thread: ") + mosquitto_strerror(loop_rc));
+  }
+  is_thread_running = true;
+}
+
+void Client::on_connect(mosquitto* /*mosq*/, void* obj, int rc) {
+  auto& client = *static_cast<Client*>(obj);
+  if (rc != 0) {
+    log_warning(client.program, std::string("broker refused the connection: ") + mosquitto_connack_string(rc));
+    return;
+  }
+  const std::uint64_t connection = ++client.connection;
+  client.is_link_up = true;
+  const std::uint64_t dropped = client.dropped_count - client.dropped_at_disconnect;
+  if (client.is_drop_logged.exchange(false)) {
+    log_warning(client.program, "broker connected again; " + std::to_string(dropped) + " messages were dropped");
+  }
+  const std::string online = topics::sys_online(client.program);
+  mosquitto_publish(client.mosq, nullptr, online.c_str(), 4, "true", kQosOnline, true);
+  std::weak_ptr<Client> weak = client.weak_from_this();
+  client.loop.post([weak, connection] {
+    auto c = weak.lock();
+    if (c && c->connection == connection) {
+      c->subscribe_all_again();
+      c->is_connected = true;
+    }
+  });
+}
+
+void Client::on_disconnect(mosquitto* /*mosq*/, void* obj, int rc) {
+  auto& client = *static_cast<Client*>(obj);
+  client.is_connected = false;
+  if (client.is_link_up.exchange(false) && rc != 0) {
+    log_warning(client.program, "broker connection lost; reconnecting");
+  }
+  client.dropped_at_disconnect = client.dropped_count.load();
+  ++client.connection;
+}
+
+void Client::on_publish(mosquitto* /*mosq*/, void* obj, int mid) {
+  auto& client = *static_cast<Client*>(obj);
+  const std::lock_guard<std::mutex> lock(client.close_mutex);
+  if (client.close_mid != 0 && mid == client.close_mid) {
+    client.is_close_sent = true;
+    client.close_sent.notify_all();
+  }
+}
+
+void Client::on_message(mosquitto* /*mosq*/, void* obj, const mosquitto_message* message) {
+  auto& client = *static_cast<Client*>(obj);
+  Arrived arrived{message->topic, {}, message->retain, now_s()};
+  const auto* bytes = static_cast<const std::uint8_t*>(message->payload);
+  arrived.payload.assign(bytes, bytes + message->payloadlen);
+  std::weak_ptr<Client> weak = client.weak_from_this();
+  client.loop.post([weak, arrived = std::move(arrived)]() mutable {
+    if (auto c = weak.lock()) {
+      c->receive(std::move(arrived));
+    }
+  });
+}
+
+std::string client_id(const std::string& program, const void* address) {
+  std::ostringstream id;
+  id << "ondos-" << program << '-' << std::hex << reinterpret_cast<std::uintptr_t>(address);
+  return id.str();
+}
+
+}  // namespace
+
+struct Bus::Impl {
+  std::shared_ptr<Client> client;
+};
+
+Bus::Bus(EventLoop& loop, std::string program, BusOptions options) : impl_(std::make_unique<Impl>()) {
+  if (!is_program_id(program)) {
+    throw std::invalid_argument("unknown program id " + program);
+  }
+  init_library();
+  auto client = std::make_shared<Client>(loop, std::move(program), std::move(options));
+  client->mosq = mosquitto_new(client_id(client->program, client.get()).c_str(), true, client.get());
+  if (client->mosq == nullptr) {
+    throw std::runtime_error("libmosquitto: cannot create a client");
+  }
+  mosquitto_int_option(client->mosq, MOSQ_OPT_TCP_NODELAY, 1);  // small messages at 50 Hz: no Nagle delay
+  if (!client->options.username.empty()) {
+    mosquitto_username_pw_set(client->mosq, client->options.username.c_str(), nullptr);
+  }
+  const std::string online = topics::sys_online(client->program);
+  mosquitto_will_set(client->mosq, online.c_str(), 5, "false", kQosOnline, true);
+  mosquitto_reconnect_delay_set(client->mosq, kReconnectMinDelayS, kReconnectMaxDelayS, true);
+  mosquitto_connect_callback_set(client->mosq, &Client::on_connect);
+  mosquitto_disconnect_callback_set(client->mosq, &Client::on_disconnect);
+  mosquitto_publish_callback_set(client->mosq, &Client::on_publish);
+  mosquitto_message_callback_set(client->mosq, &Client::on_message);
+  impl_->client = std::move(client);
+}
+
+Bus::~Bus() {
+  close();
+  mosquitto_destroy(impl_->client->mosq);
+}
+
+void Bus::connect() {
+  auto& client = *impl_->client;
+  if (client.is_started) {
+    return;
+  }
+  client.is_started = true;
+  client.try_first_connect();
+}
+
+bool Bus::is_connected() const { return impl_->client->is_connected; }
+
+void Bus::close() {
+  auto& client = *impl_->client;
+  if (!client.is_started) {
+    return;
+  }
+  if (client.is_link_up) {
+    const std::string online = topics::sys_online(client.program);
+    std::unique_lock<std::mutex> lock(client.close_mutex);
+    client.is_close_sent = false;
+    if (mosquitto_publish(client.mosq, &client.close_mid, online.c_str(), 5, "false", kQosOnline, true) ==
+        MOSQ_ERR_SUCCESS) {
+      client.close_sent.wait_for(lock, kCloseWait, [&client] { return client.is_close_sent; });
+    }
+    client.close_mid = 0;
+  }
+  if (client.retry_timer) {
+    client.loop.cancel(*client.retry_timer);
+    client.retry_timer.reset();
+  }
+  mosquitto_disconnect(client.mosq);
+  if (client.is_thread_running) {
+    mosquitto_loop_stop(client.mosq, false);
+    client.is_thread_running = false;
+  }
+  client.is_first_connect_logged = false;
+  client.is_link_up = false;
+  client.is_connected = false;
+  client.is_started = false;
+}
+
+SubscriptionId Bus::subscribe(std::string pattern, Callback callback, ReplayMessages replay) {
+  auto& client = *impl_->client;
+  const std::uint64_t id = client.next_subscription++;
+  client.subscriptions[id] = {pattern, std::move(callback), replay, {}};
+  if (client.is_connected) {
+    client.subscribe_pattern(pattern);  // the broker sends the retained messages again; only this one takes them
+  }
+  return SubscriptionId{id};
+}
+
+bool Bus::unsubscribe(SubscriptionId subscription) {
+  auto& client = *impl_->client;
+  const auto it = client.subscriptions.find(static_cast<std::uint64_t>(subscription));
+  if (it == client.subscriptions.end()) {
+    return false;
+  }
+  const std::string pattern = it->second.pattern;
+  client.subscriptions.erase(it);
+  if (!client.has_pattern(pattern) && client.is_connected) {
+    mosquitto_unsubscribe(client.mosq, nullptr, pattern.c_str());
+  }
+  return true;
+}
+
+std::size_t Bus::unsubscribe(const std::string& pattern) {
+  auto& client = *impl_->client;
+  std::size_t removed = 0;
+  for (auto it = client.subscriptions.begin(); it != client.subscriptions.end();) {
+    if (it->second.pattern == pattern) {
+      it = client.subscriptions.erase(it);
+      ++removed;
+    } else {
+      ++it;
+    }
+  }
+  if (removed > 0 && client.is_connected) {
+    mosquitto_unsubscribe(client.mosq, nullptr, pattern.c_str());
+  }
+  return removed;
+}
+
+void Bus::resubscribe() {
+  auto& client = *impl_->client;
+  if (client.is_connected) {
+    client.subscribe_all_again();
+  }
+}
+
+Json Bus::publish(std::string_view topic, Json fields) {
+  const TopicInfo& info = detail::publish_info(topic, Payload::Json);
+  auto& client = *impl_->client;
+  Json message =
+      detail::add_envelope(info, std::move(fields), client.seq_by_topic[std::string(topic)]++, client.program);
+  if (client.options.check_messages) {
+    detail::check_before_send(info, message);
+  }
+  const std::string text = message.dump();
+  client.send(std::string(topic), text.data(), text.size(), info.qos, info.retained, nullptr);
+  return message;
+}
+
+void Bus::publish_raw(std::string_view topic, const Json& message, std::optional<bool> retain) {
+  const TopicInfo& info = detail::publish_raw_info(topic);
+  auto& client = *impl_->client;
+  if (client.options.check_messages) {
+    detail::check_before_send(info, message);
+  }
+  const std::string text = message.dump();
+  client.send(std::string(topic), text.data(), text.size(), info.qos, retain.value_or(info.retained), nullptr);
+}
+
+void Bus::publish_jpeg(std::string_view topic, std::vector<std::uint8_t> jpeg) {
+  const TopicInfo& info = detail::publish_info(topic, Payload::Jpeg);
+  impl_->client->send(std::string(topic), jpeg.data(), jpeg.size(), info.qos, info.retained, nullptr);
+}
+
+void Bus::clear_retained(std::string_view topic) {
+  impl_->client->send(std::string(topic), nullptr, 0, 1, true, nullptr);
+}
+
+std::optional<ReceivedMessage> Bus::latest(std::string_view topic) const {
+  const auto& latest = impl_->client->latest;
+  const auto it = latest.find(std::string(topic));
+  return it == latest.end() ? std::nullopt : std::optional<ReceivedMessage>(it->second);
+}
+
+std::uint64_t Bus::rejected_count() const { return impl_->client->rejected_count; }
+
+std::uint64_t Bus::dropped_while_disconnected_count() const { return impl_->client->dropped_count; }
+
+}  // namespace ondos

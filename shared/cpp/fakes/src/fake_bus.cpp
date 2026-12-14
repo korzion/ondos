@@ -2,18 +2,14 @@
 //
 // The broker only stores retained messages and hands every message to every connected Bus through that Bus's
 // EventLoop; each Bus picks the messages of its own subscriptions in its loop thread, so subscriptions need no lock.
-#include <algorithm>
-#include <array>
 #include <atomic>
-#include <cstddef>
-#include <deque>
 #include <iostream>
 #include <map>
 #include <mutex>
 #include <stdexcept>
-#include <tuple>
 #include <utility>
 
+#include "bus_rules.h"
 #include "ondos/bus.h"
 #include "ondos/clock.h"
 #include "ondos/fakes/fakes.h"
@@ -24,8 +20,7 @@
 namespace ondos {
 namespace {
 
-constexpr std::size_t kRepeatWindow = 32;  // messages per topic remembered to drop repeats, as bus.py
-constexpr std::array<const char*, 4> kEnvelopeFields = {"timestamp_s", "seq", "version", "writer"};
+using detail::topic_matches;
 
 struct Packet {
   std::string topic;
@@ -36,36 +31,6 @@ struct Packet {
 
   [[nodiscard]] bool is_cleared() const { return message.is_null() && jpeg.empty(); }
 };
-
-std::vector<std::string_view> split_levels(std::string_view text) {
-  std::vector<std::string_view> levels;
-  std::size_t start = 0;
-  while (true) {
-    const std::size_t slash = text.find('/', start);
-    levels.push_back(text.substr(start, slash == std::string_view::npos ? std::string_view::npos : slash - start));
-    if (slash == std::string_view::npos) {
-      return levels;
-    }
-    start = slash + 1;
-  }
-}
-
-// MQTT topic filter matching: + is one level, # (last) is the rest, including none.
-bool topic_matches(std::string_view pattern, std::string_view topic) {
-  const auto filter = split_levels(pattern);
-  const auto levels = split_levels(topic);
-  for (std::size_t i = 0; i < filter.size(); ++i) {
-    if (filter[i] == "#") {
-      return true;
-    }
-    if (i >= levels.size() || (filter[i] != "+" && filter[i] != levels[i])) {
-      return false;
-    }
-  }
-  return filter.size() == levels.size();
-}
-
-bool starts_with(std::string_view text, std::string_view prefix) { return text.substr(0, prefix.size()) == prefix; }
 
 void log_warning(const std::string& program, const std::string& text) {
   std::clog << "ondos bus (" << program << ", fake): " << text << '\n';
@@ -96,7 +61,7 @@ struct Client {
   std::uint64_t next_subscription = 1;
   std::map<std::string, std::uint64_t> seq_by_topic;
   std::map<std::string, ReceivedMessage> latest;
-  std::map<std::string, std::deque<std::tuple<std::string, std::uint64_t, double>>> last_seen;  // per topic
+  detail::RepeatFilter repeats;
 
   void receive(const Packet& packet, std::optional<std::uint64_t> only_subscription);
   bool passes_checks(const TopicInfo& info, ReceivedMessage& received);
@@ -250,37 +215,16 @@ void Broker::set_up(bool is_up) {
 }  // namespace
 
 bool Client::passes_checks(const TopicInfo& info, ReceivedMessage& received) {
-  if (info.payload != Payload::Json) {
-    return true;
+  CheckLog log;
+  const auto verdict = detail::check_received(info, received, options.check_messages, repeats, log);
+  if (verdict == detail::ReceiveVerdict::Reject) {
+    ++rejected_count;
+    log_warning(program, "message on " + received.topic + " dropped: " + log.rejection);
   }
-  if (received.is_retained && starts_with(received.topic, "cs/variables/")) {
-    return false;  // bus fix 3: C++ modules ignore retained cs/variables
+  for (const auto& warning : log.warnings) {
+    log_warning(program, received.topic + ": " + warning);
   }
-  if (options.check_messages) {
-    CheckLog log;
-    if (!check_message(received.topic, received.message, log)) {
-      ++rejected_count;
-      log_warning(program, "message on " + received.topic + " dropped: " + log.rejection);
-      return false;
-    }
-    for (const auto& warning : log.warnings) {
-      log_warning(program, received.topic + ": " + warning);
-    }
-  }
-  if (!received.is_retained) {  // repeated QoS 1 deliveries; retained ones always pass
-    const auto& m = received.message;
-    auto key = std::make_tuple(m.value("writer", std::string()), m.value("seq", std::uint64_t{0}),
-                               m.value("timestamp_s", 0.0));
-    auto& seen = last_seen[received.topic];
-    if (std::find(seen.begin(), seen.end(), key) != seen.end()) {
-      return false;
-    }
-    seen.push_back(std::move(key));
-    if (seen.size() > kRepeatWindow) {
-      seen.pop_front();
-    }
-  }
-  return true;
+  return verdict == detail::ReceiveVerdict::Accept;
 }
 
 void Client::receive(const Packet& packet, std::optional<std::uint64_t> only_subscription) {
@@ -297,7 +241,7 @@ void Client::receive(const Packet& packet, std::optional<std::uint64_t> only_sub
   if (!passes_checks(*info, received)) {
     return;
   }
-  const bool is_replay = received.message.is_object() && received.message.value("writer", "") == "replay";
+  const bool is_replay = detail::is_replay(received.message);
   std::vector<std::uint64_t> targets;
   for (const auto& [id, subscription] : subscriptions) {
     const bool is_wanted = !only_subscription || *only_subscription == id;
@@ -332,14 +276,6 @@ struct Bus::Impl {
       return;
     }
     Broker::instance().route(packet);
-  }
-
-  [[nodiscard]] const TopicInfo& info_of(std::string_view topic, Payload payload) const {
-    const TopicInfo* info = find_topic(topic);
-    if (info == nullptr || info->payload != payload) {
-      throw std::invalid_argument("cannot publish this payload on " + std::string(topic));
-    }
-    return *info;
   }
 };
 
@@ -409,63 +345,28 @@ void Bus::resubscribe() {
   }
 }
 
-namespace {
-
-// A message this program sends must pass the checks (a bug in the caller otherwise), as bus.py validate(): a bool
-// on bool topics (sys/online/<program>), the IF-07 checks on JSON topics. Clamping topics are checked on a copy, so
-// the message goes out as the caller built it.
-void check_before_send(const Client& client, const TopicInfo& info, const Json& message) {
-  if (!client.options.check_messages) {
-    return;
-  }
-  const std::string topic(info.name);
-  if (info.payload == Payload::Bool) {
-    if (!message.is_boolean()) {
-      throw std::invalid_argument("bad message on " + topic + ": the payload must be a bool");
-    }
-    return;
-  }
-  CheckLog log;
-  Json checked = message;
-  if (!check_message(topic, checked, log)) {
-    throw std::invalid_argument("bad message on " + topic + ": " + log.rejection);
-  }
-}
-
-}  // namespace
-
 Json Bus::publish(std::string_view topic, Json fields) {
-  const TopicInfo& info = impl_->info_of(topic, Payload::Json);
-  if (!fields.is_object()) {
-    throw std::invalid_argument("fields of " + std::string(topic) + " must be a JSON object");
-  }
-  for (const char* field : kEnvelopeFields) {
-    if (fields.contains(field)) {
-      throw std::invalid_argument(std::string(field) + " on " + std::string(topic) + " is filled in by the bus");
-    }
-  }
+  const TopicInfo& info = detail::publish_info(topic, Payload::Json);
   auto& client = *impl_->client;
-  Json message = std::move(fields);
-  message["timestamp_s"] = now_s();
-  message["seq"] = client.seq_by_topic[std::string(topic)]++;
-  message["version"] = info.version;
-  message["writer"] = client.program;
-  check_before_send(client, info, message);
+  Json message =
+      detail::add_envelope(info, std::move(fields), client.seq_by_topic[std::string(topic)]++, client.program);
+  if (client.options.check_messages) {
+    detail::check_before_send(info, message);
+  }
   impl_->send({std::string(topic), message, {}, info.retained});
   return message;
 }
 
 void Bus::publish_raw(std::string_view topic, const Json& message, std::optional<bool> retain) {
-  const TopicInfo* info = find_topic(topic);
-  if (info == nullptr || info->payload == Payload::Jpeg) {
-    throw std::invalid_argument("cannot publish this payload on " + std::string(topic));
+  const TopicInfo& info = detail::publish_raw_info(topic);
+  if (impl_->client->options.check_messages) {
+    detail::check_before_send(info, message);
   }
-  check_before_send(*impl_->client, *info, message);
-  impl_->send({std::string(topic), message, {}, retain.value_or(info->retained)});
+  impl_->send({std::string(topic), message, {}, retain.value_or(info.retained)});
 }
 
 void Bus::publish_jpeg(std::string_view topic, std::vector<std::uint8_t> jpeg) {
-  const TopicInfo& info = impl_->info_of(topic, Payload::Jpeg);
+  const TopicInfo& info = detail::publish_info(topic, Payload::Jpeg);
   impl_->send({std::string(topic), nullptr, std::move(jpeg), info.retained});
 }
 

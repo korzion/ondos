@@ -73,9 +73,10 @@ class Bus {
   // Starts connecting and returns at once; reconnects by itself. On every connect it publishes
   // sys/online/<program> = true and subscribes again to every pattern.
   void connect();
+  // True once the broker connection is up and every pattern is subscribed again (as bus.py).
   [[nodiscard]] bool is_connected() const;
 
-  // sys/online/<program> = false, then disconnect.
+  // sys/online/<program> = false (waits up to 2 s until it is sent, as bus.py), then disconnect.
   void close();
 
   // pattern may use the MQTT wildcards + and #. The retained messages of the pattern are delivered to the new
