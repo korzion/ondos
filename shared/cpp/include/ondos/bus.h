@@ -5,7 +5,7 @@
 // - QoS and retained flag from shared/interfaces/topics.json
 // - checks on publish (your bug) and on receive (unknown versions and messages that fail the IF-07 checks are
 //   dropped and counted)
-// - drops repeated QoS 1 deliveries (same writer, seq and timestamp_s)
+// - drops repeated QoS 1 deliveries (same writer, seq and timestamp_s as one of the last 32 on the topic)
 // - drops writer = replay unless the subscription accepts replay
 // - sys/online/<program>: true on connect, false through the MQTT Last Will and on close()
 // And for the C++ versions:
@@ -91,12 +91,14 @@ class Bus {
   // Subscribes again so that retained messages are delivered again (Recorder, IF-09).
   void resubscribe();
 
-  // Publishes the topic's own fields with the envelope added; returns the message as built. Never throws for a
-  // missing broker; see "While the broker is disconnected" above. Throws std::invalid_argument for an unknown topic
-  // or a message that fails the checks (a bug in the caller).
+  // Publishes the topic's own fields with the envelope added (seq counts from 0 per topic); returns the message as
+  // built. Never throws for a missing broker; see "While the broker is disconnected" above. Throws
+  // std::invalid_argument for an unknown topic, fields that hold an envelope field, or a message that fails the
+  // checks (a bug in the caller).
   Json publish(std::string_view topic, Json fields);
 
-  // Publishes a complete message as it is (replay and the fixture publisher).
+  // Publishes a complete message as it is (replay and the fixture publisher). Checked as publish when
+  // check_messages is on.
   void publish_raw(std::string_view topic, const Json& message, std::optional<bool> retain = std::nullopt);
 
   void publish_jpeg(std::string_view topic, std::vector<std::uint8_t> jpeg);

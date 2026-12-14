@@ -54,7 +54,7 @@ TEST_F(Fakes, PublishAddsTheEnvelopeAndDeliversTypedMessages) {
 
   ASSERT_EQ(received.size(), 1U);
   EXPECT_EQ(received[0].envelope.writer, "game_manager");
-  EXPECT_EQ(received[0].envelope.seq, 1U);
+  EXPECT_EQ(received[0].envelope.seq, 0U);  // IF-03: seq starts at 0
   EXPECT_DOUBLE_EQ(received[0].envelope.timestamp_s, fakes::kStartTimeS);
   EXPECT_DOUBLE_EQ(received[0].t_recv_s, fakes::kStartTimeS);  // nothing ran between publish and delivery
   EXPECT_EQ(received[0].message.state, msg::State::kPlaying);
@@ -151,7 +151,9 @@ TEST_F(Fakes, OnlineOnConnectAndOfflineOnCloseOrCrash) {
 
 TEST_F(Fakes, BadMessagesAreDroppedAndCountedOnReceive) {
   EventLoop loop;
-  Bus vision(loop, "vision");
+  BusOptions unchecked;
+  unchecked.check_messages = false;  // a sender without checks, as another program with a bug
+  Bus vision(loop, "vision", unchecked);
   Bus controller(loop, "auto_controller");
   vision.connect();
   controller.connect();
@@ -172,6 +174,28 @@ TEST_F(Fakes, PublishingABadMessageThrows) {
   EXPECT_THROW(vision.publish(topics::kVisionBall, Json{{"x_mm", "near the exit"}}), std::invalid_argument);
   EXPECT_THROW(vision.publish("vision/balls", Json::object()), std::invalid_argument);
   EXPECT_THROW(Bus(loop, "simulator"), std::invalid_argument);
+  Json bad = ball_message("vision", 1);
+  bad.erase("frame_age_ms");
+  EXPECT_THROW(vision.publish_raw(topics::kVisionBall, bad), std::invalid_argument);
+}
+
+TEST_F(Fakes, EnvelopeFieldsInPublishThrow) {
+  EventLoop loop;
+  Bus vision(loop, "vision");
+  vision.connect();
+  for (const char* field : {"timestamp_s", "seq", "version", "writer"}) {
+    Json fields = message_fields(msg::VisionBall{});
+    fields[field] = 1;
+    EXPECT_THROW(vision.publish(topics::kVisionBall, fields), std::invalid_argument) << field;
+  }
+}
+
+TEST_F(Fakes, SeqCountsFromZero) {
+  EventLoop loop;
+  Bus vision(loop, "vision");
+  vision.connect();
+  EXPECT_EQ(vision.publish(msg::VisionBall{}).at("seq"), 0);
+  EXPECT_EQ(vision.publish(msg::VisionBall{}).at("seq"), 1);
 }
 
 TEST_F(Fakes, RepeatedDeliveryIsDropped) {
@@ -184,8 +208,10 @@ TEST_F(Fakes, RepeatedDeliveryIsDropped) {
   controller.subscribe(std::string(topics::kVisionBall), [&](const ReceivedMessage&) { ++calls; });
   vision.publish_raw(topics::kVisionBall, ball_message("vision", 7));
   vision.publish_raw(topics::kVisionBall, ball_message("vision", 7));
+  vision.publish_raw(topics::kVisionBall, ball_message("vision", 8));
+  vision.publish_raw(topics::kVisionBall, ball_message("vision", 7));  // late repeat, still in the last 32
   run_for(loop, milliseconds(10));
-  EXPECT_EQ(calls, 1);
+  EXPECT_EQ(calls, 2);
 }
 
 TEST_F(Fakes, LatestKeepsTheNewestMessageButNoJpeg) {
@@ -201,7 +227,7 @@ TEST_F(Fakes, LatestKeepsTheNewestMessageButNoJpeg) {
   vision.publish_jpeg(topics::kVisionImage, {0xFF, 0xD8, 0xFF});
   run_for(loop, milliseconds(10));
   ASSERT_TRUE(station.latest(topics::kVisionBall).has_value());
-  EXPECT_EQ(station.latest(topics::kVisionBall)->message.at("seq"), 2);
+  EXPECT_EQ(station.latest(topics::kVisionBall)->message.at("seq"), 1);
   EXPECT_EQ(images, 1);
   EXPECT_FALSE(station.latest(topics::kVisionImage).has_value());
 }

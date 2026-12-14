@@ -2,7 +2,11 @@
 //
 // The broker only stores retained messages and hands every message to every connected Bus through that Bus's
 // EventLoop; each Bus picks the messages of its own subscriptions in its loop thread, so subscriptions need no lock.
+#include <algorithm>
+#include <array>
 #include <atomic>
+#include <cstddef>
+#include <deque>
 #include <iostream>
 #include <map>
 #include <mutex>
@@ -19,6 +23,9 @@
 
 namespace ondos {
 namespace {
+
+constexpr std::size_t kRepeatWindow = 32;  // messages per topic remembered to drop repeats, as bus.py
+constexpr std::array<const char*, 4> kEnvelopeFields = {"timestamp_s", "seq", "version", "writer"};
 
 struct Packet {
   std::string topic;
@@ -89,7 +96,7 @@ struct Client {
   std::uint64_t next_subscription = 1;
   std::map<std::string, std::uint64_t> seq_by_topic;
   std::map<std::string, ReceivedMessage> latest;
-  std::map<std::string, std::tuple<std::string, std::uint64_t, double>> last_seen;
+  std::map<std::string, std::deque<std::tuple<std::string, std::uint64_t, double>>> last_seen;  // per topic
 
   void receive(const Packet& packet, std::optional<std::uint64_t> only_subscription);
   bool passes_checks(const TopicInfo& info, ReceivedMessage& received);
@@ -264,11 +271,14 @@ bool Client::passes_checks(const TopicInfo& info, ReceivedMessage& received) {
     const auto& m = received.message;
     auto key = std::make_tuple(m.value("writer", std::string()), m.value("seq", std::uint64_t{0}),
                                m.value("timestamp_s", 0.0));
-    auto& last = last_seen[received.topic];
-    if (last == key) {
+    auto& seen = last_seen[received.topic];
+    if (std::find(seen.begin(), seen.end(), key) != seen.end()) {
       return false;
     }
-    last = std::move(key);
+    seen.push_back(std::move(key));
+    if (seen.size() > kRepeatWindow) {
+      seen.pop_front();
+    }
   }
   return true;
 }
@@ -399,24 +409,40 @@ void Bus::resubscribe() {
   }
 }
 
+namespace {
+
+// A message this program sends must pass the IF-07 checks (a bug in the caller otherwise); clamping topics are
+// checked on a copy, so the message goes out as the caller built it.
+void check_before_send(const Client& client, std::string_view topic, const Json& message) {
+  if (!client.options.check_messages) {
+    return;
+  }
+  CheckLog log;
+  Json checked = message;
+  if (!check_message(topic, checked, log)) {
+    throw std::invalid_argument("bad message on " + std::string(topic) + ": " + log.rejection);
+  }
+}
+
+}  // namespace
+
 Json Bus::publish(std::string_view topic, Json fields) {
   const TopicInfo& info = impl_->info_of(topic, Payload::Json);
   if (!fields.is_object()) {
     throw std::invalid_argument("fields of " + std::string(topic) + " must be a JSON object");
   }
+  for (const char* field : kEnvelopeFields) {
+    if (fields.contains(field)) {
+      throw std::invalid_argument(std::string(field) + " on " + std::string(topic) + " is filled in by the bus");
+    }
+  }
   auto& client = *impl_->client;
   Json message = std::move(fields);
   message["timestamp_s"] = now_s();
-  message["seq"] = ++client.seq_by_topic[std::string(topic)];
+  message["seq"] = client.seq_by_topic[std::string(topic)]++;
   message["version"] = info.version;
   message["writer"] = client.program;
-  if (client.options.check_messages) {
-    CheckLog log;
-    Json checked = message;
-    if (!check_message(topic, checked, log)) {
-      throw std::invalid_argument("bad message on " + std::string(topic) + ": " + log.rejection);
-    }
-  }
+  check_before_send(client, topic, message);
   impl_->send({std::string(topic), message, {}, info.retained});
   return message;
 }
@@ -426,6 +452,7 @@ void Bus::publish_raw(std::string_view topic, const Json& message, std::optional
   if (info == nullptr || info->payload == Payload::Jpeg) {
     throw std::invalid_argument("cannot publish this payload on " + std::string(topic));
   }
+  check_before_send(*impl_->client, topic, message);
   impl_->send({std::string(topic), message, {}, retain.value_or(info->retained)});
 }
 
