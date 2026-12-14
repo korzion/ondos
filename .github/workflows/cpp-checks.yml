@@ -1,0 +1,63 @@
+name: cpp checks
+
+# C++ build and tests (docs/porting/PORTING.md, section 11). Linux here (#277); the Windows job follows (S4b).
+# No paths filter: these jobs become required checks, and a required check that never runs blocks the PR.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: cpp-checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  linux:
+    name: linux (gcc, Debug, ASan + UBSan)
+    runs-on: ubuntu-24.04
+    # With the vcpkg cache a run takes a few minutes (limit 15, PORTING section 11); the first run without a cache
+    # builds the vcpkg packages and needs longer.
+    timeout-minutes: 30
+    env:
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ninja and Mosquitto (bus tests use the broker on 127.0.0.1:1883)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build mosquitto
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+
+      - name: vcpkg cache (built packages and the registry)
+        uses: actions/cache@v4
+        with:
+          path: |
+            .vcpkg-cache
+            ~/.cache/vcpkg/registries
+          key: vcpkg-${{ runner.os }}-${{ env.ImageOS }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-${{ env.ImageOS }}-
+
+      - name: Configure
+        run: cmake --preset linux-gcc-debug
+
+      - name: Build
+        run: cmake --build --preset linux-gcc-debug
+
+      # Requirement tests that need hardware will exit with code 3 ("needs hardware", test_suite.h) and be registered
+      # with SKIP_RETURN_CODE 3, so they show as skipped, never as passed.
+      - name: Test
+        run: ctest --preset linux-gcc-debug --no-tests=error
+
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpp-linux-logs
+          path: |
+            build/linux-gcc-debug/Testing/Temporary/
+            build/linux-gcc-debug/CMakeFiles/CMakeConfigureLog.yaml
+            build/linux-gcc-debug/vcpkg-manifest-install.log
+            ${{ env.VCPKG_ROOT }}/buildtrees/**/*.log
+          if-no-files-found: ignore
