@@ -9,17 +9,21 @@ Requirement: A-R5
 ## Inputs
 
 Real platform on USB, firmware flashed, servo power and E-stop button connected.
-Close the bridge and every serial monitor first. Needs `pip install pyserial`.
+Close the bridge and every serial monitor first, and start the MQTT broker
+(`mosquitto -c shared/bus/mosquitto.conf` from the repo root). Needs `pip install pyserial paho-mqtt`.
 
 ```
 python run_test.py A-T5
 ```
 
-The test acts as the laptop (HostState `playing`, mode `simple`) and runs 3 parts:
+The test acts as the laptop (HostState `playing`, mode `simple`) and runs 3 parts on the serial port:
 
 1. Tilts to `tilt_deg`, stops TargetTilt, measures the time from the command timeout to level.
 2. Tilts again, sends `e_stop`, keeps sending targets: the plate must level and stay level. Then `clear_e_stop`.
 3. Asks you to press the button: checks `is_e_stop`, that `clear_e_stop` is refused while pressed, asks you if the servos are limp, then asks you to release it.
+
+Then it starts the bridge and runs parts 1 and 2 again through MQTT (`game/state`, `control/target_tilt`,
+`cs/command`). The names of these checks start with `bridge:`.
 
 `a_t5.json` (all editable):
 
@@ -33,6 +37,8 @@ The test acts as the laptop (HostState `playing`, mode `simple`) and runs 3 part
 | `level_deg` | "Level" = both axes below this (A-R5: 1°) |
 | `level_within_s` | Time allowed to become level (A-R5: 1 s) |
 | `stay_level_s` | After that, the plate must stay level this long |
+| `bridge_e_stop_seen_within_s` | Through the bridge: `is_e_stop` must be seen within this time |
+| `bridge_start_timeout_s` | How long the bridge may take to publish its first `platform/state` |
 | `command_timeout_s` | COMMAND_TIMEOUT_MS of IF-02 (0.2 s) |
 | `lock_check_s` | How long the software E-stop must hold while targets keep coming |
 | other `*_wait_s` | Waiting times; make them longer on a slow setup |
