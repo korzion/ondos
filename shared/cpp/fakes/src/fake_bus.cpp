@@ -411,16 +411,24 @@ void Bus::resubscribe() {
 
 namespace {
 
-// A message this program sends must pass the IF-07 checks (a bug in the caller otherwise); clamping topics are
-// checked on a copy, so the message goes out as the caller built it.
-void check_before_send(const Client& client, std::string_view topic, const Json& message) {
+// A message this program sends must pass the checks (a bug in the caller otherwise), as bus.py validate(): a bool
+// on bool topics (sys/online/<program>), the IF-07 checks on JSON topics. Clamping topics are checked on a copy, so
+// the message goes out as the caller built it.
+void check_before_send(const Client& client, const TopicInfo& info, const Json& message) {
   if (!client.options.check_messages) {
+    return;
+  }
+  const std::string topic(info.name);
+  if (info.payload == Payload::Bool) {
+    if (!message.is_boolean()) {
+      throw std::invalid_argument("bad message on " + topic + ": the payload must be a bool");
+    }
     return;
   }
   CheckLog log;
   Json checked = message;
   if (!check_message(topic, checked, log)) {
-    throw std::invalid_argument("bad message on " + std::string(topic) + ": " + log.rejection);
+    throw std::invalid_argument("bad message on " + topic + ": " + log.rejection);
   }
 }
 
@@ -442,7 +450,7 @@ Json Bus::publish(std::string_view topic, Json fields) {
   message["seq"] = client.seq_by_topic[std::string(topic)]++;
   message["version"] = info.version;
   message["writer"] = client.program;
-  check_before_send(client, topic, message);
+  check_before_send(client, info, message);
   impl_->send({std::string(topic), message, {}, info.retained});
   return message;
 }
@@ -452,7 +460,7 @@ void Bus::publish_raw(std::string_view topic, const Json& message, std::optional
   if (info == nullptr || info->payload == Payload::Jpeg) {
     throw std::invalid_argument("cannot publish this payload on " + std::string(topic));
   }
-  check_before_send(*impl_->client, topic, message);
+  check_before_send(*impl_->client, *info, message);
   impl_->send({std::string(topic), message, {}, retain.value_or(info->retained)});
 }
 

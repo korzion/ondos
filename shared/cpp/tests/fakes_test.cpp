@@ -179,6 +179,17 @@ TEST_F(Fakes, PublishingABadMessageThrows) {
   EXPECT_THROW(vision.publish_raw(topics::kVisionBall, bad), std::invalid_argument);
 }
 
+TEST_F(Fakes, PublishRawTakesABoolOnSysOnline) {
+  // Fixtures such as auto-controller/fixtures/D-T4/input.jsonl replay sys/online/<program> lines, as bus.py allows.
+  EventLoop loop;
+  Bus replay(loop, "replay");
+  replay.connect();
+  EXPECT_NO_THROW(replay.publish_raw("sys/online/vision", Json(false)));
+  EXPECT_EQ(fakes::retained("sys/online/vision"), Json(false));
+  EXPECT_THROW(replay.publish_raw("sys/online/vision", Json{{"is_online", true}}), std::invalid_argument);
+  EXPECT_THROW(replay.publish_raw("sys/online/vision", Json(1)), std::invalid_argument);
+}
+
 TEST_F(Fakes, EnvelopeFieldsInPublishThrow) {
   EventLoop loop;
   Bus vision(loop, "vision");

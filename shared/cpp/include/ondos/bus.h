@@ -97,8 +97,8 @@ class Bus {
   // checks (a bug in the caller).
   Json publish(std::string_view topic, Json fields);
 
-  // Publishes a complete message as it is (replay and the fixture publisher). Checked as publish when
-  // check_messages is on.
+  // Publishes a complete message as it is (replay and the fixture publisher): a JSON object, or a bool on
+  // sys/online/<program>. Checked as publish when check_messages is on.
   void publish_raw(std::string_view topic, const Json& message, std::optional<bool> retain = std::nullopt);
 
   void publish_jpeg(std::string_view topic, std::vector<std::uint8_t> jpeg);
