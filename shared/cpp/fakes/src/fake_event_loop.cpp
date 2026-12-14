@@ -6,6 +6,7 @@
 #include <deque>
 #include <map>
 #include <mutex>
+#include <stdexcept>
 #include <thread>
 #include <utility>
 
@@ -134,6 +135,9 @@ EventLoop::TimerId EventLoop::call_after(std::chrono::milliseconds delay, Task t
 }
 
 EventLoop::TimerId EventLoop::call_every(std::chrono::milliseconds period, Task task) {
+  if (period <= std::chrono::milliseconds::zero()) {
+    throw std::invalid_argument("call_every needs a positive period");
+  }
   const double period_s = static_cast<double>(period.count()) / 1000.0;
   const TimerId id = impl_->next_timer++;
   impl_->timers[id] = {now_s() + period_s, period_s, std::move(task)};

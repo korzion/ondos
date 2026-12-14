@@ -34,7 +34,8 @@ class EventLoop {
   EventLoop(EventLoop&&) = delete;
   EventLoop& operator=(EventLoop&&) = delete;
 
-  // Runs tasks, timers and I/O in the calling thread (the loop thread) until stop().
+  // Runs tasks, timers and I/O in the calling thread (the loop thread) until stop(). May be called again after stop()
+  // or after a task threw: queued tasks and timers stay and run then.
   void run();
 
   // Ends run() after the current task. Any thread.
@@ -43,7 +44,9 @@ class EventLoop {
   // Runs the task in the loop thread. Any thread; this is how helper threads hand over results.
   void post(Task task);
 
-  // Timers; loop thread only. call_every keeps a fixed rate and skips ticks that were missed.
+  // Timers. Only from the thread that runs run(), or will run it (main() sets timers up before run()).
+  // call_every keeps a fixed rate and skips ticks that were missed; its period must be positive
+  // (std::invalid_argument otherwise). A task that throws ends run() with that exception.
   TimerId call_after(std::chrono::milliseconds delay, Task task);
   TimerId call_every(std::chrono::milliseconds period, Task task);
   void cancel(TimerId timer);

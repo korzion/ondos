@@ -3,7 +3,10 @@
 // Link ondos::shared_fakes instead of the runtime library. It has the same symbols, so module code does not change
 // when the real bodies arrive:
 // - EventLoop: one thread, virtual time. When the loop has nothing to run it jumps the clock to the next timer, so
-//   a test of a 10 s timeout takes no real time. io_context() exists but is never run: no SerialPort on the fakes.
+//   a test of a 10 s timeout takes no real time. It does so also while a helper thread is still working: its
+//   result, posted later, arrives after the timeouts have fired. Test such parts (camera frames, LatestOnly) with
+//   the real runtime, or finish the helper's work before the loop runs. io_context() exists but is never run: no
+//   SerialPort on the fakes.
 // - now_s(): the virtual clock below, not the laptop clock.
 // - Bus: an in-process broker shared by every Bus of the process; no Mosquitto. It follows bus.h: envelope, the
 //   checks of check_message, retained messages, latest(), sys/online/<program>, replay and repeat drops, retained
