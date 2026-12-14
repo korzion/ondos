@@ -1,0 +1,19 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "ondos",
+  "version-string": "0.3.0",
+  "description": "C++ part of the Ondos ball-maze system (docs/porting/PORTING.md, section 6).",
+  "dependencies": [
+    "asio",
+    "gtest",
+    "mosquitto",
+    "nlohmann-json"
+  ],
+  "vcpkg-configuration": {
+    "default-registry": {
+      "kind": "git",
+      "repository": "https://github.com/microsoft/vcpkg",
+      "baseline": "9eec002df1cd109f8f104cd966a763daf9751489"
+    }
+  }
+}

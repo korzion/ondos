@@ -12,6 +12,7 @@ Code and data used by more than one module (design document IF-03). A library in
 | `tools/replay/` | Playback tool: replay mode and fixture mode (IF-09) | Shared |
 | `testing/` | Common base for every module's `run_test.py` | Shared |
 | `samples/` | Sample recordings for standalone demos | E |
+| `cpp/` | C++ port (PORTING.md): headers of the shared helpers, the code generated from `interfaces/`, fakes for tests (`ondos::shared_fakes`). Build and test from the repository root with the presets of `CMakePresets.json` (Windows: `windows-msvc`, then `windows-release`; Linux: `linux-gcc-debug`) | Shared |
 
 Every item has one owner. Nobody changes an item alone: a change needs the agreement of the modules that use it. Announce every change to the whole team.
 
