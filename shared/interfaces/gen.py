@@ -11,6 +11,7 @@ Generated:
   shared/firmware/include/ondos_packets.h   IF-01 / IF-02 packet structs (C++)
   shared/cpp/include/ondos/generated/*.h    topic constants, enums, message structs and checks (C++, gen_cpp.py)
   shared/cpp/src/generated/*.cpp            their bodies
+  shared/bus/station.acl                    Mosquitto ACL of the station broker: who may publish what (gen_acl.py)
 
 Usage:
   python shared/interfaces/gen.py           write the files
@@ -277,11 +278,12 @@ def gen_bundle() -> str:
     return json.dumps({"$comment": HEADER, "schemas": schemas}, indent=1, ensure_ascii=False) + "\n"
 
 
-sys.path.insert(0, str(HERE))  # gen_cpp.py sits next to this file
+sys.path.insert(0, str(HERE))  # gen_acl.py and gen_cpp.py sit next to this file
+import gen_acl  # noqa: E402
 import gen_cpp  # noqa: E402
 
-CPP_SOURCES = {"header": HEADER, "topics": topics, "variables": variables, "constants": constants,
-               "schemas": schemas, "enums": enums}
+SOURCES = {"header": HEADER, "topics": topics, "variables": variables, "constants": constants,
+           "schemas": schemas, "enums": enums}
 
 OUTPUTS = {
     SHARED / "topics.py": gen_topics_py,
@@ -289,7 +291,8 @@ OUTPUTS = {
     HERE / "schemas.bundle.json": gen_bundle,
     SHARED / "protocol" / "packets.py": gen_packets_py,
     SHARED / "firmware" / "include" / "ondos_packets.h": gen_packets_h,
-    **gen_cpp.outputs(CPP_SOURCES, SHARED.parent),
+    **gen_cpp.outputs(SOURCES, SHARED.parent),
+    **gen_acl.outputs(SOURCES, SHARED.parent),
 }
 
 

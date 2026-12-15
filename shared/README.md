@@ -5,7 +5,7 @@ Code and data used by more than one module (design document IF-03). A library in
 | Folder | What | Owner |
 | --- | --- | --- |
 | `interfaces/` | Single source of topic names, message schemas (JSON Schema), packet layouts and fixed constants; `topics.py` / `topics.ts` are generated from it | Shared |
-| `bus/` | Bus helpers (envelope, sys/online) for Python and TypeScript; `mosquitto.conf` | Shared |
+| `bus/` | Bus helpers (envelope, sys/online) for Python and TypeScript; `mosquitto.conf`; `station.conf` and `station.acl` (only the writer of a topic may publish it on the station broker) | Shared |
 | `protocol/`, `firmware/include/` | IF-02 serial framing and IF-01 / IF-02 packet definitions for the bridge (Python) and the ESP32s (C++) | A (serial), B (ESP-NOW) |
 | `mazes/` | Maze file format, consistency check, distance map and route function | C |
 | `ball_filter/` | Ball filter: filtered ball position and velocity, is_visible and is_predicted | C |
