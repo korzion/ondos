@@ -60,6 +60,12 @@ struct Subscription {
   std::set<std::string> topics_seen;  // topics delivered since the (re)subscribe; their retained message is old
 };
 
+// A retained message kept while the broker is disconnected (bus.h).
+struct Held {
+  std::vector<std::uint8_t> payload;  // empty: clear_retained
+  int qos = 1;
+};
+
 struct Arrived {
   std::string topic;
   std::vector<std::uint8_t> payload;
@@ -87,6 +93,11 @@ struct Client : std::enable_shared_from_this<Client> {
   std::atomic<std::uint64_t> dropped_at_disconnect{0};
   std::atomic<bool> is_drop_logged{false};
 
+  // Newest retained message per topic while disconnected. is_link_up turns true under this lock, after these are
+  // sent, so no retained message is left behind.
+  std::mutex held_mutex;
+  std::map<std::string, Held> held_retained;
+
   // close() waits until its sys/online = false has been sent.
   std::mutex close_mutex;
   std::condition_variable close_sent;
@@ -104,7 +115,8 @@ struct Client : std::enable_shared_from_this<Client> {
   std::map<std::string, ReceivedMessage> latest;
   detail::RepeatFilter repeats;
 
-  // Hands a message to libmosquitto; drops and counts it while disconnected (bus.h).
+  // Hands a message to libmosquitto. While disconnected a retained message is kept for the reconnect, any other
+  // is dropped and counted (bus.h).
   void send(const std::string& topic, const void* payload, std::size_t size, int qos, bool retain, int* mid);
   void subscribe_pattern(const std::string& pattern);
   void subscribe_all_again();
@@ -117,9 +129,31 @@ struct Client : std::enable_shared_from_this<Client> {
   static void on_disconnect(mosquitto* mosq, void* obj, int rc);
   static void on_publish(mosquitto* mosq, void* obj, int mid);
   static void on_message(mosquitto* mosq, void* obj, const mosquitto_message* message);
+
+ private:
+  void send_live(const std::string& topic, const void* payload, std::size_t size, int qos, bool retain, int* mid);
 };
 
 void Client::send(const std::string& topic, const void* payload, std::size_t size, int qos, bool retain, int* mid) {
+  if (!retain) {
+    send_live(topic, payload, size, qos, retain, mid);
+    return;
+  }
+  const std::lock_guard<std::mutex> lock(held_mutex);
+  int rc = MOSQ_ERR_NO_CONN;
+  if (is_link_up) {
+    rc = mosquitto_publish(mosq, mid, topic.c_str(), static_cast<int>(size), payload, qos, true);
+  }
+  if (rc == MOSQ_ERR_NO_CONN) {
+    const auto* bytes = static_cast<const std::uint8_t*>(payload);
+    held_retained[topic] = Held{std::vector<std::uint8_t>(bytes, bytes + size), qos};  // a newer one replaces it
+  } else if (rc != MOSQ_ERR_SUCCESS) {
+    log_warning(program, "publish on " + topic + " failed: " + mosquitto_strerror(rc));
+  }
+}
+
+void Client::send_live(const std::string& topic, const void* payload, std::size_t size, int qos, bool retain,
+                       int* mid) {
   int rc = MOSQ_ERR_NO_CONN;
   if (is_link_up) {
     rc = mosquitto_publish(mosq, mid, topic.c_str(), static_cast<int>(size), payload, qos, retain);
@@ -257,13 +291,21 @@ void Client::on_connect(mosquitto* /*mosq*/, void* obj, int rc) {
     return;
   }
   const std::uint64_t connection = ++client.connection;
-  client.is_link_up = true;
+  const std::string online = topics::sys_online(client.program);
+  mosquitto_publish(client.mosq, nullptr, online.c_str(), 4, "true", kQosOnline, true);
+  {
+    const std::lock_guard<std::mutex> lock(client.held_mutex);
+    for (const auto& [topic, held] : client.held_retained) {  // right after sys/online = true (bus.h)
+      mosquitto_publish(client.mosq, nullptr, topic.c_str(), static_cast<int>(held.payload.size()),
+                        held.payload.empty() ? nullptr : held.payload.data(), held.qos, true);
+    }
+    client.held_retained.clear();
+    client.is_link_up = true;
+  }
   const std::uint64_t dropped = client.dropped_count - client.dropped_at_disconnect;
   if (client.is_drop_logged.exchange(false)) {
     log_warning(client.program, "broker connected again; " + std::to_string(dropped) + " messages were dropped");
   }
-  const std::string online = topics::sys_online(client.program);
-  mosquitto_publish(client.mosq, nullptr, online.c_str(), 4, "true", kQosOnline, true);
   std::weak_ptr<Client> weak = client.weak_from_this();
   client.loop.post([weak, connection] {
     auto c = weak.lock();
@@ -472,6 +514,11 @@ std::optional<ReceivedMessage> Bus::latest(std::string_view topic) const {
   const auto& latest = impl_->client->latest;
   const auto it = latest.find(std::string(topic));
   return it == latest.end() ? std::nullopt : std::optional<ReceivedMessage>(it->second);
+}
+
+void Bus::count_unreadable(const std::string& topic, const std::string& reason) {
+  ++impl_->client->rejected_count;
+  log_warning(impl_->client->program, "message on " + topic + " not readable: " + reason);
 }
 
 std::uint64_t Bus::rejected_count() const { return impl_->client->rejected_count; }

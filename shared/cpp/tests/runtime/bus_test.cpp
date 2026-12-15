@@ -170,6 +170,49 @@ TEST_F(RuntimeBus, PublishWhileTheBrokerIsDownIsDroppedThenTheBusReconnects) {
   EXPECT_TRUE(run_until(loop_, [&] { return balls == 1; }));
 }
 
+TEST_F(RuntimeBus, RetainedTopicsWhileTheBrokerIsDownAreSentOnTheReconnect) {
+  Bus game(loop_, "game_manager", options());
+  connect(game);
+  broker_.stop();  // the test broker keeps nothing over a restart
+  ASSERT_TRUE(run_until(loop_, [&] { return !game.is_connected(); }));
+  msg::GameState state;
+  state.state = msg::State::kPlaying;
+  game.publish(state);
+  state.state = msg::State::kPaused;
+  game.publish(state);
+  game.publish(msg::GameWarning{});  // a live topic: dropped
+  EXPECT_EQ(game.dropped_while_disconnected_count(), 1U);
+
+  broker_.start();
+  ASSERT_TRUE(run_until(loop_, [&] { return game.is_connected(); }, kReconnectWait));
+  Json held;
+  game.subscribe(std::string(topics::kGameState), [&](const ReceivedMessage& m) {
+    if (m.is_retained) {
+      held = m.message;
+    }
+  });
+  ASSERT_TRUE(run_until(loop_, [&] { return !held.is_null(); }));
+  EXPECT_EQ(held.at("state"), "paused");
+  EXPECT_EQ(held.at("seq"), 1);
+}
+
+TEST_F(RuntimeBus, TypedSubscriptionCountsMessagesItCannotRead) {
+  BusOptions unchecked = options();
+  unchecked.check_messages = false;
+  Bus vision(loop_, "vision", unchecked);
+  Bus controller(loop_, "auto_controller", unchecked);
+  connect(vision);
+  connect(controller);
+  int calls = 0;
+  controller.subscribe<msg::VisionBall>([&](const Delivered<msg::VisionBall>&) { ++calls; });
+  settle(controller, "auto_controller");
+  Json bad = ball_message("vision", 0);
+  bad.erase("frame_age_ms");
+  vision.publish_raw(topics::kVisionBall, bad);
+  ASSERT_TRUE(run_until(loop_, [&] { return controller.rejected_count() == 1; }));
+  EXPECT_EQ(calls, 0);
+}
+
 TEST_F(RuntimeBus, ConnectsWhenTheBrokerStartsLater) {
   broker_.stop();
   Bus vision(loop_, "vision", options());
