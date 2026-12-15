@@ -285,7 +285,7 @@ bool from_string(std::string_view text, Policy& out) {
 }
 
 namespace {
-constexpr std::array<std::string_view, 15> kCommandText = {std::string_view{"start"}, std::string_view{"pause"}, std::string_view{"resume"}, std::string_view{"stop"}, std::string_view{"new_game"}, std::string_view{"set_mode"}, std::string_view{"e_stop"}, std::string_view{"clear_e_stop"}, std::string_view{"read_maze"}, std::string_view{"calibrate_camera"}, std::string_view{"calibrate_glove"}, std::string_view{"replay"}, std::string_view{"replay_pause"}, std::string_view{"replay_resume"}, std::string_view{"replay_stop"}};
+constexpr std::array<std::string_view, 16> kCommandText = {std::string_view{"start"}, std::string_view{"pause"}, std::string_view{"resume"}, std::string_view{"stop"}, std::string_view{"new_game"}, std::string_view{"set_mode"}, std::string_view{"e_stop"}, std::string_view{"clear_e_stop"}, std::string_view{"read_maze"}, std::string_view{"calibrate_camera"}, std::string_view{"set_target"}, std::string_view{"calibrate_glove"}, std::string_view{"replay"}, std::string_view{"replay_pause"}, std::string_view{"replay_resume"}, std::string_view{"replay_stop"}};
 }  // namespace
 
 std::string_view to_string(Command value) { return kCommandText.at(static_cast<std::size_t>(value)); }
@@ -455,9 +455,9 @@ void read_VariableSpecEntry(const Checker& c, const Json& j, const Path& path, m
 constexpr std::array<std::string_view, 13> kFieldsGameState = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"state"}, std::string_view{"mode"}, std::string_view{"game_id"}, std::string_view{"maze_id"}, std::string_view{"elapsed_s"}, std::string_view{"cell"}, std::string_view{"distance_to_exit_cells"}, std::string_view{"progress_pct"}, std::string_view{"result"}};
 constexpr std::array<std::string_view, 6> kFieldsGameWarning = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"kind"}, std::string_view{"intensity_pct"}};
 constexpr std::array<std::string_view, 14> kFieldsVisionBall = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"x_mm"}, std::string_view{"y_mm"}, std::string_view{"vx_mm_s"}, std::string_view{"vy_mm_s"}, std::string_view{"is_visible"}, std::string_view{"is_predicted"}, std::string_view{"is_on_exit"}, std::string_view{"frame_age_ms"}, std::string_view{"meas_x_mm"}, std::string_view{"meas_y_mm"}};
-constexpr std::array<std::string_view, 20> kFieldsVisionMaze = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"maze_id"}, std::string_view{"cell_size_mm"}, std::string_view{"rows"}, std::string_view{"cols"}, std::string_view{"origin_x_mm"}, std::string_view{"origin_y_mm"}, std::string_view{"walls"}, std::string_view{"wall_thickness_mm"}, std::string_view{"wall_height_mm"}, std::string_view{"start_cell"}, std::string_view{"exit_cell"}, std::string_view{"exit_x_mm"}, std::string_view{"exit_y_mm"}, std::string_view{"exit_radius_mm"}, std::string_view{"ball_diameter_mm"}, std::string_view{"source"}};
-constexpr std::array<std::string_view, 8> kFieldsPlanDistanceMap = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"maze_id"}, std::string_view{"rows"}, std::string_view{"cols"}, std::string_view{"steps"}};
-constexpr std::array<std::string_view, 10> kFieldsPlanRoute = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"maze_id"}, std::string_view{"ball_seq"}, std::string_view{"status"}, std::string_view{"ball_cell"}, std::string_view{"target_points_mm"}, std::string_view{"distance_to_exit_cells"}};
+constexpr std::array<std::string_view, 21> kFieldsVisionMaze = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"maze_id"}, std::string_view{"cell_size_mm"}, std::string_view{"rows"}, std::string_view{"cols"}, std::string_view{"origin_x_mm"}, std::string_view{"origin_y_mm"}, std::string_view{"walls"}, std::string_view{"wall_thickness_mm"}, std::string_view{"wall_height_mm"}, std::string_view{"start_cell"}, std::string_view{"exit_cell"}, std::string_view{"exit_x_mm"}, std::string_view{"exit_y_mm"}, std::string_view{"exit_radius_mm"}, std::string_view{"target_cell"}, std::string_view{"ball_diameter_mm"}, std::string_view{"source"}};
+constexpr std::array<std::string_view, 9> kFieldsPlanDistanceMap = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"maze_id"}, std::string_view{"rows"}, std::string_view{"cols"}, std::string_view{"target_cell"}, std::string_view{"steps"}};
+constexpr std::array<std::string_view, 11> kFieldsPlanRoute = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"maze_id"}, std::string_view{"target_cell"}, std::string_view{"ball_seq"}, std::string_view{"status"}, std::string_view{"ball_cell"}, std::string_view{"target_points_mm"}, std::string_view{"distance_to_exit_cells"}};
 constexpr std::array<std::string_view, 12> kFieldsVisionStatus = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"fps_hz"}, std::string_view{"frame_age_ms"}, std::string_view{"is_camera_ok"}, std::string_view{"is_calibrated"}, std::string_view{"markers_found"}, std::string_view{"reprojection_error_mm"}, std::string_view{"maze_match"}, std::string_view{"cpu_pct"}};
 constexpr std::array<std::string_view, 10> kFieldsVisionEvent = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"kind"}, std::string_view{"cell"}, std::string_view{"x_mm"}, std::string_view{"y_mm"}, std::string_view{"wall_side"}, std::string_view{"impact_speed_mm_s"}};
 constexpr std::array<std::string_view, 8> kFieldsVisionEditState = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"state"}, std::string_view{"maze_id"}, std::string_view{"game_id"}, std::string_view{"reason"}};
@@ -466,7 +466,7 @@ constexpr std::array<std::string_view, 8> kFieldsControlTargetTilt = {std::strin
 constexpr std::array<std::string_view, 9> kFieldsAiStatusMessage = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"active_controller"}, std::string_view{"status"}, std::string_view{"policy"}, std::string_view{"model_version"}, std::string_view{"target_points_mm"}};
 constexpr std::array<std::string_view, 15> kFieldsPlatformState = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"tilt_x_deg"}, std::string_view{"tilt_y_deg"}, std::string_view{"applied_tilt_x_deg"}, std::string_view{"applied_tilt_y_deg"}, std::string_view{"source"}, std::string_view{"mode"}, std::string_view{"mode_button_presses"}, std::string_view{"is_e_stop"}, std::string_view{"is_laptop_connected"}, std::string_view{"is_glove_connected"}, std::string_view{"fault"}};
 constexpr std::array<std::string_view, 17> kFieldsGloveState = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"hand_tilt_x_deg"}, std::string_view{"hand_tilt_y_deg"}, std::string_view{"ax_m_s2"}, std::string_view{"ay_m_s2"}, std::string_view{"az_m_s2"}, std::string_view{"gx_deg_s"}, std::string_view{"gy_deg_s"}, std::string_view{"gz_deg_s"}, std::string_view{"battery_pct"}, std::string_view{"rssi_dbm"}, std::string_view{"is_calibrated"}, std::string_view{"is_connected"}, std::string_view{"firmware_version"}};
-constexpr std::array<std::string_view, 8> kFieldsCsCommand = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"cmd"}, std::string_view{"mode"}, std::string_view{"file"}, std::string_view{"speed"}};
+constexpr std::array<std::string_view, 9> kFieldsCsCommand = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"cmd"}, std::string_view{"mode"}, std::string_view{"file"}, std::string_view{"speed"}, std::string_view{"target_cell"}};
 constexpr std::array<std::string_view, 5> kFieldsVariablesSpec = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"variables"}};
 
 }  // namespace
@@ -790,6 +790,13 @@ std::optional<msg::VisionMaze> parse_message<msg::VisionMaze>(const Json& messag
       check_range(c, p, out.exit_radius_mm, Range{0.0, std::nullopt, true});
     }
   }
+  if (const Json* f = required_field(c, message, path, "target_cell")) {
+    const Path p = path.field("target_cell");
+    if (!(*f).is_null()) {
+      out.target_cell.emplace();
+      read_Cell(c, (*f), p, (*out.target_cell));
+    }
+  }
   if (const Json* f = required_field(c, message, path, "ball_diameter_mm")) {
     const Path p = path.field("ball_diameter_mm");
     if (read_value(c, (*f), p, out.ball_diameter_mm)) {
@@ -824,6 +831,7 @@ Json message_fields<msg::VisionMaze>(const msg::VisionMaze& message) {
   out["exit_x_mm"] = to_json_value(message.exit_x_mm);
   out["exit_y_mm"] = to_json_value(message.exit_y_mm);
   out["exit_radius_mm"] = to_json_value(message.exit_radius_mm);
+  out["target_cell"] = to_json_value(message.target_cell);
   out["ball_diameter_mm"] = to_json_value(message.ball_diameter_mm);
   out["source"] = to_json_value(message.source);
   return out;
@@ -853,6 +861,13 @@ std::optional<msg::PlanDistanceMap> parse_message<msg::PlanDistanceMap>(const Js
     const Path p = path.field("cols");
     if (read_value(c, (*f), p, out.cols)) {
       check_range(c, p, out.cols, Range{1.0, std::nullopt, false});
+    }
+  }
+  if (const Json* f = required_field(c, message, path, "target_cell")) {
+    const Path p = path.field("target_cell");
+    if (!(*f).is_null()) {
+      out.target_cell.emplace();
+      read_Cell(c, (*f), p, (*out.target_cell));
     }
   }
   if (const Json* f = required_field(c, message, path, "steps")) {
@@ -886,6 +901,7 @@ Json message_fields<msg::PlanDistanceMap>(const msg::PlanDistanceMap& message) {
   out["maze_id"] = to_json_value(message.maze_id);
   out["rows"] = to_json_value(message.rows);
   out["cols"] = to_json_value(message.cols);
+  out["target_cell"] = to_json_value(message.target_cell);
   out["steps"] = to_json_value(message.steps);
   return out;
 }
@@ -903,6 +919,13 @@ std::optional<msg::PlanRoute> parse_message<msg::PlanRoute>(const Json& message,
   if (const Json* f = required_field(c, message, path, "maze_id")) {
     const Path p = path.field("maze_id");
     read_value(c, (*f), p, out.maze_id);
+  }
+  if (const Json* f = required_field(c, message, path, "target_cell")) {
+    const Path p = path.field("target_cell");
+    if (!(*f).is_null()) {
+      out.target_cell.emplace();
+      read_Cell(c, (*f), p, (*out.target_cell));
+    }
   }
   if (const Json* f = required_field(c, message, path, "ball_seq")) {
     const Path p = path.field("ball_seq");
@@ -954,6 +977,7 @@ Json message_fields<msg::PlanRoute>(const msg::PlanRoute& message) {
   using detail::to_json_value;
   Json out = Json::object();
   out["maze_id"] = to_json_value(message.maze_id);
+  out["target_cell"] = to_json_value(message.target_cell);
   out["ball_seq"] = to_json_value(message.ball_seq);
   out["status"] = to_json_value(message.status);
   out["ball_cell"] = to_json_value(message.ball_cell);
@@ -1517,6 +1541,13 @@ std::optional<msg::CsCommand> parse_message<msg::CsCommand>(const Json& message,
       }
     }
   }
+  if (const Json* f = optional_field(message, "target_cell")) {
+    const Path p = path.field("target_cell");
+    if (!(*f).is_null()) {
+      out.target_cell.emplace();
+      read_Cell(c, (*f), p, (*out.target_cell));
+    }
+  }
   if (out.cmd == msg::Command::kSetMode && !out.mode) {
     c.reject(path.field("mode"), "required when cmd is set_mode");
   }
@@ -1525,6 +1556,9 @@ std::optional<msg::CsCommand> parse_message<msg::CsCommand>(const Json& message,
   }
   if (out.cmd == msg::Command::kReplay && !out.speed) {
     c.reject(path.field("speed"), "required when cmd is replay");
+  }
+  if (out.cmd == msg::Command::kSetTarget && !out.target_cell) {
+    c.reject(path.field("target_cell"), "required when cmd is set_target");
   }
   if (log.is_rejected()) {
     return std::nullopt;
@@ -1540,6 +1574,9 @@ Json message_fields<msg::CsCommand>(const msg::CsCommand& message) {
   out["mode"] = to_json_value(message.mode);
   out["file"] = to_json_value(message.file);
   out["speed"] = to_json_value(message.speed);
+  if (message.target_cell) {
+    out["target_cell"] = to_json_value(*message.target_cell);
+  }
   return out;
 }
 

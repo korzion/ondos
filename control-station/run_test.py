@@ -537,7 +537,8 @@ def e_t2_maze_fields(t, maze_file: str) -> dict[str, dict]:
     ball_cell = None if route.ball_cell is None else {"row": route.ball_cell[0], "col": route.ball_cell[1]}
     return {
         T.VISION_BALL: {"x_mm": x_mm, "y_mm": y_mm, "meas_x_mm": x_mm, "meas_y_mm": y_mm},
-        T.PLAN_ROUTE: {"maze_id": maze.maze_id, "status": route.status, "ball_cell": ball_cell,
+        T.PLAN_ROUTE: {"maze_id": maze.maze_id, "target_cell": messages[T.VISION_MAZE]["target_cell"],
+                       "status": route.status, "ball_cell": ball_cell,
                        "target_points_mm": [list(point) for point in route.target_points_mm],
                        "distance_to_exit_cells": route.distance_to_exit_cells},
         T.VISION_EDIT_STATE: {"maze_id": maze.maze_id},

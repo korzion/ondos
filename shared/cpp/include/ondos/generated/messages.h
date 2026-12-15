@@ -88,7 +88,7 @@ enum class Policy { kRl, kImitation };
 std::string_view to_string(Policy value);
 bool from_string(std::string_view text, Policy& out);
 
-enum class Command { kStart, kPause, kResume, kStop, kNewGame, kSetMode, kEStop, kClearEStop, kReadMaze, kCalibrateCamera, kCalibrateGlove, kReplay, kReplayPause, kReplayResume, kReplayStop };
+enum class Command { kStart, kPause, kResume, kStop, kNewGame, kSetMode, kEStop, kClearEStop, kReadMaze, kCalibrateCamera, kSetTarget, kCalibrateGlove, kReplay, kReplayPause, kReplayResume, kReplayStop };
 std::string_view to_string(Command value);
 bool from_string(std::string_view text, Command& out);
 
@@ -166,6 +166,7 @@ struct VisionMaze {
   double exit_x_mm = 0.0;
   double exit_y_mm = 0.0;
   double exit_radius_mm = 0.0;
+  std::optional<Cell> target_cell;
   double ball_diameter_mm = 0.0;
   MazeSource source = MazeSource::kFile;
 };
@@ -175,12 +176,14 @@ struct PlanDistanceMap {
   std::string maze_id;
   int rows = 0;
   int cols = 0;
+  std::optional<Cell> target_cell;
   std::vector<std::vector<int>> steps;
 };
 
 // plan/route (IF-04): writer vision, not retained, QoS 0, version 1
 struct PlanRoute {
   std::string maze_id;
+  std::optional<Cell> target_cell;
   std::int64_t ball_seq = 0;
   RouteStatus status = RouteStatus::kValid;
   std::optional<Cell> ball_cell;
@@ -282,6 +285,7 @@ struct CsCommand {
   std::optional<Mode> mode;
   std::optional<std::string> file;
   std::optional<double> speed;
+  std::optional<Cell> target_cell;
 };
 
 // cs/variables/{key} (IF-07): writer cs_app, retained, QoS 1, version 1

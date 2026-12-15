@@ -204,6 +204,7 @@
         "clear_e_stop",
         "read_maze",
         "calibrate_camera",
+        "set_target",
         "calibrate_glove",
         "replay",
         "replay_pause",

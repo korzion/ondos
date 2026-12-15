@@ -32,7 +32,8 @@ from shared import topics as T  # noqa: E402
 MAZE = {"maze_id": "demo", "source": "file_checked", "cell_size_mm": 40.0, "rows": 2, "cols": 2,
         "origin_x_mm": -40.0, "origin_y_mm": -40.0, "walls": [[14, 14], [9, 3]], "wall_thickness_mm": 4.0,
         "wall_height_mm": 10.0, "start_cell": {"row": 0, "col": 0}, "exit_cell": {"row": 0, "col": 1},
-        "exit_x_mm": 20.0, "exit_y_mm": -20.0, "exit_radius_mm": 8.0, "ball_diameter_mm": 12.7}
+        "exit_x_mm": 20.0, "exit_y_mm": -20.0, "exit_radius_mm": 8.0, "ball_diameter_mm": 12.7,
+        "target_cell": None}
 PX_PER_MM = cv.MAZE_PX / 80.0  # the maze is 80 mm wide and high
 # the ball at scale (12.7 mm) would be 51 px in this small maze; it is drawn at most MAX_BALL_RADIUS_PX
 BALL_RADIUS_PX = min(cv.MAX_BALL_RADIUS_PX, round(12.7 / 2 * PX_PER_MM))
@@ -48,7 +49,8 @@ def ball(seq: int, x_mm: float = 0.0, y_mm: float = 0.0, writer: str = "vision")
 
 
 def route(ball_seq: int) -> bytes:
-    return payload("vision", maze_id="demo", ball_seq=ball_seq, status="valid", ball_cell={"row": 0, "col": 0},
+    return payload("vision", maze_id="demo", target_cell=None, ball_seq=ball_seq, status="valid",
+                   ball_cell={"row": 0, "col": 0},
                    target_points_mm=[[-20.0, 20.0], [20.0, 20.0]], distance_to_exit_cells=2)
 
 
