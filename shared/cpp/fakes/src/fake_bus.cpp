@@ -62,6 +62,8 @@ struct Client {
   std::map<std::string, std::uint64_t> seq_by_topic;
   std::map<std::string, ReceivedMessage> latest;
   detail::RepeatFilter repeats;
+  std::map<std::string, Packet> held_retained;  // newest retained message per topic while disconnected (bus.h)
+
 
   void receive(const Packet& packet, std::optional<std::uint64_t> only_subscription);
   bool passes_checks(const TopicInfo& info, ReceivedMessage& received);
@@ -186,6 +188,10 @@ class Broker {
 void go_online(const std::shared_ptr<Client>& client) {
   client->is_connected = true;
   Broker::instance().route({topics::sys_online(client->program), true, {}, true});
+  for (const auto& [topic, packet] : client->held_retained) {  // right after sys/online = true (bus.h)
+    Broker::instance().route(packet);
+  }
+  client->held_retained.clear();
   // Every pattern is subscribed again, so retained messages come again.
   for (const auto& [id, subscription] : client->subscriptions) {
     Broker::instance().send_retained(client, id, subscription.pattern);
@@ -271,6 +277,10 @@ struct Bus::Impl {
 
   void send(Packet packet) const {
     if (!client->is_connected) {
+      if (packet.is_retained) {
+        client->held_retained[packet.topic] = std::move(packet);  // sent on the reconnect; a newer one replaces it
+        return;
+      }
       ++client->dropped_count;
       log_warning(client->program, "broker disconnected, " + packet.topic + " dropped");
       return;
@@ -381,6 +391,11 @@ std::optional<ReceivedMessage> Bus::latest(std::string_view topic) const {
 std::uint64_t Bus::rejected_count() const { return impl_->client->rejected_count; }
 
 std::uint64_t Bus::dropped_while_disconnected_count() const { return impl_->client->dropped_count; }
+
+void Bus::count_unreadable(const std::string& topic, const std::string& reason) {
+  ++impl_->client->rejected_count;
+  log_warning(impl_->client->program, "message on " + topic + " not readable: " + reason);
+}
 
 namespace fakes {
 

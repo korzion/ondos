@@ -136,6 +136,49 @@ TEST_F(Fakes, PublishWhileTheBrokerIsDownIsDroppedAndCounted) {
   EXPECT_EQ(fakes::retained("sys/online/vision"), Json(true));
 }
 
+TEST_F(Fakes, RetainedTopicsWhileTheBrokerIsDownAreSentOnTheReconnect) {
+  EventLoop loop;
+  Bus game(loop, "game_manager");
+  game.connect();
+  fakes::set_broker_up(false);
+  msg::GameState state;
+  state.state = msg::State::kPlaying;
+  game.publish(state);
+  state.state = msg::State::kPaused;
+  game.publish(state);  // only the newest one is kept
+  game.publish(topics::kGameWarning, message_fields(msg::GameWarning{}));  // a live topic: dropped
+  EXPECT_EQ(game.dropped_while_disconnected_count(), 1U);
+  EXPECT_FALSE(fakes::retained(topics::kGameState).has_value());
+
+  const auto before = fakes::published().size();
+  fakes::set_broker_up(true);
+  const auto log = fakes::published();
+  ASSERT_EQ(log.size(), before + 2);
+  EXPECT_EQ(log[before].topic, "sys/online/game_manager");
+  EXPECT_EQ(log[before + 1].topic, topics::kGameState);  // right after sys/online = true
+  ASSERT_TRUE(fakes::retained(topics::kGameState).has_value());
+  EXPECT_EQ(fakes::retained(topics::kGameState)->at("state"), "paused");
+  EXPECT_EQ(fakes::retained(topics::kGameState)->at("seq"), 1);
+}
+
+TEST_F(Fakes, TypedSubscriptionCountsMessagesItCannotRead) {
+  EventLoop loop;
+  BusOptions unchecked;
+  unchecked.check_messages = false;
+  Bus vision(loop, "vision", unchecked);
+  Bus controller(loop, "auto_controller", unchecked);  // no receive checks: only the typed read sees the error
+  vision.connect();
+  controller.connect();
+  int calls = 0;
+  controller.subscribe<msg::VisionBall>([&](const Delivered<msg::VisionBall>&) { ++calls; });
+  Json bad = ball_message("vision", 0);
+  bad.erase("frame_age_ms");
+  vision.publish_raw(topics::kVisionBall, bad);
+  run_for(loop, milliseconds(10));
+  EXPECT_EQ(calls, 0);
+  EXPECT_EQ(controller.rejected_count(), 1U);
+}
+
 TEST_F(Fakes, OnlineOnConnectAndOfflineOnCloseOrCrash) {
   EventLoop loop;
   Bus vision(loop, "vision");
