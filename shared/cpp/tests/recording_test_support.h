@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -15,13 +16,15 @@
 
 namespace ondos {
 
-// Every test gets its own empty folder, so tests can run in parallel.
+// Every test gets its own empty folder, so tests can run in parallel, also two runs of the test program at once
+// (Debug and Release, two worktrees): the folder name has a random part that is different in every run.
 class RecordingFiles : public ::testing::Test {
  protected:
   void SetUp() override {
     const auto* info = ::testing::UnitTest::GetInstance()->current_test_info();
     folder_ = std::filesystem::temp_directory_path() /
-              (std::string("ondos_recording_") + info->test_suite_name() + "_" + info->name());
+              (std::string("ondos_recording_") + std::to_string(std::random_device{}()) + "_" +
+               info->test_suite_name() + "_" + info->name());
     std::filesystem::remove_all(folder_);
     std::filesystem::create_directories(folder_);
   }

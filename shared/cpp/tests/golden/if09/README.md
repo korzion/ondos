@@ -22,3 +22,5 @@ A recording that the real TypeScript Recorder (`control-station/recorder.ts`, cl
 The C++ writer gets the header and the lines of this file and must write the same JSON, line by line, with the fields in the same order.
 
 Not the same, on purpose: the keys inside `msg` come out in alphabetical order (nlohmann's `json` sorts them); TypeScript keeps the order it got. Readers do not depend on key order.
+
+Known differences, not in the golden cases: on a few inputs that no writer of ours produces, the C++ reader and the Python code decide differently. The C++ reader accepts a UTF-8 BOM at the start of the file, which Python refuses. It refuses `NaN` and `Infinity`, a line separated only by `\r`, and a `game_id` that ends in a newline (Python's `$` matches before a final newline), which Python accepts. Except for the BOM, the C++ answer is the stricter one; none of this is a bug.
