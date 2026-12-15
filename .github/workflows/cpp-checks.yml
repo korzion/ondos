@@ -84,11 +84,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Mosquitto lands in C:/Program Files/mosquitto, where CMake looks for it, so the bus tests run here too.
+      - name: vcpkg root
+        run: echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+
+      # The official installer puts Mosquitto into C:/Program Files/mosquitto, where CMake looks for it, so the bus
+      # tests run here too. Same version as the vcpkg library.
       - name: Mosquitto (bus tests)
+        shell: pwsh
         run: |
-          choco install mosquitto --no-progress -y
-          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          $installer = "$env:RUNNER_TEMP\mosquitto-install.exe"
+          Invoke-WebRequest https://mosquitto.org/files/binary/win64/mosquitto-2.0.22-install-windows-x64.exe -OutFile $installer
+          Start-Process -FilePath $installer -ArgumentList '/S' -Wait
+          if (-not (Test-Path 'C:\Program Files\mosquitto\mosquitto.exe')) { throw 'mosquitto.exe not installed' }
 
       - name: vcpkg cache (built packages and the registry)
         uses: actions/cache@v4
@@ -115,9 +122,9 @@ jobs:
           cp -r build/windows-msvc/Testing/Temporary ci-logs/ctest 2>/dev/null || true
           cp build/windows-msvc/CMakeFiles/CMakeConfigureLog.yaml build/windows-msvc/vcpkg-manifest-install.log \
             ci-logs/ 2>/dev/null || true
-          root=$(cygpath -u "$VCPKG_ROOT")
+          root=$(cygpath -u "${VCPKG_ROOT:-.}")
           dest=$(pwd)/ci-logs/vcpkg-buildtrees
-          if [ -d "$root/buildtrees" ]; then
+          if [ -n "${VCPKG_ROOT:-}" ] && [ -d "$root/buildtrees" ]; then
             (cd "$root/buildtrees" && find . -name '*.log' -exec cp --parents {} "$dest/" \;)
           fi
 
