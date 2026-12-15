@@ -1,5 +1,4 @@
-// SerialPort (ondos/serial_port.h). All members are called from the loop thread (or before run()), and a SerialPort
-// must not outlive its EventLoop: the connection inside uses the loop's io_context.
+// SerialPort: chooses the stream for the port name and hands the work to a SerialConnection.
 #include "ondos/serial_port.h"
 
 #include <asio/io_context.hpp>

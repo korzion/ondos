@@ -58,7 +58,7 @@ target_compile_definitions(ondos_shared_tests PRIVATE
   ONDOS_INTERFACES_DIR="${PROJECT_SOURCE_DIR}/shared/interfaces")
 
 # Serial port helper (#260). A separate library because it needs Asio. A program links it beside ondos::shared_runtime
-# or ondos::shared_fakes, which define the EventLoop.
+# or ondos::shared_fakes, which define the EventLoop, and lists it before them: GNU ld resolves from left to right.
 add_library(ondos_shared_serial STATIC
   src/serial/open_stream.cpp
   src/serial/serial_connection.cpp
