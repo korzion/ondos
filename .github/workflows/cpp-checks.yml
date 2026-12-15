@@ -1,0 +1,186 @@
+name: cpp checks
+
+# C++ build and tests (docs/porting/PORTING.md, section 11): Linux Debug with sanitizers (#277), Windows Release (#278).
+# No paths filter: these jobs become required checks, and a required check that never runs blocks the PR.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cpp-checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  linux:
+    name: linux (gcc, Debug, ASan + UBSan)
+    runs-on: ubuntu-24.04
+    # Limit from PORTING section 11; a run without the vcpkg cache took about 4 minutes.
+    timeout-minutes: 15
+    env:
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ninja and Mosquitto (bus tests use the broker on 127.0.0.1:1883)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build mosquitto
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+
+      # The cache is saved right after Configure, where vcpkg builds the packages, and also when Configure failed or
+      # the job ran out of time, so a run without a cache that is cut off still leaves its packages to the next run.
+      # Every save is a new entry; the newest one for the same vcpkg.json is restored.
+      - name: vcpkg cache, restore (built packages and the registry)
+        id: vcpkg-restore
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            .vcpkg-cache
+            ~/.cache/vcpkg/registries
+          key: vcpkg-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('vcpkg.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            vcpkg-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('vcpkg.json') }}-
+            vcpkg-ubuntu-24.04-${{ runner.arch }}-
+
+      - name: Count cached packages
+        run: echo "VCPKG_PACKAGES_BEFORE=$(find .vcpkg-cache -type f 2>/dev/null | wc -l)" >> "$GITHUB_ENV"
+
+      - name: Configure
+        run: cmake --preset linux-gcc-debug
+
+      - name: Did vcpkg build new packages?
+        id: vcpkg-new
+        if: always()
+        run: echo "count=$(( $(find .vcpkg-cache -type f 2>/dev/null | wc -l) - ${VCPKG_PACKAGES_BEFORE:-0} ))" >> "$GITHUB_OUTPUT"
+
+      - name: vcpkg cache, save
+        if: always() && steps.vcpkg-new.outputs.count != '' && steps.vcpkg-new.outputs.count != '0'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .vcpkg-cache
+            ~/.cache/vcpkg/registries
+          key: ${{ steps.vcpkg-restore.outputs.cache-primary-key }}
+
+      - name: Build
+        run: cmake --build --preset linux-gcc-debug
+
+      # Requirement tests that need hardware will exit with code 3 ("needs hardware", test_suite.h) and be registered
+      # with SKIP_RETURN_CODE 3, so they show as skipped, never as passed.
+      - name: Test
+        run: ctest --preset linux-gcc-debug --no-tests=error
+
+      # Every log is copied under one folder first, so the artifact keeps the same layout (no absolute paths).
+      - name: Collect logs
+        if: failure()
+        run: |
+          mkdir -p ci-logs/vcpkg-buildtrees
+          cp -r build/linux-gcc-debug/Testing/Temporary ci-logs/ctest 2>/dev/null || true
+          cp build/linux-gcc-debug/CMakeFiles/CMakeConfigureLog.yaml build/linux-gcc-debug/vcpkg-manifest-install.log \
+            ci-logs/ 2>/dev/null || true
+          if [ -d "$VCPKG_ROOT/buildtrees" ]; then
+            (cd "$VCPKG_ROOT/buildtrees" && find . -name '*.log' -exec cp --parents {} "$GITHUB_WORKSPACE/ci-logs/vcpkg-buildtrees/" \;)
+          fi
+
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpp-linux-logs
+          path: ci-logs/
+          if-no-files-found: ignore
+
+  windows:
+    name: windows (MSVC, Release)
+    runs-on: windows-2022
+    timeout-minutes: 15
+    env:
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}\.vcpkg-cache,readwrite
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: vcpkg root
+        run: echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+
+      # The official installer puts Mosquitto into C:/Program Files/mosquitto, where CMake looks for it, so the bus
+      # tests run here too. Same version as the vcpkg library.
+      - name: Mosquitto (bus tests)
+        shell: pwsh
+        run: |
+          $installer = "$env:RUNNER_TEMP\mosquitto-install.exe"
+          Invoke-WebRequest https://mosquitto.org/files/binary/win64/mosquitto-2.0.22-install-windows-x64.exe `
+            -OutFile $installer -MaximumRetryCount 5 -RetryIntervalSec 10
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash
+          if ($hash -ne '2D3D57D918CC8CD4A0DF6C6812EDF1C3D723EE813B569354FF4A021E9E1D84BC') { throw "mosquitto installer has an unexpected SHA-256: $hash" }
+          Start-Process -FilePath $installer -ArgumentList '/S' -Wait
+          if (-not (Test-Path 'C:\Program Files\mosquitto\mosquitto.exe')) { throw 'mosquitto.exe not installed' }
+
+      # The cache is saved right after Configure, where vcpkg builds the packages, and also when Configure failed or
+      # the job ran out of time, so a run without a cache that is cut off still leaves its packages to the next run.
+      # Every save is a new entry; the newest one for the same vcpkg.json is restored.
+      - name: vcpkg cache, restore (built packages and the registry)
+        id: vcpkg-restore
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            .vcpkg-cache
+            ~\AppData\Local\vcpkg\registries
+          key: vcpkg-windows-2022-${{ runner.arch }}-${{ hashFiles('vcpkg.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            vcpkg-windows-2022-${{ runner.arch }}-${{ hashFiles('vcpkg.json') }}-
+            vcpkg-windows-2022-${{ runner.arch }}-
+
+      - name: Count cached packages
+        run: echo "VCPKG_PACKAGES_BEFORE=$(find .vcpkg-cache -type f 2>/dev/null | wc -l)" >> "$GITHUB_ENV"
+
+      - name: Configure
+        run: cmake --preset windows-msvc
+
+      - name: Did vcpkg build new packages?
+        id: vcpkg-new
+        if: always()
+        run: echo "count=$(( $(find .vcpkg-cache -type f 2>/dev/null | wc -l) - ${VCPKG_PACKAGES_BEFORE:-0} ))" >> "$GITHUB_OUTPUT"
+
+      - name: vcpkg cache, save
+        if: always() && steps.vcpkg-new.outputs.count != '' && steps.vcpkg-new.outputs.count != '0'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .vcpkg-cache
+            ~\AppData\Local\vcpkg\registries
+          key: ${{ steps.vcpkg-restore.outputs.cache-primary-key }}
+
+      - name: Build
+        run: cmake --build --preset windows-release
+
+      - name: Test
+        run: ctest --preset windows-release --no-tests=error
+
+      - name: Collect logs
+        if: failure()
+        run: |
+          mkdir -p ci-logs/vcpkg-buildtrees
+          cp -r build/windows-msvc/Testing/Temporary ci-logs/ctest 2>/dev/null || true
+          cp build/windows-msvc/CMakeFiles/CMakeConfigureLog.yaml build/windows-msvc/vcpkg-manifest-install.log \
+            ci-logs/ 2>/dev/null || true
+          root=$(cygpath -u "${VCPKG_ROOT:-.}")
+          dest=$(pwd)/ci-logs/vcpkg-buildtrees
+          if [ -n "${VCPKG_ROOT:-}" ] && [ -d "$root/buildtrees" ]; then
+            (cd "$root/buildtrees" && find . -name '*.log' -exec cp --parents {} "$dest/" \;)
+          fi
+
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpp-windows-logs
+          path: ci-logs/
+          if-no-files-found: ignore

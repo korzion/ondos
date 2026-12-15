@@ -1,16 +1,15 @@
 name: Team stats page
 
 # Rebuilds the team activity page and the issue plan page (/plan/) on every
-# push to main, when an issue or pull request changes, every hour (a "blocked by"
-# change sends no event), and when started by hand from the Actions tab.
-# pull_request_target runs the workflow and code of main, never the code of the pull request.
+# push to main, when an issue changes, every hour (a "blocked by" change and a
+# pull request change are picked up there), and when started by hand from the Actions tab.
+# No pull request trigger: the github-pages environment deploys only from main, so such a
+# run could not start.
 on:
   push:
     branches: [main]
   issues:
     types: [opened, edited, closed, reopened, assigned, unassigned, deleted]
-  pull_request_target:
-    types: [opened, edited, closed, reopened, ready_for_review, converted_to_draft]
   schedule:
     - cron: "0 * * * *"
   workflow_dispatch:
