@@ -87,7 +87,8 @@ ondos_add_gtest(ondos_shared_runtime_tests
   tests/runtime/bus_test.cpp
   tests/runtime/clock_test.cpp
   tests/runtime/event_loop_test.cpp
-  tests/runtime/test_broker.cpp)
+  tests/runtime/test_broker.cpp
+  tests/runtime/test_proxy.cpp)
 target_link_libraries(ondos_shared_runtime_tests PRIVATE ondos::shared ondos::shared_runtime asio::asio)
 target_compile_definitions(ondos_shared_runtime_tests PRIVATE
   ONDOS_MOSQUITTO_EXECUTABLE="${ONDOS_MOSQUITTO_EXECUTABLE}")

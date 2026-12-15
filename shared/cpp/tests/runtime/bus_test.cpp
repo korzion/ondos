@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <functional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -13,6 +14,7 @@
 #include "ondos/generated/messages.h"
 #include "ondos/generated/topics.h"
 #include "test_broker.h"
+#include "test_proxy.h"
 
 namespace ondos {
 namespace {
@@ -194,6 +196,70 @@ TEST_F(RuntimeBus, RetainedTopicsWhileTheBrokerIsDownAreSentOnTheReconnect) {
   ASSERT_TRUE(run_until(loop_, [&] { return !held.is_null(); }));
   EXPECT_EQ(held.at("state"), "paused");
   EXPECT_EQ(held.at("seq"), 1);
+}
+
+// libmosquitto sends a QoS 1 message the broker never acknowledged again after the reconnect; the retained message
+// kept while disconnected is newer and must be the one the broker holds at the end (review of #353).
+TEST_F(RuntimeBus, AnOlderRetainedMessageSentAgainDoesNotReplaceTheKeptOne) {
+  testing::TestProxy proxy(broker_.port());
+  BusOptions through_proxy = options();
+  through_proxy.port = proxy.port();
+  Bus game(loop_, "game_manager", through_proxy);
+  connect(game);
+  msg::GameState state;
+  state.state = msg::State::kPlaying;
+  proxy.lose_client_data();
+  game.publish(state);  // never reaches the broker: libmosquitto keeps it to send again
+  proxy.cut();
+  ASSERT_TRUE(run_until(loop_, [&] { return !game.is_connected(); }));
+  state.state = msg::State::kPaused;
+  game.publish(state);  // kept for the reconnect
+  proxy.reopen();
+  ASSERT_TRUE(run_until(loop_, [&] { return game.is_connected(); }, kReconnectWait));
+
+  Json held;
+  game.subscribe(std::string(topics::kGameState), [&](const ReceivedMessage& m) {
+    if (m.is_retained) {
+      held = m.message;
+    }
+  });
+  ASSERT_TRUE(run_until(loop_, [&] { return !held.is_null(); }));
+  EXPECT_EQ(held.at("state"), "paused");
+  EXPECT_EQ(held.at("seq"), 1);
+}
+
+TEST_F(RuntimeBus, ACallbackThatThrowsDoesNotStopTheBus) {
+  Bus vision(loop_, "vision", options());
+  Bus controller(loop_, "auto_controller", options());
+  connect(vision);
+  connect(controller);
+  int calls = 0;
+  controller.subscribe(std::string(topics::kVisionBall), [&](const ReceivedMessage&) {
+    ++calls;
+    throw std::runtime_error("a bug in the callback");
+  });
+  settle(controller, "auto_controller");
+  vision.publish(msg::VisionBall{});
+  vision.publish(msg::VisionBall{});
+  EXPECT_TRUE(run_until(loop_, [&] { return calls == 2; }));
+}
+
+TEST_F(RuntimeBus, APayloadThatIsNoObjectWithoutChecksDoesNotStopTheBus) {
+  BusOptions unchecked = options();
+  unchecked.check_messages = false;
+  Bus game(loop_, "game_manager", unchecked);
+  Bus station(loop_, "cs_app", unchecked);
+  connect(game);
+  connect(station);
+  std::vector<Json> received;
+  station.subscribe(std::string(topics::kGameWarning),
+                    [&](const ReceivedMessage& m) { received.push_back(m.message); });
+  settle(station, "cs_app");
+  game.publish_raw(topics::kGameWarning, Json(5));
+  game.publish_raw(topics::kGameWarning, Json(6));
+  ASSERT_TRUE(run_until(loop_, [&] { return received.size() == 2; }));
+  EXPECT_EQ(received[0], Json(5));
+  EXPECT_EQ(received[1], Json(6));
 }
 
 TEST_F(RuntimeBus, TypedSubscriptionCountsMessagesItCannotRead) {

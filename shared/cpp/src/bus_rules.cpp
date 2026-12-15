@@ -95,6 +95,9 @@ void check_before_send(const TopicInfo& info, const Json& message) {
 }
 
 bool RepeatFilter::is_repeat(const std::string& topic, const Json& message) {
+  if (!message.is_object()) {
+    return false;  // no envelope to compare (a sender without checks); as bus.py
+  }
   auto key = std::make_tuple(message.value("writer", std::string()), message.value("seq", std::uint64_t{0}),
                              message.value("timestamp_s", 0.0));
   auto& seen = seen_[topic];

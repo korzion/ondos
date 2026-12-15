@@ -7,6 +7,10 @@
 //
 // Retained messages go only to subscriptions that have no message of that topic yet: MQTT sends the retained
 // messages of a pattern again on every SUBSCRIBE of it, also when a second subscription shares the pattern.
+//
+// A connect finishes when the broker acknowledges sys/online = true, not in on_connect: libmosquitto sends the QoS 1
+// messages the broker had not acknowledged before the disconnect again only after on_connect returns. Retained
+// messages kept while disconnected go after them, so an older one never replaces the newest (review of #353).
 #include <mosquitto.h>
 
 #include <atomic>
@@ -85,6 +89,7 @@ struct Client : std::enable_shared_from_this<Client> {
   mosquitto* mosq = nullptr;
 
   // Any thread.
+  std::atomic<bool> is_session_up{false};  // set by the network thread from on_connect to on_disconnect
   std::atomic<bool> is_link_up{false};    // set by the network thread: messages can be handed to libmosquitto
   std::atomic<bool> is_connected{false};  // set in the loop once every pattern is subscribed again, as bus.py
   std::atomic<std::uint64_t> connection{0};  // +1 on every connect and disconnect
@@ -104,6 +109,9 @@ struct Client : std::enable_shared_from_this<Client> {
   int close_mid = 0;
   bool is_close_sent = false;
 
+  // Network thread only: the sys/online = true of the newest connect; its PUBACK finishes the connect.
+  int online_mid = 0;
+
   // Loop thread only.
   bool is_started = false;         // connect() was called and close() was not
   bool is_thread_running = false;  // libmosquitto's network thread
@@ -121,8 +129,10 @@ struct Client : std::enable_shared_from_this<Client> {
   void subscribe_pattern(const std::string& pattern);
   void subscribe_all_again();
   void receive(Arrived arrived);
+  void call_safely(const Bus::Callback& callback, const ReceivedMessage& received);
   [[nodiscard]] bool has_pattern(const std::string& pattern) const;
   void try_first_connect();
+  void finish_connect();  // network thread
 
   // libmosquitto callbacks, in its network thread.
   static void on_connect(mosquitto* mosq, void* obj, int rc);
@@ -251,8 +261,19 @@ void Client::receive(Arrived arrived) {
     const auto it = subscriptions.find(id);  // an earlier callback may have unsubscribed it
     if (it != subscriptions.end()) {
       const Bus::Callback callback = it->second.callback;
-      callback(received);
+      call_safely(callback, received);
     }
+  }
+}
+
+// A callback that throws must not end the program's EventLoop: it is logged and the bus goes on, as bus.py.
+void Client::call_safely(const Bus::Callback& callback, const ReceivedMessage& received) {
+  try {
+    callback(received);
+  } catch (const std::exception& error) {
+    log_warning(program, "callback for " + received.topic + " failed: " + error.what());
+  } catch (...) {
+    log_warning(program, "callback for " + received.topic + " failed");
   }
 }
 
@@ -290,26 +311,37 @@ void Client::on_connect(mosquitto* /*mosq*/, void* obj, int rc) {
     log_warning(client.program, std::string("broker refused the connection: ") + mosquitto_connack_string(rc));
     return;
   }
-  const std::uint64_t connection = ++client.connection;
+  ++client.connection;
+  client.is_session_up = true;
   const std::string online = topics::sys_online(client.program);
-  mosquitto_publish(client.mosq, nullptr, online.c_str(), 4, "true", kQosOnline, true);
+  const int online_rc =
+      mosquitto_publish(client.mosq, &client.online_mid, online.c_str(), 4, "true", kQosOnline, true);
+  if (online_rc != MOSQ_ERR_SUCCESS) {
+    log_warning(client.program, std::string("publish of sys/online failed: ") + mosquitto_strerror(online_rc));
+    client.finish_connect();
+  }
+}
+
+// After the PUBACK of sys/online = true: the messages libmosquitto sent again went before it (file comment).
+void Client::finish_connect() {
+  const std::uint64_t this_connection = connection;
   {
-    const std::lock_guard<std::mutex> lock(client.held_mutex);
-    for (const auto& [topic, held] : client.held_retained) {  // right after sys/online = true (bus.h)
-      mosquitto_publish(client.mosq, nullptr, topic.c_str(), static_cast<int>(held.payload.size()),
+    const std::lock_guard<std::mutex> lock(held_mutex);
+    for (const auto& [topic, held] : held_retained) {  // right after sys/online = true is acknowledged (bus.h)
+      mosquitto_publish(mosq, nullptr, topic.c_str(), static_cast<int>(held.payload.size()),
                         held.payload.empty() ? nullptr : held.payload.data(), held.qos, true);
     }
-    client.held_retained.clear();
-    client.is_link_up = true;
+    held_retained.clear();
+    is_link_up = true;
   }
-  const std::uint64_t dropped = client.dropped_count - client.dropped_at_disconnect;
-  if (client.is_drop_logged.exchange(false)) {
-    log_warning(client.program, "broker connected again; " + std::to_string(dropped) + " messages were dropped");
+  const std::uint64_t dropped = dropped_count - dropped_at_disconnect;
+  if (is_drop_logged.exchange(false)) {
+    log_warning(program, "broker connected again; " + std::to_string(dropped) + " messages were dropped");
   }
-  std::weak_ptr<Client> weak = client.weak_from_this();
-  client.loop.post([weak, connection] {
+  std::weak_ptr<Client> weak = weak_from_this();
+  loop.post([weak, this_connection] {
     auto c = weak.lock();
-    if (c && c->connection == connection) {
+    if (c && c->connection == this_connection) {
       c->subscribe_all_again();
       c->is_connected = true;
     }
@@ -319,6 +351,7 @@ void Client::on_connect(mosquitto* /*mosq*/, void* obj, int rc) {
 void Client::on_disconnect(mosquitto* /*mosq*/, void* obj, int rc) {
   auto& client = *static_cast<Client*>(obj);
   client.is_connected = false;
+  client.is_session_up = false;
   if (client.is_link_up.exchange(false) && rc != 0) {
     log_warning(client.program, "broker connection lost; reconnecting");
   }
@@ -328,6 +361,11 @@ void Client::on_disconnect(mosquitto* /*mosq*/, void* obj, int rc) {
 
 void Client::on_publish(mosquitto* /*mosq*/, void* obj, int mid) {
   auto& client = *static_cast<Client*>(obj);
+  if (client.online_mid != 0 && mid == client.online_mid) {
+    client.online_mid = 0;
+    client.finish_connect();
+    return;
+  }
   const std::lock_guard<std::mutex> lock(client.close_mutex);
   if (client.close_mid != 0 && mid == client.close_mid) {
     client.is_close_sent = true;
@@ -405,7 +443,7 @@ void Bus::close() {
   if (!client.is_started) {
     return;
   }
-  if (client.is_link_up) {
+  if (client.is_session_up) {  // also before the connect has finished: a clean disconnect sends no Last Will
     const std::string online = topics::sys_online(client.program);
     std::unique_lock<std::mutex> lock(client.close_mutex);
     client.is_close_sent = false;
@@ -425,6 +463,7 @@ void Bus::close() {
     client.is_thread_running = false;
   }
   client.is_first_connect_logged = false;
+  client.is_session_up = false;
   client.is_link_up = false;
   client.is_connected = false;
   client.is_started = false;
