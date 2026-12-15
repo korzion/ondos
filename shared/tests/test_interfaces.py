@@ -59,21 +59,6 @@ def test_invalid_messages_are_rejected(topic, change, why):
         validate(topic, msg)
 
 
-def test_a_retired_name_is_accepted_for_its_key_only():
-    # old retained messages and old recordings still have serial_port (bus fix 6)
-    msg = example("cs/variables/platform")
-    msg.update(serial_port="COM3", max_tilt_deg=9)
-    validate("cs/variables/platform", msg)
-
-    spec = example("platform/variables_spec")
-    spec["variables"][0]["name"] = "serial_port"
-    validate("platform/variables_spec", spec)
-
-    envelope = {k: msg[k] for k in ("timestamp_s", "seq", "version", "writer")}
-    with pytest.raises(ValidationError):
-        validate("cs/variables/glove", {**envelope, "serial_port": "COM3"})
-
-
 def test_topic_info_patterns():
     assert T.topic_info("platform/variables_spec")["writer"] == "bridge"
     assert T.topic_info("pid/variables_spec")["writer"] == "auto_controller"

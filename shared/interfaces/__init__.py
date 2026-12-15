@@ -20,11 +20,6 @@ SCHEMA_DIR = Path(__file__).resolve().parent / "schemas"
 
 __all__ = ["validate", "validate_file", "ValidationError", "SCHEMA_DIR"]
 
-# Names that left a key's variables. They are still accepted, so an old retained cs/variables message keeps
-# its other values and an old recording can still be replayed (bus fix 6: serial_port is set at start).
-# Receivers ignore them.
-RETIRED_VARIABLES = {"platform": {"serial_port"}}
-
 
 @lru_cache(maxsize=None)
 def _registry() -> Registry:
@@ -63,7 +58,7 @@ def validate(topic: str, msg) -> None:
     _raise_first(_validator(info["schema"]), msg, topic)
     key = info["params"].get("key")
     if key is not None:
-        allowed = set(VARIABLES[key]) | RETIRED_VARIABLES.get(key, set())
+        allowed = set(VARIABLES[key])
         if topic.startswith("cs/variables/"):
             names = [k for k in msg if k not in ("timestamp_s", "seq", "version", "writer")]
         else:

@@ -229,20 +229,9 @@ class TestSerialConnection(BridgeTestCase):
 class TestPortSetAtStart(BridgeTestCase):
     """The port comes from --port or the config file and never changes while the bridge runs."""
 
-    def old_platform_message(self):
-        """A cs/variables/platform message kept on the broker from before serial_port left the variables."""
-        return {"timestamp_s": now_s() - 3600, "seq": 5, "version": 1, "writer": "cs_app",
-                "serial_port": "COM7", "max_tilt_deg": 9.0}
-
-    def test_an_old_message_with_serial_port_keeps_its_other_values_and_the_port(self):
-        self.start_reader()
-        message = self.old_platform_message()
-        topic = topics.cs_variables("platform")
-        validate(topic, message)  # the bus would drop the whole message otherwise
+    def test_a_name_that_is_not_a_platform_variable_is_ignored(self):
         events_before = list(self.ports.events)
-
-        self.bridge.handle_mqtt_message(topic, message)
-        time.sleep(5 * FAST_RECONNECT_S)  # a reopen would have started by now
+        self.platform_vars(serial_port="COM7", max_tilt_deg=9.0)
         self.assertEqual(self.bridge.platform_variables["max_tilt_deg"], 9.0)
         self.assertEqual(self.port.names(), ["Settings"])
         self.assertIs(self.bridge.serial_port, self.port)
@@ -260,10 +249,10 @@ class TestPortSetAtStart(BridgeTestCase):
 
 
 class TestReconnectWhileValuesArrive(BridgeTestCase):
-    """The Control Station sends every value with each slider move. Old messages may still carry a serial_port;
-    it must not hold up a reconnect or the saved e_stop."""
+    """The Control Station sends every value with each slider move. These messages must not hold up a reconnect
+    or the saved e_stop."""
 
-    def test_slider_messages_with_an_old_serial_port_do_not_hold_up_the_reconnect(self):
+    def test_slider_messages_that_keep_arriving_do_not_hold_up_the_reconnect(self):
         self.start_reader()
         self.port.write_error = serial.SerialException("device disconnected")
         self.bridge.send_command("e_stop")  # saved: the port is lost
@@ -274,7 +263,7 @@ class TestReconnectWhileValuesArrive(BridgeTestCase):
         def move_a_slider():
             count = 0
             while not stop.is_set():
-                self.platform_vars(serial_port="COM7", max_tilt_deg=float(count % 15))
+                self.platform_vars(max_tilt_deg=float(count % 15))
                 count += 1
                 time.sleep(SLIDER_INTERVAL_S)
 
