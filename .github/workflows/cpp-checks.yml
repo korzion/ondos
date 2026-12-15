@@ -8,6 +8,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 concurrency:
   group: cpp-checks-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -16,9 +19,8 @@ jobs:
   linux:
     name: linux (gcc, Debug, ASan + UBSan)
     runs-on: ubuntu-24.04
-    # With the vcpkg cache a run takes a few minutes (limit 15, PORTING section 11); the first run without a cache
-    # builds the vcpkg packages and needs longer.
-    timeout-minutes: 30
+    # Limit from PORTING section 11; a run without the vcpkg cache took about 4 minutes.
+    timeout-minutes: 15
     env:
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite
     steps:
@@ -36,8 +38,8 @@ jobs:
           path: |
             .vcpkg-cache
             ~/.cache/vcpkg/registries
-          key: vcpkg-${{ runner.os }}-${{ env.ImageOS }}-${{ hashFiles('vcpkg.json') }}
-          restore-keys: vcpkg-${{ runner.os }}-${{ env.ImageOS }}-
+          key: vcpkg-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-ubuntu-24.04-${{ runner.arch }}-
 
       - name: Configure
         run: cmake --preset linux-gcc-debug
@@ -50,14 +52,22 @@ jobs:
       - name: Test
         run: ctest --preset linux-gcc-debug --no-tests=error
 
+      # Every log is copied under one folder first, so the artifact keeps the same layout (no absolute paths).
+      - name: Collect logs
+        if: failure()
+        run: |
+          mkdir -p ci-logs/vcpkg-buildtrees
+          cp -r build/linux-gcc-debug/Testing/Temporary ci-logs/ctest 2>/dev/null || true
+          cp build/linux-gcc-debug/CMakeFiles/CMakeConfigureLog.yaml build/linux-gcc-debug/vcpkg-manifest-install.log \
+            ci-logs/ 2>/dev/null || true
+          if [ -d "$VCPKG_ROOT/buildtrees" ]; then
+            (cd "$VCPKG_ROOT/buildtrees" && find . -name '*.log' -exec cp --parents {} "$GITHUB_WORKSPACE/ci-logs/vcpkg-buildtrees/" \;)
+          fi
+
       - name: Upload logs
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: cpp-linux-logs
-          path: |
-            build/linux-gcc-debug/Testing/Temporary/
-            build/linux-gcc-debug/CMakeFiles/CMakeConfigureLog.yaml
-            build/linux-gcc-debug/vcpkg-manifest-install.log
-            ${{ env.VCPKG_ROOT }}/buildtrees/**/*.log
+          path: ci-logs/
           if-no-files-found: ignore
