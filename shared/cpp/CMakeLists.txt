@@ -9,6 +9,8 @@ find_package(nlohmann_json CONFIG REQUIRED)
 add_library(ondos_shared STATIC
   src/freshness.cpp
   src/message_checks.cpp
+  src/recording.cpp
+  src/recording_writer.cpp
   src/generated/messages.cpp
   src/generated/topics.cpp)
 add_library(ondos::shared ALIAS ondos_shared)
@@ -52,7 +54,11 @@ ondos_add_gtest(ondos_shared_tests
   tests/generated_messages_test.cpp
   tests/generated_topics_test.cpp
   tests/freshness_test.cpp
-  tests/fakes_test.cpp)
+  tests/fakes_test.cpp
+  tests/recording_test.cpp
+  tests/recording_comparison_test.cpp)
 target_link_libraries(ondos_shared_tests PRIVATE ondos::shared ondos::shared_fakes)
 target_compile_definitions(ondos_shared_tests PRIVATE
-  ONDOS_INTERFACES_DIR="${PROJECT_SOURCE_DIR}/shared/interfaces")
+  ONDOS_INTERFACES_DIR="${PROJECT_SOURCE_DIR}/shared/interfaces"
+  ONDOS_REPO_DIR="${PROJECT_SOURCE_DIR}"
+  ONDOS_IF09_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/if09")
