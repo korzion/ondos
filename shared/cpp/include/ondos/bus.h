@@ -24,6 +24,9 @@
 //   a topic that is only published on change (vision/maze, game/state, <key>/variables_spec). A newer publish
 //   replaces it.
 // On the reconnect every pattern is also subscribed again; is_connected() turns true after that.
+// A QoS 1 message handed over before the bus noticed the disconnect, and not acknowledged by the broker, is sent again
+// after the reconnect, seconds late and not counted as dropped (bus.py and paho do the same; libmosquitto has no way
+// to drop it). Rejecting an old cs/command is left to its receivers (follow-up issue of the review of #353).
 #pragma once
 
 #include <cstddef>

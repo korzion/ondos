@@ -138,4 +138,15 @@ ReceiveVerdict check_received(const TopicInfo& info, ReceivedMessage& received, 
 
 bool is_replay(const Json& message) { return message.is_object() && message.value("writer", "") == "replay"; }
 
+std::optional<std::string> call_callback(const Bus::Callback& callback, const ReceivedMessage& received) {
+  try {
+    callback(received);
+  } catch (const std::exception& error) {
+    return "callback for " + received.topic + " failed: " + error.what();
+  } catch (...) {
+    return "callback for " + received.topic + " failed";
+  }
+  return std::nullopt;
+}
+
 }  // namespace ondos::detail

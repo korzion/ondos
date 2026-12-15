@@ -108,6 +108,7 @@ struct Client : std::enable_shared_from_this<Client> {
   std::condition_variable close_sent;
   int close_mid = 0;
   bool is_close_sent = false;
+  bool is_close_unacked = false;  // libmosquitto still holds that false and sends it again on the next connect
 
   // Network thread only: the sys/online = true of the newest connect; its PUBACK finishes the connect.
   int online_mid = 0;
@@ -129,7 +130,6 @@ struct Client : std::enable_shared_from_this<Client> {
   void subscribe_pattern(const std::string& pattern);
   void subscribe_all_again();
   void receive(Arrived arrived);
-  void call_safely(const Bus::Callback& callback, const ReceivedMessage& received);
   [[nodiscard]] bool has_pattern(const std::string& pattern) const;
   void try_first_connect();
   void finish_connect();  // network thread
@@ -261,19 +261,10 @@ void Client::receive(Arrived arrived) {
     const auto it = subscriptions.find(id);  // an earlier callback may have unsubscribed it
     if (it != subscriptions.end()) {
       const Bus::Callback callback = it->second.callback;
-      call_safely(callback, received);
+      if (const auto failure = detail::call_callback(callback, received)) {
+        log_warning(program, *failure);
+      }
     }
-  }
-}
-
-// A callback that throws must not end the program's EventLoop: it is logged and the bus goes on, as bus.py.
-void Client::call_safely(const Bus::Callback& callback, const ReceivedMessage& received) {
-  try {
-    callback(received);
-  } catch (const std::exception& error) {
-    log_warning(program, "callback for " + received.topic + " failed: " + error.what());
-  } catch (...) {
-    log_warning(program, "callback for " + received.topic + " failed");
   }
 }
 
@@ -325,6 +316,15 @@ void Client::on_connect(mosquitto* /*mosq*/, void* obj, int rc) {
 // After the PUBACK of sys/online = true: the messages libmosquitto sent again went before it (file comment).
 void Client::finish_connect() {
   const std::uint64_t this_connection = connection;
+  bool is_online_old = false;
+  {
+    const std::lock_guard<std::mutex> lock(close_mutex);
+    is_online_old = std::exchange(is_close_unacked, false);
+  }
+  if (is_online_old) {  // the false of an earlier close() was sent again after our true (review of #353)
+    const std::string online = topics::sys_online(program);
+    mosquitto_publish(mosq, nullptr, online.c_str(), 4, "true", kQosOnline, true);
+  }
   {
     const std::lock_guard<std::mutex> lock(held_mutex);
     for (const auto& [topic, held] : held_retained) {  // right after sys/online = true is acknowledged (bus.h)
@@ -451,6 +451,7 @@ void Bus::close() {
         MOSQ_ERR_SUCCESS) {
       client.close_sent.wait_for(lock, kCloseWait, [&client] { return client.is_close_sent; });
     }
+    client.is_close_unacked = !client.is_close_sent;
     client.close_mid = 0;
   }
   if (client.retry_timer) {

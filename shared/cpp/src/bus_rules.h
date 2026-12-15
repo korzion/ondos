@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <deque>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -62,5 +63,9 @@ ReceiveVerdict check_received(const TopicInfo& info, ReceivedMessage& received, 
 
 // writer = replay (IF-09): delivered only to subscriptions that accept replay.
 bool is_replay(const Json& message);
+
+// Calls a subscription's callback. An exception must not end the program's EventLoop: it is caught and its text
+// returned for the log, as bus.py. Empty when the callback returned.
+std::optional<std::string> call_callback(const Bus::Callback& callback, const ReceivedMessage& received);
 
 }  // namespace ondos::detail

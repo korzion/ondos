@@ -267,7 +267,9 @@ void Client::receive(const Packet& packet, std::optional<std::uint64_t> only_sub
     const auto it = subscriptions.find(id);  // an earlier callback may have unsubscribed it
     if (it != subscriptions.end()) {
       const Bus::Callback callback = it->second.callback;
-      callback(received);
+      if (const auto failure = detail::call_callback(callback, received)) {
+        log_warning(program, *failure);
+      }
     }
   }
 }

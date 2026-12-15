@@ -228,6 +228,29 @@ TEST_F(RuntimeBus, AnOlderRetainedMessageSentAgainDoesNotReplaceTheKeptOne) {
   EXPECT_EQ(held.at("seq"), 1);
 }
 
+// close() sends sys/online = false; when the broker never acknowledges it, libmosquitto sends it again on the next
+// connect, after the new true. The bus must still say online at the end (review of #353).
+TEST_F(RuntimeBus, OnlineIsTrueAfterACloseTheBrokerNeverAcknowledged) {
+  testing::TestProxy proxy(broker_.port());
+  BusOptions through_proxy = options();
+  through_proxy.port = proxy.port();
+  Bus game(loop_, "game_manager", through_proxy);
+  connect(game);
+  proxy.lose_client_data();
+  game.close();  // waits 2 s for the acknowledgement that never comes
+  proxy.reopen();
+  connect(game);
+
+  Json online;
+  game.subscribe(topics::sys_online("game_manager"), [&](const ReceivedMessage& m) {
+    if (m.is_retained) {
+      online = m.message;
+    }
+  });
+  ASSERT_TRUE(run_until(loop_, [&] { return !online.is_null(); }));
+  EXPECT_EQ(online, Json(true));
+}
+
 TEST_F(RuntimeBus, ACallbackThatThrowsDoesNotStopTheBus) {
   Bus vision(loop_, "vision", options());
   Bus controller(loop_, "auto_controller", options());
