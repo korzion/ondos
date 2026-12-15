@@ -27,7 +27,7 @@ from shared import topics as T
 from shared.bus import Bus, now_s
 from shared.interfaces import ValidationError, validate, validate_file
 
-NEVER_REPLAYED_PREFIXES = ("cs/variables/", "sys/online/")
+NEVER_REPLAYED_PREFIXES = ("cs/variables/", "sys/online/", "sys/reply/")
 NEVER_REPLAYED = {T.GAME_STATE, T.CS_COMMAND, T.VISION_IMAGE}
 RECORDING_EXTENSION = ".jsonl"  # IF-09: <game_id>.jsonl
 

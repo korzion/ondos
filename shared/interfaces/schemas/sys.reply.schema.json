@@ -24,12 +24,29 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "result": {
+            "const": "accepted"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "type": "null"
+          }
+        }
+      }
     }
   ],
   "properties": {
     "request_id": {
       "type": "string",
-      "description": "request_id of the answered cs/command"
+      "pattern": "^.+$",
+      "description": "request_id of the answered cs/command (not empty)"
     },
     "cmd": {
       "$ref": "common.schema.json#/$defs/command"

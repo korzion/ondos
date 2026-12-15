@@ -482,13 +482,14 @@
     "request_id": {
      "anyOf": [
       {
-       "type": "string"
+       "type": "string",
+       "pattern": "^.+$"
       },
       {
        "type": "null"
       }
      ],
-     "description": "Chosen by the sender; copied into the reply"
+     "description": "Chosen by the sender, not empty; copied into the reply. Absent or null: no reply"
     },
     "version": {
      "const": 1
@@ -1130,12 +1131,29 @@
        }
       }
      }
+    },
+    {
+     "if": {
+      "properties": {
+       "result": {
+        "const": "accepted"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "reason": {
+        "type": "null"
+       }
+      }
+     }
     }
    ],
    "properties": {
     "request_id": {
      "type": "string",
-     "description": "request_id of the answered cs/command"
+     "pattern": "^.+$",
+     "description": "request_id of the answered cs/command (not empty)"
     },
     "cmd": {
      "$ref": "common.schema.json#/$defs/command"

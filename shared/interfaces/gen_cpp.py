@@ -197,7 +197,7 @@ class TopicMessage:
     struct: Struct | None  # None for the variables map of cs/variables/<key>
     name: str
     version: int
-    conditions: list[tuple[str, str, str]]  # (field, enum value, required field)
+    conditions: list[tuple[str, str, str, bool]]  # (field, enum value, other field, other field must be null)
     policy: str
 
 
@@ -226,10 +226,12 @@ def build_messages(model: Model, topics: list[dict]) -> list[TopicMessage]:
             (cond_field, cond), = part["if"]["properties"].items()
             for then_field, then_schema in part["then"]["properties"].items():
                 base = model.classify(own[then_field], file, where, then_field)
-                narrowed = model.classify(then_schema, file, where, then_field)
-                if base.kind != "optional" or base.item.cpp != narrowed.cpp:
-                    fail(where, f"if/then on {then_field} must only forbid null")
-                conditions.append((cond_field, cond["const"], then_field))
+                if base.kind != "optional":
+                    fail(where, f"if/then on {then_field} needs a field that may be null")
+                must_be_null = then_schema == {"type": "null"}
+                if not must_be_null and model.classify(then_schema, file, where, then_field).cpp != base.item.cpp:
+                    fail(where, f"if/then on {then_field} may only forbid or require null")
+                conditions.append((cond_field, cond["const"], then_field, must_be_null))
         policy = "Clamp" if t["name"] in CLAMP_TOPICS else "Reject"
         if "additionalProperties" in schema and schema["additionalProperties"] is not False:
             if own:
@@ -621,10 +623,11 @@ def parse_function(m: TopicMessage, emit: ReadEmitter) -> list[str]:
     else:
         lines.append(f"  reject_unknown_fields(c, message, path, kFields{m.name});")
         lines += emit.fields(m.struct.fields, "message", "out", "  ")
-    for cond_field, value, needed in m.conditions:
+    for cond_field, value, other, must_be_null in m.conditions:
         cond_type = next(f.type for f in m.struct.fields if f.json == cond_field)
-        lines += [f"  if (out.{cond_field} == {cond_type.cpp}::k{camel(value)} && !out.{needed}) {{",
-                  f'    c.reject(path.field("{needed}"), "required when {cond_field} is {value}");', "  }"]
+        broken, rule = ("", "must be null") if must_be_null else ("!", "required")
+        lines += [f"  if (out.{cond_field} == {cond_type.cpp}::k{camel(value)} && {broken}out.{other}) {{",
+                  f'    c.reject(path.field("{other}"), "{rule} when {cond_field} is {value}");', "  }"]
     lines += ["  if (log.is_rejected()) {", "    return std::nullopt;", "  }", "  return out;", "}", ""]
     return lines
 

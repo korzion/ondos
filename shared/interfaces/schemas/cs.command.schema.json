@@ -82,13 +82,14 @@
     "request_id": {
       "anyOf": [
         {
-          "type": "string"
+          "type": "string",
+          "pattern": "^.+$"
         },
         {
           "type": "null"
         }
       ],
-      "description": "Chosen by the sender; copied into the reply"
+      "description": "Chosen by the sender, not empty; copied into the reply. Absent or null: no reply"
     },
     "version": {
       "const": 1

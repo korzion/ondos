@@ -43,7 +43,7 @@ Revision 1 is the version submitted on November 9, 2026. The port plan is in doc
 | 6 | 2.3, 2.4, 7 (D3), IF-03 | Topic ownership in the broker (ACL on the station broker only, one user name per program); the launcher (start order, log files, clears retained topics of an exited program); one event loop per program with helper threads for blocking work |
 | 7 | IF-03, IF-07 | Shared rules (variable type, range and default; commands allowed per state) come from shared/interfaces/ |
 | 8 | A.7, C.7, IF-02, IF-03 | serial_port and camera_index are set at start in the launcher configuration and leave the control variables; changing one restarts that program |
-| 9 | 6.2, E.5, IF-03, IF-07, IF-09 | In the C++ versions: every command gets a reply (request_id; the reply on sys/reply/<program>; reply timeout 1 s); without a reply within the reply timeout the app shows "no reply"; cs/variables/<key> is not retained and each module keeps its own values in its configuration file |
+| 9 | 6.2, E.5, IF-03, IF-07, IF-09 | In the C++ versions: every command gets a reply (request_id; each acting program replies on sys/reply/<program>, never replayed; reply timeout 1 s); without a reply within the reply timeout the app shows "no reply"; cs/variables/<key> is not retained and each module keeps its own values in its configuration file |
 | 10 | IF-03 | Port 9001 (WebSocket) is removed after the Control Station switches to C++ |
 | 11 | 3, D.9 | Tests run with run_test <TEST-ID> |
 | 12 | 9 | The final day is 28 or 30 December (open) |
@@ -497,6 +497,7 @@ The Platform Bridge handles USB serial and MQTT communication in one event loop 
 | In | cs/command (e_stop, clear_e_stop, calibrate_glove), cs/variables/platform, cs/variables/glove | from E | on action | IF-07 |
 | Out | platform/state, glove/state | to D, E | 50 Hz | IF-02 |
 | Out | platform/variables_spec, glove/variables_spec | to E | on change | IF-07 |
+| Out | sys/reply/bridge (C++ versions) | to E | once per command with a request_id | IF-07 |
 | Inside A | TargetTilt and state frames between bridge and ESP32 | USB serial | 50 Hz | IF-02 |
 
 A owns IF-02. It uses IF-01 (owned by B), IF-05, IF-06 and IF-07.
@@ -728,6 +729,7 @@ Each frame VisionNode updates the calibration, the ball state, the events and th
 | Out | vision/edit_state | to E | on change + 1 Hz | IF-04 |
 | Out | vision/status, vision/event, vision/image | to E | 1 Hz, on event, 5–10 Hz | IF-04 |
 | Out | vision/variables_spec | to E | on change | IF-07 |
+| Out | sys/reply/vision (C++ versions) | to E | once per command with a request_id | IF-07 |
 | Files | Maze files (shared/mazes/) | read and written by C | – | IF-04 |
 
 C owns IF-04 and the maze file format. Path planning can be tested without the camera: PathPlanner reads maze files from fixtures/ directly.
@@ -1059,6 +1061,7 @@ Recorder runs independently of the app, opens a file for each new game_id and re
 | Out | game/state, game/warning (GameManager) | to A, C, D | 10 Hz + changes, on event | IF-05 |
 | Out | cs/command, cs/variables/<key> (app) | to A, C, GameManager and the replay tool | on action | IF-07 |
 | Out | game/variables_spec (GameManager), cs/variables_spec (app settings) | to the app | on change | IF-07 |
+| Out | sys/reply/game_manager (GameManager), sys/reply/replay (replay tool), C++ versions | to the app | once per command with a request_id | IF-07 |
 | Out | Recording files (Recorder) | to D Learning, Replay | one file per game | IF-09 |
 
 E owns IF-05, IF-07 and IF-09.
@@ -1902,7 +1905,7 @@ Writer is D Auto Controller. Published on start and on configuration change, ret
 
 The app greys out buttons that are not allowed in the current state. E-stop is always enabled. The commands allowed in each state come from shared/interfaces/ (IF-03).
 
-- **Replies (in the C++ versions):** every command carries a request_id. The program that acts on it answers accepted, or rejected with a reason, on sys/reply/<program>. The Control Station waits for the reply; if none arrives within the reply timeout (COMMAND_REPLY_TIMEOUT_MS = 1 s), it shows "no reply" and stops waiting. Until the Control Station switches to C++, request_id is optional; a C++ receiver replies only when it is set.
+- **Replies (in the C++ versions):** every command carries a request_id. Each program in the "Acted on by" column answers accepted, or rejected with a reason, on its own sys/reply/<program>; e_stop and clear_e_stop therefore get two replies (GameManager and the platform bridge). The Control Station subscribes to sys/reply/+ with replay messages accepted, so the replay tool's own replies (writer = replay) arrive, and waits for a reply from every program that acts on the command; a command counts as accepted only when all of them accepted it. If a reply is missing after the reply timeout (COMMAND_REPLY_TIMEOUT_MS = 1 s), it shows "no reply" with the missing program and stops waiting; a rejection is shown with the program and its reason. Until the Control Station switches to C++, request_id is optional; a C++ receiver replies only when it is set.
 
 #### sys/reply/<program>
 
@@ -2076,7 +2079,7 @@ The playback tool is shared infrastructure, not a module. Any module can call it
 - Never plays a topic whose real writer is running (sys/online/<program> = true). Publishes sys/online/replay = true before the first replayed message; writer = replay in every message.
 - The platform bridge, GameManager and the controllers ignore every message whose writer is replay (the bridge turns no replayed game/state or game/warning into a serial packet); the Recorder drops every message whose writer is replay and keeps recording the live messages.
 - timestamp_s is moved to the replay clock: new timestamp_s = replay start + (original timestamp_s − first original timestamp_s) / speed, so it always matches the arrival time at any speed. seq and all other fields stay as recorded.
-- Replay shows the recorded game state and controller outputs; it does not re-execute cs/command or cs/variables/\* as live operations.
+- Replay shows the recorded game state and controller outputs; it does not re-execute cs/command or cs/variables/\* as live operations, and it never plays sys/online/\* or sys/reply/\* lines (an old reply must not answer a live command).
 - Started from the command line or by cs/command replay; pause, resume and stop from the command line or by cs/command replay_pause, replay_resume, replay_stop (IF-07). While paused nothing is published, and the paused time is added to the timestamp_s shift.
 - game/state is always skipped, because GameManager keeps running; the Control Station shows the recorded game state from the file through ReplayController.
 

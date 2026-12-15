@@ -355,6 +355,7 @@ namespace {
 using namespace detail;
 
 const std::regex kPattern0("^[0-9]{8}-[0-9]{6}$");
+const std::regex kPattern1("^.+$");
 
 void read_envelope(const Checker& c, const Json& j, const Path& path, Envelope& out) {
   if (const Json* f = required_field(c, j, path, "timestamp_s")) {
@@ -1538,7 +1539,9 @@ std::optional<msg::CsCommand> parse_message<msg::CsCommand>(const Json& message,
     const Path p = path.field("request_id");
     if (!(*f).is_null()) {
       out.request_id.emplace();
-      read_value(c, (*f), p, (*out.request_id));
+      if (read_value(c, (*f), p, (*out.request_id))) {
+        check_pattern(c, p, (*out.request_id), kPattern1);
+      }
     }
   }
   if (out.cmd == msg::Command::kSetMode && !out.mode) {
@@ -1612,7 +1615,9 @@ std::optional<msg::SysReply> parse_message<msg::SysReply>(const Json& message, C
   reject_unknown_fields(c, message, path, kFieldsSysReply);
   if (const Json* f = required_field(c, message, path, "request_id")) {
     const Path p = path.field("request_id");
-    read_value(c, (*f), p, out.request_id);
+    if (read_value(c, (*f), p, out.request_id)) {
+      check_pattern(c, p, out.request_id, kPattern1);
+    }
   }
   if (const Json* f = required_field(c, message, path, "cmd")) {
     const Path p = path.field("cmd");
@@ -1631,6 +1636,9 @@ std::optional<msg::SysReply> parse_message<msg::SysReply>(const Json& message, C
   }
   if (out.result == msg::ReplyResult::kRejected && !out.reason) {
     c.reject(path.field("reason"), "required when result is rejected");
+  }
+  if (out.result == msg::ReplyResult::kAccepted && out.reason) {
+    c.reject(path.field("reason"), "must be null when result is accepted");
   }
   if (log.is_rejected()) {
     return std::nullopt;
