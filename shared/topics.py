@@ -77,8 +77,7 @@ VARIABLES = {
         "max_tilt_deg",
         "max_tilt_speed_deg_s",
         "glove_gain",
-        "glove_deadzone_deg",
-        "serial_port"
+        "glove_deadzone_deg"
     ],
     "glove": [
         "is_vibration_enabled",

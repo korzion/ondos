@@ -10,20 +10,6 @@
       "choices": null,
       "is_live": true,
       "description": "Maximum allowed platform tilt angle."
-    },
-    {
-      "name": "serial_port",
-      "value": "COM3",
-      "default": "COM3",
-      "min": null,
-      "max": null,
-      "step": null,
-      "choices": [
-        "COM3",
-        "COM4"
-      ],
-      "is_live": true,
-      "description": "Serial port of the ESP32."
     }
   ],
   "glove": [

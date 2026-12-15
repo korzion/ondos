@@ -57,7 +57,7 @@ struct ConfigKey {
 
 const std::vector<ConfigKey>& config_keys() {
   static const std::vector<ConfigKey> keys = {
-      {"platform", "bridge", {"max_tilt_deg", "max_tilt_speed_deg_s", "glove_gain", "glove_deadzone_deg", "serial_port"}},
+      {"platform", "bridge", {"max_tilt_deg", "max_tilt_speed_deg_s", "glove_gain", "glove_deadzone_deg"}},
       {"glove", "bridge", {"is_vibration_enabled", "vibration_intensity_pct", "filter_strength"}},
       {"vision", "vision", {"camera_index", "ball_h_min", "ball_h_max", "ball_s_min", "ball_s_max", "ball_v_min", "ball_v_max", "exit_h_min", "exit_h_max", "exit_s_min", "exit_s_max", "exit_v_min", "exit_v_max", "ball_diameter_mm", "exposure", "gain", "lost_timeout_ms", "wall_hit_margin_mm", "filter_noise", "image_rate_hz", "edit_clear_time_s", "edit_detection_enabled", "edit_min_area_mm2", "edit_enter_frames", "occluded_frames", "edit_rate_hz", "wall_hit_min_speed_mm_s"}},
       {"ai", "auto_controller", {"model_version", "action_smoothing_pct", "tilt_scale_pct"}},

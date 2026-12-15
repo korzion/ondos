@@ -33,7 +33,7 @@ CI fails when a generated file is out of date (`gen.py --check`).
 - Every field is required; a field without a value right now is `null` only where the document allows it (D4).
 - No unknown fields; enum values exactly as in the document.
 - Physical ranges that depend on settings (±max_tilt_deg, frame_age_ms targets) are not enforced here; percentages, counts and enums are.
-- `cs/variables/<key>` and `<key>/variables_spec` may only use the variable names of that key.
+- `cs/variables/<key>` and `<key>/variables_spec` may only use the variable names of that key (both topics of `platform` still accept the retired `serial_port`, for old retained messages and recordings; see `RETIRED_VARIABLES`).
 
 ## Starting decisions (not in the document)
 
