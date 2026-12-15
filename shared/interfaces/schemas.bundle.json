@@ -171,6 +171,13 @@
       "aborted"
      ]
     },
+    "reply_result": {
+     "enum": [
+      "accepted",
+      "rejected"
+     ],
+     "description": "Answer to a cs/command (sys/reply/<program>, IF-07)"
+    },
     "writer": {
      "enum": [
       "bridge",
@@ -395,7 +402,7 @@
    "$schema": "https://json-schema.org/draft/2020-12/schema",
    "$id": "https://ondos.local/schemas/cs.command.schema.json",
    "title": "cs/command",
-   "description": "Payload of cs/command (IF-07). mode is set only for set_mode, file and speed only for replay; otherwise null (D4).",
+   "description": "Payload of cs/command (IF-07). mode is set only for set_mode, file and speed only for replay; otherwise null (D4). request_id is optional until the Control Station switches to C++ (#338); when it is set, the receiver answers on sys/reply/<program>.",
    "x-interface": "IF-07",
    "type": "object",
    "allOf": [
@@ -471,6 +478,17 @@
        "type": "null"
       }
      ]
+    },
+    "request_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Chosen by the sender; copied into the reply"
     },
     "version": {
      "const": 1
@@ -1085,6 +1103,67 @@
     "msg"
    ],
    "additionalProperties": false
+  },
+  "sys.reply.schema.json": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "$id": "https://ondos.local/schemas/sys.reply.schema.json",
+   "title": "sys/reply/<program>",
+   "description": "Payload of sys/reply/<program> (IF-07, bus fix 2): the answer of a program to a cs/command that carries a request_id. reason is set only when result = rejected; otherwise null (D4).",
+   "x-interface": "IF-07",
+   "type": "object",
+   "allOf": [
+    {
+     "$ref": "envelope.schema.json"
+    },
+    {
+     "if": {
+      "properties": {
+       "result": {
+        "const": "rejected"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "reason": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   ],
+   "properties": {
+    "request_id": {
+     "type": "string",
+     "description": "request_id of the answered cs/command"
+    },
+    "cmd": {
+     "$ref": "common.schema.json#/$defs/command"
+    },
+    "result": {
+     "$ref": "common.schema.json#/$defs/reply_result"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "version": {
+     "const": 1
+    }
+   },
+   "required": [
+    "cmd",
+    "reason",
+    "request_id",
+    "result"
+   ],
+   "unevaluatedProperties": false
   },
   "variables_spec.schema.json": {
    "$schema": "https://json-schema.org/draft/2020-12/schema",

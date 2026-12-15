@@ -43,7 +43,7 @@ Revision 1 is the version submitted on November 9, 2026. The port plan is in doc
 | 6 | 2.3, 2.4, 7 (D3), IF-03 | Topic ownership in the broker (ACL on the station broker only, one user name per program); the launcher (start order, log files, clears retained topics of an exited program); one event loop per program with helper threads for blocking work |
 | 7 | IF-03, IF-07 | Shared rules (variable type, range and default; commands allowed per state) come from shared/interfaces/ |
 | 8 | A.7, C.7, IF-02, IF-03 | serial_port and camera_index are set at start in the launcher configuration and leave the control variables; changing one restarts that program |
-| 9 | 6.2, E.5, IF-03, IF-07, IF-09 | In the C++ versions: every command gets a reply (request_id; reply topic open); without a reply within the reply timeout the app shows "no reply"; cs/variables/<key> is not retained and each module keeps its own values in its configuration file |
+| 9 | 6.2, E.5, IF-03, IF-07, IF-09 | In the C++ versions: every command gets a reply (request_id; the reply on sys/reply/<program>; reply timeout 1 s); without a reply within the reply timeout the app shows "no reply"; cs/variables/<key> is not retained and each module keeps its own values in its configuration file |
 | 10 | IF-03 | Port 9001 (WebSocket) is removed after the Control Station switches to C++ |
 | 11 | 3, D.9 | Tests run with run_test <TEST-ID> |
 | 12 | 9 | The final day is 28 or 30 December (open) |
@@ -300,6 +300,7 @@ An interface is the agreement about what passes between two modules: messages on
 | platform/state; glove/state | A bridge | D and E; glove to E | 50 Hz / no |
 | cs/command; cs/variables/<key> | E UI | Owning component | On action / settings retained (not retained in the C++ versions, IF-07) |
 | \*/variables_spec; sys/online/\* | Owning component | E | On change / yes |
+| sys/reply/<program> | Program that acts on the command (C++ versions) | E | Once per command with a request_id / no |
 
 The rates and timeouts in the field tables are the values we design for. Most of them are control variables (IF-07), so they are tuned in tests without changing any interface.
 
@@ -327,7 +328,7 @@ IF-05 – Game topics. game/state (state, mode, game_id, maze_id, progress, resu
 
 IF-06 – Controller topics. ai/target_tilt and control/target_tilt, each tied to the ball sample it answers; ai/status; the delay budget from camera frame to motor.
 
-IF-07 – Commands and control variables. cs/command (game, safety, Vision, target and replay commands), cs/variables/<key> and the variables_spec format every module uses.
+IF-07 – Commands and control variables. cs/command (game, safety, Vision, target and replay commands), cs/variables/<key>, the command replies (sys/reply/<program>, C++ versions) and the variables_spec format every module uses.
 
 IF-08 – Learning environment. The reset/step API inside D, with observation and action units and the randomised parameters.
 
@@ -1054,7 +1055,7 @@ Recorder runs independently of the app, opens a file for each new game_id and re
 | In | platform/state, glove/state | from A | 50 Hz | IF-02 |
 | In | vision/ball, vision/maze, plan/distance_map, plan/route, vision/edit_state, vision/status, vision/event, vision/image | from C | every frame … 1 Hz | IF-04 |
 | In | ai/target_tilt, control/target_tilt, ai/status | from D | each ball sample, 10 Hz | IF-06 |
-| In | \*/variables_spec, sys/online/\* | from every module | on change | IF-07, IF-03 |
+| In | \*/variables_spec, sys/online/\*, sys/reply/\* (C++ versions) | from every module | on change; once per command | IF-07, IF-03 |
 | Out | game/state, game/warning (GameManager) | to A, C, D | 10 Hz + changes, on event | IF-05 |
 | Out | cs/command, cs/variables/<key> (app) | to A, C, GameManager and the replay tool | on action | IF-07 |
 | Out | game/variables_spec (GameManager), cs/variables_spec (app settings) | to the app | on change | IF-07 |
@@ -1425,7 +1426,7 @@ Runtime program identifiers are bridge, vision, auto_controller, game_manager, c
 |  | Topics |
 | --- | --- |
 | Retained | game/state, plan/distance_map, vision/maze, vision/status, vision/edit_state, cs/variables/\* (not retained in the C++ versions, IF-07), \*/variables_spec, sys/online/\* |
-| QoS 1 (delivered at least once) | cs/command, vision/event, game/warning, all retained topics |
+| QoS 1 (delivered at least once) | cs/command, sys/reply/\*, vision/event, game/warning, all retained topics |
 | QoS 0 (fast, may drop) | vision/ball, vision/image, plan/route, platform/state, glove/state, ai/target_tilt, control/target_tilt, ai/status |
 
 QoS 1 can deliver a message twice, so commands and events must be safe to repeat: GameManager ignores start outside ready, a second e_stop changes nothing, and readers drop a repeat: same writer, seq and timestamp_s (seq alone restarts at 0 when a program restarts).
@@ -1880,6 +1881,7 @@ Writer is D Auto Controller. Published on start and on configuration change, ret
 | file | string | – | recording file name | replay only |
 | speed | float | – | 0.5 / 1 / 2 | replay only |
 | target_cell | cell | – |  | set_target only |
+| request_id | string or null | – | chosen by the sender | copied into the reply; optional until the Control Station is C++ |
 
 | cmd | Acted on by | Allowed in | Effect |
 | --- | --- | --- | --- |
@@ -1900,7 +1902,18 @@ Writer is D Auto Controller. Published on start and on configuration change, ret
 
 The app greys out buttons that are not allowed in the current state. E-stop is always enabled. The commands allowed in each state come from shared/interfaces/ (IF-03).
 
-- **Replies (in the C++ versions):** every command carries a request_id. The program that acts on it answers accepted, or rejected with a reason, on a reply topic (named with the interface change; open). The Control Station waits for the reply; if none arrives within the reply timeout (set with the interface change), it shows "no reply" and stops waiting.
+- **Replies (in the C++ versions):** every command carries a request_id. The program that acts on it answers accepted, or rejected with a reason, on sys/reply/<program>. The Control Station waits for the reply; if none arrives within the reply timeout (COMMAND_REPLY_TIMEOUT_MS = 1 s), it shows "no reply" and stops waiting. Until the Control Station switches to C++, request_id is optional; a C++ receiver replies only when it is set.
+
+#### sys/reply/<program>
+
+**Writer:** the program that acts on the command (C++ versions)   ·   **Rate:** once per cs/command with a request_id   ·   **Retained:** no   ·   **QoS:** 1
+
+| Field | Type | Unit | Values / range | Meaning |
+| --- | --- | --- | --- | --- |
+| request_id | string | – |  | request_id of the answered cs/command |
+| cmd | string | – | as in cs/command | Answered command |
+| result | string | – | accepted / rejected | Answer |
+| reason | string or null | – |  | Why it was rejected; null when accepted |
 
 #### cs/variables/<key>
 

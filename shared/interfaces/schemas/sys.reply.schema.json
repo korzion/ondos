@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ondos.local/schemas/sys.reply.schema.json",
+  "title": "sys/reply/<program>",
+  "description": "Payload of sys/reply/<program> (IF-07, bus fix 2): the answer of a program to a cs/command that carries a request_id. reason is set only when result = rejected; otherwise null (D4).",
+  "x-interface": "IF-07",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "envelope.schema.json"
+    },
+    {
+      "if": {
+        "properties": {
+          "result": {
+            "const": "rejected"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ],
+  "properties": {
+    "request_id": {
+      "type": "string",
+      "description": "request_id of the answered cs/command"
+    },
+    "cmd": {
+      "$ref": "common.schema.json#/$defs/command"
+    },
+    "result": {
+      "$ref": "common.schema.json#/$defs/reply_result"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "cmd",
+    "reason",
+    "request_id",
+    "result"
+  ],
+  "unevaluatedProperties": false
+}

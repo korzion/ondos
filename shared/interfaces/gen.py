@@ -101,6 +101,8 @@ def gen_topics_py() -> str:
             "def variables_spec(key: str) -> str:", '    """<key>/variables_spec (IF-07)"""', "    _check_key(key)", '    return f"{key}/variables_spec"', "", "",
             "def sys_online(program: str) -> str:", '    """sys/online/<program> (IF-03)"""',
             "    if program not in WRITER_VALUES:", '        raise ValueError(f"unknown program {program!r}")', '    return f"sys/online/{program}"', "", "",
+            "def sys_reply(program: str) -> str:", '    """sys/reply/<program> (IF-07)"""',
+            "    if program not in WRITER_VALUES:", '        raise ValueError(f"unknown program {program!r}")', '    return f"sys/reply/{program}"', "", "",
             "def _check_key(key: str) -> None:", "    if key not in CONFIG_KEY_VALUES:", '        raise ValueError(f"unknown config key {key!r}")', "", "",
             "# ---- enums (schemas/common.schema.json)"]
     for name, values in enums.items():
@@ -155,6 +157,7 @@ def gen_topics_ts() -> str:
             "export function csVariables(key: ConfigKey): string { return `cs/variables/${key}`; }",
             "export function variablesSpec(key: ConfigKey): string { return `${key}/variables_spec`; }",
             "export function sysOnline(program: Writer): string { return `sys/online/${program}`; }",
+            "export function sysReply(program: Writer): string { return `sys/reply/${program}`; }",
             "", "// ---- configuration keys and variable names (variables.json)",
             f"export const VARIABLES: Record<ConfigKey, readonly string[]> = {json.dumps({k: v['names'] for k, v in variables.items()}, indent=2)};",
             f"export const KEY_OWNER: Record<ConfigKey, Writer> = {json.dumps({k: v['owner'] for k, v in variables.items()}, indent=2)};",

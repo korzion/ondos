@@ -46,6 +46,8 @@
       "is_calibrated": true, "is_connected": true, "firmware_version": 1}},
     {"topic": "cs/command", "msg": {"timestamp_s": 1764849600.0, "seq": 7, "version": 1, "writer": "cs_app",
       "cmd": "set_mode", "mode": "ai", "file": null, "speed": null}},
+    {"topic": "sys/reply/game_manager", "msg": {"timestamp_s": 1764849600.01, "seq": 31, "version": 1, "writer": "game_manager",
+      "request_id": "cs_app-7", "cmd": "set_mode", "result": "accepted", "reason": null}},
     {"topic": "cs/variables/platform", "msg": {"timestamp_s": 1764849600.0, "seq": 2, "version": 1, "writer": "cs_app",
       "max_tilt_deg": 12}},
     {"topic": "platform/variables_spec", "msg": {"timestamp_s": 1764849600.0, "seq": 1, "version": 1, "writer": "bridge",
