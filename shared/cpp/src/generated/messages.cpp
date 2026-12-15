@@ -1767,9 +1767,9 @@ bool check_message(std::string_view topic, Json& message, CheckLog& log) {
     return check_as(message, log, parse_message<msg::CsCommand>(message, log));
   }
   if (topic.size() > 13 && topic.substr(0, 13) == "cs/variables/" && topic.substr(topic.size() - 0) == "") {
-    const std::string_view key = topic.substr(13, topic.size() - 13);
     const auto m = parse_message<msg::CsVariables>(message, log);
     if (m) {
+      const std::string_view key = topic.substr(13, topic.size() - 13);
       const auto check_name = [&](const std::string& name) {
         if (!is_variable_name(key, name) && log.rejection.empty()) {
           log.rejection = "unknown variable '" + name + "' for key '" + std::string(key) + "'";
@@ -1783,14 +1783,13 @@ bool check_message(std::string_view topic, Json& message, CheckLog& log) {
     return check_as(message, log, m);
   }
   if (topic.size() > 10 && topic.substr(0, 10) == "sys/reply/" && topic.substr(topic.size() - 0) == "") {
-    const std::string_view key = topic.substr(10, topic.size() - 10);
     const auto m = parse_message<msg::SysReply>(message, log);
     return check_as(message, log, m);
   }
   if (topic.size() > 15 && topic.substr(0, 0) == "" && topic.substr(topic.size() - 15) == "/variables_spec") {
-    const std::string_view key = topic.substr(0, topic.size() - 15);
     const auto m = parse_message<msg::VariablesSpec>(message, log);
     if (m) {
+      const std::string_view key = topic.substr(0, topic.size() - 15);
       const auto check_name = [&](const std::string& name) {
         if (!is_variable_name(key, name) && log.rejection.empty()) {
           log.rejection = "unknown variable '" + name + "' for key '" + std::string(key) + "'";

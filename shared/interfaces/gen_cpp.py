@@ -657,11 +657,13 @@ def check_message_function(messages: list[TopicMessage]) -> list[str]:
         prefix, suffix = family_parts(name)
         lines += [f"  if (topic.size() > {len(prefix) + len(suffix)} && topic.substr(0, {len(prefix)}) == "
                   f"{cpp_string(prefix)} && topic.substr(topic.size() - {len(suffix)}) == {cpp_string(suffix)}) {{",
-                  f"    const std::string_view key = topic.substr({len(prefix)}, topic.size() - "
-                  f"{len(prefix) + len(suffix)});",
                   f"    const auto m = parse_message<msg::{m.name}>(message, log);"]
+        # find_topic() above has already checked the key or program id; only the variable names remain.
         if name in VARIABLE_NAME_CHECKS:
-            lines += ["    if (m) {", "      const auto check_name = [&](const std::string& name) {",
+            lines += ["    if (m) {",
+                      f"      const std::string_view key = topic.substr({len(prefix)}, topic.size() - "
+                      f"{len(prefix) + len(suffix)});",
+                      "      const auto check_name = [&](const std::string& name) {",
                       "        if (!is_variable_name(key, name) && log.rejection.empty()) {",
                       "          log.rejection = \"unknown variable '\" + name + \"' for key '\" + std::string(key) + "
                       "\"'\";", "        }", "      };",
