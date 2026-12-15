@@ -13,12 +13,12 @@ from dataclasses import dataclass
 LAUNCHER = "launcher"
 REPLAY = "replay"
 ACL_FILE = ("shared", "bus", "station.acl")
-SYS_ONLINE = "sys/online/{program}"  # every program has its own; replay may not write the others
 
 WHO_MAY_DO_WHAT = [
     "Everybody may read everything. Who may publish:",
     "- a program: the topics it is the writer of (topics.json), including its own sys/online/<program>",
-    f"- {REPLAY}: every topic except the sys/online/<program> of the other programs (it plays recordings)",
+    f"- {REPLAY}: every topic except the per-program topics of the other programs, such as sys/online/<program> "
+    "(it plays recordings)",
     f"- {LAUNCHER}: every retained topic, to clear them when a program ends "
     "(Mosquitto cannot tell clearing from publishing)",
     "- a client without a username: nothing, it may only read",
@@ -30,7 +30,7 @@ class AclTopic:
     name: str
     writer: str
     is_retained: bool
-    is_online_flag: bool  # sys/online/<program>: every program has its own
+    is_per_program: bool  # writer is {program}: the topic belongs to that program alone, e.g. sys/online/<program>
 
 
 def fail(where: str, what: str) -> None:
@@ -71,7 +71,7 @@ def concrete_topics(src: dict) -> list[AclTopic]:
     for entry in src["topics"]:
         for values in placeholder_values(entry, src):
             topics.append(AclTopic(concrete_name(entry, values), resolve_writer(entry, values, src),
-                                   entry["retained"], entry["name"] == SYS_ONLINE))
+                                   entry["retained"], entry["writer"] == "{program}"))
     return topics
 
 
@@ -79,7 +79,7 @@ def topics_user_may_write(user: str, topics: list[AclTopic]) -> list[str]:
     if user == LAUNCHER:
         return [t.name for t in topics if t.is_retained]
     if user == REPLAY:
-        return [t.name for t in topics if t.writer == REPLAY or not t.is_online_flag]
+        return [t.name for t in topics if t.writer == REPLAY or not t.is_per_program]
     return [t.name for t in topics if t.writer == user]
 
 

@@ -128,7 +128,7 @@ def may_publish(user: str | None, topic: str) -> bool:
     if user == LAUNCHER:
         return info["retained"]
     if user == "replay":
-        return info["writer"] == "replay" or not topic.startswith("sys/online/")
+        return info["writer"] == "replay" or "program" not in info["params"]
     return info["writer"] == user
 
 

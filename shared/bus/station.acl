@@ -2,7 +2,7 @@
 #
 # Everybody may read everything. Who may publish:
 # - a program: the topics it is the writer of (topics.json), including its own sys/online/<program>
-# - replay: every topic except the sys/online/<program> of the other programs (it plays recordings)
+# - replay: every topic except the per-program topics of the other programs, such as sys/online/<program> (it plays recordings)
 # - launcher: every retained topic, to clear them when a program ends (Mosquitto cannot tell clearing from publishing)
 # - a client without a username: nothing, it may only read
 

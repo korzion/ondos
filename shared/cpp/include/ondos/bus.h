@@ -49,7 +49,7 @@ namespace ondos {
 struct BusOptions {
   std::string host;      // empty = the station broker host of shared/interfaces/constants.json
   int port = 0;          // 0 = the station broker TCP port of shared/interfaces/constants.json
-  std::string username;  // the program's user name on the station broker (bus fix 1); empty on test brokers
+  std::string username;  // user name on the station broker (bus fix 1); empty = the program id; test brokers ignore it
   bool check_messages = true;
 };
 
