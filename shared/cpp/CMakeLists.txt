@@ -56,3 +56,22 @@ ondos_add_gtest(ondos_shared_tests
 target_link_libraries(ondos_shared_tests PRIVATE ondos::shared ondos::shared_fakes)
 target_compile_definitions(ondos_shared_tests PRIVATE
   ONDOS_INTERFACES_DIR="${PROJECT_SOURCE_DIR}/shared/interfaces")
+
+# Serial port helper (#260). A separate library because it needs Asio. A program links it beside ondos::shared_runtime
+# or ondos::shared_fakes, which define the EventLoop.
+add_library(ondos_shared_serial STATIC
+  src/serial/open_stream.cpp
+  src/serial/serial_connection.cpp
+  src/serial/serial_port.cpp)
+add_library(ondos::shared_serial ALIAS ondos_shared_serial)
+target_link_libraries(ondos_shared_serial PUBLIC ondos::shared PRIVATE asio::asio)
+if(WIN32)
+  target_compile_definitions(ondos_shared_serial PRIVATE _WIN32_WINNT=0x0A00)  # Windows 10, for Asio
+endif()
+ondos_target_settings(ondos_shared_serial)
+
+ondos_add_gtest(ondos_shared_serial_tests tests/serial_port_test.cpp)
+target_link_libraries(ondos_shared_serial_tests PRIVATE ondos::shared_serial ondos::shared_fakes asio::asio)
+if(WIN32)
+  target_compile_definitions(ondos_shared_serial_tests PRIVATE _WIN32_WINNT=0x0A00)
+endif()
