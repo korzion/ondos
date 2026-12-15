@@ -1,0 +1,69 @@
+name: language bar
+
+# Posts the language bar (C/C++ share) on every pull request and logs it on every push to main
+# (docs/porting/PORTING.md, section 11). Informational: it never fails the pull request. The rule
+# "red below 88%" is switched on with ENFORCE once the two informational weeks are over.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: language-bar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  language-bar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      MIN_PERCENT: "88"
+      ENFORCE: "false"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: github-linguist
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libicu-dev cmake pkg-config ruby-dev
+          sudo gem install github-linguist --no-document
+          github-linguist --version
+
+      # On a pull request the checkout is the merge result, so the numbers are those main would have after the merge.
+      - name: Language bar
+        id: bar
+        run: |
+          bash .github/scripts/language_bar.sh . > bar.md
+          cat bar.md >> "$GITHUB_STEP_SUMMARY"
+          cat bar.md
+          percent=$(grep -oP '(?<=C/C\+\+: )[0-9.]+' bar.md)
+          echo "percent=$percent" >> "$GITHUB_OUTPUT"
+
+      - name: Comment on the pull request
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          marker='<!-- language-bar -->'
+          { echo "$marker"; echo "### Language bar after this pull request"; echo; cat bar.md;
+            echo; echo "Target: at least 85% C/C++, aim 90% (PORTING section 1). Informational for now."; } > comment.md
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+                 --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@comment.md > /dev/null
+          else
+            gh pr comment "$PR" --repo "$REPO" --body-file comment.md
+          fi
+
+      - name: Minimum share
+        if: env.ENFORCE == 'true'
+        run: |
+          python3 -c "import sys; p = float('${{ steps.bar.outputs.percent }}'); m = float('$MIN_PERCENT'); \
+          sys.exit(f'C/C++ is {p}%, below {m}%' if p < m else 0)"

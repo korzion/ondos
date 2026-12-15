@@ -1,6 +1,6 @@
 name: cpp checks
 
-# C++ build and tests (docs/porting/PORTING.md, section 11). Linux here (#277); the Windows job follows (S4b).
+# C++ build and tests (docs/porting/PORTING.md, section 11): Linux Debug with sanitizers (#277), Windows Release (#278).
 # No paths filter: these jobs become required checks, and a required check that never runs blocks the PR.
 on:
   pull_request:
@@ -69,5 +69,62 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: cpp-linux-logs
+          path: ci-logs/
+          if-no-files-found: ignore
+
+  windows:
+    name: windows (MSVC, Release)
+    runs-on: windows-2022
+    timeout-minutes: 15
+    env:
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}\.vcpkg-cache,readwrite
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      # Mosquitto lands in C:/Program Files/mosquitto, where CMake looks for it, so the bus tests run here too.
+      - name: Mosquitto (bus tests)
+        run: |
+          choco install mosquitto --no-progress -y
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+
+      - name: vcpkg cache (built packages and the registry)
+        uses: actions/cache@v4
+        with:
+          path: |
+            .vcpkg-cache
+            ~\AppData\Local\vcpkg\registries
+          key: vcpkg-windows-2022-${{ runner.arch }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-windows-2022-${{ runner.arch }}-
+
+      - name: Configure
+        run: cmake --preset windows-msvc
+
+      - name: Build
+        run: cmake --build --preset windows-release
+
+      - name: Test
+        run: ctest --preset windows-release --no-tests=error
+
+      - name: Collect logs
+        if: failure()
+        run: |
+          mkdir -p ci-logs/vcpkg-buildtrees
+          cp -r build/windows-msvc/Testing/Temporary ci-logs/ctest 2>/dev/null || true
+          cp build/windows-msvc/CMakeFiles/CMakeConfigureLog.yaml build/windows-msvc/vcpkg-manifest-install.log \
+            ci-logs/ 2>/dev/null || true
+          root=$(cygpath -u "$VCPKG_ROOT")
+          dest=$(pwd)/ci-logs/vcpkg-buildtrees
+          if [ -d "$root/buildtrees" ]; then
+            (cd "$root/buildtrees" && find . -name '*.log' -exec cp --parents {} "$dest/" \;)
+          fi
+
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpp-windows-logs
           path: ci-logs/
           if-no-files-found: ignore
