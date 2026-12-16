@@ -13,6 +13,7 @@ user bridge
 topic read #
 topic write platform/state
 topic write glove/state
+topic write sys/reply/bridge
 topic write platform/variables_spec
 topic write glove/variables_spec
 topic write sys/online/bridge
@@ -27,6 +28,7 @@ topic write vision/status
 topic write vision/event
 topic write vision/image
 topic write vision/edit_state
+topic write sys/reply/vision
 topic write vision/variables_spec
 topic write sys/online/vision
 
@@ -35,6 +37,7 @@ topic read #
 topic write ai/target_tilt
 topic write control/target_tilt
 topic write ai/status
+topic write sys/reply/auto_controller
 topic write ai/variables_spec
 topic write pid/variables_spec
 topic write sys/online/auto_controller
@@ -43,6 +46,7 @@ user game_manager
 topic read #
 topic write game/state
 topic write game/warning
+topic write sys/reply/game_manager
 topic write game/variables_spec
 topic write sys/online/game_manager
 
@@ -56,11 +60,13 @@ topic write cs/variables/ai
 topic write cs/variables/pid
 topic write cs/variables/game
 topic write cs/variables/cs
+topic write sys/reply/cs_app
 topic write cs/variables_spec
 topic write sys/online/cs_app
 
 user recorder
 topic read #
+topic write sys/reply/recorder
 topic write sys/online/recorder
 
 user replay
@@ -88,6 +94,7 @@ topic write cs/variables/ai
 topic write cs/variables/pid
 topic write cs/variables/game
 topic write cs/variables/cs
+topic write sys/reply/replay
 topic write platform/variables_spec
 topic write glove/variables_spec
 topic write vision/variables_spec
