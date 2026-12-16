@@ -1,6 +1,7 @@
 """Start Vision from the repository root.
 
     python -m vision                      # USB camera (camera_index from config/vision_config.json)
+    python -m vision --camera N           # USB camera N instead, for this run
     python -m vision --clip DIR           # play a recorded clip folder instead of the camera
     python -m vision --record DIR         # also save every frame and its arrival time to DIR
     python -m vision --show               # also show the overlay of vision/image in a local window
@@ -39,6 +40,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="python -m vision", description="Ondos Vision (module C).")
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH, help="Vision configuration file")
     parser.add_argument("--variables", type=Path, default=DEFAULT_VARIABLES_PATH, help="control variable definitions")
+    # ASSUMPTION (#270): camera_index is set at start (C.7); --camera overrides the file for one run, like the
+    # bridge's --port, so that the launcher can pass it without editing the file.
+    parser.add_argument("--camera", type=_camera_index, help="USB camera index (default: camera_index of --config)")
     parser.add_argument("--clip", type=Path, help="play this recorded clip folder instead of the camera")
     parser.add_argument("--record", type=Path, help="record every frame and its arrival time to this folder")
     parser.add_argument("--show", action="store_true", help="show the overlay of vision/image in a local window")
@@ -48,6 +52,13 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--host", default=T.BROKER_HOST, help="MQTT broker host")
     parser.add_argument("--port", type=int, default=T.BROKER_TCP_PORT, help="MQTT broker port")
     return parser.parse_args(argv)
+
+
+def _camera_index(text: str) -> int:
+    """argparse type of --camera: a camera index is a whole number, 0 or more."""
+    if not (text.isascii() and text.isdigit()):
+        raise argparse.ArgumentTypeError(f"camera index must be a whole number, 0 or more, got {text!r}")
+    return int(text)
 
 
 def _demo_view(args: argparse.Namespace, fps_hz: float) -> DemoView | None:
@@ -71,7 +82,8 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
     try:
         config = load_vision_config(args.config)
-        variables = VisionVariables.load(args.variables, default_overrides={"camera_index": config.camera_index})
+        variables = VisionVariables.load(args.variables)
+        camera_index = config.camera_index if args.camera is None else args.camera
         grabber = FrameGrabber(config.frame_width_px, config.frame_height_px, config.camera_fps_hz)
         if args.record is not None:
             grabber.start_recording(args.record)
@@ -83,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
                           clip_dir=args.clip, maze_scan_path=maze_scan_path,
                           overlay_renderer=OverlayRenderer(calibrator, config, variables),
                           overlay_window=OverlayWindow() if args.show else None,
-                          frame_view=None if view is None else view.show)
+                          frame_view=None if view is None else view.show, camera_index=camera_index)
         try:
             node.run()
         finally:

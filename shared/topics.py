@@ -93,7 +93,6 @@ VARIABLES = {
         "filter_strength"
     ],
     "vision": [
-        "camera_index",
         "ball_h_min",
         "ball_h_max",
         "ball_s_min",
