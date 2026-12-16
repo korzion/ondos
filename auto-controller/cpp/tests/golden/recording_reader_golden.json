@@ -1,0 +1,1513 @@
+{
+  "d_t6_fixture_path": "auto-controller/fixtures/D-T6/recording_maze_change.jsonl",
+  "d_t6_fixture": {
+    "stats": {
+      "total_lines": 71,
+      "ball_samples": 19,
+      "kept_rows": 7,
+      "stale_platform_marked": 1,
+      "imitation_rows": 7,
+      "excluded": {
+        "replay": 1,
+        "invalid_message": 0,
+        "missing_game_state": 0,
+        "stale_game_state": 0,
+        "not_playing": 3,
+        "ball_not_visible": 1,
+        "invalid_ball": 0,
+        "missing_maze": 0,
+        "missing_distance_map": 0,
+        "missing_route": 0,
+        "maze_mismatch": 4,
+        "invalid_route": 1,
+        "stale_route": 1,
+        "route_mismatch": 1,
+        "missing_platform_state": 0,
+        "platform_fault_or_estop": 0,
+        "invalid_platform_state": 0,
+        "stale_platform_state": 1
+      },
+      "maze_ids": [
+        "maze-a",
+        "maze-b"
+      ]
+    },
+    "rows": [
+      {
+        "game_id": "20261204-140500",
+        "maze_id": "maze-a",
+        "mode": "glove",
+        "ball_seq": 10,
+        "route_ball_seq": 10,
+        "t_recv_s": 1764849601.02,
+        "t_game_state_s": 1764849601.0,
+        "t_platform_state_s": 1764849601.015,
+        "t_maze_s": 1764849600.95,
+        "t_distance_map_s": 1764849600.015,
+        "t_route_s": 1764849601.023,
+        "x_mm": -18.0,
+        "y_mm": -19.0,
+        "vx_mm_s": 0.5,
+        "vy_mm_s": 8.0,
+        "is_predicted": false,
+        "is_on_exit": false,
+        "tilt_x_deg": 1.5,
+        "tilt_y_deg": 2.0,
+        "target_points_mm": [
+          [
+            -20.0,
+            20.0
+          ],
+          [
+            20.0,
+            20.0
+          ],
+          [
+            20.0,
+            -20.0
+          ]
+        ],
+        "distance_to_exit_cells": 3,
+        "ball_cell": {
+          "row": 0,
+          "col": 0
+        },
+        "maze_rows": 2,
+        "maze_cols": 2,
+        "cell_size_mm": 40.0,
+        "applied_tilt_x_deg": 1.8,
+        "applied_tilt_y_deg": 2.2,
+        "source": "glove",
+        "prev_command_x_deg": null,
+        "prev_command_y_deg": null,
+        "is_episode_start": true,
+        "platform_age_ms": 4.999876022338867,
+        "game_state_age_ms": 19.999980926513672,
+        "route_age_ms": 3.000020980834961,
+        "is_platform_stale": false,
+        "is_usable_for_imitation": true
+      },
+      {
+        "game_id": "20261204-140500",
+        "maze_id": "maze-a",
+        "mode": "glove",
+        "ball_seq": 11,
+        "route_ball_seq": 11,
+        "t_recv_s": 1764849601.055,
+        "t_game_state_s": 1764849601.0,
+        "t_platform_state_s": 1764849601.045,
+        "t_maze_s": 1764849600.95,
+        "t_distance_map_s": 1764849600.015,
+        "t_route_s": 1764849601.058,
+        "x_mm": -17.0,
+        "y_mm": -10.0,
+        "vx_mm_s": 2.0,
+        "vy_mm_s": 18.0,
+        "is_predicted": false,
+        "is_on_exit": false,
+        "tilt_x_deg": 0.4,
+        "tilt_y_deg": 3.1,
+        "target_points_mm": [
+          [
+            -20.0,
+            20.0
+          ],
+          [
+            20.0,
+            20.0
+          ],
+          [
+            20.0,
+            -20.0
+          ]
+        ],
+        "distance_to_exit_cells": 3,
+        "ball_cell": {
+          "row": 0,
+          "col": 0
+        },
+        "maze_rows": 2,
+        "maze_cols": 2,
+        "cell_size_mm": 40.0,
+        "applied_tilt_x_deg": 0.5,
+        "applied_tilt_y_deg": 3.5,
+        "source": "glove",
+        "prev_command_x_deg": null,
+        "prev_command_y_deg": null,
+        "is_episode_start": false,
+        "platform_age_ms": 9.999990463256836,
+        "game_state_age_ms": 55.00006675720215,
+        "route_age_ms": 3.000020980834961,
+        "is_platform_stale": false,
+        "is_usable_for_imitation": true
+      },
+      {
+        "game_id": "20261204-140500",
+        "maze_id": "maze-a",
+        "mode": "glove",
+        "ball_seq": 14,
+        "route_ball_seq": 14,
+        "t_recv_s": 1764849601.085,
+        "t_game_state_s": 1764849601.0,
+        "t_platform_state_s": 1764849601.08,
+        "t_maze_s": 1764849600.95,
+        "t_distance_map_s": 1764849600.015,
+        "t_route_s": 1764849601.088,
+        "x_mm": -19.0,
+        "y_mm": 18.0,
+        "vx_mm_s": 15.0,
+        "vy_mm_s": 1.0,
+        "is_predicted": false,
+        "is_on_exit": false,
+        "tilt_x_deg": 2.8,
+        "tilt_y_deg": 0.1,
+        "target_points_mm": [
+          [
+            20.0,
+            20.0
+          ],
+          [
+            20.0,
+            -20.0
+          ]
+        ],
+        "distance_to_exit_cells": 2,
+        "ball_cell": {
+          "row": 1,
+          "col": 0
+        },
+        "maze_rows": 2,
+        "maze_cols": 2,
+        "cell_size_mm": 40.0,
+        "applied_tilt_x_deg": 3.0,
+        "applied_tilt_y_deg": 0.0,
+        "source": "glove",
+        "prev_command_x_deg": null,
+        "prev_command_y_deg": null,
+        "is_episode_start": true,
+        "platform_age_ms": 5.000114440917969,
+        "game_state_age_ms": 85.00003814697266,
+        "route_age_ms": 3.000020980834961,
+        "is_platform_stale": false,
+        "is_usable_for_imitation": true
+      },
+      {
+        "game_id": "20261204-140500",
+        "maze_id": "maze-b",
+        "mode": "simple",
+        "ball_seq": 32,
+        "route_ball_seq": 32,
+        "t_recv_s": 1764849603.065,
+        "t_game_state_s": 1764849603.0,
+        "t_platform_state_s": 1764849603.06,
+        "t_maze_s": 1764849602.4,
+        "t_distance_map_s": 1764849602.85,
+        "t_route_s": 1764849603.067,
+        "x_mm": -20.0,
+        "y_mm": 15.0,
+        "vx_mm_s": 0.0,
+        "vy_mm_s": -15.0,
+        "is_predicted": false,
+        "is_on_exit": false,
+        "tilt_x_deg": 0.0,
+        "tilt_y_deg": -2.8,
+        "target_points_mm": [
+          [
+            -20.0,
+            -20.0
+          ],
+          [
+            20.0,
+            -20.0
+          ]
+        ],
+        "distance_to_exit_cells": 2,
+        "ball_cell": {
+          "row": 1,
+          "col": 0
+        },
+        "maze_rows": 2,
+        "maze_cols": 2,
+        "cell_size_mm": 40.0,
+        "applied_tilt_x_deg": 0.0,
+        "applied_tilt_y_deg": -3.0,
+        "source": "simple",
+        "prev_command_x_deg": null,
+        "prev_command_y_deg": null,
+        "is_episode_start": true,
+        "platform_age_ms": 5.000114440917969,
+        "game_state_age_ms": 65.00005722045898,
+        "route_age_ms": 1.9998550415039062,
+        "is_platform_stale": false,
+        "is_usable_for_imitation": true
+      },
+      {
+        "game_id": "20261204-140500",
+        "maze_id": "maze-b",
+        "mode": "simple",
+        "ball_seq": 33,
+        "route_ball_seq": 33,
+        "t_recv_s": 1764849603.1,
+        "t_game_state_s": 1764849603.0,
+        "t_platform_state_s": 1764849603.095,
+        "t_maze_s": 1764849602.4,
+        "t_distance_map_s": 1764849602.85,
+        "t_route_s": 1764849603.102,
+        "x_mm": -18.0,
+        "y_mm": -18.0,
+        "vx_mm_s": 18.0,
+        "vy_mm_s": -2.0,
+        "is_predicted": false,
+        "is_on_exit": false,
+        "tilt_x_deg": 3.4,
+        "tilt_y_deg": -0.2,
+        "target_points_mm": [
+          [
+            20.0,
+            -20.0
+          ]
+        ],
+        "distance_to_exit_cells": 1,
+        "ball_cell": {
+          "row": 0,
+          "col": 0
+        },
+        "maze_rows": 2,
+        "maze_cols": 2,
+        "cell_size_mm": 40.0,
+        "applied_tilt_x_deg": 4.0,
+        "applied_tilt_y_deg": 0.0,
+        "source": "simple",
+        "prev_command_x_deg": 0.0,
+        "prev_command_y_deg": -3.0,
+        "is_episode_start": false,
+        "platform_age_ms": 4.999876022338867,
+        "game_state_age_ms": 99.99990463256836,
+        "route_age_ms": 2.000093460083008,
+        "is_platform_stale": false,
+        "is_usable_for_imitation": true
+      },
+      {
+        "game_id": "20261204-140500",
+        "maze_id": "maze-b",
+        "mode": "simple",
+        "ball_seq": 34,
+        "route_ball_seq": 34,
+        "t_recv_s": 1764849603.135,
+        "t_game_state_s": 1764849603.0,
+        "t_platform_state_s": 1764849603.13,
+        "t_maze_s": 1764849602.4,
+        "t_distance_map_s": 1764849602.85,
+        "t_route_s": 1764849603.137,
+        "x_mm": 18.0,
+        "y_mm": -19.0,
+        "vx_mm_s": 8.0,
+        "vy_mm_s": 0.0,
+        "is_predicted": false,
+        "is_on_exit": true,
+        "tilt_x_deg": 1.0,
+        "tilt_y_deg": 0.0,
+        "target_points_mm": [
+          [
+            20.0,
+            -20.0
+          ]
+        ],
+        "distance_to_exit_cells": 0,
+        "ball_cell": {
+          "row": 0,
+          "col": 1
+        },
+        "maze_rows": 2,
+        "maze_cols": 2,
+        "cell_size_mm": 40.0,
+        "applied_tilt_x_deg": 1.2,
+        "applied_tilt_y_deg": 0.0,
+        "source": "simple",
+        "prev_command_x_deg": 4.0,
+        "prev_command_y_deg": 0.0,
+        "is_episode_start": false,
+        "platform_age_ms": 4.999876022338867,
+        "game_state_age_ms": 134.99999046325684,
+        "route_age_ms": 2.000093460083008,
+        "is_platform_stale": false,
+        "is_usable_for_imitation": true
+      },
+      {
+        "game_id": "20261204-140500",
+        "maze_id": "maze-b",
+        "mode": "simple",
+        "ball_seq": 35,
+        "route_ball_seq": 35,
+        "t_recv_s": 1764849603.71,
+        "t_game_state_s": 1764849603.7,
+        "t_platform_state_s": 1764849603.705,
+        "t_maze_s": 1764849602.4,
+        "t_distance_map_s": 1764849602.85,
+        "t_route_s": 1764849603.712,
+        "x_mm": 19.0,
+        "y_mm": -19.5,
+        "vx_mm_s": 4.0,
+        "vy_mm_s": 0.0,
+        "is_predicted": false,
+        "is_on_exit": true,
+        "tilt_x_deg": 0.7,
+        "tilt_y_deg": 0.0,
+        "target_points_mm": [
+          [
+            20.0,
+            -20.0
+          ]
+        ],
+        "distance_to_exit_cells": 0,
+        "ball_cell": {
+          "row": 0,
+          "col": 1
+        },
+        "maze_rows": 2,
+        "maze_cols": 2,
+        "cell_size_mm": 40.0,
+        "applied_tilt_x_deg": 0.8,
+        "applied_tilt_y_deg": 0.0,
+        "source": "simple",
+        "prev_command_x_deg": null,
+        "prev_command_y_deg": null,
+        "is_episode_start": true,
+        "platform_age_ms": 5.000114440917969,
+        "game_state_age_ms": 9.999990463256836,
+        "route_age_ms": 1.9998550415039062,
+        "is_platform_stale": false,
+        "is_usable_for_imitation": true
+      }
+    ],
+    "all_rows": [
+      {
+        "game_id": "20261204-140500",
+        "maze_id": "maze-a",
+        "mode": "glove",
+        "ball_seq": 10,
+        "route_ball_seq": 10,
+        "t_recv_s": 1764849601.02,
+        "t_game_state_s": 1764849601.0,
+        "t_platform_state_s": 1764849601.015,
+        "t_maze_s": 1764849600.95,
+        "t_distance_map_s": 1764849600.015,
+        "t_route_s": 1764849601.023,
+        "x_mm": -18.0,
+        "y_mm": -19.0,
+        "vx_mm_s": 0.5,
+        "vy_mm_s": 8.0,
+        "is_predicted": false,
+        "is_on_exit": false,
+        "tilt_x_deg": 1.5,
+        "tilt_y_deg": 2.0,
+        "target_points_mm": [
+          [
+            -20.0,
+            20.0
+          ],
+          [
+            20.0,
+            20.0
+          ],
+          [
+            20.0,
+            -20.0
+          ]
+        ],
+        "distance_to_exit_cells": 3,
+        "ball_cell": {
+          "row": 0,
+          "col": 0
+        },
+        "maze_rows": 2,
+        "maze_cols": 2,
+        "cell_size_mm": 40.0,
+        "applied_tilt_x_deg": 1.8,
+        "applied_tilt_y_deg": 2.2,
+        "source": "glove",
+        "prev_command_x_deg": null,
+        "prev_command_y_deg": null,
+        "is_episode_start": true,
+        "platform_age_ms": 4.999876022338867,
+        "game_state_age_ms": 19.999980926513672,
+        "route_age_ms": 3.000020980834961,
+        "is_platform_stale": false,
+        "is_usable_for_imitation": true
+      },
+      {
+        "game_id": "20261204-140500",
+        "maze_id": "maze-a",
+        "mode": "glove",
+        "ball_seq": 11,
+        "route_ball_seq": 11,
+        "t_recv_s": 1764849601.055,
+        "t_game_state_s": 1764849601.0,
+        "t_platform_state_s": 1764849601.045,
+        "t_maze_s": 1764849600.95,
+        "t_distance_map_s": 1764849600.015,
+        "t_route_s": 1764849601.058,
+        "x_mm": -17.0,
+        "y_mm": -10.0,
+        "vx_mm_s": 2.0,
+        "vy_mm_s": 18.0,
+        "is_predicted": false,
+        "is_on_exit": false,
+        "tilt_x_deg": 0.4,
+        "tilt_y_deg": 3.1,
+        "target_points_mm": [
+          [
+            -20.0,
+            20.0
+          ],
+          [
+            20.0,
+            20.0
+          ],
+          [
+            20.0,
+            -20.0
+          ]
+        ],
+        "distance_to_exit_cells": 3,
+        "ball_cell": {
+          "row": 0,
+          "col": 0
+        },
+        "maze_rows": 2,
+        "maze_cols": 2,
+        "cell_size_mm": 40.0,
+        "applied_tilt_x_deg": 0.5,
+        "applied_tilt_y_deg": 3.5,
+        "source": "glove",
+        "prev_command_x_deg": null,
+        "prev_command_y_deg": null,
+        "is_episode_start": false,
+        "platform_age_ms": 9.999990463256836,
+        "game_state_age_ms": 55.00006675720215,
+        "route_age_ms": 3.000020980834961,
+        "is_platform_stale": false,
+        "is_usable_for_imitation": true
+      },
+      {
+        "game_id": "20261204-140500",
+        "maze_id": "maze-a",
+        "mode": "glove",
+        "ball_seq": 14,
+        "route_ball_seq": 14,
+        "t_recv_s": 1764849601.085,
+        "t_game_state_s": 1764849601.0,
+        "t_platform_state_s": 1764849601.08,
+        "t_maze_s": 1764849600.95,
+        "t_distance_map_s": 1764849600.015,
+        "t_route_s": 1764849601.088,
+        "x_mm": -19.0,
+        "y_mm": 18.0,
+        "vx_mm_s": 15.0,
+        "vy_mm_s": 1.0,
+        "is_predicted": false,
+        "is_on_exit": false,
+        "tilt_x_deg": 2.8,
+        "tilt_y_deg": 0.1,
+        "target_points_mm": [
+          [
+            20.0,
+            20.0
+          ],
+          [
+            20.0,
+            -20.0
+          ]
+        ],
+        "distance_to_exit_cells": 2,
+        "ball_cell": {
+          "row": 1,
+          "col": 0
+        },
+        "maze_rows": 2,
+        "maze_cols": 2,
+        "cell_size_mm": 40.0,
+        "applied_tilt_x_deg": 3.0,
+        "applied_tilt_y_deg": 0.0,
+        "source": "glove",
+        "prev_command_x_deg": null,
+        "prev_command_y_deg": null,
+        "is_episode_start": true,
+        "platform_age_ms": 5.000114440917969,
+        "game_state_age_ms": 85.00003814697266,
+        "route_age_ms": 3.000020980834961,
+        "is_platform_stale": false,
+        "is_usable_for_imitation": true
+      },
+      {
+        "game_id": "20261204-140500",
+        "maze_id": "maze-a",
+        "mode": "glove",
+        "ball_seq": 15,
+        "route_ball_seq": 15,
+        "t_recv_s": 1764849601.22,
+        "t_game_state_s": 1764849601.2,
+        "t_platform_state_s": 1764849601.08,
+        "t_maze_s": 1764849600.95,
+        "t_distance_map_s": 1764849600.015,
+        "t_route_s": 1764849601.222,
+        "x_mm": -15.0,
+        "y_mm": 19.0,
+        "vx_mm_s": 12.0,
+        "vy_mm_s": 0.5,
+        "is_predicted": false,
+        "is_on_exit": false,
+        "tilt_x_deg": 2.8,
+        "tilt_y_deg": 0.1,
+        "target_points_mm": [
+          [
+            20.0,
+            20.0
+          ],
+          [
+            20.0,
+            -20.0
+          ]
+        ],
+        "distance_to_exit_cells": 2,
+        "ball_cell": {
+          "row": 1,
+          "col": 0
+        },
+        "maze_rows": 2,
+        "maze_cols": 2,
+        "cell_size_mm": 40.0,
+        "applied_tilt_x_deg": 3.0,
+        "applied_tilt_y_deg": 0.0,
+        "source": "glove",
+        "prev_command_x_deg": null,
+        "prev_command_y_deg": null,
+        "is_episode_start": false,
+        "platform_age_ms": 140.0001049041748,
+        "game_state_age_ms": 19.999980926513672,
+        "route_age_ms": 1.9998550415039062,
+        "is_platform_stale": true,
+        "is_usable_for_imitation": false
+      },
+      {
+        "game_id": "20261204-140500",
+        "maze_id": "maze-b",
+        "mode": "simple",
+        "ball_seq": 32,
+        "route_ball_seq": 32,
+        "t_recv_s": 1764849603.065,
+        "t_game_state_s": 1764849603.0,
+        "t_platform_state_s": 1764849603.06,
+        "t_maze_s": 1764849602.4,
+        "t_distance_map_s": 1764849602.85,
+        "t_route_s": 1764849603.067,
+        "x_mm": -20.0,
+        "y_mm": 15.0,
+        "vx_mm_s": 0.0,
+        "vy_mm_s": -15.0,
+        "is_predicted": false,
+        "is_on_exit": false,
+        "tilt_x_deg": 0.0,
+        "tilt_y_deg": -2.8,
+        "target_points_mm": [
+          [
+            -20.0,
+            -20.0
+          ],
+          [
+            20.0,
+            -20.0
+          ]
+        ],
+        "distance_to_exit_cells": 2,
+        "ball_cell": {
+          "row": 1,
+          "col": 0
+        },
+        "maze_rows": 2,
+        "maze_cols": 2,
+        "cell_size_mm": 40.0,
+        "applied_tilt_x_deg": 0.0,
+        "applied_tilt_y_deg": -3.0,
+        "source": "simple",
+        "prev_command_x_deg": null,
+        "prev_command_y_deg": null,
+        "is_episode_start": true,
+        "platform_age_ms": 5.000114440917969,
+        "game_state_age_ms": 65.00005722045898,
+        "route_age_ms": 1.9998550415039062,
+        "is_platform_stale": false,
+        "is_usable_for_imitation": true
+      },
+      {
+        "game_id": "20261204-140500",
+        "maze_id": "maze-b",
+        "mode": "simple",
+        "ball_seq": 33,
+        "route_ball_seq": 33,
+        "t_recv_s": 1764849603.1,
+        "t_game_state_s": 1764849603.0,
+        "t_platform_state_s": 1764849603.095,
+        "t_maze_s": 1764849602.4,
+        "t_distance_map_s": 1764849602.85,
+        "t_route_s": 1764849603.102,
+        "x_mm": -18.0,
+        "y_mm": -18.0,
+        "vx_mm_s": 18.0,
+        "vy_mm_s": -2.0,
+        "is_predicted": false,
+        "is_on_exit": false,
+        "tilt_x_deg": 3.4,
+        "tilt_y_deg": -0.2,
+        "target_points_mm": [
+          [
+            20.0,
+            -20.0
+          ]
+        ],
+        "distance_to_exit_cells": 1,
+        "ball_cell": {
+          "row": 0,
+          "col": 0
+        },
+        "maze_rows": 2,
+        "maze_cols": 2,
+        "cell_size_mm": 40.0,
+        "applied_tilt_x_deg": 4.0,
+        "applied_tilt_y_deg": 0.0,
+        "source": "simple",
+        "prev_command_x_deg": 0.0,
+        "prev_command_y_deg": -3.0,
+        "is_episode_start": false,
+        "platform_age_ms": 4.999876022338867,
+        "game_state_age_ms": 99.99990463256836,
+        "route_age_ms": 2.000093460083008,
+        "is_platform_stale": false,
+        "is_usable_for_imitation": true
+      },
+      {
+        "game_id": "20261204-140500",
+        "maze_id": "maze-b",
+        "mode": "simple",
+        "ball_seq": 34,
+        "route_ball_seq": 34,
+        "t_recv_s": 1764849603.135,
+        "t_game_state_s": 1764849603.0,
+        "t_platform_state_s": 1764849603.13,
+        "t_maze_s": 1764849602.4,
+        "t_distance_map_s": 1764849602.85,
+        "t_route_s": 1764849603.137,
+        "x_mm": 18.0,
+        "y_mm": -19.0,
+        "vx_mm_s": 8.0,
+        "vy_mm_s": 0.0,
+        "is_predicted": false,
+        "is_on_exit": true,
+        "tilt_x_deg": 1.0,
+        "tilt_y_deg": 0.0,
+        "target_points_mm": [
+          [
+            20.0,
+            -20.0
+          ]
+        ],
+        "distance_to_exit_cells": 0,
+        "ball_cell": {
+          "row": 0,
+          "col": 1
+        },
+        "maze_rows": 2,
+        "maze_cols": 2,
+        "cell_size_mm": 40.0,
+        "applied_tilt_x_deg": 1.2,
+        "applied_tilt_y_deg": 0.0,
+        "source": "simple",
+        "prev_command_x_deg": 4.0,
+        "prev_command_y_deg": 0.0,
+        "is_episode_start": false,
+        "platform_age_ms": 4.999876022338867,
+        "game_state_age_ms": 134.99999046325684,
+        "route_age_ms": 2.000093460083008,
+        "is_platform_stale": false,
+        "is_usable_for_imitation": true
+      },
+      {
+        "game_id": "20261204-140500",
+        "maze_id": "maze-b",
+        "mode": "simple",
+        "ball_seq": 35,
+        "route_ball_seq": 35,
+        "t_recv_s": 1764849603.71,
+        "t_game_state_s": 1764849603.7,
+        "t_platform_state_s": 1764849603.705,
+        "t_maze_s": 1764849602.4,
+        "t_distance_map_s": 1764849602.85,
+        "t_route_s": 1764849603.712,
+        "x_mm": 19.0,
+        "y_mm": -19.5,
+        "vx_mm_s": 4.0,
+        "vy_mm_s": 0.0,
+        "is_predicted": false,
+        "is_on_exit": true,
+        "tilt_x_deg": 0.7,
+        "tilt_y_deg": 0.0,
+        "target_points_mm": [
+          [
+            20.0,
+            -20.0
+          ]
+        ],
+        "distance_to_exit_cells": 0,
+        "ball_cell": {
+          "row": 0,
+          "col": 1
+        },
+        "maze_rows": 2,
+        "maze_cols": 2,
+        "cell_size_mm": 40.0,
+        "applied_tilt_x_deg": 0.8,
+        "applied_tilt_y_deg": 0.0,
+        "source": "simple",
+        "prev_command_x_deg": null,
+        "prev_command_y_deg": null,
+        "is_episode_start": true,
+        "platform_age_ms": 5.000114440917969,
+        "game_state_age_ms": 9.999990463256836,
+        "route_age_ms": 1.9998550415039062,
+        "is_platform_stale": false,
+        "is_usable_for_imitation": true
+      }
+    ],
+    "imitation_ball_seqs": [
+      10,
+      11,
+      14,
+      32,
+      33,
+      34,
+      35
+    ]
+  },
+  "synthetic_cases": {
+    "dropped_ball_resets_episode": {
+      "stats": {
+        "total_lines": 13,
+        "ball_samples": 3,
+        "kept_rows": 2,
+        "stale_platform_marked": 0,
+        "imitation_rows": 2,
+        "excluded": {
+          "replay": 0,
+          "invalid_message": 0,
+          "missing_game_state": 0,
+          "stale_game_state": 0,
+          "not_playing": 0,
+          "ball_not_visible": 1,
+          "invalid_ball": 0,
+          "missing_maze": 0,
+          "missing_distance_map": 0,
+          "missing_route": 0,
+          "maze_mismatch": 0,
+          "invalid_route": 0,
+          "stale_route": 0,
+          "route_mismatch": 0,
+          "missing_platform_state": 0,
+          "platform_fault_or_estop": 0,
+          "invalid_platform_state": 0,
+          "stale_platform_state": 0
+        },
+        "maze_ids": [
+          "demo"
+        ]
+      },
+      "rows": [
+        {
+          "game_id": "20261204-140500",
+          "maze_id": "demo",
+          "mode": "simple",
+          "ball_seq": 1,
+          "route_ball_seq": 1,
+          "t_recv_s": 1764849600.02,
+          "t_game_state_s": 1764849600.0,
+          "t_platform_state_s": 1764849600.02,
+          "t_maze_s": 1764849600.0,
+          "t_distance_map_s": 1764849600.0,
+          "t_route_s": 1764849600.021,
+          "x_mm": -18.0,
+          "y_mm": -15.0,
+          "vx_mm_s": 2.0,
+          "vy_mm_s": 0.0,
+          "is_predicted": false,
+          "is_on_exit": false,
+          "tilt_x_deg": 1.0,
+          "tilt_y_deg": -1.0,
+          "target_points_mm": [
+            [
+              -20.0,
+              20.0
+            ]
+          ],
+          "distance_to_exit_cells": 3,
+          "ball_cell": {
+            "row": 0,
+            "col": 0
+          },
+          "maze_rows": 2,
+          "maze_cols": 2,
+          "cell_size_mm": 40.0,
+          "applied_tilt_x_deg": 1.0,
+          "applied_tilt_y_deg": -1.0,
+          "source": "simple",
+          "prev_command_x_deg": null,
+          "prev_command_y_deg": null,
+          "is_episode_start": true,
+          "platform_age_ms": 0.0,
+          "game_state_age_ms": 19.999980926513672,
+          "route_age_ms": 0.9999275207519531,
+          "is_platform_stale": false,
+          "is_usable_for_imitation": true
+        },
+        {
+          "game_id": "20261204-140500",
+          "maze_id": "demo",
+          "mode": "simple",
+          "ball_seq": 3,
+          "route_ball_seq": 3,
+          "t_recv_s": 1764849600.06,
+          "t_game_state_s": 1764849600.0,
+          "t_platform_state_s": 1764849600.06,
+          "t_maze_s": 1764849600.0,
+          "t_distance_map_s": 1764849600.0,
+          "t_route_s": 1764849600.0609999,
+          "x_mm": -18.0,
+          "y_mm": -15.0,
+          "vx_mm_s": 2.0,
+          "vy_mm_s": 0.0,
+          "is_predicted": false,
+          "is_on_exit": false,
+          "tilt_x_deg": 1.0,
+          "tilt_y_deg": -1.0,
+          "target_points_mm": [
+            [
+              -20.0,
+              20.0
+            ]
+          ],
+          "distance_to_exit_cells": 3,
+          "ball_cell": {
+            "row": 0,
+            "col": 0
+          },
+          "maze_rows": 2,
+          "maze_cols": 2,
+          "cell_size_mm": 40.0,
+          "applied_tilt_x_deg": 1.0,
+          "applied_tilt_y_deg": -1.0,
+          "source": "simple",
+          "prev_command_x_deg": null,
+          "prev_command_y_deg": null,
+          "is_episode_start": true,
+          "platform_age_ms": 0.0,
+          "game_state_age_ms": 59.999942779541016,
+          "route_age_ms": 0.9999275207519531,
+          "is_platform_stale": false,
+          "is_usable_for_imitation": true
+        }
+      ],
+      "all_rows": [
+        {
+          "game_id": "20261204-140500",
+          "maze_id": "demo",
+          "mode": "simple",
+          "ball_seq": 1,
+          "route_ball_seq": 1,
+          "t_recv_s": 1764849600.02,
+          "t_game_state_s": 1764849600.0,
+          "t_platform_state_s": 1764849600.02,
+          "t_maze_s": 1764849600.0,
+          "t_distance_map_s": 1764849600.0,
+          "t_route_s": 1764849600.021,
+          "x_mm": -18.0,
+          "y_mm": -15.0,
+          "vx_mm_s": 2.0,
+          "vy_mm_s": 0.0,
+          "is_predicted": false,
+          "is_on_exit": false,
+          "tilt_x_deg": 1.0,
+          "tilt_y_deg": -1.0,
+          "target_points_mm": [
+            [
+              -20.0,
+              20.0
+            ]
+          ],
+          "distance_to_exit_cells": 3,
+          "ball_cell": {
+            "row": 0,
+            "col": 0
+          },
+          "maze_rows": 2,
+          "maze_cols": 2,
+          "cell_size_mm": 40.0,
+          "applied_tilt_x_deg": 1.0,
+          "applied_tilt_y_deg": -1.0,
+          "source": "simple",
+          "prev_command_x_deg": null,
+          "prev_command_y_deg": null,
+          "is_episode_start": true,
+          "platform_age_ms": 0.0,
+          "game_state_age_ms": 19.999980926513672,
+          "route_age_ms": 0.9999275207519531,
+          "is_platform_stale": false,
+          "is_usable_for_imitation": true
+        },
+        {
+          "game_id": "20261204-140500",
+          "maze_id": "demo",
+          "mode": "simple",
+          "ball_seq": 3,
+          "route_ball_seq": 3,
+          "t_recv_s": 1764849600.06,
+          "t_game_state_s": 1764849600.0,
+          "t_platform_state_s": 1764849600.06,
+          "t_maze_s": 1764849600.0,
+          "t_distance_map_s": 1764849600.0,
+          "t_route_s": 1764849600.0609999,
+          "x_mm": -18.0,
+          "y_mm": -15.0,
+          "vx_mm_s": 2.0,
+          "vy_mm_s": 0.0,
+          "is_predicted": false,
+          "is_on_exit": false,
+          "tilt_x_deg": 1.0,
+          "tilt_y_deg": -1.0,
+          "target_points_mm": [
+            [
+              -20.0,
+              20.0
+            ]
+          ],
+          "distance_to_exit_cells": 3,
+          "ball_cell": {
+            "row": 0,
+            "col": 0
+          },
+          "maze_rows": 2,
+          "maze_cols": 2,
+          "cell_size_mm": 40.0,
+          "applied_tilt_x_deg": 1.0,
+          "applied_tilt_y_deg": -1.0,
+          "source": "simple",
+          "prev_command_x_deg": null,
+          "prev_command_y_deg": null,
+          "is_episode_start": true,
+          "platform_age_ms": 0.0,
+          "game_state_age_ms": 59.999942779541016,
+          "route_age_ms": 0.9999275207519531,
+          "is_platform_stale": false,
+          "is_usable_for_imitation": true
+        }
+      ],
+      "imitation_ball_seqs": [
+        1,
+        3
+      ],
+      "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-140500\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n{\"t_recv_s\": 1764849600.0, \"topic\": \"vision/maze\", \"msg\": {\"timestamp_s\": 1764849600.0, \"seq\": 1, \"version\": 1, \"writer\": \"vision\", \"maze_id\": \"demo\", \"source\": \"file_checked\", \"cell_size_mm\": 40.0, \"rows\": 2, \"cols\": 2, \"origin_x_mm\": -40.0, \"origin_y_mm\": -40.0, \"walls\": [[14, 14], [9, 3]], \"wall_thickness_mm\": 4.0, \"wall_height_mm\": 10.0, \"start_cell\": {\"row\": 0, \"col\": 0}, \"exit_cell\": {\"row\": 0, \"col\": 1}, \"exit_x_mm\": 20.0, \"exit_y_mm\": -20.0, \"exit_radius_mm\": 8.0, \"ball_diameter_mm\": 12.0}}\n{\"t_recv_s\": 1764849600.0, \"topic\": \"plan/distance_map\", \"msg\": {\"timestamp_s\": 1764849600.0, \"seq\": 1, \"version\": 1, \"writer\": \"vision\", \"maze_id\": \"demo\", \"rows\": 2, \"cols\": 2, \"steps\": [[3, 0], [2, 1]]}}\n{\"t_recv_s\": 1764849600.0, \"topic\": \"game/state\", \"msg\": {\"timestamp_s\": 1764849600.0, \"seq\": 1, \"version\": 1, \"writer\": \"game_manager\", \"state\": \"playing\", \"mode\": \"simple\", \"game_id\": \"20261204-140500\", \"maze_id\": \"demo\", \"elapsed_s\": 0.1, \"cell\": {\"row\": 0, \"col\": 0}, \"distance_to_exit_cells\": 3, \"progress_pct\": 0.0, \"result\": \"none\"}}\n{\"t_recv_s\": 1764849600.02, \"topic\": \"platform/state\", \"msg\": {\"timestamp_s\": 1764849600.02, \"seq\": 1, \"version\": 1, \"writer\": \"bridge\", \"tilt_x_deg\": 1.0, \"tilt_y_deg\": -1.0, \"applied_tilt_x_deg\": 1.0, \"applied_tilt_y_deg\": -1.0, \"source\": \"simple\", \"mode\": \"simple\", \"mode_button_presses\": 0, \"is_e_stop\": false, \"is_laptop_connected\": true, \"is_glove_connected\": false, \"fault\": \"none\"}}\n{\"t_recv_s\": 1764849600.02, \"topic\": \"vision/ball\", \"msg\": {\"timestamp_s\": 1764849600.02, \"seq\": 1, \"version\": 1, \"writer\": \"vision\", \"x_mm\": -18.0, \"y_mm\": -15.0, \"vx_mm_s\": 2.0, \"vy_mm_s\": 0.0, \"is_visible\": true, \"is_predicted\": false, \"is_on_exit\": false, \"frame_age_ms\": 15.0, \"meas_x_mm\": -18.0, \"meas_y_mm\": -15.0}}\n{\"t_recv_s\": 1764849600.021, \"topic\": \"plan/route\", \"msg\": {\"timestamp_s\": 1764849600.021, \"seq\": 1, \"version\": 1, \"writer\": \"vision\", \"maze_id\": \"demo\", \"ball_seq\": 1, \"status\": \"valid\", \"ball_cell\": {\"row\": 0, \"col\": 0}, \"target_points_mm\": [[-20.0, 20.0]], \"distance_to_exit_cells\": 3}}\n{\"t_recv_s\": 1764849600.025, \"topic\": \"control/target_tilt\", \"msg\": {\"timestamp_s\": 1764849600.025, \"seq\": 1, \"version\": 1, \"writer\": \"auto_controller\", \"target_tilt_x_deg\": 2.5, \"target_tilt_y_deg\": -1.5, \"ball_seq\": 1, \"maze_id\": \"demo\"}}\n{\"t_recv_s\": 1764849600.04, \"topic\": \"platform/state\", \"msg\": {\"timestamp_s\": 1764849600.04, \"seq\": 2, \"version\": 1, \"writer\": \"bridge\", \"tilt_x_deg\": 1.0, \"tilt_y_deg\": -1.0, \"applied_tilt_x_deg\": 1.0, \"applied_tilt_y_deg\": -1.0, \"source\": \"simple\", \"mode\": \"simple\", \"mode_button_presses\": 0, \"is_e_stop\": false, \"is_laptop_connected\": true, \"is_glove_connected\": false, \"fault\": \"none\"}}\n{\"t_recv_s\": 1764849600.04, \"topic\": \"vision/ball\", \"msg\": {\"timestamp_s\": 1764849600.04, \"seq\": 2, \"version\": 1, \"writer\": \"vision\", \"x_mm\": -18.0, \"y_mm\": -15.0, \"vx_mm_s\": 2.0, \"vy_mm_s\": 0.0, \"is_visible\": false, \"is_predicted\": false, \"is_on_exit\": false, \"frame_age_ms\": 15.0, \"meas_x_mm\": null, \"meas_y_mm\": null}}\n{\"t_recv_s\": 1764849600.041, \"topic\": \"plan/route\", \"msg\": {\"timestamp_s\": 1764849600.041, \"seq\": 2, \"version\": 1, \"writer\": \"vision\", \"maze_id\": \"demo\", \"ball_seq\": 2, \"status\": \"valid\", \"ball_cell\": {\"row\": 0, \"col\": 0}, \"target_points_mm\": [[-20.0, 20.0]], \"distance_to_exit_cells\": 3}}\n{\"t_recv_s\": 1764849600.06, \"topic\": \"platform/state\", \"msg\": {\"timestamp_s\": 1764849600.06, \"seq\": 3, \"version\": 1, \"writer\": \"bridge\", \"tilt_x_deg\": 1.0, \"tilt_y_deg\": -1.0, \"applied_tilt_x_deg\": 1.0, \"applied_tilt_y_deg\": -1.0, \"source\": \"simple\", \"mode\": \"simple\", \"mode_button_presses\": 0, \"is_e_stop\": false, \"is_laptop_connected\": true, \"is_glove_connected\": false, \"fault\": \"none\"}}\n{\"t_recv_s\": 1764849600.06, \"topic\": \"vision/ball\", \"msg\": {\"timestamp_s\": 1764849600.06, \"seq\": 3, \"version\": 1, \"writer\": \"vision\", \"x_mm\": -18.0, \"y_mm\": -15.0, \"vx_mm_s\": 2.0, \"vy_mm_s\": 0.0, \"is_visible\": true, \"is_predicted\": false, \"is_on_exit\": false, \"frame_age_ms\": 15.0, \"meas_x_mm\": -18.0, \"meas_y_mm\": -15.0}}\n{\"t_recv_s\": 1764849600.0609999, \"topic\": \"plan/route\", \"msg\": {\"timestamp_s\": 1764849600.0609999, \"seq\": 3, \"version\": 1, \"writer\": \"vision\", \"maze_id\": \"demo\", \"ball_seq\": 3, \"status\": \"valid\", \"ball_cell\": {\"row\": 0, \"col\": 0}, \"target_points_mm\": [[-20.0, 20.0]], \"distance_to_exit_cells\": 3}}\n"
+    },
+    "prev_command_guard_and_replay_filter": {
+      "stats": {
+        "total_lines": 13,
+        "ball_samples": 2,
+        "kept_rows": 2,
+        "stale_platform_marked": 0,
+        "imitation_rows": 2,
+        "excluded": {
+          "replay": 2,
+          "invalid_message": 0,
+          "missing_game_state": 0,
+          "stale_game_state": 0,
+          "not_playing": 0,
+          "ball_not_visible": 0,
+          "invalid_ball": 0,
+          "missing_maze": 0,
+          "missing_distance_map": 0,
+          "missing_route": 0,
+          "maze_mismatch": 0,
+          "invalid_route": 0,
+          "stale_route": 0,
+          "route_mismatch": 0,
+          "missing_platform_state": 0,
+          "platform_fault_or_estop": 0,
+          "invalid_platform_state": 0,
+          "stale_platform_state": 0
+        },
+        "maze_ids": [
+          "demo"
+        ]
+      },
+      "rows": [
+        {
+          "game_id": "20261204-140500",
+          "maze_id": "demo",
+          "mode": "simple",
+          "ball_seq": 1,
+          "route_ball_seq": 1,
+          "t_recv_s": 1764849600.02,
+          "t_game_state_s": 1764849600.0,
+          "t_platform_state_s": 1764849600.02,
+          "t_maze_s": 1764849600.0,
+          "t_distance_map_s": 1764849600.0,
+          "t_route_s": 1764849600.021,
+          "x_mm": -18.0,
+          "y_mm": -15.0,
+          "vx_mm_s": 2.0,
+          "vy_mm_s": 0.0,
+          "is_predicted": false,
+          "is_on_exit": false,
+          "tilt_x_deg": 1.0,
+          "tilt_y_deg": -1.0,
+          "target_points_mm": [
+            [
+              -20.0,
+              20.0
+            ]
+          ],
+          "distance_to_exit_cells": 3,
+          "ball_cell": {
+            "row": 0,
+            "col": 0
+          },
+          "maze_rows": 2,
+          "maze_cols": 2,
+          "cell_size_mm": 40.0,
+          "applied_tilt_x_deg": 1.0,
+          "applied_tilt_y_deg": -1.0,
+          "source": "simple",
+          "prev_command_x_deg": null,
+          "prev_command_y_deg": null,
+          "is_episode_start": true,
+          "platform_age_ms": 0.0,
+          "game_state_age_ms": 19.999980926513672,
+          "route_age_ms": 0.9999275207519531,
+          "is_platform_stale": false,
+          "is_usable_for_imitation": true
+        },
+        {
+          "game_id": "20261204-140500",
+          "maze_id": "demo",
+          "mode": "simple",
+          "ball_seq": 2,
+          "route_ball_seq": 2,
+          "t_recv_s": 1764849600.04,
+          "t_game_state_s": 1764849600.0,
+          "t_platform_state_s": 1764849600.04,
+          "t_maze_s": 1764849600.0,
+          "t_distance_map_s": 1764849600.0,
+          "t_route_s": 1764849600.041,
+          "x_mm": -18.0,
+          "y_mm": -15.0,
+          "vx_mm_s": 2.0,
+          "vy_mm_s": 0.0,
+          "is_predicted": false,
+          "is_on_exit": false,
+          "tilt_x_deg": 1.0,
+          "tilt_y_deg": -1.0,
+          "target_points_mm": [
+            [
+              -20.0,
+              20.0
+            ]
+          ],
+          "distance_to_exit_cells": 3,
+          "ball_cell": {
+            "row": 0,
+            "col": 0
+          },
+          "maze_rows": 2,
+          "maze_cols": 2,
+          "cell_size_mm": 40.0,
+          "applied_tilt_x_deg": 1.0,
+          "applied_tilt_y_deg": -1.0,
+          "source": "simple",
+          "prev_command_x_deg": 1.5,
+          "prev_command_y_deg": -0.5,
+          "is_episode_start": false,
+          "platform_age_ms": 0.0,
+          "game_state_age_ms": 39.999961853027344,
+          "route_age_ms": 0.9999275207519531,
+          "is_platform_stale": false,
+          "is_usable_for_imitation": true
+        }
+      ],
+      "all_rows": [
+        {
+          "game_id": "20261204-140500",
+          "maze_id": "demo",
+          "mode": "simple",
+          "ball_seq": 1,
+          "route_ball_seq": 1,
+          "t_recv_s": 1764849600.02,
+          "t_game_state_s": 1764849600.0,
+          "t_platform_state_s": 1764849600.02,
+          "t_maze_s": 1764849600.0,
+          "t_distance_map_s": 1764849600.0,
+          "t_route_s": 1764849600.021,
+          "x_mm": -18.0,
+          "y_mm": -15.0,
+          "vx_mm_s": 2.0,
+          "vy_mm_s": 0.0,
+          "is_predicted": false,
+          "is_on_exit": false,
+          "tilt_x_deg": 1.0,
+          "tilt_y_deg": -1.0,
+          "target_points_mm": [
+            [
+              -20.0,
+              20.0
+            ]
+          ],
+          "distance_to_exit_cells": 3,
+          "ball_cell": {
+            "row": 0,
+            "col": 0
+          },
+          "maze_rows": 2,
+          "maze_cols": 2,
+          "cell_size_mm": 40.0,
+          "applied_tilt_x_deg": 1.0,
+          "applied_tilt_y_deg": -1.0,
+          "source": "simple",
+          "prev_command_x_deg": null,
+          "prev_command_y_deg": null,
+          "is_episode_start": true,
+          "platform_age_ms": 0.0,
+          "game_state_age_ms": 19.999980926513672,
+          "route_age_ms": 0.9999275207519531,
+          "is_platform_stale": false,
+          "is_usable_for_imitation": true
+        },
+        {
+          "game_id": "20261204-140500",
+          "maze_id": "demo",
+          "mode": "simple",
+          "ball_seq": 2,
+          "route_ball_seq": 2,
+          "t_recv_s": 1764849600.04,
+          "t_game_state_s": 1764849600.0,
+          "t_platform_state_s": 1764849600.04,
+          "t_maze_s": 1764849600.0,
+          "t_distance_map_s": 1764849600.0,
+          "t_route_s": 1764849600.041,
+          "x_mm": -18.0,
+          "y_mm": -15.0,
+          "vx_mm_s": 2.0,
+          "vy_mm_s": 0.0,
+          "is_predicted": false,
+          "is_on_exit": false,
+          "tilt_x_deg": 1.0,
+          "tilt_y_deg": -1.0,
+          "target_points_mm": [
+            [
+              -20.0,
+              20.0
+            ]
+          ],
+          "distance_to_exit_cells": 3,
+          "ball_cell": {
+            "row": 0,
+            "col": 0
+          },
+          "maze_rows": 2,
+          "maze_cols": 2,
+          "cell_size_mm": 40.0,
+          "applied_tilt_x_deg": 1.0,
+          "applied_tilt_y_deg": -1.0,
+          "source": "simple",
+          "prev_command_x_deg": 1.5,
+          "prev_command_y_deg": -0.5,
+          "is_episode_start": false,
+          "platform_age_ms": 0.0,
+          "game_state_age_ms": 39.999961853027344,
+          "route_age_ms": 0.9999275207519531,
+          "is_platform_stale": false,
+          "is_usable_for_imitation": true
+        }
+      ],
+      "imitation_ball_seqs": [
+        1,
+        2
+      ],
+      "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-140500\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n{\"t_recv_s\": 1764849600.0, \"topic\": \"vision/maze\", \"msg\": {\"timestamp_s\": 1764849600.0, \"seq\": 1, \"version\": 1, \"writer\": \"vision\", \"maze_id\": \"demo\", \"source\": \"file_checked\", \"cell_size_mm\": 40.0, \"rows\": 2, \"cols\": 2, \"origin_x_mm\": -40.0, \"origin_y_mm\": -40.0, \"walls\": [[14, 14], [9, 3]], \"wall_thickness_mm\": 4.0, \"wall_height_mm\": 10.0, \"start_cell\": {\"row\": 0, \"col\": 0}, \"exit_cell\": {\"row\": 0, \"col\": 1}, \"exit_x_mm\": 20.0, \"exit_y_mm\": -20.0, \"exit_radius_mm\": 8.0, \"ball_diameter_mm\": 12.0}}\n{\"t_recv_s\": 1764849600.0, \"topic\": \"plan/distance_map\", \"msg\": {\"timestamp_s\": 1764849600.0, \"seq\": 1, \"version\": 1, \"writer\": \"vision\", \"maze_id\": \"demo\", \"rows\": 2, \"cols\": 2, \"steps\": [[3, 0], [2, 1]]}}\n{\"t_recv_s\": 1764849600.0, \"topic\": \"game/state\", \"msg\": {\"timestamp_s\": 1764849600.0, \"seq\": 1, \"version\": 1, \"writer\": \"game_manager\", \"state\": \"playing\", \"mode\": \"simple\", \"game_id\": \"20261204-140500\", \"maze_id\": \"demo\", \"elapsed_s\": 0.1, \"cell\": {\"row\": 0, \"col\": 0}, \"distance_to_exit_cells\": 3, \"progress_pct\": 0.0, \"result\": \"none\"}}\n{\"t_recv_s\": 1764849600.02, \"topic\": \"platform/state\", \"msg\": {\"timestamp_s\": 1764849600.02, \"seq\": 1, \"version\": 1, \"writer\": \"bridge\", \"tilt_x_deg\": 1.0, \"tilt_y_deg\": -1.0, \"applied_tilt_x_deg\": 1.0, \"applied_tilt_y_deg\": -1.0, \"source\": \"simple\", \"mode\": \"simple\", \"mode_button_presses\": 0, \"is_e_stop\": false, \"is_laptop_connected\": true, \"is_glove_connected\": false, \"fault\": \"none\"}}\n{\"t_recv_s\": 1764849600.02, \"topic\": \"vision/ball\", \"msg\": {\"timestamp_s\": 1764849600.02, \"seq\": 1, \"version\": 1, \"writer\": \"vision\", \"x_mm\": -18.0, \"y_mm\": -15.0, \"vx_mm_s\": 2.0, \"vy_mm_s\": 0.0, \"is_visible\": true, \"is_predicted\": false, \"is_on_exit\": false, \"frame_age_ms\": 15.0, \"meas_x_mm\": -18.0, \"meas_y_mm\": -15.0}}\n{\"t_recv_s\": 1764849600.021, \"topic\": \"plan/route\", \"msg\": {\"timestamp_s\": 1764849600.021, \"seq\": 1, \"version\": 1, \"writer\": \"vision\", \"maze_id\": \"demo\", \"ball_seq\": 1, \"status\": \"valid\", \"ball_cell\": {\"row\": 0, \"col\": 0}, \"target_points_mm\": [[-20.0, 20.0]], \"distance_to_exit_cells\": 3}}\n{\"t_recv_s\": 1764849600.025, \"topic\": \"control/target_tilt\", \"msg\": {\"timestamp_s\": 1764849600.025, \"seq\": 1, \"version\": 1, \"writer\": \"auto_controller\", \"target_tilt_x_deg\": 1.5, \"target_tilt_y_deg\": -0.5, \"ball_seq\": 1, \"maze_id\": \"demo\"}}\n{\"t_recv_s\": 1764849600.03, \"topic\": \"control/target_tilt\", \"msg\": {\"timestamp_s\": 1764849600.03, \"seq\": 2, \"version\": 1, \"writer\": \"auto_controller\", \"target_tilt_x_deg\": 9.0, \"target_tilt_y_deg\": 9.0, \"ball_seq\": 2, \"maze_id\": \"demo\"}}\n{\"t_recv_s\": 1764849600.04, \"topic\": \"platform/state\", \"msg\": {\"timestamp_s\": 1764849600.04, \"seq\": 2, \"version\": 1, \"writer\": \"bridge\", \"tilt_x_deg\": 1.0, \"tilt_y_deg\": -1.0, \"applied_tilt_x_deg\": 1.0, \"applied_tilt_y_deg\": -1.0, \"source\": \"simple\", \"mode\": \"simple\", \"mode_button_presses\": 0, \"is_e_stop\": false, \"is_laptop_connected\": true, \"is_glove_connected\": false, \"fault\": \"none\"}}\n{\"t_recv_s\": 1764849600.04, \"topic\": \"vision/ball\", \"msg\": {\"timestamp_s\": 1764849600.04, \"seq\": 2, \"version\": 1, \"writer\": \"vision\", \"x_mm\": -18.0, \"y_mm\": -15.0, \"vx_mm_s\": 2.0, \"vy_mm_s\": 0.0, \"is_visible\": true, \"is_predicted\": false, \"is_on_exit\": false, \"frame_age_ms\": 15.0, \"meas_x_mm\": -18.0, \"meas_y_mm\": -15.0}}\n{\"t_recv_s\": 1764849600.041, \"topic\": \"plan/route\", \"msg\": {\"timestamp_s\": 1764849600.041, \"seq\": 2, \"version\": 1, \"writer\": \"vision\", \"maze_id\": \"demo\", \"ball_seq\": 2, \"status\": \"valid\", \"ball_cell\": {\"row\": 0, \"col\": 0}, \"target_points_mm\": [[-20.0, 20.0]], \"distance_to_exit_cells\": 3}}\n{\"t_recv_s\": 1764849600.05, \"topic\": \"vision/ball\", \"msg\": {\"timestamp_s\": 1764849600.05, \"seq\": 99, \"version\": 1, \"writer\": \"replay\", \"x_mm\": -18.0, \"y_mm\": -15.0, \"vx_mm_s\": 2.0, \"vy_mm_s\": 0.0, \"is_visible\": true, \"is_predicted\": false, \"is_on_exit\": false, \"frame_age_ms\": 15.0, \"meas_x_mm\": -18.0, \"meas_y_mm\": -15.0}}\n{\"t_recv_s\": 1764849600.05, \"topic\": \"plan/route\", \"msg\": {\"timestamp_s\": 1764849600.05, \"seq\": 99, \"version\": 1, \"writer\": \"replay\", \"maze_id\": \"demo\", \"ball_seq\": 99, \"status\": \"valid\", \"ball_cell\": {\"row\": 0, \"col\": 0}, \"target_points_mm\": [[-20.0, 20.0]], \"distance_to_exit_cells\": 3}}\n"
+    },
+    "stale_platform_estop_source_none_and_stale_route": {
+      "stats": {
+        "total_lines": 18,
+        "ball_samples": 5,
+        "kept_rows": 2,
+        "stale_platform_marked": 1,
+        "imitation_rows": 1,
+        "excluded": {
+          "replay": 0,
+          "invalid_message": 0,
+          "missing_game_state": 0,
+          "stale_game_state": 0,
+          "not_playing": 0,
+          "ball_not_visible": 0,
+          "invalid_ball": 0,
+          "missing_maze": 0,
+          "missing_distance_map": 0,
+          "missing_route": 0,
+          "maze_mismatch": 0,
+          "invalid_route": 0,
+          "stale_route": 1,
+          "route_mismatch": 0,
+          "missing_platform_state": 0,
+          "platform_fault_or_estop": 1,
+          "invalid_platform_state": 0,
+          "stale_platform_state": 1
+        },
+        "maze_ids": [
+          "demo"
+        ]
+      },
+      "rows": [
+        {
+          "game_id": "20261204-140500",
+          "maze_id": "demo",
+          "mode": "simple",
+          "ball_seq": 1,
+          "route_ball_seq": 1,
+          "t_recv_s": 1764849600.02,
+          "t_game_state_s": 1764849600.0,
+          "t_platform_state_s": 1764849600.02,
+          "t_maze_s": 1764849600.0,
+          "t_distance_map_s": 1764849600.0,
+          "t_route_s": 1764849600.021,
+          "x_mm": -18.0,
+          "y_mm": -15.0,
+          "vx_mm_s": 2.0,
+          "vy_mm_s": 0.0,
+          "is_predicted": false,
+          "is_on_exit": false,
+          "tilt_x_deg": 1.0,
+          "tilt_y_deg": -1.0,
+          "target_points_mm": [
+            [
+              -20.0,
+              20.0
+            ]
+          ],
+          "distance_to_exit_cells": 3,
+          "ball_cell": {
+            "row": 0,
+            "col": 0
+          },
+          "maze_rows": 2,
+          "maze_cols": 2,
+          "cell_size_mm": 40.0,
+          "applied_tilt_x_deg": 1.0,
+          "applied_tilt_y_deg": -1.0,
+          "source": "simple",
+          "prev_command_x_deg": null,
+          "prev_command_y_deg": null,
+          "is_episode_start": true,
+          "platform_age_ms": 0.0,
+          "game_state_age_ms": 19.999980926513672,
+          "route_age_ms": 0.9999275207519531,
+          "is_platform_stale": false,
+          "is_usable_for_imitation": true
+        },
+        {
+          "game_id": "20261204-140500",
+          "maze_id": "demo",
+          "mode": "simple",
+          "ball_seq": 4,
+          "route_ball_seq": 4,
+          "t_recv_s": 1764849600.21,
+          "t_game_state_s": 1764849600.0,
+          "t_platform_state_s": 1764849600.21,
+          "t_maze_s": 1764849600.0,
+          "t_distance_map_s": 1764849600.0,
+          "t_route_s": 1764849600.211,
+          "x_mm": -18.0,
+          "y_mm": -15.0,
+          "vx_mm_s": 2.0,
+          "vy_mm_s": 0.0,
+          "is_predicted": false,
+          "is_on_exit": false,
+          "tilt_x_deg": 1.0,
+          "tilt_y_deg": -1.0,
+          "target_points_mm": [
+            [
+              -20.0,
+              20.0
+            ]
+          ],
+          "distance_to_exit_cells": 3,
+          "ball_cell": {
+            "row": 0,
+            "col": 0
+          },
+          "maze_rows": 2,
+          "maze_cols": 2,
+          "cell_size_mm": 40.0,
+          "applied_tilt_x_deg": 1.0,
+          "applied_tilt_y_deg": -1.0,
+          "source": "none",
+          "prev_command_x_deg": null,
+          "prev_command_y_deg": null,
+          "is_episode_start": true,
+          "platform_age_ms": 0.0,
+          "game_state_age_ms": 210.00003814697266,
+          "route_age_ms": 0.9999275207519531,
+          "is_platform_stale": false,
+          "is_usable_for_imitation": false
+        }
+      ],
+      "all_rows": [
+        {
+          "game_id": "20261204-140500",
+          "maze_id": "demo",
+          "mode": "simple",
+          "ball_seq": 1,
+          "route_ball_seq": 1,
+          "t_recv_s": 1764849600.02,
+          "t_game_state_s": 1764849600.0,
+          "t_platform_state_s": 1764849600.02,
+          "t_maze_s": 1764849600.0,
+          "t_distance_map_s": 1764849600.0,
+          "t_route_s": 1764849600.021,
+          "x_mm": -18.0,
+          "y_mm": -15.0,
+          "vx_mm_s": 2.0,
+          "vy_mm_s": 0.0,
+          "is_predicted": false,
+          "is_on_exit": false,
+          "tilt_x_deg": 1.0,
+          "tilt_y_deg": -1.0,
+          "target_points_mm": [
+            [
+              -20.0,
+              20.0
+            ]
+          ],
+          "distance_to_exit_cells": 3,
+          "ball_cell": {
+            "row": 0,
+            "col": 0
+          },
+          "maze_rows": 2,
+          "maze_cols": 2,
+          "cell_size_mm": 40.0,
+          "applied_tilt_x_deg": 1.0,
+          "applied_tilt_y_deg": -1.0,
+          "source": "simple",
+          "prev_command_x_deg": null,
+          "prev_command_y_deg": null,
+          "is_episode_start": true,
+          "platform_age_ms": 0.0,
+          "game_state_age_ms": 19.999980926513672,
+          "route_age_ms": 0.9999275207519531,
+          "is_platform_stale": false,
+          "is_usable_for_imitation": true
+        },
+        {
+          "game_id": "20261204-140500",
+          "maze_id": "demo",
+          "mode": "simple",
+          "ball_seq": 2,
+          "route_ball_seq": 2,
+          "t_recv_s": 1764849600.17,
+          "t_game_state_s": 1764849600.0,
+          "t_platform_state_s": 1764849600.02,
+          "t_maze_s": 1764849600.0,
+          "t_distance_map_s": 1764849600.0,
+          "t_route_s": 1764849600.171,
+          "x_mm": -18.0,
+          "y_mm": -15.0,
+          "vx_mm_s": 2.0,
+          "vy_mm_s": 0.0,
+          "is_predicted": false,
+          "is_on_exit": false,
+          "tilt_x_deg": 1.0,
+          "tilt_y_deg": -1.0,
+          "target_points_mm": [
+            [
+              -20.0,
+              20.0
+            ]
+          ],
+          "distance_to_exit_cells": 3,
+          "ball_cell": {
+            "row": 0,
+            "col": 0
+          },
+          "maze_rows": 2,
+          "maze_cols": 2,
+          "cell_size_mm": 40.0,
+          "applied_tilt_x_deg": 1.0,
+          "applied_tilt_y_deg": -1.0,
+          "source": "simple",
+          "prev_command_x_deg": 2.0,
+          "prev_command_y_deg": 1.0,
+          "is_episode_start": false,
+          "platform_age_ms": 150.00009536743164,
+          "game_state_age_ms": 170.0000762939453,
+          "route_age_ms": 0.9999275207519531,
+          "is_platform_stale": true,
+          "is_usable_for_imitation": false
+        },
+        {
+          "game_id": "20261204-140500",
+          "maze_id": "demo",
+          "mode": "simple",
+          "ball_seq": 4,
+          "route_ball_seq": 4,
+          "t_recv_s": 1764849600.21,
+          "t_game_state_s": 1764849600.0,
+          "t_platform_state_s": 1764849600.21,
+          "t_maze_s": 1764849600.0,
+          "t_distance_map_s": 1764849600.0,
+          "t_route_s": 1764849600.211,
+          "x_mm": -18.0,
+          "y_mm": -15.0,
+          "vx_mm_s": 2.0,
+          "vy_mm_s": 0.0,
+          "is_predicted": false,
+          "is_on_exit": false,
+          "tilt_x_deg": 1.0,
+          "tilt_y_deg": -1.0,
+          "target_points_mm": [
+            [
+              -20.0,
+              20.0
+            ]
+          ],
+          "distance_to_exit_cells": 3,
+          "ball_cell": {
+            "row": 0,
+            "col": 0
+          },
+          "maze_rows": 2,
+          "maze_cols": 2,
+          "cell_size_mm": 40.0,
+          "applied_tilt_x_deg": 1.0,
+          "applied_tilt_y_deg": -1.0,
+          "source": "none",
+          "prev_command_x_deg": null,
+          "prev_command_y_deg": null,
+          "is_episode_start": true,
+          "platform_age_ms": 0.0,
+          "game_state_age_ms": 210.00003814697266,
+          "route_age_ms": 0.9999275207519531,
+          "is_platform_stale": false,
+          "is_usable_for_imitation": false
+        }
+      ],
+      "imitation_ball_seqs": [
+        1
+      ],
+      "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-140500\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n{\"t_recv_s\": 1764849600.0, \"topic\": \"vision/maze\", \"msg\": {\"timestamp_s\": 1764849600.0, \"seq\": 1, \"version\": 1, \"writer\": \"vision\", \"maze_id\": \"demo\", \"source\": \"file_checked\", \"cell_size_mm\": 40.0, \"rows\": 2, \"cols\": 2, \"origin_x_mm\": -40.0, \"origin_y_mm\": -40.0, \"walls\": [[14, 14], [9, 3]], \"wall_thickness_mm\": 4.0, \"wall_height_mm\": 10.0, \"start_cell\": {\"row\": 0, \"col\": 0}, \"exit_cell\": {\"row\": 0, \"col\": 1}, \"exit_x_mm\": 20.0, \"exit_y_mm\": -20.0, \"exit_radius_mm\": 8.0, \"ball_diameter_mm\": 12.0}}\n{\"t_recv_s\": 1764849600.0, \"topic\": \"plan/distance_map\", \"msg\": {\"timestamp_s\": 1764849600.0, \"seq\": 1, \"version\": 1, \"writer\": \"vision\", \"maze_id\": \"demo\", \"rows\": 2, \"cols\": 2, \"steps\": [[3, 0], [2, 1]]}}\n{\"t_recv_s\": 1764849600.0, \"topic\": \"game/state\", \"msg\": {\"timestamp_s\": 1764849600.0, \"seq\": 1, \"version\": 1, \"writer\": \"game_manager\", \"state\": \"playing\", \"mode\": \"simple\", \"game_id\": \"20261204-140500\", \"maze_id\": \"demo\", \"elapsed_s\": 0.1, \"cell\": {\"row\": 0, \"col\": 0}, \"distance_to_exit_cells\": 3, \"progress_pct\": 0.0, \"result\": \"none\"}}\n{\"t_recv_s\": 1764849600.02, \"topic\": \"platform/state\", \"msg\": {\"timestamp_s\": 1764849600.02, \"seq\": 1, \"version\": 1, \"writer\": \"bridge\", \"tilt_x_deg\": 1.0, \"tilt_y_deg\": -1.0, \"applied_tilt_x_deg\": 1.0, \"applied_tilt_y_deg\": -1.0, \"source\": \"simple\", \"mode\": \"simple\", \"mode_button_presses\": 0, \"is_e_stop\": false, \"is_laptop_connected\": true, \"is_glove_connected\": false, \"fault\": \"none\"}}\n{\"t_recv_s\": 1764849600.02, \"topic\": \"vision/ball\", \"msg\": {\"timestamp_s\": 1764849600.02, \"seq\": 1, \"version\": 1, \"writer\": \"vision\", \"x_mm\": -18.0, \"y_mm\": -15.0, \"vx_mm_s\": 2.0, \"vy_mm_s\": 0.0, \"is_visible\": true, \"is_predicted\": false, \"is_on_exit\": false, \"frame_age_ms\": 15.0, \"meas_x_mm\": -18.0, \"meas_y_mm\": -15.0}}\n{\"t_recv_s\": 1764849600.021, \"topic\": \"plan/route\", \"msg\": {\"timestamp_s\": 1764849600.021, \"seq\": 1, \"version\": 1, \"writer\": \"vision\", \"maze_id\": \"demo\", \"ball_seq\": 1, \"status\": \"valid\", \"ball_cell\": {\"row\": 0, \"col\": 0}, \"target_points_mm\": [[-20.0, 20.0]], \"distance_to_exit_cells\": 3}}\n{\"t_recv_s\": 1764849600.025, \"topic\": \"control/target_tilt\", \"msg\": {\"timestamp_s\": 1764849600.025, \"seq\": 1, \"version\": 1, \"writer\": \"auto_controller\", \"target_tilt_x_deg\": 2.0, \"target_tilt_y_deg\": 1.0, \"ball_seq\": 1, \"maze_id\": \"demo\"}}\n{\"t_recv_s\": 1764849600.17, \"topic\": \"vision/ball\", \"msg\": {\"timestamp_s\": 1764849600.17, \"seq\": 2, \"version\": 1, \"writer\": \"vision\", \"x_mm\": -18.0, \"y_mm\": -15.0, \"vx_mm_s\": 2.0, \"vy_mm_s\": 0.0, \"is_visible\": true, \"is_predicted\": false, \"is_on_exit\": false, \"frame_age_ms\": 15.0, \"meas_x_mm\": -18.0, \"meas_y_mm\": -15.0}}\n{\"t_recv_s\": 1764849600.171, \"topic\": \"plan/route\", \"msg\": {\"timestamp_s\": 1764849600.171, \"seq\": 2, \"version\": 1, \"writer\": \"vision\", \"maze_id\": \"demo\", \"ball_seq\": 2, \"status\": \"valid\", \"ball_cell\": {\"row\": 0, \"col\": 0}, \"target_points_mm\": [[-20.0, 20.0]], \"distance_to_exit_cells\": 3}}\n{\"t_recv_s\": 1764849600.19, \"topic\": \"platform/state\", \"msg\": {\"timestamp_s\": 1764849600.19, \"seq\": 3, \"version\": 1, \"writer\": \"bridge\", \"tilt_x_deg\": 1.0, \"tilt_y_deg\": -1.0, \"applied_tilt_x_deg\": 1.0, \"applied_tilt_y_deg\": -1.0, \"source\": \"simple\", \"mode\": \"simple\", \"mode_button_presses\": 0, \"is_e_stop\": true, \"is_laptop_connected\": true, \"is_glove_connected\": false, \"fault\": \"none\"}}\n{\"t_recv_s\": 1764849600.19, \"topic\": \"vision/ball\", \"msg\": {\"timestamp_s\": 1764849600.19, \"seq\": 3, \"version\": 1, \"writer\": \"vision\", \"x_mm\": -18.0, \"y_mm\": -15.0, \"vx_mm_s\": 2.0, \"vy_mm_s\": 0.0, \"is_visible\": true, \"is_predicted\": false, \"is_on_exit\": false, \"frame_age_ms\": 15.0, \"meas_x_mm\": -18.0, \"meas_y_mm\": -15.0}}\n{\"t_recv_s\": 1764849600.191, \"topic\": \"plan/route\", \"msg\": {\"timestamp_s\": 1764849600.191, \"seq\": 3, \"version\": 1, \"writer\": \"vision\", \"maze_id\": \"demo\", \"ball_seq\": 3, \"status\": \"valid\", \"ball_cell\": {\"row\": 0, \"col\": 0}, \"target_points_mm\": [[-20.0, 20.0]], \"distance_to_exit_cells\": 3}}\n{\"t_recv_s\": 1764849600.21, \"topic\": \"platform/state\", \"msg\": {\"timestamp_s\": 1764849600.21, \"seq\": 4, \"version\": 1, \"writer\": \"bridge\", \"tilt_x_deg\": 1.0, \"tilt_y_deg\": -1.0, \"applied_tilt_x_deg\": 1.0, \"applied_tilt_y_deg\": -1.0, \"source\": \"none\", \"mode\": \"simple\", \"mode_button_presses\": 0, \"is_e_stop\": false, \"is_laptop_connected\": true, \"is_glove_connected\": false, \"fault\": \"none\"}}\n{\"t_recv_s\": 1764849600.21, \"topic\": \"vision/ball\", \"msg\": {\"timestamp_s\": 1764849600.21, \"seq\": 4, \"version\": 1, \"writer\": \"vision\", \"x_mm\": -18.0, \"y_mm\": -15.0, \"vx_mm_s\": 2.0, \"vy_mm_s\": 0.0, \"is_visible\": true, \"is_predicted\": false, \"is_on_exit\": false, \"frame_age_ms\": 15.0, \"meas_x_mm\": -18.0, \"meas_y_mm\": -15.0}}\n{\"t_recv_s\": 1764849600.211, \"topic\": \"plan/route\", \"msg\": {\"timestamp_s\": 1764849600.211, \"seq\": 4, \"version\": 1, \"writer\": \"vision\", \"maze_id\": \"demo\", \"ball_seq\": 4, \"status\": \"valid\", \"ball_cell\": {\"row\": 0, \"col\": 0}, \"target_points_mm\": [[-20.0, 20.0]], \"distance_to_exit_cells\": 3}}\n{\"t_recv_s\": 1764849600.23, \"topic\": \"platform/state\", \"msg\": {\"timestamp_s\": 1764849600.23, \"seq\": 5, \"version\": 1, \"writer\": \"bridge\", \"tilt_x_deg\": 1.0, \"tilt_y_deg\": -1.0, \"applied_tilt_x_deg\": 1.0, \"applied_tilt_y_deg\": -1.0, \"source\": \"simple\", \"mode\": \"simple\", \"mode_button_presses\": 0, \"is_e_stop\": false, \"is_laptop_connected\": true, \"is_glove_connected\": false, \"fault\": \"none\"}}\n{\"t_recv_s\": 1764849600.23, \"topic\": \"vision/ball\", \"msg\": {\"timestamp_s\": 1764849600.23, \"seq\": 5, \"version\": 1, \"writer\": \"vision\", \"x_mm\": -18.0, \"y_mm\": -15.0, \"vx_mm_s\": 2.0, \"vy_mm_s\": 0.0, \"is_visible\": true, \"is_predicted\": false, \"is_on_exit\": false, \"frame_age_ms\": 15.0, \"meas_x_mm\": -18.0, \"meas_y_mm\": -15.0}}\n{\"t_recv_s\": 1764849600.38, \"topic\": \"plan/route\", \"msg\": {\"timestamp_s\": 1764849600.38, \"seq\": 5, \"version\": 1, \"writer\": \"vision\", \"maze_id\": \"demo\", \"ball_seq\": 5, \"status\": \"valid\", \"ball_cell\": {\"row\": 0, \"col\": 0}, \"target_points_mm\": [[-20.0, 20.0]], \"distance_to_exit_cells\": 3}}\n"
+    }
+  }
+}
