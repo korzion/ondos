@@ -7,6 +7,7 @@ Replay mode – show a recorded game on the live broker:
   - writer = replay, retain = false, timestamp_s moved to the replay clock
   - never publishes game/state, cs/command, cs/variables/*, sys/online/* or vision/image
   - skips a topic while its real writer is online (sys/online/<program> = true)
+  - skips and counts a line that no longer passes the interface check (a recording from before an interface change)
   - replay_pause / replay_resume / replay_stop from cs/command (writer cs_app)
 
 Fixture mode – feed a module under test on a local test broker (section 3):
@@ -109,6 +110,8 @@ class Replayer:
         self._finished = threading.Event()
         self.sent = 0
         self.skipped = 0
+        self.invalid = 0  # lines that do not pass today's interface check
+        self.invalid_reasons: dict[str, str] = {}  # topic -> why its first invalid line was refused
 
     def pause(self) -> None:
         self._paused.set()
@@ -135,6 +138,27 @@ class Replayer:
         """True once run() has returned: the file ended, stop() was called or the file was unreadable."""
         return self._finished.is_set()
 
+    def summary(self) -> str:
+        text = f"replayed {self.sent} messages, skipped {self.skipped} (real writer online)"
+        if self.invalid:
+            text += f", {self.invalid} invalid ({'; '.join(self.invalid_reasons.values())})"
+        return text
+
+    def _passes_interface_check(self, topic: str, msg: dict) -> bool:
+        """False for a message that is not valid today; it is counted, and logged once per topic."""
+        try:
+            validate(topic, msg)
+            return True
+        except KeyError as e:  # the topic itself is no longer in the interface
+            reason = e.args[0]
+        except ValidationError as e:
+            reason = e.message
+        self.invalid += 1
+        if topic not in self.invalid_reasons:
+            self.invalid_reasons[topic] = reason
+            _say(f"invalid message not replayed: {reason}")
+        return False
+
     def run(self) -> None:
         try:
             self._play()
@@ -155,7 +179,7 @@ class Replayer:
         time.sleep(0.3)  # receive the retained sys/online states
         try:
             first_recv = body[0]["t_recv_s"]
-            first_ts = body[0]["msg"]["timestamp_s"]
+            first_ts = None
             start_perf = time.perf_counter()
             start_s = now_s()
             paused_total = 0.0
@@ -175,6 +199,10 @@ class Replayer:
                         break
                     time.sleep(min(left, 0.05))
                 topic, msg = line["topic"], dict(line["msg"])
+                if not self._passes_interface_check(topic, msg):
+                    continue
+                if first_ts is None:  # from a valid line: an invalid first line may have no timestamp_s
+                    first_ts = msg["timestamp_s"] - (line["t_recv_s"] - first_recv)
                 if self.online.get(T.topic_info(topic)["writer"], False):
                     self.skipped += 1  # the real writer is running
                     continue
@@ -256,7 +284,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.mode == "replay":
         rep = Replayer(a.file, a.speed, a.host, a.port)
         rep.run()
-        print(f"replayed {rep.sent} messages, skipped {rep.skipped} (real writer online)")
+        _say(rep.summary())
     elif a.mode == "fixture":
         print(f"sent {play_fixture(a.file, a.host, a.port)} messages")
     else:

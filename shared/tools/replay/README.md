@@ -28,4 +28,5 @@ python -m shared.tools.replay listen --recordings recordings     # waits for cs/
 - `writer = replay`, `retain = false`; the bridge, GameManager, the controllers and the Recorder ignore these messages.
 - Never publishes `game/state`, `cs/command`, `cs/variables/*`, `sys/online/*`, `sys/reply/*` or `vision/image`.
 - Skips a topic while its real writer is online.
+- Skips a line that no longer passes the interface check, for example in a recording made before an interface change, and plays the rest. The line is not repaired. The tool logs the reason once per topic, and `replay` prints the count at the end: `replayed 812 messages, skipped 3 (real writer online), 1 invalid (platform/variables_spec: unknown variable(s) ['serial_port'] for key 'platform')`.
 - `replay_pause`, `replay_resume`, `replay_stop` on `cs/command` (from the app).
