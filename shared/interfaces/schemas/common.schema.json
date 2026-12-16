@@ -71,6 +71,13 @@
         "aborted"
       ]
     },
+    "reply_result": {
+      "enum": [
+        "accepted",
+        "rejected"
+      ],
+      "description": "Answer to a cs/command (sys/reply/<program>, IF-07)"
+    },
     "writer": {
       "enum": [
         "bridge",

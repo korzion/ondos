@@ -33,6 +33,13 @@ constexpr std::array kTopics = {
     TopicInfo{"cs/variables/pid", "IF-07", "cs_app", true, 1, Payload::Json, 1},
     TopicInfo{"cs/variables/game", "IF-07", "cs_app", true, 1, Payload::Json, 1},
     TopicInfo{"cs/variables/cs", "IF-07", "cs_app", true, 1, Payload::Json, 1},
+    TopicInfo{"sys/reply/bridge", "IF-07", "bridge", false, 1, Payload::Json, 1},
+    TopicInfo{"sys/reply/vision", "IF-07", "vision", false, 1, Payload::Json, 1},
+    TopicInfo{"sys/reply/auto_controller", "IF-07", "auto_controller", false, 1, Payload::Json, 1},
+    TopicInfo{"sys/reply/game_manager", "IF-07", "game_manager", false, 1, Payload::Json, 1},
+    TopicInfo{"sys/reply/cs_app", "IF-07", "cs_app", false, 1, Payload::Json, 1},
+    TopicInfo{"sys/reply/recorder", "IF-07", "recorder", false, 1, Payload::Json, 1},
+    TopicInfo{"sys/reply/replay", "IF-07", "replay", false, 1, Payload::Json, 1},
     TopicInfo{"platform/variables_spec", "IF-07", "bridge", true, 1, Payload::Json, 1},
     TopicInfo{"glove/variables_spec", "IF-07", "bridge", true, 1, Payload::Json, 1},
     TopicInfo{"vision/variables_spec", "IF-07", "vision", true, 1, Payload::Json, 1},
@@ -131,6 +138,13 @@ std::string cs_variables(std::string_view key) {
     throw std::invalid_argument("unknown key '" + std::string(key) + "'");
   }
   return "cs/variables/" + std::string(key) + "";
+}
+
+std::string sys_reply(std::string_view program) {
+  if (!is_program_id(program)) {
+    throw std::invalid_argument("unknown program '" + std::string(program) + "'");
+  }
+  return "sys/reply/" + std::string(program) + "";
 }
 
 std::string variables_spec(std::string_view key) {

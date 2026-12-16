@@ -104,7 +104,10 @@ def test_replay_mode(broker, tmp_path):
     rows += [{"t_recv_s": t0 + i * 0.05, "topic": "vision/ball", "msg": {**env("vision", i, t0 + i * 0.05), **BALL}} for i in range(4)]
     rows += [{"t_recv_s": t0 + 0.06, "topic": "game/state", "msg": {"state": "playing"}},       # never replayed
              {"t_recv_s": t0 + 0.07, "topic": "cs/command", "msg": {"cmd": "pause"}},          # never replayed
-             {"t_recv_s": t0 + 0.08, "topic": "sys/online/vision", "msg": True}]               # never replayed
+             {"t_recv_s": t0 + 0.08, "topic": "sys/online/vision", "msg": True},               # never replayed
+             {"t_recv_s": t0 + 0.09, "topic": "sys/reply/vision",                               # never replayed
+              "msg": {**env("vision", 9, t0 + 0.09), "request_id": "cs_app-7", "cmd": "read_maze",
+                      "result": "accepted", "reason": None}}]
     rec.write_text("\n".join(json.dumps(r) for r in rows))
     obs, got = collect(broker, ["#"])
     r = Replayer(rec, speed=2, port=broker)
@@ -117,7 +120,7 @@ def test_replay_mode(broker, tmp_path):
     assert [m["seq"] for m in balls] == [0, 1, 2, 3]
     gaps = [b["timestamp_s"] - a["timestamp_s"] for a, b in zip(balls, balls[1:])]
     assert all(abs(g - 0.025) < 1e-6 for g in gaps)   # speed 2 halves the gaps
-    assert not any(t in ("game/state", "cs/command") for t, m in got)
+    assert not any(t in ("game/state", "cs/command") or t.startswith("sys/reply/") for t, m in got)
     assert ("sys/online/replay", True) in got
 
 

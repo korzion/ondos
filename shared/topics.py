@@ -43,6 +43,13 @@ def sys_online(program: str) -> str:
     return f"sys/online/{program}"
 
 
+def sys_reply(program: str) -> str:
+    """sys/reply/<program> (IF-07)"""
+    if program not in WRITER_VALUES:
+        raise ValueError(f"unknown program {program!r}")
+    return f"sys/reply/{program}"
+
+
 def _check_key(key: str) -> None:
     if key not in CONFIG_KEY_VALUES:
         raise ValueError(f"unknown config key {key!r}")
@@ -52,6 +59,7 @@ def _check_key(key: str) -> None:
 STATE_VALUES = ('setup', 'ready', 'playing', 'paused', 'finished', 'e_stop')
 MODE_VALUES = ('glove', 'ai', 'simple')
 RESULT_VALUES = ('none', 'completed', 'timeout', 'stopped', 'aborted')
+REPLY_RESULT_VALUES = ('accepted', 'rejected')
 WRITER_VALUES = ('bridge', 'vision', 'auto_controller', 'game_manager', 'cs_app', 'recorder', 'replay')
 CONFIG_KEY_VALUES = ('platform', 'glove', 'vision', 'ai', 'pid', 'game', 'cs')
 PLATFORM_SOURCE_VALUES = ('none', 'glove', 'ai', 'simple')
@@ -161,6 +169,7 @@ GAME_STATE_MAX_AGE_MS = 300
 GLOVE_DATA_LOSS_MS = 300
 GAME_INFO_LOSS_MS = 1000
 CONTROLLER_INPUT_MAX_AGE_MS = 100
+COMMAND_REPLY_TIMEOUT_MS = 1000
 BROKER_HOST = '127.0.0.1'
 BROKER_TCP_PORT = 1883
 BROKER_WS_PORT = 9001
@@ -320,6 +329,15 @@ TOPIC_TABLE = [{'name': 'game/state',
   'schema': 'cs.variables.schema.json',
   'version': 1,
   'rate': 'on Apply, max 10/s while sliding'},
+ {'name': 'sys/reply/{program}',
+  'interface': 'IF-07',
+  'writer': '{program}',
+  'retained': False,
+  'qos': 1,
+  'payload': 'json',
+  'schema': 'sys.reply.schema.json',
+  'version': 1,
+  'rate': 'once per cs/command with a request_id'},
  {'name': '{key}/variables_spec',
   'interface': 'IF-07',
   'writer': '{owner of key}',
