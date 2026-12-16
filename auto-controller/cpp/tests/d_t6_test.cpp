@@ -29,6 +29,15 @@ std::vector<RecordingLine> sorted_raw_lines(const fs::path& rec_path) {
   return rec.lines;
 }
 
+bool is_replay_line(const RecordingLine& line) {
+  if (!line.message.is_object()) {
+    return false;
+  }
+  const auto it = line.message.find("writer");
+  return it != line.message.end() && it->is_string() &&
+         it->get<std::string>() == msg::to_string(msg::Writer::kReplay);
+}
+
 const RecordingLine* latest_raw_before(const std::vector<RecordingLine>& lines, std::string_view topic,
                                        double t_limit) {
   const RecordingLine* found = nullptr;
@@ -36,9 +45,7 @@ const RecordingLine* latest_raw_before(const std::vector<RecordingLine>& lines, 
     if (line.t_recv_s > t_limit) {
       break;
     }
-    if (line.topic == topic &&
-        !(line.message.is_object() && line.message.contains("writer") &&
-          line.message["writer"] == msg::to_string(msg::Writer::kReplay))) {
+    if (line.topic == topic && !is_replay_line(line)) {
       found = &line;
     }
   }
@@ -49,10 +56,7 @@ const RecordingLine* nearest_raw_route(const std::vector<RecordingLine>& lines, 
   const RecordingLine* best = nullptr;
   double best_dist = 0.0;
   for (const RecordingLine& line : lines) {
-    if (line.topic != topics::kPlanRoute || !line.message.is_object()) {
-      continue;
-    }
-    if (line.message.contains("writer") && line.message["writer"] == msg::to_string(msg::Writer::kReplay)) {
+    if (line.topic != topics::kPlanRoute || !line.message.is_object() || is_replay_line(line)) {
       continue;
     }
     if (line.message.value("ball_seq", std::int64_t{-1}) != ball_seq) {
