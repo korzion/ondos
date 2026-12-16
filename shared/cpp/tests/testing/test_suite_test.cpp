@@ -141,7 +141,7 @@ TEST(TestSuite, NeedsHardwareIsSkippedWithExitCode3) {
   EXPECT_EQ(result.out.find("X-T1: PASS"), std::string::npos);
 }
 
-TEST(TestSuite, AnErrorInTheTestIsAFail) {
+TEST(TestSuite, AnyErrorInTheTestIsAFailedAssertionCheck) {
   TestSuite suite(fs::temp_directory_path());
   suite.add("X-T1", "Throws", "X-R1", [](TestContext& t) {
     t.check("before", true);
@@ -149,7 +149,17 @@ TEST(TestSuite, AnErrorInTheTestIsAFail) {
   });
   const auto result = run_main(suite, {"X-T1"});
   EXPECT_EQ(result.exit_code, kExitFail);
-  EXPECT_NE(result.out.find("  FAIL  broken input\nX-T1: FAIL\n"), std::string::npos) << result.out;
+  EXPECT_NE(result.out.find("  PASS  before\n  FAIL  assertion  (broken input)\nX-T1: FAIL  (1/2 checks)\n"),
+            std::string::npos)
+      << result.out;
+}
+
+TEST(TestSuite, AnErrorAsTheOnlyCheckStillCountsIt) {
+  TestSuite suite(fs::temp_directory_path());
+  suite.add("X-T1", "Throws first", "X-R1", [](TestContext&) { throw std::runtime_error(""); });
+  const auto result = run_main(suite, {"X-T1"});
+  EXPECT_EQ(result.exit_code, kExitFail);
+  EXPECT_NE(result.out.find("  FAIL  assertion\nX-T1: FAIL  (0/1 checks)\n"), std::string::npos) << result.out;
 }
 
 TEST(TestSuite, ATestIdAddedTwiceIsABug) {

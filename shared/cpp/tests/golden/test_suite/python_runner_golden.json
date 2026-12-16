@@ -83,12 +83,22 @@
    "stderr_empty": true
   },
   {
+   "name": "assertion",
+   "argv": [
+    "X-T9"
+   ],
+   "stdin": "",
+   "stdout": "X-T9 Assertion (X-R9)  inputs: <GOLDEN>/module/fixtures/X-T9\n  PASS  first\n  FAIL  assertion  (did not come online)\nX-T9: FAIL  (1/2 checks)\n",
+   "exit_code": 1,
+   "stderr_empty": true
+  },
+  {
    "name": "unknown test",
    "argv": [
     "X-T99"
    ],
    "stdin": "",
-   "stdout": "unknown test X-T99; known: X-T1, X-T2, X-T3, X-T4, X-T5, X-T6, X-T7, X-T8\n",
+   "stdout": "unknown test X-T99; known: X-T1, X-T2, X-T3, X-T4, X-T5, X-T6, X-T7, X-T8, X-T9\n",
    "exit_code": 2,
    "stderr_empty": true
   },
@@ -98,7 +108,7 @@
     "--list"
    ],
    "stdin": "",
-   "stdout": "X-T1   X-R1   All checks pass\nX-T2   X-R2   One check fails\nX-T3          No checks\nX-T4   X-R4   Not implemented\nX-T5   X-R5   Missing input\nX-T6   X-R6   Manual checks\nX-T7   X-R7   Inputs\nX-T8   X-R8   Other input folder\n",
+   "stdout": "X-T1   X-R1   All checks pass\nX-T2   X-R2   One check fails\nX-T3          No checks\nX-T4   X-R4   Not implemented\nX-T5   X-R5   Missing input\nX-T6   X-R6   Manual checks\nX-T7   X-R7   Inputs\nX-T8   X-R8   Other input folder\nX-T9   X-R9   Assertion\n",
    "exit_code": 0,
    "stderr_empty": true
   },
@@ -106,7 +116,7 @@
    "name": "no test id",
    "argv": [],
    "stdin": "",
-   "stdout": "X-T1   X-R1   All checks pass\nX-T2   X-R2   One check fails\nX-T3          No checks\nX-T4   X-R4   Not implemented\nX-T5   X-R5   Missing input\nX-T6   X-R6   Manual checks\nX-T7   X-R7   Inputs\nX-T8   X-R8   Other input folder\n",
+   "stdout": "X-T1   X-R1   All checks pass\nX-T2   X-R2   One check fails\nX-T3          No checks\nX-T4   X-R4   Not implemented\nX-T5   X-R5   Missing input\nX-T6   X-R6   Manual checks\nX-T7   X-R7   Inputs\nX-T8   X-R8   Other input folder\nX-T9   X-R9   Assertion\n",
    "exit_code": 2,
    "stderr_empty": true
   },
@@ -117,7 +127,7 @@
     "--list"
    ],
    "stdin": "",
-   "stdout": "X-T1   X-R1   All checks pass\nX-T2   X-R2   One check fails\nX-T3          No checks\nX-T4   X-R4   Not implemented\nX-T5   X-R5   Missing input\nX-T6   X-R6   Manual checks\nX-T7   X-R7   Inputs\nX-T8   X-R8   Other input folder\n",
+   "stdout": "X-T1   X-R1   All checks pass\nX-T2   X-R2   One check fails\nX-T3          No checks\nX-T4   X-R4   Not implemented\nX-T5   X-R5   Missing input\nX-T6   X-R6   Manual checks\nX-T7   X-R7   Inputs\nX-T8   X-R8   Other input folder\nX-T9   X-R9   Assertion\n",
    "exit_code": 0,
    "stderr_empty": true
   },

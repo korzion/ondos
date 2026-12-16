@@ -304,11 +304,13 @@ int TestSuite::run(const std::string& test_id, const std::optional<std::filesyst
   } catch (const BrokerMissing& e) {
     std::cerr << e.what() << std::endl;
     return kExitFail;
-  } catch (const std::exception& e) {
-    // A missing input file, as in shared/testing; any other error too (Python would print a traceback there).
+  } catch (const MissingInput& e) {
     std::cout << "  FAIL  " << e.what() << std::endl;
     std::cout << test_id << ": FAIL" << std::endl;
     return kExitFail;
+  } catch (const std::exception& e) {
+    // runner.py turns an AssertionError into a failed check and keeps the counts; C++ does so for any error.
+    context.check("assertion", false, e.what());
   }
 
   const bool ok = context.all_passed();

@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -62,6 +63,11 @@ TestSuite make_suite() {
   });
   suite.add("X-T8", "Other input folder", "X-R8",
             [](TestContext& t) { t.check("case", t.load_json("data.json").at("case") == "other folder"); });
+  // Python: raise AssertionError("did not come online") after one check.
+  suite.add("X-T9", "Assertion", "X-R9", [](TestContext& t) {
+    t.check("first", true);
+    throw std::runtime_error("did not come online");
+  });
   return suite;
 }
 
@@ -76,7 +82,7 @@ std::string comparable(std::string out) {
 
 TEST(TestSuiteComparison, PrintsTheSameLinesAndExitCodesAsThePythonRunner) {
   const auto& scenarios = python_golden().at("scenarios");
-  ASSERT_EQ(scenarios.size(), 15U);
+  ASSERT_EQ(scenarios.size(), 16U);
   for (const auto& scenario : scenarios) {
     SCOPED_TRACE(scenario.at("name").get<std::string>());
     std::vector<std::string> args;
