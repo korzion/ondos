@@ -16,6 +16,26 @@ Team: `@korzion/control-station` · Design: *Ondos Module Design*, Part II-E
 - All E tests start the programs and read the bus or the log files, so they run unchanged against the C++ binaries; the log lines they read stay the same. At the switch the runner's Electron start is replaced (the log-file environment variables stay) and the `npm` build step of E-T16 becomes the C++ build.
 - What the module keeps, ports or deletes is listed in its first port issue.
 
+### Build and test the C++ part
+
+`control-station/cpp/` has the library `ondos::control_station_fixtures` (today: `PretendPlatform`, the C++ version of `fixtures/pretend_platform.py`) and its tests, `ondos_control_station_tests`: unit tests on the fake bus and a comparison test against golden data made with the Python class (`cpp/tests/golden/pretend_platform/`). No broker is needed.
+
+From the repository root, with `VCPKG_ROOT` set to your vcpkg folder (vcpkg installs the libraries in the configure step):
+
+```
+# Windows (MSVC 2022)
+cmake --preset windows-msvc
+cmake --build --preset windows-release
+ctest --preset windows-release -R PretendPlatform
+
+# Linux (gcc)
+cmake --preset linux-gcc-release
+cmake --build --preset linux-gcc-release
+ctest --preset linux-gcc-release -R PretendPlatform
+```
+
+For Debug, use `windows-debug` in the build and test commands (the configure step is the same), or `linux-gcc-debug` in all three Linux commands (it also runs AddressSanitizer and UndefinedBehaviorSanitizer). Without `-R PretendPlatform`, `ctest` runs the tests of every module.
+
 ## Parts (from the design document)
 
 - App: BusClient, TopBar, StartTab, StatusPanel, MazeView, VariablesTab, PlotsTab, Plot, TwinTab, CameraTab, TopicHealthMonitor, ReplayController
