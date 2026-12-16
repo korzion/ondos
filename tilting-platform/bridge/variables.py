@@ -1,6 +1,6 @@
 # IF-02
 SERIAL_BAUD = 921600
-SERIAL_READ_TIMEOUT_S = 0.1   # the reader wakes at least this often, so stop() and port switches don't wait long
+SERIAL_READ_TIMEOUT_S = 0.1   # the reader wakes at least this often, so stop() doesn't wait long
 SERIAL_WRITE_TIMEOUT_S = 0.1  # a stuck write gives up after this, so it can't block an e_stop; a Settings frame needs < 1 ms
 
 VARIABLES_range = {
@@ -35,11 +35,6 @@ VARIABLES_range = {
         # TODO: confirm the final default and range with the glove team (B).
         "type": float, "min": 0.0, "max": 1.0, "default": 1.0, "step": 0.05, "choices": None, "is_live": True,
         "description": "Smoothing factor for IMU noise.",
-    },
-    "serial_port": {
-        # default and choices depend on the ports found at runtime, so they are not fixed here
-        "type": str, "min": None, "max": None, "default": None, "step": None, "choices": None, "is_live": True,
-        "description": "Serial port of the ESP32; the bridge reopens the port when it changes.",
     },
 }
 

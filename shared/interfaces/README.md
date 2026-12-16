@@ -17,6 +17,7 @@ Single source of the bus and packet interfaces (design document, Appendix IF-01 
 | `schemas.bundle.json` | `shared/bus/bus.ts` |
 | `shared/protocol/packets.py` | platform bridge |
 | `shared/firmware/include/ondos_packets.h` | platform and glove firmware |
+| `shared/bus/station.acl` | station broker (`shared/bus/station.conf`): only the writer of a topic may publish it |
 
 After changing a source:
 

@@ -111,9 +111,10 @@ def test_value_above_max_is_clamped_and_the_owner_republishes():
 
 
 def test_wrong_names_and_types_are_skipped():
-    specs = VariableSpecs({"platform": [spec("max_tilt_deg", 10, min=0, max=15), spec("serial_port", "COM3", choices=["COM3", "COM4"])]})
-    (publication,) = specs.answer("platform", {"no_such": 3, "max_tilt_deg": "high", "serial_port": "COM99"})
-    assert [v["value"] for v in publication.fields["variables"]] == [10, "COM3"]
+    specs = VariableSpecs({"ai": [spec("tilt_scale_pct", 100, min=0, max=100),
+                                  spec("model_version", "imitation-1", choices=["imitation-1", "ppo-20261201-2"])]})
+    (publication,) = specs.answer("ai", {"no_such": 3, "tilt_scale_pct": "high", "model_version": "no_such_model"})
+    assert [v["value"] for v in publication.fields["variables"]] == [100, "imitation-1"]
     assert specs.answer("game", {"not_moving_time_s": 1}) == []
 
 
