@@ -409,9 +409,8 @@ Bus::Bus(EventLoop& loop, std::string program, BusOptions options) : impl_(std::
     throw std::runtime_error("libmosquitto: cannot create a client");
   }
   mosquitto_int_option(client->mosq, MOSQ_OPT_TCP_NODELAY, 1);  // small messages at 50 Hz: no Nagle delay
-  if (!client->options.username.empty()) {
-    mosquitto_username_pw_set(client->mosq, client->options.username.c_str(), nullptr);
-  }
+  const std::string& user_name = client->options.username.empty() ? client->program : client->options.username;
+  mosquitto_username_pw_set(client->mosq, user_name.c_str(), nullptr);  // no password, as bus.py
   const std::string online = topics::sys_online(client->program);
   mosquitto_will_set(client->mosq, online.c_str(), 5, "false", kQosOnline, true);
   mosquitto_reconnect_delay_set(client->mosq, kReconnectMinDelayS, kReconnectMaxDelayS, true);

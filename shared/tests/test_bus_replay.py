@@ -2,7 +2,6 @@
 import json
 import os
 import shutil
-import socket
 import subprocess
 import sys
 import threading
@@ -13,6 +12,7 @@ import pytest
 
 from shared import topics as T
 from shared.bus import Bus
+from shared.tests.mosquitto_process import free_port, start_mosquitto, stop_mosquitto, wait_until
 from shared.tools.replay import Replayer, play_fixture
 
 pytestmark = pytest.mark.skipif(shutil.which("mosquitto") is None, reason="needs mosquitto")
@@ -23,24 +23,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 def broker():
     # No config file: Ubuntu's AppArmor profile lets mosquitto read configs only from /etc/mosquitto.
     # Without one, mosquitto 2 runs in local-only mode (127.0.0.1, anonymous), which is what the tests need.
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
-    p = subprocess.Popen(["mosquitto", "-p", str(port)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    for _ in range(100):
-        try:
-            socket.create_connection(("127.0.0.1", port), timeout=0.1).close()
-            break
-        except OSError:
-            if p.poll() is not None:
-                pytest.fail("mosquitto did not start:\n" + p.stdout.read().decode(errors="replace"))
-            time.sleep(0.05)
-    else:
-        p.kill()
-        pytest.fail("mosquitto did not open its port in 5 s")
+    port = free_port()
+    p = start_mosquitto(["-p", str(port)], port)
     yield port
-    p.terminate()
-    p.wait()
+    stop_mosquitto(p)
 
 
 def collect(port, patterns):
@@ -210,14 +196,14 @@ def test_listen_refuses_bad_commands_and_plays_a_good_one(broker, tmp_path):
         return any("not a recording file name" in l for l in out)
 
     try:
-        assert _wait_until(refuses_bad_name), out
+        assert wait_until(refuses_bad_name), out
         bad = [replay(file=None), replay(speed=3), replay(speed=None), [], None]
         missing_speed = replay()
         del missing_speed["speed"]
         for msg in [*bad, missing_speed]:
             cs.publish_raw(T.CS_COMMAND, msg)
         cs.publish_raw(T.CS_COMMAND, replay(speed=2))
-        assert _wait_until(lambda: any(m["writer"] == "replay" for t, m in got)), out
+        assert wait_until(lambda: any(m["writer"] == "replay" for t, m in got)), out
         assert p.poll() is None, out
         assert sum(l.startswith("refused cs/command:") for l in out) == len(bad) + 1, out
     finally:
@@ -249,42 +235,19 @@ def test_unsubscribe_counts_and_stops_delivery(broker):
     assert len(got_a) == 1 and len(got_b) == 2
 
 
-def _start_broker(port: int) -> subprocess.Popen:
-    p = subprocess.Popen(["mosquitto", "-p", str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    for _ in range(100):
-        try:
-            socket.create_connection(("127.0.0.1", port), timeout=0.1).close()
-            return p
-        except OSError:
-            time.sleep(0.05)
-    p.kill()
-    pytest.fail("mosquitto did not open its port in 5 s")
-
-
-def _wait_until(condition, timeout_s: float = 10.0) -> bool:
-    end = time.monotonic() + timeout_s
-    while time.monotonic() < end:
-        if condition():
-            return True
-        time.sleep(0.05)
-    return condition()
-
-
 def test_is_connected_follows_the_broker():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
+    port = free_port()
     bus = Bus("cs_app", port=port)
     assert not bus.is_connected()                  # before connect()
-    broker = _start_broker(port)
+    broker = start_mosquitto(["-p", str(port)], port)
     try:
         bus.connect()
         assert bus.is_connected()
         broker.terminate()
         broker.wait()
-        assert _wait_until(lambda: not bus.is_connected())   # connection dropped
-        broker = _start_broker(port)
-        assert _wait_until(bus.is_connected)                 # automatic reconnect
+        assert wait_until(lambda: not bus.is_connected())   # connection dropped
+        broker = start_mosquitto(["-p", str(port)], port)
+        assert wait_until(bus.is_connected)                 # automatic reconnect
         bus.close()
         assert not bus.is_connected()
     finally:

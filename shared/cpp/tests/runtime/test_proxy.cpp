@@ -9,6 +9,8 @@
 #include <atomic>
 #include <cstddef>
 #include <future>
+#include <mutex>
+#include <string>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -21,11 +23,29 @@ using asio::ip::tcp;
 constexpr std::size_t kBufferSize = 16 * 1024;
 const char* const kLocalHost = "127.0.0.1";
 
+// What the clients sent, for the test to read while the proxy thread keeps writing.
+class SentBytes {
+ public:
+  void add(const char* data, std::size_t size) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    bytes_.append(data, size);
+  }
+
+  [[nodiscard]] std::string get() const {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    return bytes_;
+  }
+
+ private:
+  mutable std::mutex mutex_;
+  std::string bytes_;
+};
+
 // One client connection and its connection to the broker. Its handlers keep it alive until both sockets close.
 class Pipe : public std::enable_shared_from_this<Pipe> {
  public:
-  Pipe(tcp::socket client, tcp::socket broker, const std::atomic<bool>& is_losing)
-      : client_(std::move(client)), broker_(std::move(broker)), is_losing_(is_losing) {}
+  Pipe(tcp::socket client, tcp::socket broker, const std::atomic<bool>& is_losing, SentBytes& sent)
+      : client_(std::move(client)), broker_(std::move(broker)), is_losing_(is_losing), sent_(sent) {}
 
   void start() {
     forward_up();
@@ -43,7 +63,10 @@ class Pipe : public std::enable_shared_from_this<Pipe> {
     client_.async_read_some(asio::buffer(up_), [self = shared_from_this()](asio::error_code error, std::size_t size) {
       if (error) {
         self->close();
-      } else if (self->is_losing_) {
+        return;
+      }
+      self->sent_.add(self->up_.data(), size);
+      if (self->is_losing_) {
         self->forward_up();
       } else {
         asio::async_write(self->broker_, asio::buffer(self->up_, size), [self](asio::error_code e, std::size_t) {
@@ -68,6 +91,7 @@ class Pipe : public std::enable_shared_from_this<Pipe> {
   tcp::socket client_;
   tcp::socket broker_;
   const std::atomic<bool>& is_losing_;
+  SentBytes& sent_;
   std::array<char, kBufferSize> up_{};
   std::array<char, kBufferSize> down_{};
 };
@@ -92,7 +116,7 @@ struct TestProxy::State {
       if (is_refusing || connect_error) {
         client.close(connect_error);
       } else {
-        auto pipe = std::make_shared<Pipe>(std::move(client), std::move(to_broker), is_losing);
+        auto pipe = std::make_shared<Pipe>(std::move(client), std::move(to_broker), is_losing, sent);
         pipes.push_back(pipe);
         pipe->start();
       }
@@ -116,6 +140,7 @@ struct TestProxy::State {
   tcp::endpoint broker;
   std::atomic<bool> is_losing{false};
   std::atomic<bool> is_refusing{false};
+  SentBytes sent;
   std::vector<std::weak_ptr<Pipe>> pipes;  // proxy thread only
   std::thread thread;
 };
@@ -154,6 +179,8 @@ void TestProxy::cut() {
     state->pipes.clear();
   });
 }
+
+std::string TestProxy::bytes_from_clients() const { return state_->sent.get(); }
 
 void TestProxy::reopen() {
   state_->is_losing = false;
