@@ -17,6 +17,7 @@ from referencing import Registry, Resource
 from shared.topics import VARIABLES, topic_info
 
 SCHEMA_DIR = Path(__file__).resolve().parent / "schemas"
+CS_VARIABLES_FIELDS = ("timestamp_s", "seq", "version", "writer", "request_id")  # every other name is a variable
 
 __all__ = ["validate", "validate_file", "ValidationError", "SCHEMA_DIR"]
 
@@ -60,7 +61,7 @@ def validate(topic: str, msg) -> None:
     if key is not None:
         allowed = set(VARIABLES[key])
         if topic.startswith("cs/variables/"):
-            names = [k for k in msg if k not in ("timestamp_s", "seq", "version", "writer")]
+            names = [k for k in msg if k not in CS_VARIABLES_FIELDS]
         else:
             names = [v["name"] for v in msg["variables"]]
         unknown = sorted(set(names) - allowed)

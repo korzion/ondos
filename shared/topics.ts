@@ -27,7 +27,7 @@ export const MODE_VALUES = ["glove", "ai", "simple"] as const;
 export type Mode = (typeof MODE_VALUES)[number];
 export const RESULT_VALUES = ["none", "completed", "timeout", "stopped", "aborted"] as const;
 export type Result = (typeof RESULT_VALUES)[number];
-export const REPLY_RESULT_VALUES = ["accepted", "rejected"] as const;
+export const REPLY_RESULT_VALUES = ["accepted", "rejected", "done", "failed"] as const;
 export type ReplyResult = (typeof REPLY_RESULT_VALUES)[number];
 export const WRITER_VALUES = ["bridge", "vision", "auto_controller", "game_manager", "cs_app", "recorder", "replay"] as const;
 export type Writer = (typeof WRITER_VALUES)[number];
@@ -367,7 +367,7 @@ export const TOPIC_TABLE: readonly TopicEntry[] = [
     "payload": "json",
     "schema": "sys.reply.schema.json",
     "version": 1,
-    "rate": "once per cs/command with a request_id"
+    "rate": "one or two per cs/command, one per cs/variables/<key>, with a request_id"
   },
   {
     "name": "{key}/variables_spec",

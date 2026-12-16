@@ -106,7 +106,7 @@ def test_replay_mode(broker, tmp_path):
              {"t_recv_s": t0 + 0.07, "topic": "cs/command", "msg": {"cmd": "pause"}},          # never replayed
              {"t_recv_s": t0 + 0.08, "topic": "sys/online/vision", "msg": True},               # never replayed
              {"t_recv_s": t0 + 0.09, "topic": "sys/reply/vision",                               # never replayed
-              "msg": {**env("vision", 9, t0 + 0.09), "request_id": "cs_app-7", "cmd": "read_maze",
+              "msg": {**env("vision", 9, t0 + 0.09), "request_id": "cs-app-7", "cmd": "read_maze",
                       "result": "accepted", "reason": None}}]
     rec.write_text("\n".join(json.dumps(r) for r in rows))
     obs, got = collect(broker, ["#"])

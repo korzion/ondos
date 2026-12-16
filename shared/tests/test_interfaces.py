@@ -33,6 +33,10 @@ def test_every_json_topic_has_an_example():
     assert not missing
 
 
+def test_every_reply_result_has_an_example():
+    assert {e["msg"]["result"] for e in EXAMPLES if e["topic"].startswith("sys/reply/")} == set(T.REPLY_RESULT_VALUES)
+
+
 def test_maze_example_file():
     validate_file("maze_file", json.loads((ROOT / "shared/interfaces/examples/maze_file.json").read_text()))
 
@@ -49,10 +53,16 @@ def test_maze_example_file():
     ("cs/command", lambda m: m.update(mode=None), "set_mode without mode"),
     ("cs/command", lambda m: m.update(cmd="replay", mode=None), "replay without file/speed"),
     ("sys/reply/game_manager", lambda m: m.update(result="rejected"), "rejected without reason"),
+    ("sys/reply/game_manager", lambda m: m.update(result="failed"), "failed without reason"),
+    ("sys/reply/game_manager", lambda m: m.update(result="finished"), "unknown result"),
+    ("sys/reply/game_manager", lambda m: m.pop("reason"), "reply without the reason field"),
+    ("sys/reply/game_manager", lambda m: m.pop("cmd"), "reply without the cmd field"),
     ("sys/reply/game_manager", lambda m: m.pop("request_id"), "reply without request_id"),
-    ("sys/reply/game_manager", lambda m: m.update(reason="busy"), "accepted with a reason"),
+    ("sys/reply/game_manager", lambda m: m.update(request_id=None), "null request_id in a reply"),
     ("sys/reply/game_manager", lambda m: m.update(request_id=""), "empty request_id in a reply"),
     ("cs/command", lambda m: m.update(request_id=""), "empty request_id in a command"),
+    ("cs/variables/platform", lambda m: m.update(request_id=""), "empty request_id in a variable change"),
+    ("cs/variables/platform", lambda m: m.update(request_id=7), "request_id not a string"),
     ("cs/variables/platform", lambda m: m.update(max_tilt=3), "unknown variable name"),
     ("platform/variables_spec", lambda m: m["variables"][0].update(name="tilt_max"), "unknown variable in spec"),
     ("glove/state", lambda m: m.update(battery_pct=120), "percent out of range"),
@@ -62,6 +72,37 @@ def test_invalid_messages_are_rejected(topic, change, why):
     change(msg)
     with pytest.raises(ValidationError):
         validate(topic, msg)
+
+
+REQUEST_ID_TOPICS = ("cs/command", "cs/variables/platform", "sys/reply/game_manager")
+
+
+@pytest.mark.parametrize("topic", REQUEST_ID_TOPICS)
+@pytest.mark.parametrize("request_id", ["7", "cs-app-7", "A" * 64])
+def test_good_request_ids_are_accepted(topic, request_id):
+    validate(topic, {**example(topic), "request_id": request_id})
+
+
+@pytest.mark.parametrize("topic", REQUEST_ID_TOPICS)
+@pytest.mark.parametrize("request_id", ["A" * 65, "cs_app-7", "cs app", "7/8", "é", "7\n8"])
+def test_bad_request_ids_are_rejected(topic, request_id):
+    with pytest.raises(ValidationError):
+        validate(topic, {**example(topic), "request_id": request_id})
+
+
+@pytest.mark.parametrize("topic", ["cs/command", "cs/variables/platform"])
+def test_request_id_may_be_null_until_the_control_station_is_cpp(topic):
+    validate(topic, {**example(topic), "request_id": None})
+
+
+@pytest.mark.parametrize("result", T.REPLY_RESULT_VALUES)
+def test_every_reply_result_may_have_a_reason(result):
+    validate("sys/reply/game_manager", {**example("sys/reply/game_manager"), "result": result, "reason": "busy"})
+
+
+@pytest.mark.parametrize("result", ["accepted", "done"])
+def test_reason_may_be_null_when_nothing_went_wrong(result):
+    validate("sys/reply/game_manager", {**example("sys/reply/game_manager"), "result": result, "reason": None})
 
 
 def test_topic_info_patterns():

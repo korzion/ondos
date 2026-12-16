@@ -138,7 +138,8 @@ std::string number_text(double value) {
 }
 
 void check_pattern(const Checker& c, const Path& path, const std::string& value, const std::regex& pattern) {
-  if (!std::regex_search(value, pattern)) {  // JSON Schema patterns are searched, not matched
+  // gen_cpp.py accepts only ^...$ patterns. regex_match, because in MSVC ^ and $ also match at a line break.
+  if (!std::regex_match(value, pattern)) {
     c.reject(path, "'" + value + "' has the wrong format");
   }
 }

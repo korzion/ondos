@@ -61,7 +61,7 @@ bool from_string(std::string_view text, Result& out) {
 }
 
 namespace {
-constexpr std::array<std::string_view, 2> kReplyResultText = {std::string_view{"accepted"}, std::string_view{"rejected"}};
+constexpr std::array<std::string_view, 4> kReplyResultText = {std::string_view{"accepted"}, std::string_view{"rejected"}, std::string_view{"done"}, std::string_view{"failed"}};
 }  // namespace
 
 std::string_view to_string(ReplyResult value) { return kReplyResultText.at(static_cast<std::size_t>(value)); }
@@ -355,7 +355,7 @@ namespace {
 using namespace detail;
 
 const std::regex kPattern0("^[0-9]{8}-[0-9]{6}$");
-const std::regex kPattern1("^.+$");
+const std::regex kPattern1("^[A-Za-z0-9-]{1,64}$");
 
 void read_envelope(const Checker& c, const Json& j, const Path& path, Envelope& out) {
   if (const Json* f = required_field(c, j, path, "timestamp_s")) {
@@ -1582,9 +1582,18 @@ std::optional<msg::CsVariables> parse_message<msg::CsVariables>(const Json& mess
   }
   check_envelope(log, message, path, 1);
   msg::CsVariables out;
+  if (const Json* f = optional_field(message, "request_id")) {
+    const Path p = path.field("request_id");
+    if (!(*f).is_null()) {
+      out.request_id.emplace();
+      if (read_value(c, (*f), p, (*out.request_id))) {
+        check_pattern(c, p, (*out.request_id), kPattern1);
+      }
+    }
+  }
   for (const auto& item : message.items()) {
     const std::string& name = item.key();
-    if (name == "timestamp_s" || name == "seq" || name == "version" || name == "writer") {
+    if (name == "timestamp_s" || name == "seq" || name == "version" || name == "writer" || name == "request_id") {
       continue;
     }
     Json value;
@@ -1600,7 +1609,12 @@ std::optional<msg::CsVariables> parse_message<msg::CsVariables>(const Json& mess
 
 template <>
 Json message_fields<msg::CsVariables>(const msg::CsVariables& message) {
-  return detail::to_json_value(message.values);
+  using detail::to_json_value;
+  Json out = to_json_value(message.values);
+  if (message.request_id) {
+    out["request_id"] = to_json_value(*message.request_id);
+  }
+  return out;
 }
 
 template <>
@@ -1621,7 +1635,10 @@ std::optional<msg::SysReply> parse_message<msg::SysReply>(const Json& message, C
   }
   if (const Json* f = required_field(c, message, path, "cmd")) {
     const Path p = path.field("cmd");
-    read_value(c, (*f), p, out.cmd);
+    if (!(*f).is_null()) {
+      out.cmd.emplace();
+      read_value(c, (*f), p, (*out.cmd));
+    }
   }
   if (const Json* f = required_field(c, message, path, "result")) {
     const Path p = path.field("result");
@@ -1637,8 +1654,8 @@ std::optional<msg::SysReply> parse_message<msg::SysReply>(const Json& message, C
   if (out.result == msg::ReplyResult::kRejected && !out.reason) {
     c.reject(path.field("reason"), "required when result is rejected");
   }
-  if (out.result == msg::ReplyResult::kAccepted && out.reason) {
-    c.reject(path.field("reason"), "must be null when result is accepted");
+  if (out.result == msg::ReplyResult::kFailed && !out.reason) {
+    c.reject(path.field("reason"), "required when result is failed");
   }
   if (log.is_rejected()) {
     return std::nullopt;

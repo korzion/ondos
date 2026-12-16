@@ -59,7 +59,7 @@ def _check_key(key: str) -> None:
 STATE_VALUES = ('setup', 'ready', 'playing', 'paused', 'finished', 'e_stop')
 MODE_VALUES = ('glove', 'ai', 'simple')
 RESULT_VALUES = ('none', 'completed', 'timeout', 'stopped', 'aborted')
-REPLY_RESULT_VALUES = ('accepted', 'rejected')
+REPLY_RESULT_VALUES = ('accepted', 'rejected', 'done', 'failed')
 WRITER_VALUES = ('bridge', 'vision', 'auto_controller', 'game_manager', 'cs_app', 'recorder', 'replay')
 CONFIG_KEY_VALUES = ('platform', 'glove', 'vision', 'ai', 'pid', 'game', 'cs')
 PLATFORM_SOURCE_VALUES = ('none', 'glove', 'ai', 'simple')
@@ -337,7 +337,7 @@ TOPIC_TABLE = [{'name': 'game/state',
   'payload': 'json',
   'schema': 'sys.reply.schema.json',
   'version': 1,
-  'rate': 'once per cs/command with a request_id'},
+  'rate': 'one or two per cs/command, one per cs/variables/<key>, with a request_id'},
  {'name': '{key}/variables_spec',
   'interface': 'IF-07',
   'writer': '{owner of key}',

@@ -32,7 +32,7 @@ enum class Result { kNone, kCompleted, kTimeout, kStopped, kAborted };
 std::string_view to_string(Result value);
 bool from_string(std::string_view text, Result& out);
 
-enum class ReplyResult { kAccepted, kRejected };
+enum class ReplyResult { kAccepted, kRejected, kDone, kFailed };
 std::string_view to_string(ReplyResult value);
 bool from_string(std::string_view text, ReplyResult& out);
 
@@ -290,15 +290,16 @@ struct CsCommand {
 };
 
 // cs/variables/{key} (IF-07): writer cs_app, retained, QoS 1, version 1
-// The changed variables, by name; names are checked against variables.json for the key in the topic.
 struct CsVariables {
+  std::optional<std::string> request_id;
+  // The changed variables, by name; names are checked against variables.json for the key in the topic.
   std::map<std::string, Json> values;
 };
 
 // sys/reply/{program} (IF-07): writer {program}, not retained, QoS 1, version 1
 struct SysReply {
   std::string request_id;
-  Command cmd = Command::kStart;
+  std::optional<Command> cmd;
   ReplyResult result = ReplyResult::kAccepted;
   std::optional<std::string> reason;
 };
