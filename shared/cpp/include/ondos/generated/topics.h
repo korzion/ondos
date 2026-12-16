@@ -30,6 +30,8 @@ inline constexpr std::string_view kCsCommand = "cs/command";
 // for an unknown configuration key or program id.
 inline constexpr std::string_view kCsVariablesAll = "cs/variables/+";
 std::string cs_variables(std::string_view key);
+inline constexpr std::string_view kSysReplyAll = "sys/reply/+";
+std::string sys_reply(std::string_view program);
 inline constexpr std::string_view kVariablesSpecAll = "+/variables_spec";
 std::string variables_spec(std::string_view key);
 inline constexpr std::string_view kSysOnlineAll = "sys/online/+";
@@ -45,6 +47,7 @@ inline constexpr int kGameStateMaxAgeMs = 300;
 inline constexpr int kGloveDataLossMs = 300;
 inline constexpr int kGameInfoLossMs = 1000;
 inline constexpr int kControllerInputMaxAgeMs = 100;
+inline constexpr int kCommandReplyTimeoutMs = 1000;
 inline constexpr std::string_view kBrokerHost = "127.0.0.1";
 inline constexpr int kBrokerTcpPort = 1883;
 inline constexpr int kBrokerWsPort = 9001;

@@ -54,6 +54,11 @@ def test_maze_example_file():
     ("vision/maze", lambda m: m.update(target_cell={"row": -1, "col": 0}), "negative target row"),
     ("plan/distance_map", lambda m: m.pop("target_cell"), "distance map without target_cell"),
     ("plan/route", lambda m: m.pop("target_cell"), "route without target_cell"),
+    ("sys/reply/game_manager", lambda m: m.update(result="rejected"), "rejected without reason"),
+    ("sys/reply/game_manager", lambda m: m.pop("request_id"), "reply without request_id"),
+    ("sys/reply/game_manager", lambda m: m.update(reason="busy"), "accepted with a reason"),
+    ("sys/reply/game_manager", lambda m: m.update(request_id=""), "empty request_id in a reply"),
+    ("cs/command", lambda m: m.update(request_id=""), "empty request_id in a command"),
     ("cs/variables/platform", lambda m: m.update(max_tilt=3), "unknown variable name"),
     ("platform/variables_spec", lambda m: m["variables"][0].update(name="tilt_max"), "unknown variable in spec"),
     ("glove/state", lambda m: m.update(battery_pct=120), "percent out of range"),
@@ -71,6 +76,7 @@ def test_topic_info_patterns():
     assert T.topic_info("game/variables_spec")["writer"] == "game_manager"
     assert T.topic_info("cs/variables/vision")["retained"] is True
     assert T.topic_info("sys/online/vision")["writer"] == "vision"
+    assert T.topic_info("sys/reply/game_manager")["writer"] == "game_manager"
     with pytest.raises(KeyError):
         T.topic_info("sys/online/simulator")
     with pytest.raises(KeyError):
@@ -82,4 +88,4 @@ def test_retained_and_qos_match_if03():
     assert retained == {"game/state", "plan/distance_map", "vision/maze", "vision/status", "vision/edit_state",
                         "cs/variables/{key}", "{key}/variables_spec", "sys/online/{program}"}
     qos1 = {t["name"] for t in T.TOPIC_TABLE if t["qos"] == 1}
-    assert qos1 == retained | {"cs/command", "vision/event", "game/warning"}
+    assert qos1 == retained | {"cs/command", "sys/reply/{program}", "vision/event", "game/warning"}

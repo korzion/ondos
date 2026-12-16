@@ -81,6 +81,23 @@ TEST_F(Fakes, RetainedMessageReachesOnlyTheNewSubscription) {
   EXPECT_EQ(second, 1);
 }
 
+TEST_F(Fakes, ACallbackThatThrowsDoesNotStopTheBus) {
+  EventLoop loop;
+  Bus vision(loop, "vision");
+  Bus controller(loop, "auto_controller");
+  vision.connect();
+  controller.connect();
+  int calls = 0;
+  controller.subscribe(std::string(topics::kVisionBall), [&](const ReceivedMessage&) {
+    ++calls;
+    throw std::runtime_error("a bug in the callback");
+  });
+  vision.publish(msg::VisionBall{});
+  vision.publish(msg::VisionBall{});
+  EXPECT_NO_THROW(run_for(loop, milliseconds(10)));
+  EXPECT_EQ(calls, 2);
+}
+
 TEST_F(Fakes, UnsubscribeByIdKeepsTheOtherPanel) {
   EventLoop loop;
   Bus vision(loop, "vision");

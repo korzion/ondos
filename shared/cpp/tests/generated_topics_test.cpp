@@ -19,6 +19,7 @@ TEST(GeneratedTopics, FixedTopicsKeepTheirNames) {
   EXPECT_EQ(topics::kCsVariablesAll, "cs/variables/+");
   EXPECT_EQ(topics::kVariablesSpecAll, "+/variables_spec");
   EXPECT_EQ(topics::kSysOnlineAll, "sys/online/+");
+  EXPECT_EQ(topics::kSysReplyAll, "sys/reply/+");
 }
 
 TEST(GeneratedTopics, FamiliesBuildConcreteNames) {
@@ -27,6 +28,8 @@ TEST(GeneratedTopics, FamiliesBuildConcreteNames) {
   EXPECT_EQ(topics::sys_online("replay"), "sys/online/replay");
   EXPECT_THROW(topics::cs_variables("camera"), std::invalid_argument);
   EXPECT_THROW(topics::sys_online("simulator"), std::invalid_argument);
+  EXPECT_EQ(topics::sys_reply("game_manager"), "sys/reply/game_manager");
+  EXPECT_THROW(topics::sys_reply("simulator"), std::invalid_argument);
 }
 
 // The same cases as test_topic_info_patterns in shared/tests/test_interfaces.py.

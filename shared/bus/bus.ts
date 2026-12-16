@@ -5,6 +5,7 @@
 // - schema check on publish and on receive; repeated QoS 1 deliveries dropped
 // - writer = replay dropped unless subscribe(..., { acceptReplay: true })
 // - sys/online/<program>: true on connect, false via MQTT Last Will
+// - username = program, no password: the station broker (station.conf) lets only a topic's writer publish it
 //
 //   const bus = new Bus("game_manager");
 //   bus.subscribe(VISION_BALL, (topic, msg, tRecv) => { ... });
@@ -123,6 +124,7 @@ export class Bus {
     return new Promise((resolve, reject) => {
       const client = mqtt.connect(this.url, {
         clientId: `ondos-${this.program}-${Math.random().toString(16).slice(2, 10)}`,
+        username: this.program, // open brokers accept it; the station broker's ACL needs it
         keepalive: 10,
         reconnectPeriod: 1000,
         will: { topic: sysOnline(this.program), payload: "false", qos: 1, retain: true },

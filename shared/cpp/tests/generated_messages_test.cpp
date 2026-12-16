@@ -44,7 +44,7 @@ TEST(GeneratedMessages, EveryJsonExampleIsAcceptedUnchanged) {
     EXPECT_EQ(message, e.at("msg")) << topic;
     ++checked;
   }
-  EXPECT_EQ(checked, 18);  // 19 examples, sys/online/vision has a bool payload
+  EXPECT_EQ(checked, 19);  // 20 examples, sys/online/vision has a bool payload
 }
 
 TEST(GeneratedMessages, FieldsRoundTripWithoutTheEnvelope) {
@@ -101,6 +101,11 @@ TEST(GeneratedMessages, RejectsWhatThePythonCheckRejects) {
       {"vision/maze", [](Json& m) { m["target_cell"] = Json{{"row", -1}, {"col", 0}}; }, "negative target row"},
       {"plan/distance_map", [](Json& m) { m.erase("target_cell"); }, "distance map without target_cell"},
       {"plan/route", [](Json& m) { m.erase("target_cell"); }, "route without target_cell"},
+      {"sys/reply/game_manager", [](Json& m) { m["result"] = "rejected"; }, "rejected without reason"},
+      {"sys/reply/game_manager", [](Json& m) { m.erase("request_id"); }, "reply without request_id"},
+      {"sys/reply/game_manager", [](Json& m) { m["reason"] = "busy"; }, "accepted with a reason"},
+      {"sys/reply/game_manager", [](Json& m) { m["request_id"] = ""; }, "empty request_id in a reply"},
+      {"cs/command", [](Json& m) { m["request_id"] = ""; }, "empty request_id in a command"},
       {"cs/variables/platform", [](Json& m) { m["max_tilt"] = 3; }, "unknown variable name"},
       {"platform/variables_spec", [](Json& m) { m["variables"][0]["name"] = "tilt_max"; }, "unknown variable in spec"},
       {"glove/state", [](Json& m) { m["battery_pct"] = 120; }, "percent out of range"},
@@ -135,6 +140,20 @@ TEST(GeneratedMessages, ReplayWithFileAndSpeedIsAccepted) {
   message["speed"] = 0.5;
   CheckLog log;
   EXPECT_TRUE(check_message("cs/command", message, log)) << log.rejection;
+}
+
+// A receiver replies only when request_id is set (#269): absent and null both mean "no reply".
+TEST(GeneratedMessages, CommandRequestIdIsOptional) {
+  Json message = example("cs/command");
+  CheckLog log;
+  const auto without = parse_message<msg::CsCommand>(message, log);
+  ASSERT_TRUE(without.has_value()) << log.rejection;
+  EXPECT_FALSE(without->request_id.has_value());
+
+  message["request_id"] = "cs_app-7";
+  const auto with = parse_message<msg::CsCommand>(message, log);
+  ASSERT_TRUE(with.has_value()) << log.rejection;
+  EXPECT_EQ(with->request_id, std::optional<std::string>("cs_app-7"));
 }
 
 TEST(GeneratedMessages, IntegerWrittenAsWholeFloatIsAccepted) {

@@ -15,6 +15,7 @@ What it does for you:
 - drops repeated QoS 1 deliveries (same writer, seq and timestamp_s)
 - drops writer = replay unless subscribe(..., accept_replay=True)
 - sys/online/<program>: true on connect, false via MQTT Last Will
+- username = program, no password: the station broker (station.conf) lets only a topic's writer publish it
 """
 from __future__ import annotations
 
@@ -73,6 +74,7 @@ class Bus:
         self._connected = threading.Event()
         self.rejected = 0  # messages dropped by the receive checks
         self._client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"ondos-{program}-{id(self):x}")
+        self._client.username_pw_set(program)  # open brokers accept it; the station broker's ACL needs it
         self._client.will_set(T.sys_online(program), json.dumps(False), qos=1, retain=True)
         self._client.on_connect = self._on_connect
         self._client.on_disconnect = self._on_disconnect

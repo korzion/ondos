@@ -11,7 +11,7 @@
 // And for the C++ versions:
 // - ignores retained cs/variables/<key> messages (bus fix 3)
 // - keeps the latest message of every subscribed topic except vision/image (JPEGs are not copied)
-// - callbacks run in the loop thread; nothing blocks the loop
+// - callbacks run in the loop thread; nothing blocks the loop; a callback that throws is logged and the bus goes on
 //
 // Clock: t_recv_s and the envelope timestamp_s both come from now_s() (clock.h), the one laptop clock of IF-03, so
 // a reader compares them directly (Freshness does).
@@ -20,9 +20,13 @@
 // - a message on a live topic is dropped, counted in dropped_while_disconnected_count() and logged, instead of
 //   being sent late after the reconnect (a ball position seconds late is worse than none);
 // - of every retained topic the newest message (also a clear_retained) is kept as it was built and published on the
-//   reconnect right after sys/online/<program> = true, so the broker never keeps an old value of a topic that is
-//   only published on change (vision/maze, game/state, <key>/variables_spec). A newer publish replaces it.
-// On the reconnect every pattern is also subscribed again.
+//   reconnect once the broker has acknowledged sys/online/<program> = true, so the broker never keeps an old value of
+//   a topic that is only published on change (vision/maze, game/state, <key>/variables_spec). A newer publish
+//   replaces it.
+// On the reconnect every pattern is also subscribed again; is_connected() turns true after that.
+// A QoS 1 message handed over before the bus noticed the disconnect, and not acknowledged by the broker, is sent again
+// after the reconnect, seconds late and not counted as dropped (bus.py and paho do the same; libmosquitto has no way
+// to drop it). Rejecting an old cs/command is left to its receivers (follow-up issue of the review of #353).
 #pragma once
 
 #include <cstddef>
@@ -45,7 +49,7 @@ namespace ondos {
 struct BusOptions {
   std::string host;      // empty = the station broker host of shared/interfaces/constants.json
   int port = 0;          // 0 = the station broker TCP port of shared/interfaces/constants.json
-  std::string username;  // the program's user name on the station broker (bus fix 1); empty on test brokers
+  std::string username;  // user name on the station broker (bus fix 1); empty = the program id; test brokers ignore it
   bool check_messages = true;
 };
 
