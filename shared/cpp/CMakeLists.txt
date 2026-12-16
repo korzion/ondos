@@ -12,6 +12,8 @@ add_library(ondos_shared STATIC
   src/bus_rules.cpp
   src/freshness.cpp
   src/message_checks.cpp
+  src/recording.cpp
+  src/recording_writer.cpp
   src/generated/messages.cpp
   src/generated/topics.cpp)
 add_library(ondos::shared ALIAS ondos_shared)
@@ -71,10 +73,14 @@ ondos_add_gtest(ondos_shared_tests
   tests/generated_messages_test.cpp
   tests/generated_topics_test.cpp
   tests/freshness_test.cpp
-  tests/fakes_test.cpp)
+  tests/fakes_test.cpp
+  tests/recording_test.cpp
+  tests/recording_comparison_test.cpp)
 target_link_libraries(ondos_shared_tests PRIVATE ondos::shared ondos::shared_fakes)
 target_compile_definitions(ondos_shared_tests PRIVATE
-  ONDOS_INTERFACES_DIR="${PROJECT_SOURCE_DIR}/shared/interfaces")
+  ONDOS_INTERFACES_DIR="${PROJECT_SOURCE_DIR}/shared/interfaces"
+  ONDOS_REPO_DIR="${PROJECT_SOURCE_DIR}"
+  ONDOS_IF09_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/if09")
 
 # The Bus tests start a Mosquitto broker of their own; without the mosquitto program they are skipped.
 find_program(ONDOS_MOSQUITTO_EXECUTABLE mosquitto PATHS "C:/Program Files/mosquitto" /usr/sbin)
