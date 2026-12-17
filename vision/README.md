@@ -19,7 +19,7 @@ Team: `@korzion/vision` · Design: *Ondos Module Design*, Part II-C
 ## Parts (from the design document)
 
 - VisionNode, FrameGrabber, BoardCalibrator, BallTracker, EventDetector, MazeReader, OverlayRenderer, PathPlanner, EditDetector
-- Configuration file: plate size, marker IDs/sizes/positions, camera_index
+- Configuration file: plate size, marker IDs/sizes/positions, camera_index (set at start, not a control variable: a different camera means restarting Vision)
 
 `shared/mazes/` (maze format, consistency check, distance map and route function) is owned by C.
 
@@ -31,6 +31,7 @@ The internal folder layout of this module is decided by the module team.
 
 ```
 python -m vision                       # USB camera (camera_index from config/vision_config.json)
+python -m vision --camera N            # USB camera N instead, for this run
 python -m vision --clip DIR            # play a recorded clip folder instead of the camera
 python -m vision --record DIR          # also save every frame and its arrival time to DIR
 python -m vision --show                # also show the overlay of vision/image in a local window
@@ -107,7 +108,7 @@ Open for the team:
 
 **In VisionNode:**
 - `read_maze` starts the scan path. It runs on the next frames, right after the calibration.
-- **Start-up calibration:** on the first frame with all 4 markers VisionNode runs `calibrate()` once by itself (IF-04); a failed try is repeated at least 1 s later. It assumes **a flat plate**: since #177 it also sets the flat reference of `plate_tilt_deg`, so a tilted plate at start-up shifts every later level check. Run `calibrate_camera` again after a camera change: a new `camera_index` keeps the old calibration, because the start-up one runs only once.
+- **Start-up calibration:** on the first frame with all 4 markers VisionNode runs `calibrate()` once by itself (IF-04); a failed try is repeated at least 1 s later. It assumes **a flat plate**: since #177 it also sets the flat reference of `plate_tilt_deg`, so a tilted plate at start-up shifts every later level check. The camera is chosen at start (`camera_index` or `--camera`), so a camera change restarts Vision and runs this calibration again.
 - **Valid scan:** VisionNode publishes `vision/maze` and `plan/distance_map` (both retained, with the same `maze_id`). PathPlanner and BallTracker then use the new maze and its `ball_diameter_mm`.
 - **Failed scan:** nothing is published and no route is given until the next valid scan.
 - `vision/status.maze_match` is the `maze_id` of the matched file, else `none`.

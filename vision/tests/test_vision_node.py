@@ -32,7 +32,8 @@ from vision.tests.test_path_planner import example_maze, planner_with_example_ma
 from vision.edit_monitor import EditMonitor
 from vision.edit_state_flow import EDIT_STATE_REPEAT_S
 from vision.vision_config import load_vision_config
-from vision.vision_node import CAMERA_LOST_TIMEOUT_S, CAMERA_RETRY_PERIOD_S, VisionNode, _has_path
+from vision.vision_node import (CAMERA_LOST_TIMEOUT_S, CAMERA_RETRY_PERIOD_S, DEFAULT_CAMERA_INDEX, VisionNode,
+                                _has_path)
 from vision.vision_variables import CONFIG_KEY, VisionVariables
 
 SPEC_TOPIC = T.variables_spec(CONFIG_KEY)
@@ -178,9 +179,11 @@ def running_node():
     """Start a VisionNode in a thread; the test gets (node, bus, grabber) and the node is stopped afterwards."""
     started = []
 
-    def start(grabber: FakeGrabber, maze_scan_path: FakeScanPath | None = None):
+    def start(grabber: FakeGrabber, maze_scan_path: FakeScanPath | None = None,
+              camera_index: int = DEFAULT_CAMERA_INDEX):
         bus = FakeBus()
-        node = VisionNode(VisionVariables.load(), grabber, bus, make_calibrator(), maze_scan_path=maze_scan_path)
+        node = VisionNode(VisionVariables.load(), grabber, bus, make_calibrator(), maze_scan_path=maze_scan_path,
+                          camera_index=camera_index)
         thread = threading.Thread(target=node.run, daemon=True)
         thread.start()
         started.append((node, thread))
@@ -209,23 +212,31 @@ def test_status_shows_a_working_camera(running_node):
     assert latest["is_camera_ok"] is True and latest["fps_hz"] > 0
 
 
-def test_variables_change_republishes_the_clamped_spec_and_reopens_the_camera(running_node):
-    grabber = FakeGrabber()
-    _, bus = running_node(grabber)
-    bus.deliver(VARIABLES_TOPIC, {"camera_index": 1, "lost_timeout_ms": 999_999}, writer="cs_app")
+def test_variables_change_republishes_the_clamped_spec(running_node):
+    _, bus = running_node(FakeGrabber())
+    bus.deliver(VARIABLES_TOPIC, {"lost_timeout_ms": 999_999}, writer="cs_app")
     time.sleep(0.2)
     entries = {entry["name"]: entry for entry in bus.messages(SPEC_TOPIC)[-1]["variables"]}
     assert entries["lost_timeout_ms"]["value"] == entries["lost_timeout_ms"]["max"]
-    assert entries["camera_index"]["value"] == 1
-    assert grabber.opened_indexes[-1] == 1
+
+
+def test_camera_index_is_set_at_start_and_never_changed_live(running_node):
+    grabber = FakeGrabber()
+    _, bus = running_node(grabber, camera_index=2)
+    # The real bus already drops this message (the schema no longer has the name); the node must ignore it too.
+    bus.deliver(VARIABLES_TOPIC, {"camera_index": 1}, writer="cs_app")
+    time.sleep(0.2)
+    names = {entry["name"] for entry in bus.messages(SPEC_TOPIC)[-1]["variables"]}
+    assert "camera_index" not in names
+    assert grabber.opened_indexes == [2]
 
 
 def test_lost_camera_is_reported_and_retried(running_node):
     grabber = FakeGrabber(can_open=False)
-    _, bus = running_node(grabber)
+    _, bus = running_node(grabber, camera_index=2)
     time.sleep(CAMERA_RETRY_PERIOD_S + 0.2)
     assert all(msg["is_camera_ok"] is False for msg in bus.messages(T.VISION_STATUS))
-    assert len(grabber.opened_indexes) >= 2
+    assert len(grabber.opened_indexes) >= 2 and set(grabber.opened_indexes) == {2}
 
 
 def test_read_maze_is_refused_while_playing(running_node, caplog):
