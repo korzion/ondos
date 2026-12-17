@@ -28,6 +28,11 @@ constexpr milliseconds kPeriod{20};
 // whether a tick at the end of a run_for still counts.
 constexpr milliseconds kHalfPeriod{10};
 constexpr double kSecondsPerMs = 0.001;
+// 60 Hz is 16.67 ms: the loop counts whole milliseconds, so the class has to round to 17, not cut to 16.
+constexpr double kRate60Hz = 60.0;
+constexpr milliseconds kPeriodAt60Hz{17};
+constexpr milliseconds kAwayFromTicksAt60Hz{8};  // a little under half of 17 ms
+constexpr int kTicksAt60Hz = 5;
 constexpr double kTimeToleranceS = 1e-6;  // a double near 1.8e9 s (Unix time) has steps of about 2e-7 s
 
 // The message without its envelope: the topic's own fields.
@@ -96,6 +101,19 @@ TEST_F(PretendPlatformTest, At50HzTheFirstMessageComesOnePeriodAfterStartThenOne
       const double gap_s = messages[i]["timestamp_s"].get<double>() - messages[i - 1]["timestamp_s"].get<double>();
       EXPECT_NEAR(gap_s, kPeriod.count() * kSecondsPerMs, kTimeToleranceS);
     }
+  }
+}
+
+TEST_F(PretendPlatformTest, ThePeriodIsRoundedToWholeMilliseconds) {
+  PretendPlatform platform(loop_, BusOptions{}, tilted_state(), kRate60Hz);
+  platform.start();
+  run_for(loop_, kAwayFromTicksAt60Hz + kTicksAt60Hz * kPeriodAt60Hz);
+
+  const auto messages = platform_messages();
+  ASSERT_EQ(messages.size(), static_cast<std::size_t>(kTicksAt60Hz));
+  for (std::size_t i = 1; i < messages.size(); ++i) {
+    const double gap_s = messages[i]["timestamp_s"].get<double>() - messages[i - 1]["timestamp_s"].get<double>();
+    EXPECT_NEAR(gap_s, kPeriodAt60Hz.count() * kSecondsPerMs, kTimeToleranceS);
   }
 }
 

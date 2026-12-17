@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cmath>
 #include <fstream>
 #include <stdexcept>
 #include <string>
@@ -68,7 +69,7 @@ TEST(PretendPlatformComparison, PublishesTheSameMessagesAsThePythonClass) {
   fakes::reset();
   const Json golden = load_golden();
   const double rate_hz = golden.at("rate_hz").get<double>();
-  const milliseconds period(static_cast<long long>(kMsPerSecond / rate_hz));
+  const milliseconds period(std::llround(kMsPerSecond / rate_hz));
 
   EventLoop loop;
   PretendPlatform platform(loop, BusOptions{}, golden.at("msg"), rate_hz);
