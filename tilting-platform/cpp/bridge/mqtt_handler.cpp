@@ -45,4 +45,8 @@ void MqttHandler::publish_variables_spec(std::string_view key, const msg::Variab
   bus_.publish(topics::variables_spec(key), message_fields(spec));
 }
 
+void MqttHandler::publish_reply(const msg::SysReply& reply) {
+  bus_.publish(topics::sys_reply(kProgramName), message_fields(reply));
+}
+
 }  // namespace ondos::bridge

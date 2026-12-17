@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "board_link.h"
+#include "command_replies.h"
 #include "game_state_gate.h"
 #include "glove_injector.h"
 #include "mqtt_handler.h"
@@ -43,7 +44,8 @@ class PlatformBridge {
   // topics, sends Settings, publishes both variables_specs and starts the Settings resend.
   void start();
 
-  // Cancels the timers, saves variable changes that are not saved yet and closes the port.
+  // Cancels the timers (open command waits get no reply), saves variable changes that are not saved yet and closes
+  // the port.
   void stop();
 
  private:
@@ -62,11 +64,15 @@ class PlatformBridge {
   void forward_target_tilt(msg::Mode topic_mode, double target_tilt_x_deg, double target_tilt_y_deg,
                            const std::string& maze_id);
   void handle_game_warning(const Delivered<msg::GameWarning>& warning);
-  void handle_command(msg::Command command);
-  void send_command(ondos::SerialCommand command, std::string_view name);
+  void handle_command(const msg::CsCommand& command);
+  void handle_e_stop(const std::string& request_id);
+  void handle_clear_e_stop(const std::string& request_id);
+  void handle_calibrate_glove(const std::string& request_id);
+  bool send_or_reject(ondos::SerialCommand command, msg::Command cmd, const std::string& request_id);
   void handle_variables(std::string_view key, const Json& message);
+  void reply_to_variables(const std::string& request_id, const VariablesUpdate& update, bool is_settings_sent);
 
-  void send_settings();
+  bool send_settings();
   void publish_variables_spec(std::string_view key);
   void schedule_save();
   void save_variables();
@@ -76,6 +82,7 @@ class PlatformBridge {
   Variables variables_;
   GameStateGate gate_;
   MqttHandler mqtt_;
+  CommandReplies replies_;
   BoardLink board_;
   std::optional<GloveInjector> injector_;
   OptionalTimer settings_timer_;

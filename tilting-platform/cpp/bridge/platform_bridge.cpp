@@ -10,11 +10,27 @@
 #include "variables_file.h"
 
 namespace ondos::bridge {
+namespace {
+
+const std::string kPortUnavailableReason = "the serial port is not available";
+const std::string kEStopLaterReason = "the serial port is not available, the e_stop is sent first after reconnecting";
+const std::string kSettingsLaterReason = "the serial port is not available, the settings are sent after reconnecting";
+
+// The request_id of a cs/variables message: missing, null or not a text means there is none.
+std::string request_id_of(const Json& message) {
+  if (!message.contains("request_id") || !message.at("request_id").is_string()) {
+    return "";
+  }
+  return message.at("request_id").get<std::string>();
+}
+
+}  // namespace
 
 PlatformBridge::PlatformBridge(EventLoop& loop, Bus& bus, PlatformBridgeConfig config, SerialLinkOpener open_link)
     : loop_(loop),
       config_(std::move(config)),
       mqtt_(bus, make_mqtt_handlers()),
+      replies_(loop, [this](const msg::SysReply& reply) { mqtt_.publish_reply(reply); }),
       board_(loop, config_.port_name, std::move(open_link), make_board_handlers()) {
   if (config_.inject_file) {
     injector_.emplace(
@@ -37,7 +53,7 @@ MqttHandlers PlatformBridge::make_mqtt_handlers() {
     forward_target_tilt(msg::Mode::kSimple, target.message.target_tilt_x_deg, target.message.target_tilt_y_deg,
                         target.message.maze_id);
   };
-  handlers.on_command = [this](const Delivered<msg::CsCommand>& command) { handle_command(command.message.cmd); };
+  handlers.on_command = [this](const Delivered<msg::CsCommand>& command) { handle_command(command.message); };
   handlers.on_platform_variables = [this](const Json& message) { handle_variables(kPlatformKey, message); };
   handlers.on_glove_variables = [this](const Json& message) { handle_variables(kGloveKey, message); };
   return handlers;
@@ -65,6 +81,7 @@ void PlatformBridge::start() {
 
 void PlatformBridge::stop() {
   cancel_timer(loop_, settings_timer_);
+  replies_.cancel_waits();
   if (injector_) {
     injector_->stop();
   }
@@ -117,6 +134,7 @@ void PlatformBridge::forward_platform_state(const Bytes& payload) {
   }
   board_.report_e_stop_state(state->is_e_stop);
   mqtt_.publish_platform_state(*state);
+  replies_.report_e_stop_state(state->is_e_stop);
 }
 
 void PlatformBridge::forward_glove_data(const Bytes& payload) {
@@ -126,6 +144,7 @@ void PlatformBridge::forward_glove_data(const Bytes& payload) {
     return;
   }
   mqtt_.publish_glove_state(*packet);
+  replies_.report_glove_calibrated(packet->is_calibrated != 0);
 }
 
 void PlatformBridge::remember_glove_status(const Bytes& payload) {
@@ -164,41 +183,87 @@ void PlatformBridge::handle_game_warning(const Delivered<msg::GameWarning>& warn
   board_.send(warning_packet(warning.message.kind, warning.message.intensity_pct));
 }
 
-// The only place that handles cs/command.
-void PlatformBridge::handle_command(msg::Command command) {
-  switch (command) {
+// The only place that handles cs/command. The replies go out only for a command with a request_id (IF-07).
+void PlatformBridge::handle_command(const msg::CsCommand& command) {
+  const std::string request_id = command.request_id.value_or("");
+  switch (command.cmd) {
     case msg::Command::kEStop:
-      board_.send_e_stop();
+      handle_e_stop(request_id);
       return;
     case msg::Command::kClearEStop:
-      send_command(ondos::SerialCommand::ClearEStop, "clear_e_stop");
+      handle_clear_e_stop(request_id);
       return;
     case msg::Command::kCalibrateGlove:
-      send_command(ondos::SerialCommand::CalibrateGlove, "calibrate_glove");
+      handle_calibrate_glove(request_id);
       return;
     default:
       return;  // the other commands are for GameManager, Vision and the replay tool
   }
 }
 
-// Not kept for later: a clear_e_stop or a calibration that arrives late is worse than none.
-void PlatformBridge::send_command(ondos::SerialCommand command, std::string_view name) {
-  if (!board_.send(command_packet(command))) {
-    log_warning(std::string(name) + " dropped, the serial port is not available");
+// The e_stop goes to the board first, the reply after it. Without a port it is kept and sent first after reconnecting,
+// so it is accepted anyway.
+void PlatformBridge::handle_e_stop(const std::string& request_id) {
+  const bool is_sent = board_.send_e_stop();
+  replies_.accepted(request_id, msg::Command::kEStop, is_sent ? std::nullopt : std::make_optional(kEStopLaterReason));
+  replies_.wait_for_e_stop(request_id, msg::Command::kEStop, true);
+}
+
+void PlatformBridge::handle_clear_e_stop(const std::string& request_id) {
+  if (!send_or_reject(ondos::SerialCommand::ClearEStop, msg::Command::kClearEStop, request_id)) {
+    return;
   }
+  replies_.accepted(request_id, msg::Command::kClearEStop);
+  replies_.wait_for_e_stop(request_id, msg::Command::kClearEStop, false);
+}
+
+void PlatformBridge::handle_calibrate_glove(const std::string& request_id) {
+  if (!send_or_reject(ondos::SerialCommand::CalibrateGlove, msg::Command::kCalibrateGlove, request_id)) {
+    return;
+  }
+  replies_.accepted(request_id, msg::Command::kCalibrateGlove);
+  replies_.wait_for_glove_calibration(request_id);
+}
+
+// Not kept for later: a clear_e_stop or a calibration that arrives late is worse than none.
+bool PlatformBridge::send_or_reject(ondos::SerialCommand command, msg::Command cmd, const std::string& request_id) {
+  if (board_.send(command_packet(command))) {
+    return true;
+  }
+  log_warning(std::string(to_string(cmd)) + " dropped, the serial port is not available");
+  replies_.rejected(request_id, cmd, kPortUnavailableReason);
+  return false;
 }
 
 // Settings goes out once for all changes of a message, and only if one changed. The spec is published even when nothing
-// changed: the Control Station shows a value only from the spec (IF-07), so a dropped value snaps back.
+// changed: the Control Station shows a value only from the spec (IF-07), so a dropped value snaps back. The reply is
+// the last of the three.
 void PlatformBridge::handle_variables(std::string_view key, const Json& message) {
-  if (variables_.update(key, message)) {
-    send_settings();
+  const VariablesUpdate update = variables_.update(key, message);
+  bool is_settings_sent = true;
+  if (update.is_changed) {
+    is_settings_sent = send_settings();
     schedule_save();
   }
   publish_variables_spec(key);
+  reply_to_variables(request_id_of(message), update, is_settings_sent);
 }
 
-void PlatformBridge::send_settings() { board_.send(variables_.settings()); }
+// done if at least one value was accepted, with what was limited or refused as the reason; rejected if none was.
+void PlatformBridge::reply_to_variables(const std::string& request_id, const VariablesUpdate& update,
+                                        bool is_settings_sent) {
+  std::string text = update.text;
+  if (!is_settings_sent) {
+    text += (text.empty() ? "" : "; ") + kSettingsLaterReason;
+  }
+  if (!update.is_accepted) {
+    replies_.rejected(request_id, std::nullopt, text);
+    return;
+  }
+  replies_.done(request_id, std::nullopt, text.empty() ? std::nullopt : std::make_optional(text));
+}
+
+bool PlatformBridge::send_settings() { return board_.send(variables_.settings()); }
 
 void PlatformBridge::publish_variables_spec(std::string_view key) {
   mqtt_.publish_variables_spec(key, variables_.spec(key));

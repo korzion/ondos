@@ -92,6 +92,7 @@ build/windows-msvc/tilting-platform/cpp/Release/platform_bridge.exe --port COM5
 - `--broker-host`, `--broker-port` and `--inject` are as in the Python bridge; `--help` lists all options.
 - Without the board: start `python tools/pretend_esp32.py` and use `--port socket://127.0.0.1:7000`. `loop://` does not exist in C++.
 - Without a broker the bridge keeps trying to connect (the Python bridge stops).
+- A command or variable change with a `request_id` is answered on `sys/reply/bridge` (IF-07); the Python bridge sends no replies. With `socket://`, a reply can come up to 2 s late while the pretend board is not running, because Windows waits that long for a closed TCP port.
 
 `cpp/tests/comparison/` checks that both bridges do the same: `make_golden.py` plays scenarios on the Python bridge and writes `golden.json`, and the C++ test replays them. After a wanted change of the Python bridge, write the file again from the repository root:
 

@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstddef>
+#include <string>
 #include <string_view>
 
 #include "ondos/generated/messages.h"
@@ -16,15 +17,21 @@ inline constexpr std::string_view kPlatformKey = "platform";
 inline constexpr std::string_view kGloveKey = "glove";
 inline constexpr std::size_t kVariableCount = 7;  // the platform and the glove variables together
 
+// What update() did, for the log, the Settings and the reply of IF-07.
+struct VariablesUpdate {
+  bool is_changed = false;   // a stored value is different now
+  bool is_accepted = false;  // at least one value was taken, also the same as before or after a limit
+  std::string text;          // what was limited or refused, each with its variable name, joined with "; "
+};
+
 class Variables {
  public:
   // Every variable at its default.
   Variables();
 
   // Applies the values in changes (an object with the variable names of the key; other names are ignored).
-  // A number out of range is clamped; a wrong type, a NaN or an infinity is dropped; both are logged (IF-07).
-  // Returns whether a value changed.
-  bool update(std::string_view key, const Json& changes);
+  // A number out of range is clamped; a wrong type, a NaN or an infinity is refused; both are logged (IF-07).
+  VariablesUpdate update(std::string_view key, const Json& changes);
 
   // IF-07 variables_spec of the key with the values in use.
   [[nodiscard]] msg::VariablesSpec spec(std::string_view key) const;

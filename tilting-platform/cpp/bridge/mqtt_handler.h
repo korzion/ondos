@@ -11,6 +11,8 @@
 
 namespace ondos::bridge {
 
+inline constexpr std::string_view kProgramName = "bridge";  // the Bus program id and the sys/reply/<program> topic
+
 // What the bridge does with each topic it reads. The two cs/variables topics give the whole message: the variables
 // are checked by name, so the envelope and unknown names are ignored there.
 struct MqttHandlers {
@@ -43,6 +45,9 @@ class MqttHandler {
 
   // IF-07 spec of the key, retained.
   void publish_variables_spec(std::string_view key, const msg::VariablesSpec& spec);
+
+  // IF-07 reply of the bridge, on sys/reply/bridge.
+  void publish_reply(const msg::SysReply& reply);
 
  private:
   SubscriptionId subscribe_variables(std::string_view key, std::function<void(const Json&)> handler);

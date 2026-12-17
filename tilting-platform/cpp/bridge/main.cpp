@@ -37,7 +37,7 @@ int run(const ondos::bridge::BridgeOptions& options) {
   ondos::BusOptions bus_options;
   bus_options.host = options.broker_host;
   bus_options.port = options.broker_port;
-  ondos::Bus bus(loop, "bridge", bus_options);
+  ondos::Bus bus(loop, std::string(ondos::bridge::kProgramName), bus_options);
 
   ondos::bridge::PlatformBridgeConfig config;
   config.port_name = options.port_name;

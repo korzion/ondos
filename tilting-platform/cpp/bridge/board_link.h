@@ -48,8 +48,8 @@ class BoardLink {
   }
 
   // Writes the e_stop now if the port is open, and again as the first packet after every reconnect until the board
-  // reports is_e_stop = true.
-  void send_e_stop();
+  // reports is_e_stop = true. Returns whether it was written now.
+  bool send_e_stop();
 
   // Called with is_e_stop of every PlatformState the board reports.
   void report_e_stop_state(bool is_e_stop);

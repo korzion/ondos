@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <string>
 #include <system_error>
@@ -60,6 +61,9 @@ class FakeSerialPorts {
 
   void set_can_open(bool can_open) { can_open_ = can_open; }
 
+  // Runs after every write on any port, to see what else happened before it.
+  void set_on_write(std::function<void()> on_write) { on_write_ = std::move(on_write); }
+
   [[nodiscard]] std::size_t open_attempt_count() const { return open_attempt_count_; }
   [[nodiscard]] std::size_t open_count() const { return logs_.size(); }
   [[nodiscard]] FakePortLog& port(std::size_t index) { return logs_.at(index); }
@@ -87,11 +91,15 @@ class FakeSerialPorts {
   Bytes all_written_;
   std::size_t open_attempt_count_ = 0;
   bool can_open_ = true;
+  std::function<void()> on_write_;
 };
 
 inline void FakeSerialLink::write(std::vector<std::uint8_t> bytes) {
   log_.written.insert(log_.written.end(), bytes.begin(), bytes.end());
   ports_.all_written_.insert(ports_.all_written_.end(), bytes.begin(), bytes.end());
+  if (ports_.on_write_) {
+    ports_.on_write_();
+  }
 }
 
 // ---- reading what was written

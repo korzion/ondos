@@ -3,8 +3,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <iomanip>
 #include <optional>
+#include <sstream>
 #include <string>
+#include <vector>
 
 #include "log.h"
 
@@ -51,8 +54,25 @@ constexpr std::array<Definition, kVariableCount> kDefinitions = {{
     {kGloveKey, "filter_strength", Kind::kNumber, 0.0, 1.0, 0.05, 1.0, "Smoothing factor for IMU noise."},
 }};
 
-void warn(const Definition& definition, const std::string& text) {
-  log_warning(std::string(definition.key) + "/" + std::string(definition.name) + ": " + text);
+// 20 or 20.5, not 20.000000. A stream also prints a very large number, which a cast to an integer cannot.
+std::string format_number(double value) {
+  std::ostringstream text;
+  text << std::setprecision(15) << value;
+  return text.str();
+}
+
+// The text goes to the log and, with the others of the message, to the reply.
+void note(const Definition& definition, const std::string& text, std::vector<std::string>& notes) {
+  notes.push_back(std::string(definition.name) + ": " + text);
+  log_warning(notes.back());
+}
+
+std::string joined(const std::vector<std::string>& notes) {
+  std::string text;
+  for (const std::string& each : notes) {
+    text += text.empty() ? each : "; " + each;
+  }
+  return text;
 }
 
 // The Json of a value as the spec and the file show it.
@@ -68,45 +88,45 @@ Json json_of(const Definition& definition, double value) {
   return value;
 }
 
-std::optional<double> read_switch(const Definition& definition, const Json& json) {
+std::optional<double> read_switch(const Definition& definition, const Json& json, std::vector<std::string>& notes) {
   if (!json.is_boolean()) {
-    warn(definition, "expected true or false, dropped");
+    note(definition, "expected true or false, refused", notes);
     return std::nullopt;
   }
   return json.get<bool>() ? 1.0 : 0.0;
 }
 
-double clamp_to_range(const Definition& definition, double value) {
+double clamp_to_range(const Definition& definition, double value, std::vector<std::string>& notes) {
   const double clamped = std::clamp(value, definition.min, definition.max);
   if (clamped != value) {
-    warn(definition, "value " + std::to_string(value) + " is out of range, clamped to " + std::to_string(clamped));
+    note(definition, format_number(value) + " limited to " + format_number(clamped), notes);
   }
   return clamped;
 }
 
 // A bool is never a number. A whole-number variable takes a float that is a whole number.
-std::optional<double> read_number(const Definition& definition, const Json& json) {
+std::optional<double> read_number(const Definition& definition, const Json& json, std::vector<std::string>& notes) {
   if (!json.is_number()) {
-    warn(definition, "expected a number, dropped");
+    note(definition, "expected a number, refused", notes);
     return std::nullopt;
   }
   const double value = json.get<double>();
   if (!std::isfinite(value)) {
-    warn(definition, "NaN and infinity are dropped");
+    note(definition, "NaN and infinity are refused", notes);
     return std::nullopt;
   }
   if (definition.kind == Kind::kWholeNumber && value != std::trunc(value)) {
-    warn(definition, "expected a whole number, dropped");
+    note(definition, "expected a whole number, refused", notes);
     return std::nullopt;
   }
-  return clamp_to_range(definition, value);
+  return clamp_to_range(definition, value, notes);
 }
 
-std::optional<double> read_value(const Definition& definition, const Json& json) {
+std::optional<double> read_value(const Definition& definition, const Json& json, std::vector<std::string>& notes) {
   if (definition.kind == Kind::kSwitch) {
-    return read_switch(definition, json);
+    return read_switch(definition, json, notes);
   }
-  return read_number(definition, json);
+  return read_number(definition, json, notes);
 }
 
 msg::VariableSpecEntry spec_entry(const Definition& definition, double value) {
@@ -132,20 +152,31 @@ Variables::Variables() {
   }
 }
 
-bool Variables::update(std::string_view key, const Json& changes) {
-  bool is_changed = false;
+VariablesUpdate Variables::update(std::string_view key, const Json& changes) {
+  VariablesUpdate update;
+  std::vector<std::string> notes;
+  bool is_variable_found = false;
   for (std::size_t i = 0; i < kDefinitions.size(); ++i) {
     const Definition& definition = kDefinitions[i];
     if (definition.key != key || !changes.contains(std::string(definition.name))) {
       continue;
     }
-    const std::optional<double> value = read_value(definition, changes.at(std::string(definition.name)));
-    if (value && *value != values_[i]) {
+    is_variable_found = true;
+    const std::optional<double> value = read_value(definition, changes.at(std::string(definition.name)), notes);
+    if (!value) {
+      continue;
+    }
+    update.is_accepted = true;
+    if (*value != values_[i]) {
       values_[i] = *value;
-      is_changed = true;
+      update.is_changed = true;
     }
   }
-  return is_changed;
+  if (!is_variable_found) {
+    notes.push_back("no variable of the key " + std::string(key) + " in the message");  // not logged: it is no fault
+  }
+  update.text = joined(notes);
+  return update;
 }
 
 msg::VariablesSpec Variables::spec(std::string_view key) const {

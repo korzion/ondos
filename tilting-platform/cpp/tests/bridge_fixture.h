@@ -175,11 +175,15 @@ class PlatformBridgeTest : public ::testing::Test {
     run_queued();
   }
 
-  void send_command(msg::Command command) {
+  void send_command(msg::Command command, std::optional<std::string> request_id = std::nullopt) {
     msg::CsCommand message;
     message.cmd = command;
+    message.request_id = std::move(request_id);
     if (command == msg::Command::kSetMode) {
       message.mode = msg::Mode::kAi;  // required for set_mode
+    }
+    if (command == msg::Command::kSetTarget) {
+      message.target_cell = Cell{1, 1};  // required for set_target
     }
     if (command == msg::Command::kReplay) {
       message.file = "recording.jsonl";  // required for replay

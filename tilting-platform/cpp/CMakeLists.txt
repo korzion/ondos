@@ -13,6 +13,7 @@ set(ONDOS_BRIDGE_DEFAULT_CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/config/bridge_confi
 add_library(ondos_bridge_core STATIC
   bridge/board_link.cpp
   bridge/bridge_options.cpp
+  bridge/command_replies.cpp
   bridge/frame_reader.cpp
   bridge/game_state_gate.cpp
   bridge/glove_injector.cpp
@@ -38,6 +39,7 @@ ondos_target_settings(platform_bridge)
 ondos_add_gtest(ondos_bridge_tests
   tests/board_link_test.cpp
   tests/bridge_options_test.cpp
+  tests/command_replies_test.cpp
   tests/comparison/comparison_test.cpp
   tests/frame_reader_test.cpp
   tests/game_state_gate_test.cpp

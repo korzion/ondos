@@ -20,13 +20,14 @@ void BoardLink::close() {
   port_.reset();
 }
 
-void BoardLink::send_e_stop() {
+bool BoardLink::send_e_stop() {
   is_e_stop_unconfirmed_ = true;
   if (!port_) {
     log_warning("e_stop not sent, the serial port is not available; it is sent first after reconnecting");
-    return;
+    return false;
   }
   write_e_stop();
+  return true;
 }
 
 void BoardLink::report_e_stop_state(bool is_e_stop) {
