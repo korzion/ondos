@@ -171,9 +171,18 @@ def test_replay_skips_and_counts_invalid_lines(broker, tmp_path, capsys):
     obs.close()
     assert [t for t, m in got] == ["vision/ball", "platform/variables_spec", "vision/ball"]
     assert (r.sent, r.skipped, r.invalid) == (3, 0, 2)
-    reason = "platform/variables_spec: unknown variable(s) ['serial_port'] for key 'platform'"
+    reason = "line 2: platform/variables_spec: unknown variable(s) ['serial_port'] for key 'platform'"
     assert r.summary() == f"replayed 3 messages, skipped 0 (real writer online), 2 invalid ({reason})"
-    assert capsys.readouterr().out.count(reason) == 1   # logged once per topic
+    assert capsys.readouterr().out.count("serial_port") == 1   # logged once per topic
+
+
+def test_invalid_line_number_counts_blank_lines(broker, tmp_path):
+    rec = tmp_path / "g.jsonl"
+    write_recording(rec, [platform_spec(1764849600.0, ["serial_port"])])
+    rec.write_text(rec.read_text().replace("\n", "\n\n"))   # header, blank line, spec
+    r = Replayer(rec, port=broker)
+    r.run()
+    assert r.invalid_reasons[T.variables_spec("platform")].startswith("line 3: ")
 
 
 def test_replay_goes_on_after_an_unknown_topic_and_a_first_line_without_timestamp(broker, tmp_path):
@@ -267,6 +276,7 @@ def test_listen_refuses_bad_commands_and_plays_a_good_one(broker, tmp_path):
             cs.publish_raw(T.CS_COMMAND, msg)
         cs.publish_raw(T.CS_COMMAND, replay(speed=2))
         assert wait_until(lambda: any(m["writer"] == "replay" for t, m in got)), out
+        assert wait_until(lambda: "replayed 1 messages, skipped 0 (real writer online)" in out), out
         assert p.poll() is None, out
         assert sum(l.startswith("refused cs/command:") for l in out) == len(bad) + 1, out
     finally:

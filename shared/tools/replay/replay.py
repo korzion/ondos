@@ -33,17 +33,22 @@ NEVER_REPLAYED = {T.GAME_STATE, T.CS_COMMAND, T.VISION_IMAGE}
 RECORDING_EXTENSION = ".jsonl"  # IF-09: <game_id>.jsonl
 
 
-def read_jsonl(path: Path) -> list[dict]:
+def read_numbered_jsonl(path: Path) -> list[tuple[int, dict]]:
+    """The JSON lines of a file with their line numbers in it. Blank lines are left out."""
     lines = []
     with open(path, encoding="utf-8") as f:
         for n, raw in enumerate(f, 1):
             raw = raw.strip()
             if raw:
                 try:
-                    lines.append(json.loads(raw))
+                    lines.append((n, json.loads(raw)))
                 except json.JSONDecodeError as e:
                     raise ValueError(f"{path}:{n}: not JSON: {e}") from None
     return lines
+
+
+def read_jsonl(path: Path) -> list[dict]:
+    return [line for _, line in read_numbered_jsonl(path)]
 
 
 # --------------------------------------------------------------------- fixture
@@ -111,7 +116,7 @@ class Replayer:
         self.sent = 0
         self.skipped = 0
         self.invalid = 0  # lines that do not pass today's interface check
-        self.invalid_reasons: dict[str, str] = {}  # topic -> why its first invalid line was refused
+        self.invalid_reasons: dict[str, str] = {}  # topic -> line number and reason of its first invalid line
 
     def pause(self) -> None:
         self._paused.set()
@@ -144,7 +149,7 @@ class Replayer:
             text += f", {self.invalid} invalid ({'; '.join(self.invalid_reasons.values())})"
         return text
 
-    def _passes_interface_check(self, topic: str, msg: dict) -> bool:
+    def _passes_interface_check(self, line_number: int, topic: str, msg: dict) -> bool:
         """False for a message that is not valid today; it is counted, and logged once per topic."""
         try:
             validate(topic, msg)
@@ -155,8 +160,8 @@ class Replayer:
             reason = e.message
         self.invalid += 1
         if topic not in self.invalid_reasons:
-            self.invalid_reasons[topic] = reason
-            _say(f"invalid message not replayed: {reason}")
+            self.invalid_reasons[topic] = f"line {line_number}: {reason}"
+            _say(f"invalid message not replayed: {self.invalid_reasons[topic]}")
         return False
 
     def run(self) -> None:
@@ -166,11 +171,12 @@ class Replayer:
             self._finished.set()
 
     def _play(self) -> None:
-        lines = read_jsonl(self.path)
-        if not lines or lines[0].get("type") != "header":
+        lines = read_numbered_jsonl(self.path)
+        header = lines[0][1] if lines else {}
+        if header.get("type") != "header":
             raise ValueError(f"{self.path}: first line is not a recording header")
-        validate_file("recording_header", lines[0])
-        body = [l for l in lines[1:] if self.is_replayable(l["topic"]) and isinstance(l["msg"], dict)]
+        validate_file("recording_header", header)
+        body = [(n, l) for n, l in lines[1:] if self.is_replayable(l["topic"]) and isinstance(l["msg"], dict)]
         if not body:
             return
         self.bus.subscribe("sys/online/+", self._on_online, accept_replay=True)
@@ -178,12 +184,12 @@ class Replayer:
         self.bus.connect()  # sys/online/replay = true before the first replayed message
         time.sleep(0.3)  # receive the retained sys/online states
         try:
-            first_recv = body[0]["t_recv_s"]
+            first_recv = body[0][1]["t_recv_s"]
             first_ts = None
             start_perf = time.perf_counter()
             start_s = now_s()
             paused_total = 0.0
-            for line in body:
+            for line_number, line in body:
                 due = (line["t_recv_s"] - first_recv) / self.speed
                 while True:
                     if self._stop.is_set():
@@ -199,7 +205,7 @@ class Replayer:
                         break
                     time.sleep(min(left, 0.05))
                 topic, msg = line["topic"], dict(line["msg"])
-                if not self._passes_interface_check(topic, msg):
+                if not self._passes_interface_check(line_number, topic, msg):
                     continue
                 if first_ts is None:  # from a valid line: an invalid first line may have no timestamp_s
                     first_ts = msg["timestamp_s"] - (line["t_recv_s"] - first_recv)
@@ -239,6 +245,10 @@ def listen(recordings: Path, host: str, port: int) -> None:
 
     state: dict = {"replayer": None}
 
+    def play(replayer: Replayer) -> None:
+        replayer.run()
+        _say(replayer.summary())
+
     def on_message(client, userdata, m):
         try:
             msg = json.loads(m.payload)
@@ -257,7 +267,7 @@ def listen(recordings: Path, host: str, port: int) -> None:
             return
         r = Replayer(path, msg["speed"], host, port)
         state["replayer"] = r
-        threading.Thread(target=r.run, daemon=True).start()
+        threading.Thread(target=play, args=(r,), daemon=True).start()
 
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="ondos-replay-listener")
     client.on_message = on_message
