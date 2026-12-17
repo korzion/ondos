@@ -45,7 +45,7 @@ TEST(GeneratedMessages, EveryJsonExampleIsAcceptedUnchanged) {
     EXPECT_EQ(message, e.at("msg")) << topic;
     ++checked;
   }
-  EXPECT_EQ(checked, 23);  // 24 examples, sys/online/vision has a bool payload
+  EXPECT_EQ(checked, 24);  // 25 examples, sys/online/vision has a bool payload
 }
 
 TEST(GeneratedMessages, FieldsRoundTripWithoutTheEnvelope) {
@@ -95,6 +95,13 @@ TEST(GeneratedMessages, RejectsWhatThePythonCheckRejects) {
        "more than 3 route points"},
       {"cs/command", [](Json& m) { m["mode"] = nullptr; }, "set_mode without mode"},
       {"cs/command", [](Json& m) { m["cmd"] = "replay"; m["mode"] = nullptr; }, "replay without file/speed"},
+      {"cs/command", [](Json& m) { m["cmd"] = "set_target"; m["mode"] = nullptr; }, "set_target without target_cell"},
+      {"cs/command", [](Json& m) { m["cmd"] = "set_target"; m["mode"] = nullptr; m["target_cell"] = nullptr; },
+       "set_target with a null cell"},
+      {"vision/maze", [](Json& m) { m.erase("target_cell"); }, "maze without target_cell"},
+      {"vision/maze", [](Json& m) { m["target_cell"] = Json{{"row", -1}, {"col", 0}}; }, "negative target row"},
+      {"plan/distance_map", [](Json& m) { m.erase("target_cell"); }, "distance map without target_cell"},
+      {"plan/route", [](Json& m) { m.erase("target_cell"); }, "route without target_cell"},
       {"sys/reply/game_manager", [](Json& m) { m["result"] = "rejected"; }, "rejected without reason"},
       {"sys/reply/game_manager", [](Json& m) { m["result"] = "failed"; }, "failed without reason"},
       {"sys/reply/game_manager", [](Json& m) { m["result"] = "finished"; }, "unknown result"},

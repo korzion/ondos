@@ -202,7 +202,7 @@ def platform_samples(track: BallTrack, maze: dict, platform: dict) -> list[dict]
 def route_message(maze: dict, steps: list[list[int]], position: tuple[float, float], ball_seq: int) -> dict:
     cell = cell_at_mm(maze, *position)
     message = {"maze_id": maze["maze_id"], "ball_seq": ball_seq, "status": "invalid", "ball_cell": cell,
-               "target_points_mm": [], "distance_to_exit_cells": None}
+               "target_points_mm": [], "distance_to_exit_cells": None, "target_cell": None}
     if cell is None:
         return message
     distance = steps[cell["row"]][cell["col"]]
@@ -250,8 +250,9 @@ def clear_line(t_s: float, maze: dict) -> dict:
 
 
 def maze_lines(t_s: float, maze: dict, steps: list[list[int]], source: str) -> list[dict]:
-    return [line(t_s, T.VISION_MAZE, {**maze, "source": source}),
-            line(t_s, T.PLAN_DISTANCE_MAP, {"maze_id": maze["maze_id"], "rows": maze["rows"], "cols": maze["cols"], "steps": steps})]
+    return [line(t_s, T.VISION_MAZE, {**maze, "source": source, "target_cell": None}),
+            line(t_s, T.PLAN_DISTANCE_MAP, {"maze_id": maze["maze_id"], "rows": maze["rows"], "cols": maze["cols"], "steps": steps,
+                                            "target_cell": None})]
 
 
 # ---------------------------------------------------------------------- what the app can do

@@ -39,7 +39,7 @@ Revision 1 is the version submitted on November 9, 2026. The port plan is in doc
 | 2 | 7 (D9), IF-08 | Training environment in C++ (Bullet), used from Python through pybind11 (option B, planned); fallback A keeps the training chain in Python, decided December 20. IF-08 is a library API |
 | 3 | D.5 | The AI Controller computes the MLP in C++ from weights exported to JSON; no PyTorch at runtime. Code paths are auto-controller/ and auto-controller/ai/ |
 | 4 | 7 (D13), E.1, E.5, E.8, E.9, E.10, IF-07 | Control Station: one page with docking panels (Dear ImGui, ImPlot). StartTab, VariablesTab, PlotsTab, CameraTab become GamePanel, VariablesPanel, PlotsPanel, CameraPanel; TwinTab and ThreeTwinViewport become TwinPanel; the Tab base class is removed. The Camera panel is closed by default. TwinPanel shows the ball position and the plate tilt per axis as numbers |
-| 5 | 7 (D18), 5.3, C.1, C.2 (C-R4), C.5, C.6, C.8, C.9 (C-T4), D-R6, D.5, D-T6, E.1, E.5, E-T11, Words used, IF-04, IF-07, IF-09 | Target selection: cs/command set_target with target_cell, in setup and ready; vision/maze target_cell (null = exit marker); is_on_exit means on the target; a scan with a selected target does not need the exit marker; training rows are separated by target. A physical target change is open |
+| 5 | 7 (D18), 5.3, C.1, C.2 (C-R4), C.5, C.6, C.8, C.9 (C-T4), D-R6, D.5, D-T6, E.1, E.5, E-T11, Words used, IF-04, IF-07, IF-09 | Target selection: cs/command set_target with target_cell, in setup and ready; vision/maze target_cell (null = exit marker); is_on_exit means on the target; a scan with a selected target does not need the exit marker, and without one the exit fields of vision/maze give the target; training rows are separated by target. A physical target change is open |
 | 6 | 2.3, 2.4, 7 (D3), IF-03 | Topic ownership in the broker (ACL on the station broker only, one user name per program); the launcher (start order, log files, clears retained topics of an exited program); one event loop per program with helper threads for blocking work |
 | 7 | IF-03, IF-07 | Shared rules (variable type, range and default; commands allowed per state) come from shared/interfaces/ |
 | 8 | A.7, C.7, IF-02, IF-03 | serial_port and camera_index are set at start in the launcher configuration and leave the control variables; changing one restarts that program |
@@ -1538,8 +1538,8 @@ Cell {0, 0} is the front-left cell (−x, −y corner as seen by the player). Ro
 | walls | int[rows][cols] | – | bit flags N=1, E=2, S=4, W=8 | walls[row][col]: walls on the edges of each cell (N = +y side, E = +x side, S = −y side, W = −x side). Outer borders closed, neighbour flags must agree (helper in shared/mazes/). |
 | wall_thickness_mm, wall_height_mm | float | mm |  | Physical wall size (Platform numbers). For the 3D Twin, wall-hit detection and the training environment |
 | start_cell | cell or null | – |  | Start cell; null until known (see the rules). Never the same as exit_cell |
-| exit_cell | cell | – |  | Cell that contains the centre of the exit marker ("exit", never "goal") |
-| exit_x_mm, exit_y_mm | float | mm |  | Centre of the exit marker in the board frame |
+| exit_cell | cell | – |  | Cell that contains the centre of the exit marker ("exit", never "goal"); with a selected target and no exit marker found, target_cell |
+| exit_x_mm, exit_y_mm | float | mm |  | Centre of the exit marker in the board frame; with a selected target and no exit marker found, the centre of target_cell |
 | exit_radius_mm | float | mm |  | Radius of the exit marker |
 | target_cell | cell or null | – |  | Target selected with set_target (IF-07); null = the exit marker is the target |
 | ball_diameter_mm | float | mm |  | Ball size used by Vision |
@@ -1555,7 +1555,7 @@ Readers are D Auto Controller and E GameManager / 3D Twin. A missing or invalid 
 - read_maze runs with the board level: Vision estimates the plate tilt from the ArUco markers and rejects the scan above 1°. A scan is published only when it passes validation and two scans in a row agree; if it differs from the matching file, it is published with maze_match = none and the differing walls are marked on vision/image. A failed rescan invalidates the pending route and keeps the game paused. The last valid map may remain visible with a stale indicator but cannot authorize resume.
 
 - read_maze is accepted in setup, ready or paused. During play, hand_present or occluded pauses the game (section 5.5). When the playfield has been clear and still for edit_clear_time_s, Vision rescans by itself (state = rescanning). If the rescan fails or hand detection is off, the operator can send read_maze in paused. The game continues only after an explicit Resume. read_maze needs the exit marker fully visible; if the ball or a hand covers it, the scan is not published and edit_state reason = exit_hidden. When a target is selected (target_cell not null), the scan does not need the exit marker. The full maze change sequence is in section 5.5. calibrate_camera is accepted only in setup and ready.
-- **Target selection:** set_target (IF-07) is accepted in setup and ready. The maze_id stays the same; vision/maze is published again with the new target_cell, and plan/distance_map and plan/route are built to the new target. How the exit fields are filled when a target is selected and no exit marker is found is set with the interface change (open).
+- **Target selection:** set_target (IF-07) is accepted in setup and ready. The maze_id stays the same; vision/maze is published again with the new target_cell, and plan/distance_map and plan/route are built to the new target. When a target is selected and no exit marker is found, exit_cell, exit_x_mm and exit_y_mm give the target (its cell and the cell centre) and exit_radius_mm stays as it is, so the planner, GameManager and the Twin work unchanged; target_cell tells which target it is. When a target is selected and the exit marker is visible, the exit fields still give the marker, so MazeView and the Twin use target_cell (its cell and the cell centre) as the end of the path, not exit_x_mm, exit_y_mm.
 
 - The start cell is established at the beginning of a game from the validated file or observed ball. After an in-game map edit, planning resumes from the current ball cell. The original game_id and elapsed active time are retained, while maze_id changes. Replan progress baselines and exit counters are reset.
 - If start_cell is null (no start marker and none in the maze file), start is accepted with the ball visible in any cell; that cell becomes the start cell of the game.
@@ -1884,7 +1884,7 @@ Writer is D Auto Controller. Published on start and on configuration change, ret
 | mode | string | – | glove / ai / simple | set_mode only (simple = PID) |
 | file | string | – | recording file name | replay only |
 | speed | float | – | 0.5 / 1 / 2 | replay only |
-| target_cell | cell | – |  | set_target only |
+| target_cell | cell | – |  | set_target only; other commands may leave it out (exception to D4, so existing commands stay valid) or send null |
 | request_id | string or null | – | 1–64 letters, digits or -, chosen by the sender | copied into every reply; optional until the Control Station is C++ |
 
 | cmd | Acted on by | Allowed in | Effect |
@@ -1935,7 +1935,7 @@ A command that finishes at once gets one reply: done or rejected. A command that
 | read_maze | Vision only, although GameManager also leaves ready | accepted, then done or failed |
 | calibrate_camera | Vision | accepted, then done or failed |
 | e_stop | GameManager and the platform bridge | GameManager: done. Bridge: accepted, then done only when the platform reports is_e_stop = true, or failed if it does not within 1 s (E_STOP_CONFIRM_TIMEOUT_MS) |
-| clear_e_stop | GameManager and the platform bridge | both: accepted, then done only when the platform reports is_e_stop = false. The bridge answers failed if it does not within 1 s (E_STOP_CONFIRM_TIMEOUT_MS), e.g. because the E-stop button is still pressed (IF-02); the bridge cannot see the cause, so its reason says that the platform still reports the E-stop |
+| clear_e_stop | GameManager and the platform bridge | both: accepted, then done only when the platform reports is_e_stop = false. Both answer failed if it does not within 1 s (E_STOP_CONFIRM_TIMEOUT_MS), e.g. because the E-stop button is still pressed (IF-02); they cannot see the cause, so the reason says that the platform still reports the E-stop. GameManager then forgets the request and stays in e_stop: clear_e_stop must be sent again |
 | calibrate_glove | platform bridge | accepted, then done or failed; it may stop at accepted if the glove is already calibrated, because the bridge cannot see when a new calibration ends |
 | every other command | the program in the "Acted on by" column | done or rejected |
 | cs/variables/<key> | the program that owns the key | done or rejected, with cmd = null; if a value was limited to its range, done with a reason that says so |
