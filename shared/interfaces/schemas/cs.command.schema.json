@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ondos.local/schemas/cs.command.schema.json",
   "title": "cs/command",
-  "description": "Payload of cs/command (IF-07). mode is set only for set_mode, file and speed only for replay; otherwise null (D4). request_id is optional until the Control Station switches to C++ (#338); when it is set, the receiver answers on sys/reply/<program>.",
+  "description": "Payload of cs/command (IF-07). mode is set only for set_mode, file and speed only for replay; otherwise null (D4). request_id is optional until the Control Station switches to C++ (#338); when it is set, the receiver answers on sys/reply/<program>. target_cell is set only for set_target; other commands leave it out or set it to null.",
   "x-interface": "IF-07",
   "type": "object",
   "allOf": [
@@ -43,6 +43,28 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "required": [
+          "cmd"
+        ],
+        "properties": {
+          "cmd": {
+            "const": "set_target"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "target_cell"
+        ],
+        "properties": {
+          "target_cell": {
+            "$ref": "common.schema.json#/$defs/cell"
+          }
+        }
+      }
     }
   ],
   "properties": {
@@ -79,17 +101,27 @@
         }
       ]
     },
-    "request_id": {
+    "target_cell": {
       "anyOf": [
         {
-          "type": "string",
-          "pattern": "^.+$"
+          "$ref": "common.schema.json#/$defs/cell"
         },
         {
           "type": "null"
         }
       ],
-      "description": "Chosen by the sender, not empty; copied into the reply. Absent or null: no reply"
+      "description": "Selected target; Vision rejects a cell outside the maze (IF-07 Checks)"
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/request_id"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Absent or null: no reply"
     },
     "version": {
       "const": 1

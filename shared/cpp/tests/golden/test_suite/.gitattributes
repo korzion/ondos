@@ -1,0 +1,2 @@
+# Inputs with CRLF line ends on purpose (see README.md): never converted on checkout.
+module/fixtures/X-T7/* -text

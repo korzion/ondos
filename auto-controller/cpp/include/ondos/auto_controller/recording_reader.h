@@ -89,8 +89,8 @@ struct LoadedRecording {
   RecordingStats stats;
 };
 
-// Reads IF-09 JSONL recordings via ondos::read_recording and joins valid samples
-// without future, cross-maze, or cross-target leakage.
+// Reads IF-09 JSONL recordings (skipping invalid body lines under invalid_message while throwing
+// on a missing or malformed header) and joins valid samples without future, cross-maze, or cross-target leakage.
 class RecordingReader {
  public:
   explicit RecordingReader(bool validate_messages = true);

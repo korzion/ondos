@@ -75,6 +75,16 @@ test("validate accepts a good message and rejects a bad one", () => {
   assert.throws(() => validate("cs/variables/platform", { timestamp_s: 1, seq: 0, version: 1, writer: "cs_app", max_tilt: 3 }), ValidationError);
 });
 
+test("validate checks the request_id of a variable change and the reply to it", () => {
+  const change = { timestamp_s: 1, seq: 0, version: 1, writer: "cs_app", max_tilt_deg: 20 };
+  validate("cs/variables/platform", { ...change, request_id: "cs-app-7" });
+  validate("cs/variables/platform", { ...change, request_id: null });
+  assert.throws(() => validate("cs/variables/platform", { ...change, request_id: "cs_app-7" }), ValidationError);
+  const reply = { timestamp_s: 1, seq: 0, version: 1, writer: "bridge", request_id: "cs-app-7", cmd: null };
+  validate("sys/reply/bridge", { ...reply, result: "done", reason: "max_tilt_deg: 20 limited to 15" });
+  assert.throws(() => validate("sys/reply/bridge", { ...reply, result: "failed", reason: null }), ValidationError);
+});
+
 test("connect fails cleanly when there is no broker", async () => {
   const bus = new Bus("vision", "mqtt://127.0.0.1:1");
   await assert.rejects(bus.connect(1000), /no broker/); // and the process can exit (no reconnect loop left)

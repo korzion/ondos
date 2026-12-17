@@ -48,8 +48,7 @@ def test_integer_variable_stays_integer_and_float_variable_becomes_float():
     ("lost_timeout_ms", True),             # a number variable never takes a bool
     ("lost_timeout_ms", "300"),
     ("lost_timeout_ms", float("nan")),
-    ("camera_index", 7),                   # not one of the choices
-    ("camera_index", True),                # True == 1, but it is not a camera index
+    ("camera_index", 1),                   # set at start since #270, no longer a control variable
     ("no_such_variable", 1),
 ])
 def test_wrong_values_are_ignored(name, value):
@@ -62,17 +61,6 @@ def test_wrong_values_are_ignored(name, value):
 def test_unchanged_value_is_not_reported_as_changed():
     variables = VisionVariables.load()
     assert variables.apply({"gain": variables.get("gain")}) == []
-
-
-def test_default_override_sets_default_and_value():
-    variables = VisionVariables.load(default_overrides={"camera_index": 2})
-    entry = next(e for e in variables.to_spec()["variables"] if e["name"] == "camera_index")
-    assert entry["value"] == 2 and entry["default"] == 2
-
-
-def test_default_override_outside_the_spec_is_an_error():
-    with pytest.raises(ConfigError, match="camera_index"):
-        VisionVariables.load(default_overrides={"camera_index": 9})
 
 
 def test_missing_variable_is_an_error():

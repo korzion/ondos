@@ -22,6 +22,17 @@
       "type": "integer",
       "minimum": 1
     },
+    "target_cell": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/cell"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Target this map leads to, as in vision/maze; null = the exit marker"
+    },
     "steps": {
       "type": "array",
       "items": {
@@ -41,7 +52,8 @@
     "cols",
     "maze_id",
     "rows",
-    "steps"
+    "steps",
+    "target_cell"
   ],
   "unevaluatedProperties": false
 }

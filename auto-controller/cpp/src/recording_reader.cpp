@@ -4,7 +4,8 @@
 #include <cmath>
 #include <cstddef>
 #include <deque>
-#include <limits>
+#include <fstream>
+#include <initializer_list>
 #include <stdexcept>
 #include <tuple>
 #include <utility>
@@ -18,6 +19,9 @@ namespace {
 
 constexpr double kMsPerS = 1000.0;
 constexpr std::size_t kMaxCommandHistory = 64;
+constexpr std::size_t kGameIdLength = 15;
+constexpr std::size_t kGameIdDashIndex = 8;
+constexpr std::size_t kRecordingLineFieldCount = 3;
 
 constexpr std::string_view kReasonReplay = "replay";
 constexpr std::string_view kReasonInvalidMessage = "invalid_message";
@@ -39,10 +43,18 @@ constexpr std::string_view kReasonPlatformFaultOrEstop = "platform_fault_or_esto
 constexpr std::string_view kReasonInvalidPlatformState = "invalid_platform_state";
 constexpr std::string_view kReasonStalePlatformState = "stale_platform_state";
 
+constexpr char kTypeField[] = "type";
+constexpr char kHeaderType[] = "header";
+constexpr char kFormatVersionField[] = "format_version";
+constexpr char kGameIdField[] = "game_id";
+constexpr char kMazeIdField[] = "maze_id";
+constexpr char kModeField[] = "mode";
+constexpr char kStartTimeField[] = "start_time_s";
+constexpr char kGitCommitField[] = "git_commit";
+constexpr char kReceivedTimeField[] = "t_recv_s";
+constexpr char kTopicField[] = "topic";
+constexpr char kMsgField[] = "msg";
 constexpr char kWriterField[] = "writer";
-constexpr char kTargetCellField[] = "target_cell";
-constexpr char kRowField[] = "row";
-constexpr char kColField[] = "col";
 
 struct CleanLine {
   double t_recv_s = 0.0;
@@ -52,31 +64,29 @@ struct CleanLine {
   std::int64_t envelope_seq = 0;
 };
 
-struct SnapshotEntry {
+struct GameSnapshot {
   double t_recv_s = 0.0;
-  std::optional<Cell> target_cell;
-};
-
-struct GameSnapshot : SnapshotEntry {
   msg::GameState msg;
 };
 
-struct PlatformSnapshot : SnapshotEntry {
+struct PlatformSnapshot {
+  double t_recv_s = 0.0;
   msg::PlatformState msg;
 };
 
-struct MazeSnapshot : SnapshotEntry {
+struct MazeSnapshot {
+  double t_recv_s = 0.0;
   msg::VisionMaze msg;
 };
 
-struct DistanceMapSnapshot : SnapshotEntry {
+struct DistanceMapSnapshot {
+  double t_recv_s = 0.0;
   msg::PlanDistanceMap msg;
 };
 
 struct RouteCandidate {
   double t_recv_s = 0.0;
   msg::PlanRoute msg;
-  std::optional<Cell> target_cell;
 };
 
 struct Snapshots {
@@ -156,6 +166,172 @@ std::map<std::string, int> initial_excluded_counts() {
   return counts;
 }
 
+bool is_blank_line(const std::string& text) {
+  return text.find_first_not_of(" \t\r\n") == std::string::npos;
+}
+
+bool is_game_id(const std::string& text) {
+  if (text.size() != kGameIdLength) {
+    return false;
+  }
+  for (std::size_t i = 0; i < text.size(); ++i) {
+    if (i == kGameIdDashIndex) {
+      if (text[i] != '-') {
+        return false;
+      }
+    } else if (text[i] < '0' || text[i] > '9') {
+      return false;
+    }
+  }
+  return true;
+}
+
+[[noreturn]] void fail_header(const std::filesystem::path& path, std::size_t line_number, const std::string& why) {
+  throw std::runtime_error(path.u8string() + ":" + std::to_string(line_number) + ": " + why);
+}
+
+void reject_extra_header_fields(const std::filesystem::path& path, std::size_t line_number, const Json& object,
+                                std::initializer_list<const char*> allowed) {
+  for (const auto& field : object.items()) {
+    const auto is_allowed = [&field](const char* name) { return field.key() == name; };
+    if (std::none_of(allowed.begin(), allowed.end(), is_allowed)) {
+      fail_header(path, line_number, "unexpected field \"" + field.key() + "\"");
+    }
+  }
+}
+
+const Json& expect_header_field(const std::filesystem::path& path, std::size_t line_number, const Json& object,
+                                const char* name) {
+  const auto it = object.find(name);
+  if (it == object.end()) {
+    fail_header(path, line_number, std::string("missing field \"") + name + "\"");
+  }
+  return *it;
+}
+
+std::string expect_header_string(const std::filesystem::path& path, std::size_t line_number, const Json& object,
+                                 const char* name) {
+  const Json& value = expect_header_field(path, line_number, object, name);
+  if (!value.is_string()) {
+    fail_header(path, line_number, std::string("field \"") + name + "\" is not a string");
+  }
+  return value.get<std::string>();
+}
+
+double expect_header_number(const std::filesystem::path& path, std::size_t line_number, const Json& object,
+                            const char* name) {
+  const Json& value = expect_header_field(path, line_number, object, name);
+  if (!value.is_number()) {
+    fail_header(path, line_number, std::string("field \"") + name + "\" is not a number");
+  }
+  return value.get<double>();
+}
+
+RecordingHeader parse_header_line(const std::filesystem::path& path, std::size_t line_number, const std::string& text) {
+  Json json;
+  try {
+    json = Json::parse(text);
+  } catch (const Json::parse_error& error) {
+    fail_header(path, line_number, std::string("invalid JSON header: ") + error.what());
+  }
+  if (!json.is_object()) {
+    fail_header(path, line_number, "first line is not a JSON object");
+  }
+  const auto type_it = json.find(kTypeField);
+  if (type_it == json.end() || !type_it->is_string() || type_it->get<std::string>() != kHeaderType) {
+    fail_header(path, line_number, "first line is not a recording header");
+  }
+  reject_extra_header_fields(path, line_number, json,
+                             {kTypeField, kFormatVersionField, kGameIdField, kMazeIdField, kModeField,
+                              kStartTimeField, kGitCommitField});
+
+  if (expect_header_number(path, line_number, json, kFormatVersionField) != kRecordingFormatVersion) {
+    fail_header(path, line_number, "unsupported format_version");
+  }
+
+  RecordingHeader header;
+  header.game_id = expect_header_string(path, line_number, json, kGameIdField);
+  if (!is_game_id(header.game_id)) {
+    fail_header(path, line_number, "game_id is not YYYYMMDD-HHMMSS");
+  }
+  header.maze_id = expect_header_string(path, line_number, json, kMazeIdField);
+  header.mode = expect_header_string(path, line_number, json, kModeField);
+  msg::Mode parsed_mode = msg::Mode::kGlove;
+  if (!msg::from_string(header.mode, parsed_mode)) {
+    fail_header(path, line_number, "mode is not glove, ai or simple");
+  }
+  header.start_time_s = expect_header_number(path, line_number, json, kStartTimeField);
+  if (!std::isfinite(header.start_time_s)) {
+    fail_header(path, line_number, "start_time_s is not finite");
+  }
+
+  const Json& git_commit = expect_header_field(path, line_number, json, kGitCommitField);
+  if (git_commit.is_string()) {
+    header.git_commit = git_commit.get<std::string>();
+  } else if (!git_commit.is_null()) {
+    fail_header(path, line_number, "field \"git_commit\" is not a string or null");
+  }
+  return header;
+}
+
+bool try_parse_body_line(const std::string& text, RecordingLine& out) {
+  const Json entry = Json::parse(text, nullptr, /*allow_exceptions=*/false);
+  if (entry.is_discarded() || !entry.is_object() || entry.size() != kRecordingLineFieldCount) {
+    return false;
+  }
+  const auto t_recv_it = entry.find(kReceivedTimeField);
+  const auto topic_it = entry.find(kTopicField);
+  const auto msg_it = entry.find(kMsgField);
+  if (t_recv_it == entry.end() || topic_it == entry.end() || msg_it == entry.end()) {
+    return false;
+  }
+  if (!t_recv_it->is_number() || !topic_it->is_string()) {
+    return false;
+  }
+  const double t_recv_s = t_recv_it->get<double>();
+  if (!std::isfinite(t_recv_s)) {
+    return false;
+  }
+  out.t_recv_s = t_recv_s;
+  out.topic = topic_it->get<std::string>();
+  out.message = *msg_it;
+  return true;
+}
+
+Recording read_recording_lines(const std::filesystem::path& path, RecordingStats& stats) {
+  std::ifstream input(path, std::ios::binary);
+  if (!input) {
+    throw std::runtime_error("cannot open " + path.u8string());
+  }
+
+  Recording recording;
+  bool has_header = false;
+  std::string text;
+  std::size_t line_number = 0;
+  while (std::getline(input, text)) {
+    ++line_number;
+    if (is_blank_line(text)) {
+      continue;
+    }
+    if (!has_header) {
+      recording.header = parse_header_line(path, line_number, text);
+      has_header = true;
+      continue;
+    }
+    stats.total_lines += 1;
+    RecordingLine line;
+    if (!try_parse_body_line(text, line)) {
+      stats.excluded[std::string(kReasonInvalidMessage)] += 1;
+      continue;
+    }
+    recording.lines.push_back(std::move(line));
+  }
+  if (!has_header) {
+    throw std::runtime_error(path.u8string() + ": empty recording file");
+  }
+  return recording;
+}
+
 bool is_replay_message(const Json& msg) {
   if (!msg.is_object()) {
     return false;
@@ -181,54 +357,13 @@ bool validate_topic_payload(std::string_view topic, const Json& msg) {
   return check_message(topic, copy, log);
 }
 
-// Extracts an optional Cell from msg[field]. Returns false only if present, non-null, and malformed.
-bool extract_optional_cell(const Json& msg, const char* field, std::optional<Cell>& out) {
-  out.reset();
-  if (!msg.is_object()) {
-    return false;
-  }
-  const auto it = msg.find(field);
-  if (it == msg.end() || it->is_null()) {
-    return true;
-  }
-  if (!it->is_object()) {
-    return false;
-  }
-  const auto row_it = it->find(kRowField);
-  const auto col_it = it->find(kColField);
-  if (row_it == it->end() || col_it == it->end() || !row_it->is_number_integer() || !col_it->is_number_integer()) {
-    return false;
-  }
-  out = Cell{row_it->get<int>(), col_it->get<int>()};
-  return true;
-}
-
-template <typename Message>
-std::optional<Message> parse_with_optional_target_cell(const Json& raw, bool strip_target_cell,
-                                                     std::optional<Cell>& target_cell) {
-  if (!extract_optional_cell(raw, kTargetCellField, target_cell)) {
-    return std::nullopt;
-  }
-  CheckLog log;
-  if (!strip_target_cell) {
-    return parse_message<Message>(raw, log);
-  }
-  // Remove target_cell before calling shared parse_message when validate_messages is false, so
-  // unit tests exercising target_cell selection run even while #268 is not yet in shared/cpp.
-  Json copy = raw;
-  if (copy.is_object()) {
-    copy.erase(kTargetCellField);
-  }
-  return parse_message<Message>(copy, log);
-}
-
-std::vector<CleanLine> filter_and_sort_lines(const std::vector<RecordingLine>& raw_lines, bool validate_messages,
+std::vector<CleanLine> filter_and_sort_lines(const std::vector<RecordingLine>& parsed_lines, bool validate_messages,
                                              RecordingStats& stats) {
   std::vector<CleanLine> clean_lines;
-  clean_lines.reserve(raw_lines.size());
+  clean_lines.reserve(parsed_lines.size());
 
-  for (std::size_t i = 0; i < raw_lines.size(); ++i) {
-    const RecordingLine& line = raw_lines[i];
+  for (std::size_t i = 0; i < parsed_lines.size(); ++i) {
+    const RecordingLine& line = parsed_lines[i];
     if (!std::isfinite(line.t_recv_s)) {
       stats.excluded[std::string(kReasonInvalidMessage)] += 1;
       continue;
@@ -270,24 +405,24 @@ std::vector<CleanLine> filter_and_sort_lines(const std::vector<RecordingLine>& r
 
 using RouteIndex = std::map<std::int64_t, std::vector<RouteCandidate>>;
 
-RouteIndex index_routes(const std::vector<CleanLine>& clean_lines, bool validate_messages) {
+RouteIndex index_routes(const std::vector<CleanLine>& clean_lines) {
   RouteIndex by_ball_seq;
   for (const CleanLine& line : clean_lines) {
     if (line.topic != topics::kPlanRoute || !line.message.is_object()) {
       continue;
     }
-    std::optional<Cell> target_cell;
-    const auto route = parse_with_optional_target_cell<msg::PlanRoute>(line.message, !validate_messages, target_cell);
+    CheckLog log;
+    const auto route = parse_message<msg::PlanRoute>(line.message, log);
     if (!route.has_value()) {
       continue;
     }
-    by_ball_seq[route->ball_seq].push_back(RouteCandidate{line.t_recv_s, *route, target_cell});
+    by_ball_seq[route->ball_seq].push_back(RouteCandidate{line.t_recv_s, *route});
   }
   return by_ball_seq;
 }
 
-void update_snapshots(double t_now, const CleanLine* group_begin, const CleanLine* group_end, bool validate_messages,
-                      Snapshots& snapshots, EpisodeTracker& tracker) {
+void update_snapshots(double t_now, const CleanLine* group_begin, const CleanLine* group_end, Snapshots& snapshots,
+                      EpisodeTracker& tracker) {
   for (const CleanLine* it = group_begin; it != group_end; ++it) {
     const CleanLine& line = *it;
     if (!line.message.is_object() || line.topic == topics::kVisionBall) {
@@ -299,50 +434,31 @@ void update_snapshots(double t_now, const CleanLine* group_begin, const CleanLin
         if (parsed->state != msg::State::kPlaying) {
           tracker.reset_episode();
         }
-        GameSnapshot snap;
-        snap.t_recv_s = t_now;
-        snap.msg = *parsed;
-        snapshots.game_state = std::move(snap);
+        snapshots.game_state = GameSnapshot{t_now, *parsed};
       }
     } else if (line.topic == topics::kPlatformState) {
       if (const auto parsed = parse_message<msg::PlatformState>(line.message, log)) {
         if (parsed->is_e_stop || parsed->fault != msg::Fault::kNone) {
           tracker.reset_episode();
         }
-        PlatformSnapshot snap;
-        snap.t_recv_s = t_now;
-        snap.msg = *parsed;
-        snapshots.platform_state = std::move(snap);
+        snapshots.platform_state = PlatformSnapshot{t_now, *parsed};
       }
     } else if (line.topic == topics::kVisionMaze) {
-      std::optional<Cell> target_cell;
-      if (const auto parsed = parse_with_optional_target_cell<msg::VisionMaze>(line.message, !validate_messages,
-                                                                               target_cell)) {
+      if (const auto parsed = parse_message<msg::VisionMaze>(line.message, log)) {
         if (snapshots.maze.has_value() &&
-            (snapshots.maze->msg.maze_id != parsed->maze_id || snapshots.maze->target_cell != target_cell)) {
+            (snapshots.maze->msg.maze_id != parsed->maze_id ||
+             snapshots.maze->msg.target_cell != parsed->target_cell)) {
           tracker.reset_episode();
         }
-        MazeSnapshot snap;
-        snap.t_recv_s = t_now;
-        snap.target_cell = target_cell;
-        snap.msg = *parsed;
-        snapshots.maze = std::move(snap);
+        snapshots.maze = MazeSnapshot{t_now, *parsed};
       }
     } else if (line.topic == topics::kPlanDistanceMap) {
-      std::optional<Cell> target_cell;
-      if (const auto parsed = parse_with_optional_target_cell<msg::PlanDistanceMap>(line.message, !validate_messages,
-                                                                                    target_cell)) {
-        DistanceMapSnapshot snap;
-        snap.t_recv_s = t_now;
-        snap.target_cell = target_cell;
-        snap.msg = *parsed;
-        snapshots.distance_map = std::move(snap);
+      if (const auto parsed = parse_message<msg::PlanDistanceMap>(line.message, log)) {
+        snapshots.distance_map = DistanceMapSnapshot{t_now, *parsed};
       }
     } else if (line.topic == topics::kPlanRoute) {
-      std::optional<Cell> target_cell;
-      if (const auto parsed = parse_with_optional_target_cell<msg::PlanRoute>(line.message, !validate_messages,
-                                                                              target_cell)) {
-        snapshots.latest_route = RouteCandidate{t_now, *parsed, target_cell};
+      if (const auto parsed = parse_message<msg::PlanRoute>(line.message, log)) {
+        snapshots.latest_route = RouteCandidate{t_now, *parsed};
       }
     }
   }
@@ -351,7 +467,7 @@ void update_snapshots(double t_now, const CleanLine* group_begin, const CleanLin
 void update_command_history(const CleanLine* group_begin, const CleanLine* group_end, const Snapshots& snapshots,
                             EpisodeTracker& tracker) {
   const std::optional<Cell> active_target =
-      snapshots.maze.has_value() ? snapshots.maze->target_cell : std::nullopt;
+      snapshots.maze.has_value() ? snapshots.maze->msg.target_cell : std::nullopt;
   for (const CleanLine* it = group_begin; it != group_end; ++it) {
     const CleanLine& line = *it;
     if (!line.message.is_object()) {
@@ -421,7 +537,7 @@ const RouteCandidate* select_route(double t_now, std::int64_t ball_seq, const st
       reason = kReasonMazeMismatch;
       return nullptr;
     }
-    if (snapshots.latest_route->target_cell != active_target_cell) {
+    if (snapshots.latest_route->msg.target_cell != active_target_cell) {
       reason = kReasonTargetMismatch;
       return nullptr;
     }
@@ -438,7 +554,7 @@ const RouteCandidate* select_route(double t_now, std::int64_t ball_seq, const st
     reason = kReasonMazeMismatch;
     return nullptr;
   }
-  if (best->target_cell != active_target_cell) {
+  if (best->msg.target_cell != active_target_cell) {
     reason = kReasonTargetMismatch;
     return nullptr;
   }
@@ -477,13 +593,14 @@ bool check_planning(double t_now, std::int64_t ball_seq, const std::string& acti
     reason = kReasonMazeMismatch;
     return false;
   }
-  if (maze.target_cell != dmap.target_cell) {
+  if (maze.msg.target_cell != dmap.msg.target_cell) {
     reason = kReasonTargetMismatch;
     return false;
   }
   double route_age_ms = 0.0;
   const RouteCandidate* route =
-      select_route(t_now, ball_seq, active_maze_id, maze.target_cell, snapshots, routes_by_ball_seq, route_age_ms, reason);
+      select_route(t_now, ball_seq, active_maze_id, maze.msg.target_cell, snapshots, routes_by_ball_seq, route_age_ms,
+                   reason);
   if (route == nullptr) {
     return false;
   }
@@ -516,18 +633,18 @@ TrainingRow make_training_row(double t_now, std::int64_t ball_seq, const msg::Vi
                               const EpisodeTracker& tracker) {
   const std::string game_id = (game.msg.game_id.has_value() && !game.msg.game_id->empty()) ? *game.msg.game_id : header.game_id;
   const std::string& maze_id = *game.msg.maze_id;
-  const EpisodeKey key{game_id, maze_id, plan.maze->target_cell, game.msg.mode};
+  const EpisodeKey key{game_id, maze_id, plan.maze->msg.target_cell, game.msg.mode};
   const bool episode_start = tracker.is_episode_start(key);
   const auto [prev_x, prev_y] =
       episode_start ? std::pair<std::optional<double>, std::optional<double>>{std::nullopt, std::nullopt}
-                    : tracker.previous_command(maze_id, plan.maze->target_cell, ball_seq);
+                    : tracker.previous_command(maze_id, plan.maze->msg.target_cell, ball_seq);
   const bool is_platform_stale = platform_age_ms > static_cast<double>(constants::kControllerInputMaxAgeMs);
   const bool is_imitation = !is_platform_stale && plat.msg.source != msg::PlatformSource::kNone;
 
   TrainingRow row;
   row.game_id = game_id;
   row.maze_id = maze_id;
-  row.target_cell = plan.maze->target_cell;
+  row.target_cell = plan.maze->msg.target_cell;
   row.mode = game.msg.mode;
   row.ball_seq = ball_seq;
   row.route_ball_seq = plan.route->msg.ball_seq;
@@ -663,16 +780,17 @@ const std::vector<std::string_view>& exclusion_reasons() {
 RecordingReader::RecordingReader(bool validate_messages) : validate_messages_(validate_messages) {}
 
 LoadedRecording RecordingReader::load(const std::filesystem::path& path) {
-  const Recording rec = read_recording(path);
+  RecordingStats stats;
+  stats.excluded = initial_excluded_counts();
+  const Recording rec = read_recording_lines(path, stats);
 
   LoadedRecording loaded;
   loaded.path = path;
   loaded.header = rec.header;
-  loaded.stats.total_lines = static_cast<int>(rec.lines.size());
-  loaded.stats.excluded = initial_excluded_counts();
+  loaded.stats = std::move(stats);
 
   const std::vector<CleanLine> clean_lines = filter_and_sort_lines(rec.lines, validate_messages_, loaded.stats);
-  const RouteIndex routes_by_ball_seq = index_routes(clean_lines, validate_messages_);
+  const RouteIndex routes_by_ball_seq = index_routes(clean_lines);
 
   Snapshots snapshots;
   EpisodeTracker tracker;
@@ -685,7 +803,7 @@ LoadedRecording RecordingReader::load(const std::filesystem::path& path) {
     }
     const CleanLine* group_begin = clean_lines.data() + idx;
     const CleanLine* group_end = clean_lines.data() + end;
-    update_snapshots(t_now, group_begin, group_end, validate_messages_, snapshots, tracker);
+    update_snapshots(t_now, group_begin, group_end, snapshots, tracker);
     process_ball_group(t_now, group_begin, group_end, snapshots, routes_by_ball_seq, loaded, tracker);
     update_command_history(group_begin, group_end, snapshots, tracker);
     idx = end;

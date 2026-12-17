@@ -14,6 +14,17 @@
     "maze_id": {
       "type": "string"
     },
+    "target_cell": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/cell"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Target the route leads to, as in vision/maze; null = the exit marker"
+    },
     "ball_seq": {
       "type": "integer",
       "minimum": 0
@@ -55,6 +66,7 @@
     "distance_to_exit_cells",
     "maze_id",
     "status",
+    "target_cell",
     "target_points_mm"
   ],
   "unevaluatedProperties": false

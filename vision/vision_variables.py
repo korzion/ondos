@@ -25,22 +25,18 @@ Value = bool | int | float | str
 class VisionVariables:
     """Holds the value in use of every Vision control variable; checks and clamps every change (IF-07)."""
 
-    def __init__(self, specs: list[dict], default_overrides: dict[str, Value] | None = None) -> None:
+    def __init__(self, specs: list[dict]) -> None:
         _check_specs(specs)
         self._specs = {spec["name"]: dict(spec) for spec in specs}
         self._values: dict[str, Value] = {name: spec["default"] for name, spec in self._specs.items()}
         self._lock = threading.Lock()
-        for name, value in (default_overrides or {}).items():
-            self._override_default(name, value)
 
     @classmethod
-    def load(cls, path: Path = DEFAULT_VARIABLES_PATH,
-             default_overrides: dict[str, Value] | None = None) -> VisionVariables:
-        """Read the definitions from a file. default_overrides replaces defaults that start from another file
-        (camera_index starts from the configuration file, IF-03)."""
+    def load(cls, path: Path = DEFAULT_VARIABLES_PATH) -> VisionVariables:
+        """Read the definitions from a file."""
         data = read_json_object(path)
         check_fields(data, frozenset({"variables"}), str(path))
-        return cls(data["variables"], default_overrides)
+        return cls(data["variables"])
 
     def get(self, name: str) -> Value:
         with self._lock:
@@ -77,13 +73,6 @@ class VisionVariables:
             "is_live": spec["is_live"],
             "description": spec["description"],
         }
-
-    def _override_default(self, name: str, requested: Value) -> None:
-        value = self._accepted_value(name, requested)
-        if value is None:
-            raise ConfigError(f"{name}: starting value {requested!r} is not allowed by its spec")
-        self._specs[name]["default"] = value
-        self._values[name] = value
 
     def _accepted_value(self, name: str, requested: object) -> Value | None:
         spec = self._specs.get(name)

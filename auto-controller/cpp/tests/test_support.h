@@ -72,60 +72,8 @@ inline Json target_cell_json(std::optional<Cell> cell) {
   return Json{{"row", cell->row}, {"col", cell->col}};
 }
 
-inline std::vector<std::string> context_lines(double t_s, std::optional<Cell> target_cell = std::nullopt,
-                                              bool include_target_cell = false) {
-  Json maze = {
-      {"timestamp_s", t_s},
-      {"seq", 1},
-      {"version", 1},
-      {"writer", "vision"},
-      {"maze_id", kTestMazeId},
-      {"source", "file_checked"},
-      {"cell_size_mm", 40.0},
-      {"rows", 2},
-      {"cols", 2},
-      {"origin_x_mm", -40.0},
-      {"origin_y_mm", -40.0},
-      {"walls", Json::array({Json::array({14, 14}), Json::array({9, 3})})},
-      {"wall_thickness_mm", 4.0},
-      {"wall_height_mm", 10.0},
-      {"start_cell", Json{{"row", 0}, {"col", 0}}},
-      {"exit_cell", Json{{"row", 0}, {"col", 1}}},
-      {"exit_x_mm", 20.0},
-      {"exit_y_mm", -20.0},
-      {"exit_radius_mm", 8.0},
-      {"ball_diameter_mm", 12.0},
-  };
-  Json dmap = {
-      {"timestamp_s", t_s},
-      {"seq", 1},
-      {"version", 1},
-      {"writer", "vision"},
-      {"maze_id", kTestMazeId},
-      {"rows", 2},
-      {"cols", 2},
-      {"steps", Json::array({Json::array({3, 0}), Json::array({2, 1})})},
-  };
-  if (include_target_cell) {
-    maze["target_cell"] = target_cell_json(target_cell);
-    dmap["target_cell"] = target_cell_json(target_cell);
-  }
-  const Json game = {
-      {"timestamp_s", t_s},
-      {"seq", 1},
-      {"version", 1},
-      {"writer", "game_manager"},
-      {"state", "playing"},
-      {"mode", "simple"},
-      {"game_id", kTestGameId},
-      {"maze_id", kTestMazeId},
-      {"elapsed_s", 0.1},
-      {"cell", Json{{"row", 0}, {"col", 0}}},
-      {"distance_to_exit_cells", 3},
-      {"progress_pct", 0.0},
-      {"result", "none"},
-  };
-  const std::string header = Json{
+inline std::string header_line(double t_s) {
+  return Json{
       {"type", "header"},
       {"format_version", kRecordingFormatVersion},
       {"game_id", kTestGameId},
@@ -134,12 +82,80 @@ inline std::vector<std::string> context_lines(double t_s, std::optional<Cell> ta
       {"start_time_s", t_s},
       {"git_commit", nullptr},
   }
-                                 .dump();
+      .dump();
+}
+
+inline std::string maze_line(double t_s, int seq = 1, const std::string& maze_id = kTestMazeId,
+                             std::optional<Cell> target_cell = std::nullopt) {
+  return line_json(t_s, topics::kVisionMaze,
+                   Json{
+                       {"timestamp_s", t_s},
+                       {"seq", seq},
+                       {"version", 1},
+                       {"writer", "vision"},
+                       {"maze_id", maze_id},
+                       {"source", "file_checked"},
+                       {"cell_size_mm", 40.0},
+                       {"rows", 2},
+                       {"cols", 2},
+                       {"origin_x_mm", -40.0},
+                       {"origin_y_mm", -40.0},
+                       {"walls", Json::array({Json::array({14, 14}), Json::array({9, 3})})},
+                       {"wall_thickness_mm", 4.0},
+                       {"wall_height_mm", 10.0},
+                       {"start_cell", Json{{"row", 0}, {"col", 0}}},
+                       {"exit_cell", Json{{"row", 0}, {"col", 1}}},
+                       {"exit_x_mm", 20.0},
+                       {"exit_y_mm", -20.0},
+                       {"exit_radius_mm", 8.0},
+                       {"ball_diameter_mm", 12.0},
+                       {"target_cell", target_cell_json(target_cell)},
+                   });
+}
+
+inline std::string distance_map_line(double t_s, int seq = 1, const std::string& maze_id = kTestMazeId,
+                                     std::optional<Cell> target_cell = std::nullopt) {
+  return line_json(t_s, topics::kPlanDistanceMap,
+                   Json{
+                       {"timestamp_s", t_s},
+                       {"seq", seq},
+                       {"version", 1},
+                       {"writer", "vision"},
+                       {"maze_id", maze_id},
+                       {"rows", 2},
+                       {"cols", 2},
+                       {"steps", Json::array({Json::array({3, 0}), Json::array({2, 1})})},
+                       {"target_cell", target_cell_json(target_cell)},
+                   });
+}
+
+inline std::string game_state_line(double t_s, int seq = 1, const std::string& state = "playing",
+                                   const std::string& mode = "simple",
+                                   const std::optional<std::string>& maze_id = std::string(kTestMazeId)) {
+  return line_json(t_s, topics::kGameState,
+                   Json{
+                       {"timestamp_s", t_s},
+                       {"seq", seq},
+                       {"version", 1},
+                       {"writer", "game_manager"},
+                       {"state", state},
+                       {"mode", mode},
+                       {"game_id", kTestGameId},
+                       {"maze_id", maze_id.has_value() ? Json(*maze_id) : Json(nullptr)},
+                       {"elapsed_s", 0.1},
+                       {"cell", Json{{"row", 0}, {"col", 0}}},
+                       {"distance_to_exit_cells", 3},
+                       {"progress_pct", 0.0},
+                       {"result", "none"},
+                   });
+}
+
+inline std::vector<std::string> context_lines(double t_s, std::optional<Cell> target_cell = std::nullopt) {
   return {
-      header,
-      line_json(t_s, topics::kVisionMaze, maze),
-      line_json(t_s, topics::kPlanDistanceMap, dmap),
-      line_json(t_s, topics::kGameState, game),
+      header_line(t_s),
+      maze_line(t_s, 1, kTestMazeId, target_cell),
+      distance_map_line(t_s, 1, kTestMazeId, target_cell),
+      game_state_line(t_s, 1),
   };
 }
 
@@ -165,44 +181,51 @@ inline std::string platform_line(double t_s, int seq, bool is_e_stop = false, co
                    });
 }
 
+inline std::string ball_line(double t_s, int seq, bool visible = true) {
+  return line_json(t_s, topics::kVisionBall,
+                   Json{
+                       {"timestamp_s", t_s},
+                       {"seq", seq},
+                       {"version", 1},
+                       {"writer", "vision"},
+                       {"x_mm", -18.0},
+                       {"y_mm", -15.0},
+                       {"vx_mm_s", 2.0},
+                       {"vy_mm_s", 0.0},
+                       {"is_visible", visible},
+                       {"is_predicted", false},
+                       {"is_on_exit", false},
+                       {"frame_age_ms", 15.0},
+                       {"meas_x_mm", visible ? Json(-18.0) : Json(nullptr)},
+                       {"meas_y_mm", visible ? Json(-15.0) : Json(nullptr)},
+                   });
+}
+
+inline std::string route_line(double t_s, int ball_seq, const std::string& maze_id = kTestMazeId,
+                              const std::string& status = "valid", std::optional<Cell> target_cell = std::nullopt,
+                              const Json& target_points_mm = Json::array({Json::array({-20.0, 20.0})})) {
+  return line_json(t_s, topics::kPlanRoute,
+                   Json{
+                       {"timestamp_s", t_s},
+                       {"seq", ball_seq},
+                       {"version", 1},
+                       {"writer", "vision"},
+                       {"maze_id", maze_id},
+                       {"ball_seq", ball_seq},
+                       {"status", status},
+                       {"ball_cell", Json{{"row", 0}, {"col", 0}}},
+                       {"target_points_mm", status == "valid" ? target_points_mm : Json::array()},
+                       {"distance_to_exit_cells", status == "valid" ? Json(3) : Json(nullptr)},
+                       {"target_cell", target_cell_json(target_cell)},
+                   });
+}
+
 inline std::vector<std::string> ball_and_route_lines(double t_s, int seq, bool visible = true,
                                                      const std::string& route_status = "valid",
-                                                     std::optional<Cell> target_cell = std::nullopt,
-                                                     bool include_target_cell = false) {
-  const Json ball = {
-      {"timestamp_s", t_s},
-      {"seq", seq},
-      {"version", 1},
-      {"writer", "vision"},
-      {"x_mm", -18.0},
-      {"y_mm", -15.0},
-      {"vx_mm_s", 2.0},
-      {"vy_mm_s", 0.0},
-      {"is_visible", visible},
-      {"is_predicted", false},
-      {"is_on_exit", false},
-      {"frame_age_ms", 15.0},
-      {"meas_x_mm", visible ? Json(-18.0) : Json(nullptr)},
-      {"meas_y_mm", visible ? Json(-15.0) : Json(nullptr)},
-  };
-  Json route = {
-      {"timestamp_s", t_s},
-      {"seq", seq},
-      {"version", 1},
-      {"writer", "vision"},
-      {"maze_id", kTestMazeId},
-      {"ball_seq", seq},
-      {"status", route_status},
-      {"ball_cell", Json{{"row", 0}, {"col", 0}}},
-      {"target_points_mm", route_status == "valid" ? Json::array({Json::array({-20.0, 20.0})}) : Json::array()},
-      {"distance_to_exit_cells", route_status == "valid" ? Json(3) : Json(nullptr)},
-  };
-  if (include_target_cell) {
-    route["target_cell"] = target_cell_json(target_cell);
-  }
+                                                     std::optional<Cell> target_cell = std::nullopt) {
   return {
-      line_json(t_s, topics::kVisionBall, ball),
-      line_json(t_s + kRouteDelayS, topics::kPlanRoute, route),
+      ball_line(t_s, seq, visible),
+      route_line(t_s + kRouteDelayS, seq, kTestMazeId, route_status, target_cell),
   };
 }
 

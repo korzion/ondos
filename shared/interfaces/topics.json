@@ -22,7 +22,7 @@
 
     {"name": "cs/command", "interface": "IF-07", "writer": "cs_app", "retained": false, "qos": 1, "payload": "json", "schema": "cs.command.schema.json", "version": 1, "rate": "on user action"},
     {"name": "cs/variables/{key}", "interface": "IF-07", "writer": "cs_app", "retained": true, "qos": 1, "payload": "json", "schema": "cs.variables.schema.json", "version": 1, "rate": "on Apply, max 10/s while sliding"},
-    {"name": "sys/reply/{program}", "interface": "IF-07", "writer": "{program}", "retained": false, "qos": 1, "payload": "json", "schema": "sys.reply.schema.json", "version": 1, "rate": "once per cs/command with a request_id"},
+    {"name": "sys/reply/{program}", "interface": "IF-07", "writer": "{program}", "retained": false, "qos": 1, "payload": "json", "schema": "sys.reply.schema.json", "version": 1, "rate": "one or two per cs/command, one per cs/variables/<key>, with a request_id"},
     {"name": "{key}/variables_spec", "interface": "IF-07", "writer": "{owner of key}", "retained": true, "qos": 1, "payload": "json", "schema": "variables_spec.schema.json", "version": 1, "rate": "on start and on change"},
     {"name": "sys/online/{program}", "interface": "IF-03", "writer": "{program}", "retained": true, "qos": 1, "payload": "bool", "schema": null, "version": null, "rate": "on connect; false via MQTT Last Will"}
   ]

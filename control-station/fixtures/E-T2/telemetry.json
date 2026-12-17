@@ -10,7 +10,7 @@
       "topic": "plan/route",
       "rate_hz": 30,
       "msg": {"maze_id": "demo", "ball_seq": 0, "status": "valid", "ball_cell": {"row": 0, "col": 0},
-              "target_points_mm": [[-20.0, 20.0], [20.0, 20.0], [20.0, -20.0]], "distance_to_exit_cells": 3}
+              "target_points_mm": [[-20.0, 20.0], [20.0, 20.0], [20.0, -20.0]], "distance_to_exit_cells": 3, "target_cell": null}
     },
     {
       "topic": "vision/edit_state",

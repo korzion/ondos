@@ -37,10 +37,12 @@ def _context_lines(t_s: float) -> list[str]:
         "walls": [[14, 14], [9, 3]], "wall_thickness_mm": 4.0, "wall_height_mm": 10.0,
         "start_cell": {"row": 0, "col": 0}, "exit_cell": {"row": 0, "col": 1},
         "exit_x_mm": 20.0, "exit_y_mm": -20.0, "exit_radius_mm": 8.0, "ball_diameter_mm": 12.0,
+        "target_cell": None,
     }
     dmap = {
         "timestamp_s": t_s, "seq": 1, "version": 1, "writer": "vision",
         "maze_id": MAZE_ID, "rows": 2, "cols": 2, "steps": [[3, 0], [2, 1]],
+        "target_cell": None,
     }
     game = {
         "timestamp_s": t_s, "seq": 1, "version": 1, "writer": "game_manager",
@@ -83,7 +85,7 @@ def _ball_and_route_lines(
     }
     route = {
         "timestamp_s": t_s, "seq": seq, "version": 1, "writer": "vision",
-        "maze_id": MAZE_ID, "ball_seq": seq, "status": route_status,
+        "maze_id": MAZE_ID, "target_cell": None, "ball_seq": seq, "status": route_status,
         "ball_cell": {"row": 0, "col": 0},
         "target_points_mm": [[-20.0, 20.0]] if route_status == "valid" else [],
         "distance_to_exit_cells": 3 if route_status == "valid" else None,

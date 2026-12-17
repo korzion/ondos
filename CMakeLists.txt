@@ -12,6 +12,7 @@ option(ONDOS_SANITIZE "Build our code with AddressSanitizer and UndefinedBehavio
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/shared/cpp/cmake")
 include(OndosTargetSettings)
+include(OndosRunTest)
 
 enable_testing()
 find_package(GTest CONFIG REQUIRED)

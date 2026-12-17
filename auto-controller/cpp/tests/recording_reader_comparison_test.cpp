@@ -105,10 +105,16 @@ void expect_matches_golden(const fs::path& rec_path, const Json& expected) {
   EXPECT_EQ(loaded.stats.imitation_rows, exp_stats.at("imitation_rows").get<int>());
   EXPECT_EQ(loaded.stats.maze_ids, exp_stats.at("maze_ids").get<std::vector<std::string>>());
 
-  for (const auto& [reason, count] : exp_stats.at("excluded").items()) {
-    EXPECT_EQ(loaded.stats.excluded.at(reason), count.get<int>()) << "reason=" << reason;
+  const Json& exp_excluded = exp_stats.at("excluded");
+  Json actual_excluded = Json::object();
+  for (const auto& [reason, count] : loaded.stats.excluded) {
+    actual_excluded[reason] = count;
   }
-  EXPECT_EQ(loaded.stats.excluded.at("target_mismatch"), 0);
+  EXPECT_EQ(actual_excluded.value("target_mismatch", -1), 0);
+  if (!exp_excluded.contains("target_mismatch")) {
+    actual_excluded.erase("target_mismatch");
+  }
+  EXPECT_EQ(actual_excluded, exp_excluded);
 
   const Json& exp_rows = expected.at("rows");
   ASSERT_EQ(loaded.rows.size(), exp_rows.size());
@@ -139,7 +145,7 @@ TEST(RecordingReaderGolden, DT6FixtureMatchesPythonOutput) {
 
 TEST_F(RecordingFixtureFiles, SyntheticEdgeCasesMatchPythonOutput) {
   const Json& cases = golden_data().at("synthetic_cases");
-  ASSERT_GE(cases.size(), 3u);
+  ASSERT_GE(cases.size(), 4u);
   for (const auto& item : cases.items()) {
     SCOPED_TRACE(item.key());
     const fs::path p = write_text(item.key() + ".jsonl", item.value().at("text").get<std::string>());

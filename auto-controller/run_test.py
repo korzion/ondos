@@ -337,7 +337,7 @@ def _publish_d_t3_setup(publishers: dict, maze: MazeGrid, steps: list[list[int]]
     """The retained inputs of a game in progress: the maze, its distance map and the platform's max_tilt_deg."""
     publishers["vision"].publish(T.VISION_MAZE, _d_t3_maze_fields(maze))
     publishers["vision"].publish(T.PLAN_DISTANCE_MAP, {"maze_id": maze.maze_id, "rows": maze.rows,
-                                                      "cols": maze.cols, "steps": steps})
+                                                      "cols": maze.cols, "target_cell": None, "steps": steps})
     publishers["bridge"].publish(T.variables_spec("platform"), {"variables": [{
         "name": "max_tilt_deg", "value": max_tilt_deg, "default": max_tilt_deg, "min": 0.0, "max": 15.0,
         "step": 0.5, "choices": None, "is_live": True, "description": "Maximum allowed platform tilt angle."}]})
@@ -401,7 +401,7 @@ def _send_d_t3_pair(vision_bus: Bus, timing_bus: _TimingBus, index: int, ball: d
     ball_seq = index
     timing_bus.awaited_seq = ball_seq
     timing_bus.answered.clear()
-    route_fields = {"maze_id": maze_id, "ball_seq": ball_seq, "status": route.status,
+    route_fields = {"maze_id": maze_id, "target_cell": None, "ball_seq": ball_seq, "status": route.status,
                     "ball_cell": None if route.ball_cell is None else {"row": route.ball_cell[0],
                                                                        "col": route.ball_cell[1]},
                     "target_points_mm": [list(point) for point in route.target_points_mm],
@@ -468,7 +468,7 @@ def _d_t3_maze_fields(maze: MazeGrid) -> dict:
             "walls": [list(row) for row in maze.walls], "wall_thickness_mm": maze.wall_thickness_mm,
             "wall_height_mm": maze.wall_height_mm, "start_cell": cell(maze.start_cell),
             "exit_cell": cell(maze.exit_cell), "exit_x_mm": maze.exit_x_mm, "exit_y_mm": maze.exit_y_mm,
-            "exit_radius_mm": maze.exit_radius_mm, "ball_diameter_mm": maze.ball_diameter_mm}
+            "exit_radius_mm": maze.exit_radius_mm, "target_cell": None, "ball_diameter_mm": maze.ball_diameter_mm}
 
 
 @dataclass

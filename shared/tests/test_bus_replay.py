@@ -106,7 +106,7 @@ def test_replay_mode(broker, tmp_path):
              {"t_recv_s": t0 + 0.07, "topic": "cs/command", "msg": {"cmd": "pause"}},          # never replayed
              {"t_recv_s": t0 + 0.08, "topic": "sys/online/vision", "msg": True},               # never replayed
              {"t_recv_s": t0 + 0.09, "topic": "sys/reply/vision",                               # never replayed
-              "msg": {**env("vision", 9, t0 + 0.09), "request_id": "cs_app-7", "cmd": "read_maze",
+              "msg": {**env("vision", 9, t0 + 0.09), "request_id": "cs-app-7", "cmd": "read_maze",
                       "result": "accepted", "reason": None}}]
     rec.write_text("\n".join(json.dumps(r) for r in rows))
     obs, got = collect(broker, ["#"])
@@ -136,6 +136,75 @@ def test_replay_skips_topic_whose_writer_is_online(broker, tmp_path):
         r = Replayer(rec, port=broker)
         r.run()
     assert r.sent == 0 and r.skipped == 1
+
+
+def recorded(topic, writer, t_recv_s, fields):
+    envelope = {"timestamp_s": t_recv_s, "seq": 0, "version": 1, "writer": writer}
+    return {"t_recv_s": t_recv_s, "topic": topic, "msg": {**envelope, **fields}}
+
+
+def write_recording(path, lines):
+    header = {"type": "header", "format_version": 1, "game_id": "20261204-140500", "maze_id": "demo", "mode": "ai",
+              "start_time_s": 1764849600.0, "git_commit": None}
+    path.write_text("\n".join(json.dumps(line) for line in [header, *lines]))
+
+
+def platform_spec(t_recv_s, names):
+    variables = [{"name": name, "value": 5, "default": 5, "min": 0, "max": 10, "step": 1, "choices": None,
+                  "is_live": True, "description": "test"}
+                 for name in names]
+    return recorded("platform/variables_spec", "bridge", t_recv_s, {"variables": variables})
+
+
+def test_replay_skips_and_counts_invalid_lines(broker, tmp_path, capsys):
+    rec = tmp_path / "g.jsonl"
+    t0 = 1764849600.0
+    write_recording(rec, [platform_spec(t0, ["max_tilt_deg", "serial_port"]),  # serial_port left the interface (#361)
+                          recorded("vision/ball", "vision", t0 + 0.05, BALL),
+                          platform_spec(t0 + 0.1, ["serial_port"]),
+                          platform_spec(t0 + 0.15, ["max_tilt_deg"]),
+                          recorded("vision/ball", "vision", t0 + 0.2, BALL)])
+    obs, got = collect(broker, ["vision/ball", "platform/variables_spec"])
+    r = Replayer(rec, port=broker)
+    r.run()
+    time.sleep(0.3)
+    obs.close()
+    assert [t for t, m in got] == ["vision/ball", "platform/variables_spec", "vision/ball"]
+    assert (r.sent, r.skipped, r.invalid) == (3, 0, 2)
+    reason = "line 2: platform/variables_spec: unknown variable(s) ['serial_port'] for key 'platform'"
+    assert r.summary() == f"replayed 3 messages, skipped 0 (real writer online), 2 invalid ({reason})"
+    assert capsys.readouterr().out.count("serial_port") == 1   # logged once per topic
+
+
+def test_invalid_line_number_counts_blank_lines(broker, tmp_path):
+    rec = tmp_path / "g.jsonl"
+    write_recording(rec, [platform_spec(1764849600.0, ["serial_port"])])
+    rec.write_text(rec.read_text().replace("\n", "\n\n"))   # header, blank line, spec
+    r = Replayer(rec, port=broker)
+    r.run()
+    assert r.invalid_reasons[T.variables_spec("platform")].startswith("line 3: ")
+
+
+def test_replay_goes_on_after_an_unknown_topic_and_a_first_line_without_timestamp(broker, tmp_path):
+    rec = tmp_path / "g.jsonl"
+    t0 = 1764849600.0
+    write_recording(rec, [{"t_recv_s": t0, "topic": "vision/ball", "msg": {"x_mm": 1.0}},
+                          recorded("vision/retired_topic", "vision", t0 + 0.05, {}),
+                          recorded("vision/ball", "vision", t0 + 0.4, BALL)])
+    obs = Bus("cs_app", port=broker)
+    ages_s = []
+    obs.subscribe("vision/ball", lambda t, m, t_recv_s: ages_s.append(t_recv_s - m["timestamp_s"]), accept_replay=True)
+    obs.connect()
+    r = Replayer(rec, port=broker)
+    r.run()
+    time.sleep(0.3)
+    obs.close()
+    assert (r.sent, r.invalid) == (1, 2)
+    assert len(ages_s) == 1 and abs(ages_s[0]) < 0.2   # on the replay clock, not 0.4 s old
+
+
+def test_summary_without_invalid_lines_does_not_mention_them(tmp_path):
+    assert Replayer(tmp_path / "g.jsonl").summary() == "replayed 0 messages, skipped 0 (real writer online)"
 
 
 def test_replayer_is_finished_when_the_file_ends(broker, tmp_path):
@@ -207,6 +276,7 @@ def test_listen_refuses_bad_commands_and_plays_a_good_one(broker, tmp_path):
             cs.publish_raw(T.CS_COMMAND, msg)
         cs.publish_raw(T.CS_COMMAND, replay(speed=2))
         assert wait_until(lambda: any(m["writer"] == "replay" for t, m in got)), out
+        assert wait_until(lambda: "replayed 1 messages, skipped 0 (real writer online)" in out), out
         assert p.poll() is None, out
         assert sum(l.startswith("refused cs/command:") for l in out) == len(bad) + 1, out
     finally:
