@@ -133,9 +133,30 @@ The defaults are 300 demonstration episodes, 3 000 000 PPO steps, 100 evaluation
 | --- | --- |
 | `<model_version>.zip` | Stable-Baselines3 PPO file (`MultiInputPolicy`, the spaces above). A BC model is saved the same way, since PPO starts from its weights (D.5) |
 | `<model_version>.json` | `{"model_version", "policy", "observation_scales", "training", "evaluation"}` (`ModelMetadata.to_dict()`); the first three are required |
+| `<model_version>.weights.json` | The policy network as JSON, for the C++ AI Controller (no PyTorch at runtime); see below |
 
 `model_version` is `<method>-<YYYYMMDD>-<n>` with method `ppo` (policy `rl`) or `bc` (policy `imitation`). `n` counts the models of one day across both methods (`bc-20261201-1`, then `ppo-20261201-2`). Without a set model_version the newest model (latest date, then highest n) is loaded.
 
 A model that cannot be used is refused with `ModelLoadError`, and the AI Controller keeps the model it had. That covers a missing file, a broken file, a wrong JSON, and another observation or action space.
+
+### Weight file (`weight_export.py`)
+
+```
+python -m ai.weight_export [MODEL_VERSION ...]   # in auto-controller/; without a name: the newest model
+```
+
+It writes `models/<model_version>.weights.json` and the golden vectors `cpp/tests/golden/mlp/<model_version>_golden.json` (the README there describes the cases). Run it for every new model; a test compares the committed files with what the exporter writes.
+
+| Field | Content |
+| --- | --- |
+| `input_keys` | The observation keys in the order the network reads them. It is alphabetical, because Stable-Baselines3 joins a dict observation that way; it is not the order of the observation table above. `target_points_mm` gives 6 numbers, point by point: x, y, x, y, x, y |
+| `layers[]` | From the observation to the action. A layer computes `weights · input + biases`, then its `activation` (`tanh` or `none`); `weights` has one row per output of the layer |
+| `output_min`, `output_max` | The output of the last layer is limited to this range, and that is the action; the model limits it the same way |
+
+The numbers are float32, written with the fewest digits that read back as the same float32. Only the policy side is exported; the value network and the optimizer state are used in training only. The observation scales are not in the weight file: they stay in `<model_version>.json`, and ObservationBuilder divides by them before the network is asked.
+
+Nothing is written unless the exported network gives the action of `AIController.act()` for every golden case (within 1e-5). A model with another kind of network is refused with `WeightExportError`.
+
+- **Weight file (#312):** D.5 says the weights are exported to JSON for the runtime, but not the file name or its fields. They are the ones above.
 
 The AI tests are not run by CI (`shared-checks.yml` only covers `shared/`); run them locally.
