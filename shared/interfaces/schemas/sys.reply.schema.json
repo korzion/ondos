@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ondos.local/schemas/sys.reply.schema.json",
   "title": "sys/reply/<program>",
-  "description": "Payload of sys/reply/<program> (IF-07, bus fix 2): the answer of a program to a cs/command that carries a request_id. reason is set only when result = rejected; otherwise null (D4).",
+  "description": "Payload of sys/reply/<program> (IF-07, bus fix 2): an answer of a program to a cs/command or cs/variables/<key> that carries a request_id. reason is a text when result = rejected or failed; otherwise null unless there is something to say, e.g. a value limited to its range (D4).",
   "x-interface": "IF-07",
   "type": "object",
   "allOf": [
@@ -29,14 +29,14 @@
       "if": {
         "properties": {
           "result": {
-            "const": "accepted"
+            "const": "failed"
           }
         }
       },
       "then": {
         "properties": {
           "reason": {
-            "type": "null"
+            "type": "string"
           }
         }
       }
@@ -44,12 +44,18 @@
   ],
   "properties": {
     "request_id": {
-      "type": "string",
-      "pattern": "^.+$",
-      "description": "request_id of the answered cs/command (not empty)"
+      "$ref": "common.schema.json#/$defs/request_id"
     },
     "cmd": {
-      "$ref": "common.schema.json#/$defs/command"
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/command"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The answered command; null in a reply to cs/variables/<key>"
     },
     "result": {
       "$ref": "common.schema.json#/$defs/reply_result"

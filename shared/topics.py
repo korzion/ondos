@@ -59,7 +59,7 @@ def _check_key(key: str) -> None:
 STATE_VALUES = ('setup', 'ready', 'playing', 'paused', 'finished', 'e_stop')
 MODE_VALUES = ('glove', 'ai', 'simple')
 RESULT_VALUES = ('none', 'completed', 'timeout', 'stopped', 'aborted')
-REPLY_RESULT_VALUES = ('accepted', 'rejected')
+REPLY_RESULT_VALUES = ('accepted', 'rejected', 'done', 'failed')
 WRITER_VALUES = ('bridge', 'vision', 'auto_controller', 'game_manager', 'cs_app', 'recorder', 'replay')
 CONFIG_KEY_VALUES = ('platform', 'glove', 'vision', 'ai', 'pid', 'game', 'cs')
 PLATFORM_SOURCE_VALUES = ('none', 'glove', 'ai', 'simple')
@@ -74,7 +74,7 @@ EDIT_REASON_VALUES = ('hand', 'markers_hidden', 'plate_not_level', 'scan_differs
 ACTIVE_CONTROLLER_VALUES = ('ai', 'pid', 'none')
 AI_STATUS_VALUES = ('idle', 'active', 'ball_lost', 'no_maze', 'no_path', 'no_model', 'stale_platform', 'stale_game', 'e_stop', 'fault')
 POLICY_VALUES = ('rl', 'imitation')
-COMMAND_VALUES = ('start', 'pause', 'resume', 'stop', 'new_game', 'set_mode', 'e_stop', 'clear_e_stop', 'read_maze', 'calibrate_camera', 'calibrate_glove', 'replay', 'replay_pause', 'replay_resume', 'replay_stop')
+COMMAND_VALUES = ('start', 'pause', 'resume', 'stop', 'new_game', 'set_mode', 'e_stop', 'clear_e_stop', 'read_maze', 'calibrate_camera', 'set_target', 'calibrate_glove', 'replay', 'replay_pause', 'replay_resume', 'replay_stop')
 REPLAY_SPEED_VALUES = (0.5, 1, 2)
 HAPTIC_PATTERN_VALUES = ('not_moving', 'away_from_exit', 'mode_changed', 'calibrated')
 GLOVE_INFO_STATE_VALUES = ('setup', 'ready', 'playing', 'paused', 'finished', 'e_stop', 'no_laptop')
@@ -93,7 +93,6 @@ VARIABLES = {
         "filter_strength"
     ],
     "vision": [
-        "camera_index",
         "ball_h_min",
         "ball_h_max",
         "ball_s_min",
@@ -170,6 +169,7 @@ GLOVE_DATA_LOSS_MS = 300
 GAME_INFO_LOSS_MS = 1000
 CONTROLLER_INPUT_MAX_AGE_MS = 100
 COMMAND_REPLY_TIMEOUT_MS = 1000
+E_STOP_CONFIRM_TIMEOUT_MS = 1000
 BROKER_HOST = '127.0.0.1'
 BROKER_TCP_PORT = 1883
 BROKER_WS_PORT = 9001
@@ -337,7 +337,7 @@ TOPIC_TABLE = [{'name': 'game/state',
   'payload': 'json',
   'schema': 'sys.reply.schema.json',
   'version': 1,
-  'rate': 'once per cs/command with a request_id'},
+  'rate': 'one or two per cs/command, one per cs/variables/<key>, with a request_id'},
  {'name': '{key}/variables_spec',
   'interface': 'IF-07',
   'writer': '{owner of key}',

@@ -4,6 +4,7 @@
 
 #include <fstream>
 #include <functional>
+#include <map>
 #include <string>
 
 #include "../src/message_checks.h"
@@ -44,7 +45,7 @@ TEST(GeneratedMessages, EveryJsonExampleIsAcceptedUnchanged) {
     EXPECT_EQ(message, e.at("msg")) << topic;
     ++checked;
   }
-  EXPECT_EQ(checked, 18);  // 19 examples, sys/online/vision has a bool payload
+  EXPECT_EQ(checked, 24);  // 25 examples, sys/online/vision has a bool payload
 }
 
 TEST(GeneratedMessages, FieldsRoundTripWithoutTheEnvelope) {
@@ -94,11 +95,24 @@ TEST(GeneratedMessages, RejectsWhatThePythonCheckRejects) {
        "more than 3 route points"},
       {"cs/command", [](Json& m) { m["mode"] = nullptr; }, "set_mode without mode"},
       {"cs/command", [](Json& m) { m["cmd"] = "replay"; m["mode"] = nullptr; }, "replay without file/speed"},
+      {"cs/command", [](Json& m) { m["cmd"] = "set_target"; m["mode"] = nullptr; }, "set_target without target_cell"},
+      {"cs/command", [](Json& m) { m["cmd"] = "set_target"; m["mode"] = nullptr; m["target_cell"] = nullptr; },
+       "set_target with a null cell"},
+      {"vision/maze", [](Json& m) { m.erase("target_cell"); }, "maze without target_cell"},
+      {"vision/maze", [](Json& m) { m["target_cell"] = Json{{"row", -1}, {"col", 0}}; }, "negative target row"},
+      {"plan/distance_map", [](Json& m) { m.erase("target_cell"); }, "distance map without target_cell"},
+      {"plan/route", [](Json& m) { m.erase("target_cell"); }, "route without target_cell"},
       {"sys/reply/game_manager", [](Json& m) { m["result"] = "rejected"; }, "rejected without reason"},
+      {"sys/reply/game_manager", [](Json& m) { m["result"] = "failed"; }, "failed without reason"},
+      {"sys/reply/game_manager", [](Json& m) { m["result"] = "finished"; }, "unknown result"},
+      {"sys/reply/game_manager", [](Json& m) { m.erase("reason"); }, "reply without the reason field"},
+      {"sys/reply/game_manager", [](Json& m) { m.erase("cmd"); }, "reply without the cmd field"},
       {"sys/reply/game_manager", [](Json& m) { m.erase("request_id"); }, "reply without request_id"},
-      {"sys/reply/game_manager", [](Json& m) { m["reason"] = "busy"; }, "accepted with a reason"},
+      {"sys/reply/game_manager", [](Json& m) { m["request_id"] = nullptr; }, "null request_id in a reply"},
       {"sys/reply/game_manager", [](Json& m) { m["request_id"] = ""; }, "empty request_id in a reply"},
       {"cs/command", [](Json& m) { m["request_id"] = ""; }, "empty request_id in a command"},
+      {"cs/variables/platform", [](Json& m) { m["request_id"] = ""; }, "empty request_id in a variable change"},
+      {"cs/variables/platform", [](Json& m) { m["request_id"] = 7; }, "request_id not a string"},
       {"cs/variables/platform", [](Json& m) { m["max_tilt"] = 3; }, "unknown variable name"},
       {"platform/variables_spec", [](Json& m) { m["variables"][0]["name"] = "tilt_max"; }, "unknown variable in spec"},
       {"glove/state", [](Json& m) { m["battery_pct"] = 120; }, "percent out of range"},
@@ -143,10 +157,79 @@ TEST(GeneratedMessages, CommandRequestIdIsOptional) {
   ASSERT_TRUE(without.has_value()) << log.rejection;
   EXPECT_FALSE(without->request_id.has_value());
 
-  message["request_id"] = "cs_app-7";
+  message["request_id"] = "cs-app-7";
   const auto with = parse_message<msg::CsCommand>(message, log);
   ASSERT_TRUE(with.has_value()) << log.rejection;
-  EXPECT_EQ(with->request_id, std::optional<std::string>("cs_app-7"));
+  EXPECT_EQ(with->request_id, std::optional<std::string>("cs-app-7"));
+}
+
+TEST(GeneratedMessages, VariableChangeKeepsTheRequestIdApartFromTheVariables) {
+  Json message = example("cs/variables/platform");
+  CheckLog log;
+  const auto without = parse_message<msg::CsVariables>(message, log);
+  ASSERT_TRUE(without.has_value()) << log.rejection;
+  EXPECT_FALSE(without->request_id.has_value());
+  EXPECT_FALSE(message_fields(*without).contains("request_id"));
+
+  message["request_id"] = nullptr;
+  const auto with_null = parse_message<msg::CsVariables>(message, log);
+  ASSERT_TRUE(with_null.has_value()) << log.rejection;
+  EXPECT_FALSE(with_null->request_id.has_value());
+
+  message["request_id"] = "cs-app-10";
+  const auto with = parse_message<msg::CsVariables>(message, log);
+  ASSERT_TRUE(with.has_value()) << log.rejection;
+  EXPECT_EQ(with->request_id, std::optional<std::string>("cs-app-10"));
+  EXPECT_EQ(with->values, (std::map<std::string, Json>{{"max_tilt_deg", 12}}));
+  EXPECT_EQ(message_fields(*with), (Json{{"request_id", "cs-app-10"}, {"max_tilt_deg", 12}}));
+}
+
+TEST(GeneratedMessages, ReplyToAVariableChangeHasNoCommand) {
+  msg::SysReply reply;
+  reply.request_id = "cs-app-10";
+  reply.result = msg::ReplyResult::kDone;
+  reply.reason = "max_tilt_deg: 20 limited to 15";
+  const Json fields = message_fields(reply);
+  EXPECT_TRUE(fields.at("cmd").is_null());
+
+  Json message = example("sys/reply/bridge");
+  message.update(fields);
+  CheckLog log;
+  EXPECT_TRUE(check_message("sys/reply/bridge", message, log)) << log.rejection;
+}
+
+TEST(GeneratedMessages, ReasonIsNeededOnlyWhenSomethingWentWrong) {
+  for (const auto result : {msg::ReplyResult::kAccepted, msg::ReplyResult::kRejected, msg::ReplyResult::kDone,
+                            msg::ReplyResult::kFailed}) {
+    const bool needs_reason = result == msg::ReplyResult::kRejected || result == msg::ReplyResult::kFailed;
+    Json message = example("sys/reply/game_manager");
+    message["result"] = std::string(msg::to_string(result));
+    message["reason"] = nullptr;
+    CheckLog null_log;
+    EXPECT_EQ(check_message("sys/reply/game_manager", message, null_log), !needs_reason) << msg::to_string(result);
+
+    message["reason"] = "busy";
+    CheckLog text_log;
+    EXPECT_TRUE(check_message("sys/reply/game_manager", message, text_log)) << text_log.rejection;
+  }
+}
+
+TEST(GeneratedMessages, RequestIdIsOneToSixtyFourLettersDigitsOrHyphens) {
+  for (const std::string topic : {"cs/command", "cs/variables/platform", "sys/reply/game_manager"}) {
+    Json message = example(topic);
+    for (const std::string& good : {std::string("7"), std::string("cs-app-7"), std::string(64, 'A')}) {
+      message["request_id"] = good;
+      CheckLog log;
+      EXPECT_TRUE(check_message(topic, message, log)) << topic << ": " << log.rejection;
+    }
+    for (const std::string& bad : {std::string(65, 'A'), std::string("cs_app-7"), std::string("cs app"),
+                                   std::string("7/8"), std::string("\xC3\xA9"), std::string("7\n8"),
+                                   std::string("7\n")}) {
+      message["request_id"] = bad;
+      CheckLog log;
+      EXPECT_FALSE(check_message(topic, message, log)) << topic << ": " << bad;
+    }
+  }
 }
 
 TEST(GeneratedMessages, IntegerWrittenAsWholeFloatIsAccepted) {

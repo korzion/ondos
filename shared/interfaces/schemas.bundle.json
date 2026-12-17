@@ -174,9 +174,16 @@
     "reply_result": {
      "enum": [
       "accepted",
-      "rejected"
+      "rejected",
+      "done",
+      "failed"
      ],
-     "description": "Answer to a cs/command (sys/reply/<program>, IF-07)"
+     "description": "Answer to a cs/command or cs/variables/<key> (sys/reply/<program>, IF-07): rejected = refused, nothing changed; accepted = working on it, another reply follows; done = it took effect; failed = accepted, but it did not work"
+    },
+    "request_id": {
+     "type": "string",
+     "pattern": "^[A-Za-z0-9-]{1,64}$",
+     "description": "Chosen by the sender of a cs/command or cs/variables/<key> and copied into every reply to it (IF-07)"
     },
     "writer": {
      "enum": [
@@ -311,6 +318,7 @@
       "clear_e_stop",
       "read_maze",
       "calibrate_camera",
+      "set_target",
       "calibrate_glove",
       "replay",
       "replay_pause",
@@ -402,7 +410,7 @@
    "$schema": "https://json-schema.org/draft/2020-12/schema",
    "$id": "https://ondos.local/schemas/cs.command.schema.json",
    "title": "cs/command",
-   "description": "Payload of cs/command (IF-07). mode is set only for set_mode, file and speed only for replay; otherwise null (D4). request_id is optional until the Control Station switches to C++ (#338); when it is set, the receiver answers on sys/reply/<program>.",
+   "description": "Payload of cs/command (IF-07). mode is set only for set_mode, file and speed only for replay; otherwise null (D4). request_id is optional until the Control Station switches to C++ (#338); when it is set, the receiver answers on sys/reply/<program>. target_cell is set only for set_target; other commands leave it out or set it to null.",
    "x-interface": "IF-07",
    "type": "object",
    "allOf": [
@@ -443,6 +451,28 @@
        }
       }
      }
+    },
+    {
+     "if": {
+      "required": [
+       "cmd"
+      ],
+      "properties": {
+       "cmd": {
+        "const": "set_target"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "target_cell"
+      ],
+      "properties": {
+       "target_cell": {
+        "$ref": "common.schema.json#/$defs/cell"
+       }
+      }
+     }
     }
    ],
    "properties": {
@@ -479,17 +509,27 @@
       }
      ]
     },
-    "request_id": {
+    "target_cell": {
      "anyOf": [
       {
-       "type": "string",
-       "pattern": "^.+$"
+       "$ref": "common.schema.json#/$defs/cell"
       },
       {
        "type": "null"
       }
      ],
-     "description": "Chosen by the sender, not empty; copied into the reply. Absent or null: no reply"
+     "description": "Selected target; Vision rejects a cell outside the maze (IF-07 Checks)"
+    },
+    "request_id": {
+     "anyOf": [
+      {
+       "$ref": "common.schema.json#/$defs/request_id"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Absent or null: no reply"
     },
     "version": {
      "const": 1
@@ -507,7 +547,7 @@
    "$schema": "https://json-schema.org/draft/2020-12/schema",
    "$id": "https://ondos.local/schemas/cs.variables.schema.json",
    "title": "cs/variables/<key>",
-   "description": "Payload of cs/variables/<key> (IF-07): envelope + one entry per changed variable. Allowed names per key come from variables.json (checked by the bus helper).",
+   "description": "Payload of cs/variables/<key> (IF-07): envelope + one entry per changed variable. Allowed names per key come from variables.json (checked by the bus helper). request_id is optional until the Control Station switches to C++ (#338); when it is set, the owner of the key answers on sys/reply/<program>.",
    "x-interface": "IF-07",
    "type": "object",
    "allOf": [
@@ -516,6 +556,17 @@
     }
    ],
    "properties": {
+    "request_id": {
+     "anyOf": [
+      {
+       "$ref": "common.schema.json#/$defs/request_id"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Absent or null: no reply"
+    },
     "version": {
      "const": 1
     }
@@ -886,6 +937,17 @@
      "type": "integer",
      "minimum": 1
     },
+    "target_cell": {
+     "anyOf": [
+      {
+       "$ref": "common.schema.json#/$defs/cell"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Target this map leads to, as in vision/maze; null = the exit marker"
+    },
     "steps": {
      "type": "array",
      "items": {
@@ -905,7 +967,8 @@
     "cols",
     "maze_id",
     "rows",
-    "steps"
+    "steps",
+    "target_cell"
    ],
    "unevaluatedProperties": false
   },
@@ -924,6 +987,17 @@
    "properties": {
     "maze_id": {
      "type": "string"
+    },
+    "target_cell": {
+     "anyOf": [
+      {
+       "$ref": "common.schema.json#/$defs/cell"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Target the route leads to, as in vision/maze; null = the exit marker"
     },
     "ball_seq": {
      "type": "integer",
@@ -966,6 +1040,7 @@
     "distance_to_exit_cells",
     "maze_id",
     "status",
+    "target_cell",
     "target_points_mm"
    ],
    "unevaluatedProperties": false
@@ -1109,7 +1184,7 @@
    "$schema": "https://json-schema.org/draft/2020-12/schema",
    "$id": "https://ondos.local/schemas/sys.reply.schema.json",
    "title": "sys/reply/<program>",
-   "description": "Payload of sys/reply/<program> (IF-07, bus fix 2): the answer of a program to a cs/command that carries a request_id. reason is set only when result = rejected; otherwise null (D4).",
+   "description": "Payload of sys/reply/<program> (IF-07, bus fix 2): an answer of a program to a cs/command or cs/variables/<key> that carries a request_id. reason is a text when result = rejected or failed; otherwise null unless there is something to say, e.g. a value limited to its range (D4).",
    "x-interface": "IF-07",
    "type": "object",
    "allOf": [
@@ -1136,14 +1211,14 @@
      "if": {
       "properties": {
        "result": {
-        "const": "accepted"
+        "const": "failed"
        }
       }
      },
      "then": {
       "properties": {
        "reason": {
-        "type": "null"
+        "type": "string"
        }
       }
      }
@@ -1151,12 +1226,18 @@
    ],
    "properties": {
     "request_id": {
-     "type": "string",
-     "pattern": "^.+$",
-     "description": "request_id of the answered cs/command (not empty)"
+     "$ref": "common.schema.json#/$defs/request_id"
     },
     "cmd": {
-     "$ref": "common.schema.json#/$defs/command"
+     "anyOf": [
+      {
+       "$ref": "common.schema.json#/$defs/command"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "The answered command; null in a reply to cs/variables/<key>"
     },
     "result": {
      "$ref": "common.schema.json#/$defs/reply_result"
@@ -1553,6 +1634,17 @@
      "type": "number",
      "exclusiveMinimum": 0
     },
+    "target_cell": {
+     "anyOf": [
+      {
+       "$ref": "common.schema.json#/$defs/cell"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Target selected with set_target (IF-07); null = the exit marker is the target"
+    },
     "ball_diameter_mm": {
      "type": "number",
      "exclusiveMinimum": 0
@@ -1578,6 +1670,7 @@
     "rows",
     "source",
     "start_cell",
+    "target_cell",
     "wall_height_mm",
     "wall_thickness_mm",
     "walls"

@@ -1,0 +1,238 @@
+{
+ "scenarios": [
+  {
+   "name": "pass",
+   "argv": [
+    "X-T1"
+   ],
+   "stdin": "",
+   "stdout": "X-T1 All checks pass (X-R1)  inputs: <GOLDEN>/module/fixtures/X-T1\n  PASS  first\n  PASS  second with detail  (12.5 ms, limit 40 ms)\nX-T1: PASS  (2/2 checks)\n",
+   "exit_code": 0,
+   "stderr_empty": true
+  },
+  {
+   "name": "fail",
+   "argv": [
+    "X-T2"
+   ],
+   "stdin": "",
+   "stdout": "X-T2 One check fails (X-R2)  inputs: <GOLDEN>/module/fixtures/X-T2\n  PASS  passes\n  FAIL  fails  (got 2)\n  PASS  passes again\nX-T2: FAIL  (2/3 checks)\n",
+   "exit_code": 1,
+   "stderr_empty": true
+  },
+  {
+   "name": "no checks",
+   "argv": [
+    "X-T3"
+   ],
+   "stdin": "",
+   "stdout": "X-T3 No checks ()  inputs: <GOLDEN>/module/fixtures/X-T3\n  FAIL  the test made no checks\nX-T3: FAIL  (0/0 checks)\n",
+   "exit_code": 1,
+   "stderr_empty": true
+  },
+  {
+   "name": "not implemented",
+   "argv": [
+    "X-T4"
+   ],
+   "stdin": "",
+   "stdout": "X-T4 Not implemented (X-R4)  inputs: <GOLDEN>/module/fixtures/X-T4\nX-T4: NOT IMPLEMENTED\n",
+   "exit_code": 2,
+   "stderr_empty": true
+  },
+  {
+   "name": "missing input",
+   "argv": [
+    "X-T5"
+   ],
+   "stdin": "",
+   "stdout": "X-T5 Missing input (X-R5)  inputs: <GOLDEN>/module/fixtures/X-T5\n  PASS  before the missing file\n  FAIL  X-T5: input file <GOLDEN>/module/fixtures/X-T5/missing.json not found\nX-T5: FAIL\n",
+   "exit_code": 1,
+   "stderr_empty": true
+  },
+  {
+   "name": "checklist",
+   "argv": [
+    "X-T6"
+   ],
+   "stdin": "y\n N \n Y\nyes\n",
+   "stdout": "X-T6 Manual checks (X-R6)  inputs: <GOLDEN>/module/fixtures/X-T6\n  [manual] E-stop pressed  ok? [y/n]   PASS  E-stop pressed  (operator)\n  [manual] LED red  ok? [y/n]   FAIL  LED red  (operator)\n  [manual] buzzer  ok? [y/n]   PASS  buzzer  (operator)\n  [manual] screen shows paused  ok? [y/n]   FAIL  screen shows paused  (operator)\nX-T6: FAIL  (2/4 checks)\n",
+   "exit_code": 1,
+   "stderr_empty": true
+  },
+  {
+   "name": "inputs",
+   "argv": [
+    "X-T7"
+   ],
+   "stdin": "",
+   "stdout": "X-T7 Inputs (X-R7)  inputs: <GOLDEN>/module/fixtures/X-T7\n  PASS  json\n  PASS  jsonl lines  (3)\n  PASS  csv rows  (6)\nX-T7: PASS  (3/3 checks)\n",
+   "exit_code": 0,
+   "stderr_empty": true
+  },
+  {
+   "name": "other input folder",
+   "argv": [
+    "X-T8",
+    "--input",
+    "<GOLDEN>/other-inputs"
+   ],
+   "stdin": "",
+   "stdout": "X-T8 Other input folder (X-R8)  inputs: <GOLDEN>/other-inputs\n  PASS  case\nX-T8: PASS  (1/1 checks)\n",
+   "exit_code": 0,
+   "stderr_empty": true
+  },
+  {
+   "name": "assertion",
+   "argv": [
+    "X-T9"
+   ],
+   "stdin": "",
+   "stdout": "X-T9 Assertion (X-R9)  inputs: <GOLDEN>/module/fixtures/X-T9\n  PASS  first\n  FAIL  assertion  (did not come online)\nX-T9: FAIL  (1/2 checks)\n",
+   "exit_code": 1,
+   "stderr_empty": true
+  },
+  {
+   "name": "unknown test",
+   "argv": [
+    "X-T99"
+   ],
+   "stdin": "",
+   "stdout": "unknown test X-T99; known: X-T1, X-T2, X-T3, X-T4, X-T5, X-T6, X-T7, X-T8, X-T9\n",
+   "exit_code": 2,
+   "stderr_empty": true
+  },
+  {
+   "name": "list",
+   "argv": [
+    "--list"
+   ],
+   "stdin": "",
+   "stdout": "X-T1   X-R1   All checks pass\nX-T2   X-R2   One check fails\nX-T3          No checks\nX-T4   X-R4   Not implemented\nX-T5   X-R5   Missing input\nX-T6   X-R6   Manual checks\nX-T7   X-R7   Inputs\nX-T8   X-R8   Other input folder\nX-T9   X-R9   Assertion\n",
+   "exit_code": 0,
+   "stderr_empty": true
+  },
+  {
+   "name": "no test id",
+   "argv": [],
+   "stdin": "",
+   "stdout": "X-T1   X-R1   All checks pass\nX-T2   X-R2   One check fails\nX-T3          No checks\nX-T4   X-R4   Not implemented\nX-T5   X-R5   Missing input\nX-T6   X-R6   Manual checks\nX-T7   X-R7   Inputs\nX-T8   X-R8   Other input folder\nX-T9   X-R9   Assertion\n",
+   "exit_code": 2,
+   "stderr_empty": true
+  },
+  {
+   "name": "list wins over a test id",
+   "argv": [
+    "X-T1",
+    "--list"
+   ],
+   "stdin": "",
+   "stdout": "X-T1   X-R1   All checks pass\nX-T2   X-R2   One check fails\nX-T3          No checks\nX-T4   X-R4   Not implemented\nX-T5   X-R5   Missing input\nX-T6   X-R6   Manual checks\nX-T7   X-R7   Inputs\nX-T8   X-R8   Other input folder\nX-T9   X-R9   Assertion\n",
+   "exit_code": 0,
+   "stderr_empty": true
+  },
+  {
+   "name": "bad port",
+   "argv": [
+    "X-T1",
+    "--port",
+    "abc"
+   ],
+   "stdin": "",
+   "stdout": "",
+   "exit_code": 2,
+   "stderr_empty": false
+  },
+  {
+   "name": "unknown option",
+   "argv": [
+    "X-T1",
+    "--verbose"
+   ],
+   "stdin": "",
+   "stdout": "",
+   "exit_code": 2,
+   "stderr_empty": false
+  },
+  {
+   "name": "two test ids",
+   "argv": [
+    "X-T1",
+    "X-T2"
+   ],
+   "stdin": "",
+   "stdout": "",
+   "exit_code": 2,
+   "stderr_empty": false
+  }
+ ],
+ "loads": {
+  "json": {
+   "name": "Ondos",
+   "limits": {
+    "max_ms": 40,
+    "ratio": 0.5
+   },
+   "ids": [
+    1,
+    2,
+    3
+   ],
+   "ok": true,
+   "none": null,
+   "text": "çıkış"
+  },
+  "jsonl": [
+   {
+    "t_s": 0.0,
+    "n": 1
+   },
+   {
+    "t_s": 0.5,
+    "n": 2,
+    "s": "a b"
+   },
+   {
+    "t_s": 1.25,
+    "list": [
+     1,
+     {
+      "k": "v"
+     }
+    ]
+   }
+  ],
+  "csv": [
+   {
+    "name": "plain",
+    "value": "1",
+    "note": "first"
+   },
+   {
+    "name": "quoted, comma",
+    "value": "2",
+    "note": "say \"hi\""
+   },
+   {
+    "name": "two\nlines",
+    "value": "3",
+    "note": ""
+   },
+   {
+    "name": "short",
+    "value": "4",
+    "note": null
+   },
+   {
+    "name": "empty",
+    "value": "",
+    "note": ""
+   },
+   {
+    "name": "yes",
+    "value": "ünü",
+    "note": "xy"
+   }
+  ]
+ }
+}

@@ -27,7 +27,7 @@ export const MODE_VALUES = ["glove", "ai", "simple"] as const;
 export type Mode = (typeof MODE_VALUES)[number];
 export const RESULT_VALUES = ["none", "completed", "timeout", "stopped", "aborted"] as const;
 export type Result = (typeof RESULT_VALUES)[number];
-export const REPLY_RESULT_VALUES = ["accepted", "rejected"] as const;
+export const REPLY_RESULT_VALUES = ["accepted", "rejected", "done", "failed"] as const;
 export type ReplyResult = (typeof REPLY_RESULT_VALUES)[number];
 export const WRITER_VALUES = ["bridge", "vision", "auto_controller", "game_manager", "cs_app", "recorder", "replay"] as const;
 export type Writer = (typeof WRITER_VALUES)[number];
@@ -57,7 +57,7 @@ export const AI_STATUS_VALUES = ["idle", "active", "ball_lost", "no_maze", "no_p
 export type AiStatus = (typeof AI_STATUS_VALUES)[number];
 export const POLICY_VALUES = ["rl", "imitation"] as const;
 export type Policy = (typeof POLICY_VALUES)[number];
-export const COMMAND_VALUES = ["start", "pause", "resume", "stop", "new_game", "set_mode", "e_stop", "clear_e_stop", "read_maze", "calibrate_camera", "calibrate_glove", "replay", "replay_pause", "replay_resume", "replay_stop"] as const;
+export const COMMAND_VALUES = ["start", "pause", "resume", "stop", "new_game", "set_mode", "e_stop", "clear_e_stop", "read_maze", "calibrate_camera", "set_target", "calibrate_glove", "replay", "replay_pause", "replay_resume", "replay_stop"] as const;
 export type Command = (typeof COMMAND_VALUES)[number];
 export const REPLAY_SPEED_VALUES = [0.5, 1, 2] as const;
 export type ReplaySpeed = (typeof REPLAY_SPEED_VALUES)[number];
@@ -85,7 +85,6 @@ export const VARIABLES: Record<ConfigKey, readonly string[]> = {
     "filter_strength"
   ],
   "vision": [
-    "camera_index",
     "ball_h_min",
     "ball_h_max",
     "ball_s_min",
@@ -162,6 +161,7 @@ export const GLOVE_DATA_LOSS_MS = 300;
 export const GAME_INFO_LOSS_MS = 1000;
 export const CONTROLLER_INPUT_MAX_AGE_MS = 100;
 export const COMMAND_REPLY_TIMEOUT_MS = 1000;
+export const E_STOP_CONFIRM_TIMEOUT_MS = 1000;
 export const BROKER_HOST = "127.0.0.1";
 export const BROKER_TCP_PORT = 1883;
 export const BROKER_WS_PORT = 9001;
@@ -367,7 +367,7 @@ export const TOPIC_TABLE: readonly TopicEntry[] = [
     "payload": "json",
     "schema": "sys.reply.schema.json",
     "version": 1,
-    "rate": "once per cs/command with a request_id"
+    "rate": "one or two per cs/command, one per cs/variables/<key>, with a request_id"
   },
   {
     "name": "{key}/variables_spec",
