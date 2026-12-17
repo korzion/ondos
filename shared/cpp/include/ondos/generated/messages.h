@@ -32,6 +32,10 @@ enum class Result { kNone, kCompleted, kTimeout, kStopped, kAborted };
 std::string_view to_string(Result value);
 bool from_string(std::string_view text, Result& out);
 
+enum class ReplyResult { kAccepted, kRejected };
+std::string_view to_string(ReplyResult value);
+bool from_string(std::string_view text, ReplyResult& out);
+
 enum class Writer { kBridge, kVision, kAutoController, kGameManager, kCsApp, kRecorder, kReplay };
 std::string_view to_string(Writer value);
 bool from_string(std::string_view text, Writer& out);
@@ -282,12 +286,21 @@ struct CsCommand {
   std::optional<Mode> mode;
   std::optional<std::string> file;
   std::optional<double> speed;
+  std::optional<std::string> request_id;
 };
 
 // cs/variables/{key} (IF-07): writer cs_app, retained, QoS 1, version 1
 // The changed variables, by name; names are checked against variables.json for the key in the topic.
 struct CsVariables {
   std::map<std::string, Json> values;
+};
+
+// sys/reply/{program} (IF-07): writer {program}, not retained, QoS 1, version 1
+struct SysReply {
+  std::string request_id;
+  Command cmd = Command::kStart;
+  ReplyResult result = ReplyResult::kAccepted;
+  std::optional<std::string> reason;
 };
 
 // {key}/variables_spec (IF-07): writer {owner of key}, retained, QoS 1, version 1
@@ -474,6 +487,17 @@ template <>
 std::optional<msg::CsVariables> parse_message<msg::CsVariables>(const Json& message, CheckLog& log);
 template <>
 Json message_fields<msg::CsVariables>(const msg::CsVariables& message);
+
+template <>
+struct MessageTraits<msg::SysReply> {
+  static constexpr std::string_view topic = topics::kSysReplyAll;  // a pattern when is_family
+  static constexpr int version = 1;
+  static constexpr bool is_family = true;
+};
+template <>
+std::optional<msg::SysReply> parse_message<msg::SysReply>(const Json& message, CheckLog& log);
+template <>
+Json message_fields<msg::SysReply>(const msg::SysReply& message);
 
 template <>
 struct MessageTraits<msg::VariablesSpec> {

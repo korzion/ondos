@@ -3,6 +3,7 @@
 #pragma once
 
 #include <memory>
+#include <string>
 
 namespace ondos::testing {
 
@@ -23,6 +24,8 @@ class TestProxy {
   void cut();
   // Accepts connections again and passes every byte.
   void reopen();
+  // Every byte the clients have sent so far, also the ones thrown away.
+  [[nodiscard]] std::string bytes_from_clients() const;
 
  private:
   struct State;

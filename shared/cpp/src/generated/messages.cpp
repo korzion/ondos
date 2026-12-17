@@ -61,6 +61,22 @@ bool from_string(std::string_view text, Result& out) {
 }
 
 namespace {
+constexpr std::array<std::string_view, 2> kReplyResultText = {std::string_view{"accepted"}, std::string_view{"rejected"}};
+}  // namespace
+
+std::string_view to_string(ReplyResult value) { return kReplyResultText.at(static_cast<std::size_t>(value)); }
+
+bool from_string(std::string_view text, ReplyResult& out) {
+  for (std::size_t i = 0; i < kReplyResultText.size(); ++i) {
+    if (kReplyResultText[i] == text) {
+      out = static_cast<ReplyResult>(i);
+      return true;
+    }
+  }
+  return false;
+}
+
+namespace {
 constexpr std::array<std::string_view, 7> kWriterText = {std::string_view{"bridge"}, std::string_view{"vision"}, std::string_view{"auto_controller"}, std::string_view{"game_manager"}, std::string_view{"cs_app"}, std::string_view{"recorder"}, std::string_view{"replay"}};
 }  // namespace
 
@@ -339,6 +355,7 @@ namespace {
 using namespace detail;
 
 const std::regex kPattern0("^[0-9]{8}-[0-9]{6}$");
+const std::regex kPattern1("^.+$");
 
 void read_envelope(const Checker& c, const Json& j, const Path& path, Envelope& out) {
   if (const Json* f = required_field(c, j, path, "timestamp_s")) {
@@ -466,7 +483,8 @@ constexpr std::array<std::string_view, 8> kFieldsControlTargetTilt = {std::strin
 constexpr std::array<std::string_view, 9> kFieldsAiStatusMessage = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"active_controller"}, std::string_view{"status"}, std::string_view{"policy"}, std::string_view{"model_version"}, std::string_view{"target_points_mm"}};
 constexpr std::array<std::string_view, 15> kFieldsPlatformState = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"tilt_x_deg"}, std::string_view{"tilt_y_deg"}, std::string_view{"applied_tilt_x_deg"}, std::string_view{"applied_tilt_y_deg"}, std::string_view{"source"}, std::string_view{"mode"}, std::string_view{"mode_button_presses"}, std::string_view{"is_e_stop"}, std::string_view{"is_laptop_connected"}, std::string_view{"is_glove_connected"}, std::string_view{"fault"}};
 constexpr std::array<std::string_view, 17> kFieldsGloveState = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"hand_tilt_x_deg"}, std::string_view{"hand_tilt_y_deg"}, std::string_view{"ax_m_s2"}, std::string_view{"ay_m_s2"}, std::string_view{"az_m_s2"}, std::string_view{"gx_deg_s"}, std::string_view{"gy_deg_s"}, std::string_view{"gz_deg_s"}, std::string_view{"battery_pct"}, std::string_view{"rssi_dbm"}, std::string_view{"is_calibrated"}, std::string_view{"is_connected"}, std::string_view{"firmware_version"}};
-constexpr std::array<std::string_view, 8> kFieldsCsCommand = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"cmd"}, std::string_view{"mode"}, std::string_view{"file"}, std::string_view{"speed"}};
+constexpr std::array<std::string_view, 9> kFieldsCsCommand = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"cmd"}, std::string_view{"mode"}, std::string_view{"file"}, std::string_view{"speed"}, std::string_view{"request_id"}};
+constexpr std::array<std::string_view, 8> kFieldsSysReply = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"request_id"}, std::string_view{"cmd"}, std::string_view{"result"}, std::string_view{"reason"}};
 constexpr std::array<std::string_view, 5> kFieldsVariablesSpec = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"variables"}};
 
 }  // namespace
@@ -1517,6 +1535,15 @@ std::optional<msg::CsCommand> parse_message<msg::CsCommand>(const Json& message,
       }
     }
   }
+  if (const Json* f = optional_field(message, "request_id")) {
+    const Path p = path.field("request_id");
+    if (!(*f).is_null()) {
+      out.request_id.emplace();
+      if (read_value(c, (*f), p, (*out.request_id))) {
+        check_pattern(c, p, (*out.request_id), kPattern1);
+      }
+    }
+  }
   if (out.cmd == msg::Command::kSetMode && !out.mode) {
     c.reject(path.field("mode"), "required when cmd is set_mode");
   }
@@ -1540,6 +1567,9 @@ Json message_fields<msg::CsCommand>(const msg::CsCommand& message) {
   out["mode"] = to_json_value(message.mode);
   out["file"] = to_json_value(message.file);
   out["speed"] = to_json_value(message.speed);
+  if (message.request_id) {
+    out["request_id"] = to_json_value(*message.request_id);
+  }
   return out;
 }
 
@@ -1571,6 +1601,60 @@ std::optional<msg::CsVariables> parse_message<msg::CsVariables>(const Json& mess
 template <>
 Json message_fields<msg::CsVariables>(const msg::CsVariables& message) {
   return detail::to_json_value(message.values);
+}
+
+template <>
+std::optional<msg::SysReply> parse_message<msg::SysReply>(const Json& message, CheckLog& log) {
+  const Checker c{log, RangePolicy::Reject};
+  const Path path = Path::root();
+  if (!expect_object(c, message, path)) {
+    return std::nullopt;
+  }
+  check_envelope(log, message, path, 1);
+  msg::SysReply out;
+  reject_unknown_fields(c, message, path, kFieldsSysReply);
+  if (const Json* f = required_field(c, message, path, "request_id")) {
+    const Path p = path.field("request_id");
+    if (read_value(c, (*f), p, out.request_id)) {
+      check_pattern(c, p, out.request_id, kPattern1);
+    }
+  }
+  if (const Json* f = required_field(c, message, path, "cmd")) {
+    const Path p = path.field("cmd");
+    read_value(c, (*f), p, out.cmd);
+  }
+  if (const Json* f = required_field(c, message, path, "result")) {
+    const Path p = path.field("result");
+    read_value(c, (*f), p, out.result);
+  }
+  if (const Json* f = required_field(c, message, path, "reason")) {
+    const Path p = path.field("reason");
+    if (!(*f).is_null()) {
+      out.reason.emplace();
+      read_value(c, (*f), p, (*out.reason));
+    }
+  }
+  if (out.result == msg::ReplyResult::kRejected && !out.reason) {
+    c.reject(path.field("reason"), "required when result is rejected");
+  }
+  if (out.result == msg::ReplyResult::kAccepted && out.reason) {
+    c.reject(path.field("reason"), "must be null when result is accepted");
+  }
+  if (log.is_rejected()) {
+    return std::nullopt;
+  }
+  return out;
+}
+
+template <>
+Json message_fields<msg::SysReply>(const msg::SysReply& message) {
+  using detail::to_json_value;
+  Json out = Json::object();
+  out["request_id"] = to_json_value(message.request_id);
+  out["cmd"] = to_json_value(message.cmd);
+  out["result"] = to_json_value(message.result);
+  out["reason"] = to_json_value(message.reason);
+  return out;
 }
 
 template <>
@@ -1691,9 +1775,9 @@ bool check_message(std::string_view topic, Json& message, CheckLog& log) {
     return check_as(message, log, parse_message<msg::CsCommand>(message, log));
   }
   if (topic.size() > 13 && topic.substr(0, 13) == "cs/variables/" && topic.substr(topic.size() - 0) == "") {
-    const std::string_view key = topic.substr(13, topic.size() - 13);
     const auto m = parse_message<msg::CsVariables>(message, log);
     if (m) {
+      const std::string_view key = topic.substr(13, topic.size() - 13);
       const auto check_name = [&](const std::string& name) {
         if (!is_variable_name(key, name) && log.rejection.empty()) {
           log.rejection = "unknown variable '" + name + "' for key '" + std::string(key) + "'";
@@ -1706,10 +1790,14 @@ bool check_message(std::string_view topic, Json& message, CheckLog& log) {
     }
     return check_as(message, log, m);
   }
+  if (topic.size() > 10 && topic.substr(0, 10) == "sys/reply/" && topic.substr(topic.size() - 0) == "") {
+    const auto m = parse_message<msg::SysReply>(message, log);
+    return check_as(message, log, m);
+  }
   if (topic.size() > 15 && topic.substr(0, 0) == "" && topic.substr(topic.size() - 15) == "/variables_spec") {
-    const std::string_view key = topic.substr(0, topic.size() - 15);
     const auto m = parse_message<msg::VariablesSpec>(message, log);
     if (m) {
+      const std::string_view key = topic.substr(0, topic.size() - 15);
       const auto check_name = [&](const std::string& name) {
         if (!is_variable_name(key, name) && log.rejection.empty()) {
           log.rejection = "unknown variable '" + name + "' for key '" + std::string(key) + "'";

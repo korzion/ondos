@@ -44,6 +44,15 @@ bool run_until(EventLoop& loop, const std::function<bool()>& done, milliseconds 
   return is_done;
 }
 
+// MQTT writes a string as two length bytes and the text. In the CONNECT packet the client id and the Last Will topic
+// are longer, so the bytes of a user name appear nowhere else.
+std::string mqtt_string(const std::string& text) {
+  const auto size = static_cast<unsigned>(text.size());
+  return std::string{static_cast<char>(size >> 8), static_cast<char>(size & 0xFF)} + text;
+}
+
+bool contains(const std::string& bytes, const std::string& part) { return bytes.find(part) != std::string::npos; }
+
 Json ball_message(const std::string& writer, std::uint64_t seq) {
   return Json{{"timestamp_s", 1797256800.0}, {"seq", seq}, {"version", 1}, {"writer", writer},
               {"x_mm", 1.0}, {"y_mm", 2.0}, {"vx_mm_s", 0.0}, {"vy_mm_s", 0.0}, {"is_visible", true},
@@ -249,6 +258,27 @@ TEST_F(RuntimeBus, OnlineIsTrueAfterACloseTheBrokerNeverAcknowledged) {
   });
   ASSERT_TRUE(run_until(loop_, [&] { return !online.is_null(); }));
   EXPECT_EQ(online, Json(true));
+}
+
+// The ACL of the station broker knows a program by the user name in its CONNECT packet (bus fix 1).
+TEST_F(RuntimeBus, TheUserNameIsTheProgramId) {
+  testing::TestProxy proxy(broker_.port());
+  BusOptions through_proxy = options();
+  through_proxy.port = proxy.port();
+  Bus vision(loop_, "vision", through_proxy);
+  connect(vision);
+  EXPECT_TRUE(contains(proxy.bytes_from_clients(), mqtt_string("vision")));
+}
+
+TEST_F(RuntimeBus, TheUserNameOfTheOptionsReplacesTheProgramId) {
+  testing::TestProxy proxy(broker_.port());
+  BusOptions through_proxy = options();
+  through_proxy.port = proxy.port();
+  through_proxy.username = "launcher";
+  Bus vision(loop_, "vision", through_proxy);
+  connect(vision);
+  EXPECT_TRUE(contains(proxy.bytes_from_clients(), mqtt_string("launcher")));
+  EXPECT_FALSE(contains(proxy.bytes_from_clients(), mqtt_string("vision")));
 }
 
 TEST_F(RuntimeBus, ACallbackThatThrowsDoesNotStopTheBus) {

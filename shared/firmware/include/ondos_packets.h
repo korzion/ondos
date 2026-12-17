@@ -73,6 +73,7 @@ constexpr uint32_t GAME_STATE_MAX_AGE_MS = 300;
 constexpr uint32_t GLOVE_DATA_LOSS_MS = 300;
 constexpr uint32_t GAME_INFO_LOSS_MS = 1000;
 constexpr uint32_t CONTROLLER_INPUT_MAX_AGE_MS = 100;
+constexpr uint32_t COMMAND_REPLY_TIMEOUT_MS = 1000;
 
 namespace espnow {
 constexpr uint8_t MSG_GLOVE_DATA = 1;

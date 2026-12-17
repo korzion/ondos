@@ -8,7 +8,7 @@ const HEADER_TYPE = "header";
 // The lines the replay tool never publishes (NEVER_REPLAYED in shared/tools/replay/replay.py). The
 // position bar starts and ends where the tool's playing does, so this follows the tool's rule.
 const NEVER_REPLAYED_TOPICS: readonly string[] = [GAME_STATE, CS_COMMAND, VISION_IMAGE];
-const NEVER_REPLAYED_PREFIXES: readonly string[] = ["cs/variables/", "sys/online/"];
+const NEVER_REPLAYED_PREFIXES: readonly string[] = ["cs/variables/", "sys/online/", "sys/reply/"];
 
 export interface RecordedGameState {
     t_recv_s: number; // when the Recorder received it (IF-09); the replay tool keeps these gaps

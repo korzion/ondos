@@ -1,0 +1,1646 @@
+{
+ "recording_cases": {
+  "header_only": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n",
+   "accepted": true,
+   "header": {
+    "type": "header",
+    "format_version": 1,
+    "game_id": "20261204-120000",
+    "maze_id": "demo",
+    "mode": "simple",
+    "start_time_s": 1764849600.0,
+    "git_commit": null
+   },
+   "lines": []
+  },
+  "header_with_commit": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": \"b06277004c48\"}\n{\"t_recv_s\": 1764849600.5, \"topic\": \"vision/ball\", \"msg\": {\"timestamp_s\": 1764849600.5, \"seq\": 1, \"version\": 1, \"writer\": \"vision\"}}\n",
+   "accepted": true,
+   "header": {
+    "type": "header",
+    "format_version": 1,
+    "game_id": "20261204-120000",
+    "maze_id": "demo",
+    "mode": "simple",
+    "start_time_s": 1764849600.0,
+    "git_commit": "b06277004c48"
+   },
+   "lines": [
+    [
+     1764849600.5,
+     "vision/ball"
+    ]
+   ]
+  },
+  "blank_lines_between": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n\n{\"t_recv_s\": 1764849600.5, \"topic\": \"vision/ball\", \"msg\": {\"timestamp_s\": 1764849600.5, \"seq\": 1, \"version\": 1, \"writer\": \"vision\"}}\n   \n",
+   "accepted": true,
+   "header": {
+    "type": "header",
+    "format_version": 1,
+    "game_id": "20261204-120000",
+    "maze_id": "demo",
+    "mode": "simple",
+    "start_time_s": 1764849600.0,
+    "git_commit": null
+   },
+   "lines": [
+    [
+     1764849600.5,
+     "vision/ball"
+    ]
+   ]
+  },
+  "crlf_line_endings": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\r\n{\"t_recv_s\": 1764849600.5, \"topic\": \"vision/ball\", \"msg\": {\"timestamp_s\": 1764849600.5, \"seq\": 1, \"version\": 1, \"writer\": \"vision\"}}\r\n",
+   "accepted": true,
+   "header": {
+    "type": "header",
+    "format_version": 1,
+    "game_id": "20261204-120000",
+    "maze_id": "demo",
+    "mode": "simple",
+    "start_time_s": 1764849600.0,
+    "git_commit": null
+   },
+   "lines": [
+    [
+     1764849600.5,
+     "vision/ball"
+    ]
+   ]
+  },
+  "no_final_newline": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n{\"t_recv_s\": 1764849600.5, \"topic\": \"vision/ball\", \"msg\": {\"timestamp_s\": 1764849600.5, \"seq\": 1, \"version\": 1, \"writer\": \"vision\"}}",
+   "accepted": true,
+   "header": {
+    "type": "header",
+    "format_version": 1,
+    "game_id": "20261204-120000",
+    "maze_id": "demo",
+    "mode": "simple",
+    "start_time_s": 1764849600.0,
+    "git_commit": null
+   },
+   "lines": [
+    [
+     1764849600.5,
+     "vision/ball"
+    ]
+   ]
+  },
+  "msg_is_bool": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n{\"t_recv_s\": 1764849600.5, \"topic\": \"sys/online/vision\", \"msg\": true}\n",
+   "accepted": true,
+   "header": {
+    "type": "header",
+    "format_version": 1,
+    "game_id": "20261204-120000",
+    "maze_id": "demo",
+    "mode": "simple",
+    "start_time_s": 1764849600.0,
+    "git_commit": null
+   },
+   "lines": [
+    [
+     1764849600.5,
+     "sys/online/vision"
+    ]
+   ]
+  },
+  "msg_is_null": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n{\"t_recv_s\": 1764849600.5, \"topic\": \"vision/ball\", \"msg\": null}\n",
+   "accepted": true,
+   "header": {
+    "type": "header",
+    "format_version": 1,
+    "game_id": "20261204-120000",
+    "maze_id": "demo",
+    "mode": "simple",
+    "start_time_s": 1764849600.0,
+    "git_commit": null
+   },
+   "lines": [
+    [
+     1764849600.5,
+     "vision/ball"
+    ]
+   ]
+  },
+  "t_recv_is_integer": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n{\"t_recv_s\": 1764849601, \"topic\": \"vision/ball\", \"msg\": {\"timestamp_s\": 1764849600.5, \"seq\": 1, \"version\": 1, \"writer\": \"vision\"}}\n",
+   "accepted": true,
+   "header": {
+    "type": "header",
+    "format_version": 1,
+    "game_id": "20261204-120000",
+    "maze_id": "demo",
+    "mode": "simple",
+    "start_time_s": 1764849600.0,
+    "git_commit": null
+   },
+   "lines": [
+    [
+     1764849601,
+     "vision/ball"
+    ]
+   ]
+  },
+  "format_version_1_0": {
+   "text": "{\"type\": \"header\", \"format_version\": 1.0, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n",
+   "accepted": true,
+   "header": {
+    "type": "header",
+    "format_version": 1.0,
+    "game_id": "20261204-120000",
+    "maze_id": "demo",
+    "mode": "simple",
+    "start_time_s": 1764849600.0,
+    "git_commit": null
+   },
+   "lines": []
+  },
+  "unknown_topic_is_kept": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n{\"t_recv_s\": 1764849600.5, \"topic\": \"not/a/topic\", \"msg\": {\"timestamp_s\": 1764849600.5, \"seq\": 1, \"version\": 1, \"writer\": \"vision\"}}\n",
+   "accepted": true,
+   "header": {
+    "type": "header",
+    "format_version": 1,
+    "game_id": "20261204-120000",
+    "maze_id": "demo",
+    "mode": "simple",
+    "start_time_s": 1764849600.0,
+    "git_commit": null
+   },
+   "lines": [
+    [
+     1764849600.5,
+     "not/a/topic"
+    ]
+   ]
+  },
+  "empty_file": {
+   "text": "",
+   "accepted": false
+  },
+  "only_blank_lines": {
+   "text": "\n  \n",
+   "accepted": false
+  },
+  "first_line_is_a_message": {
+   "text": "{\"t_recv_s\": 1764849600.5, \"topic\": \"vision/ball\", \"msg\": {\"timestamp_s\": 1764849600.5, \"seq\": 1, \"version\": 1, \"writer\": \"vision\"}}\n",
+   "accepted": false
+  },
+  "header_not_json": {
+   "text": "{not json\n",
+   "accepted": false
+  },
+  "header_missing_git_commit": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0}\n",
+   "accepted": false
+  },
+  "header_extra_field": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null, \"extra\": 1}\n",
+   "accepted": false
+  },
+  "header_bad_mode": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"manual\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n",
+   "accepted": false
+  },
+  "header_bad_game_id": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"2026-12-04\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n",
+   "accepted": false
+  },
+  "header_format_version_2": {
+   "text": "{\"type\": \"header\", \"format_version\": 2, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n",
+   "accepted": false
+  },
+  "header_type_is_not_header": {
+   "text": "{\"type\": \"line\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n",
+   "accepted": false
+  },
+  "header_start_time_is_string": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": \"1764849600\", \"git_commit\": null}\n",
+   "accepted": false
+  },
+  "header_commit_is_number": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": 7}\n",
+   "accepted": false
+  },
+  "line_not_json": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n{oops\n",
+   "accepted": false
+  },
+  "line_missing_topic": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n{\"t_recv_s\": 1764849600.5, \"msg\": {\"timestamp_s\": 1764849600.5, \"seq\": 1, \"version\": 1, \"writer\": \"vision\"}}\n",
+   "accepted": false
+  },
+  "line_missing_msg": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n{\"t_recv_s\": 1764849600.5, \"topic\": \"vision/ball\"}\n",
+   "accepted": false
+  },
+  "line_missing_t_recv": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n{\"topic\": \"vision/ball\", \"msg\": {\"timestamp_s\": 1764849600.5, \"seq\": 1, \"version\": 1, \"writer\": \"vision\"}}\n",
+   "accepted": false
+  },
+  "line_extra_field": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n{\"t_recv_s\": 1764849600.5, \"topic\": \"vision/ball\", \"msg\": {\"timestamp_s\": 1764849600.5, \"seq\": 1, \"version\": 1, \"writer\": \"vision\"}, \"extra\": 1}\n",
+   "accepted": false
+  },
+  "line_t_recv_is_string": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n{\"t_recv_s\": \"1\", \"topic\": \"vision/ball\", \"msg\": {\"timestamp_s\": 1764849600.5, \"seq\": 1, \"version\": 1, \"writer\": \"vision\"}}\n",
+   "accepted": false
+  },
+  "line_t_recv_is_bool": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n{\"t_recv_s\": true, \"topic\": \"vision/ball\", \"msg\": {\"timestamp_s\": 1764849600.5, \"seq\": 1, \"version\": 1, \"writer\": \"vision\"}}\n",
+   "accepted": false
+  },
+  "line_topic_is_number": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n{\"t_recv_s\": 1764849600.5, \"topic\": 3, \"msg\": {\"timestamp_s\": 1764849600.5, \"seq\": 1, \"version\": 1, \"writer\": \"vision\"}}\n",
+   "accepted": false
+  },
+  "line_is_an_array": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n[1, 2]\n",
+   "accepted": false
+  },
+  "second_header_line": {
+   "text": "{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n{\"type\": \"header\", \"format_version\": 1, \"game_id\": \"20261204-120000\", \"maze_id\": \"demo\", \"mode\": \"simple\", \"start_time_s\": 1764849600.0, \"git_commit\": null}\n",
+   "accepted": false
+  }
+ },
+ "fixture_cases": {
+  "sorted_by_t_s": {
+   "text": "{\"t_s\": 2.0, \"topic\": \"vision/ball\", \"msg\": {\"x_mm\": 1}}\n{\"t_s\": 0.1, \"topic\": \"vision/ball\", \"msg\": {\"x_mm\": 1}}\n{\"t_s\": 1.0, \"topic\": \"vision/maze\", \"msg\": {\"x_mm\": 1}}\n",
+   "accepted": true,
+   "lines": [
+    [
+     0.1,
+     "vision/ball"
+    ],
+    [
+     1.0,
+     "vision/maze"
+    ],
+    [
+     2.0,
+     "vision/ball"
+    ]
+   ]
+  },
+  "equal_t_s_keep_file_order": {
+   "text": "{\"t_s\": 1.0, \"topic\": \"vision/maze\", \"msg\": {\"x_mm\": 1}}\n{\"t_s\": 1.0, \"topic\": \"vision/ball\", \"msg\": {\"x_mm\": 1}}\n{\"t_s\": 1.0, \"topic\": \"plan/route\", \"msg\": {\"x_mm\": 1}}\n",
+   "accepted": true,
+   "lines": [
+    [
+     1.0,
+     "vision/maze"
+    ],
+    [
+     1.0,
+     "vision/ball"
+    ],
+    [
+     1.0,
+     "plan/route"
+    ]
+   ]
+  },
+  "t_s_zero": {
+   "text": "{\"t_s\": 0, \"topic\": \"vision/ball\", \"msg\": {\"x_mm\": 1}}\n",
+   "accepted": true,
+   "lines": [
+    [
+     0,
+     "vision/ball"
+    ]
+   ]
+  },
+  "msg_without_envelope": {
+   "text": "{\"t_s\": 0.5, \"topic\": \"vision/ball\", \"msg\": {\"x_mm\": 1}}\n",
+   "accepted": true,
+   "lines": [
+    [
+     0.5,
+     "vision/ball"
+    ]
+   ]
+  },
+  "msg_with_envelope": {
+   "text": "{\"t_s\": 0.5, \"topic\": \"vision/ball\", \"msg\": {\"timestamp_s\": 1.0, \"seq\": 1, \"version\": 1, \"writer\": \"replay\"}}\n",
+   "accepted": true,
+   "lines": [
+    [
+     0.5,
+     "vision/ball"
+    ]
+   ]
+  },
+  "family_topic": {
+   "text": "{\"t_s\": 0.5, \"topic\": \"cs/variables/vision\", \"msg\": {}}\n",
+   "accepted": true,
+   "lines": [
+    [
+     0.5,
+     "cs/variables/vision"
+    ]
+   ]
+  },
+  "blank_lines_between": {
+   "text": "{\"t_s\": 0.5, \"topic\": \"vision/ball\", \"msg\": {\"x_mm\": 1}}\n\n{\"t_s\": 1, \"topic\": \"vision/ball\", \"msg\": {\"x_mm\": 1}}\n",
+   "accepted": true,
+   "lines": [
+    [
+     0.5,
+     "vision/ball"
+    ],
+    [
+     1,
+     "vision/ball"
+    ]
+   ]
+  },
+  "empty_file": {
+   "text": "",
+   "accepted": true,
+   "lines": []
+  },
+  "negative_t_s": {
+   "text": "{\"t_s\": -0.1, \"topic\": \"vision/ball\", \"msg\": {\"x_mm\": 1}}\n",
+   "accepted": false
+  },
+  "missing_t_s": {
+   "text": "{\"topic\": \"vision/ball\", \"msg\": {\"x_mm\": 1}}\n",
+   "accepted": false
+  },
+  "missing_topic": {
+   "text": "{\"t_s\": 0.5, \"msg\": {\"x_mm\": 1}}\n",
+   "accepted": false
+  },
+  "missing_msg": {
+   "text": "{\"t_s\": 0.5, \"topic\": \"vision/ball\"}\n",
+   "accepted": false
+  },
+  "extra_field": {
+   "text": "{\"t_s\": 0.5, \"topic\": \"vision/ball\", \"msg\": {\"x_mm\": 1}, \"extra\": 1}\n",
+   "accepted": false
+  },
+  "unknown_topic": {
+   "text": "{\"t_s\": 0.5, \"topic\": \"not/a/topic\", \"msg\": {\"x_mm\": 1}}\n",
+   "accepted": false
+  },
+  "t_s_is_string": {
+   "text": "{\"t_s\": \"1\", \"topic\": \"vision/ball\", \"msg\": {\"x_mm\": 1}}\n",
+   "accepted": false
+  },
+  "not_json": {
+   "text": "{oops\n",
+   "accepted": false
+  },
+  "one_bad_line_among_good": {
+   "text": "{\"t_s\": 0.5, \"topic\": \"vision/ball\", \"msg\": {\"x_mm\": 1}}\n{\"t_s\": 0.5, \"topic\": \"not/a/topic\", \"msg\": {\"x_mm\": 1}}\n{\"t_s\": 1, \"topic\": \"vision/ball\", \"msg\": {\"x_mm\": 1}}\n",
+   "accepted": false
+  }
+ },
+ "recording_files": {
+  "control-station/fixtures/E-T8/replay.jsonl": {
+   "accepted": true,
+   "header": {
+    "type": "header",
+    "format_version": 1,
+    "game_id": "20261123-210008",
+    "maze_id": "demo",
+    "mode": "glove",
+    "start_time_s": 1763931600,
+    "git_commit": null
+   },
+   "lines": [
+    [
+     1763931600,
+     "vision/ball"
+    ],
+    [
+     1763931600.1,
+     "vision/ball"
+    ]
+   ]
+  },
+  "control-station/fixtures/E-T15/replay.jsonl": {
+   "accepted": true,
+   "header": {
+    "type": "header",
+    "format_version": 1,
+    "game_id": "20261204-120000",
+    "maze_id": "demo",
+    "mode": "simple",
+    "start_time_s": 1764849600.0,
+    "git_commit": null
+   },
+   "lines": [
+    [
+     1764849600.0,
+     "vision/maze"
+    ],
+    [
+     1764849600.0,
+     "plan/distance_map"
+    ],
+    [
+     1764849600.0,
+     "vision/edit_state"
+    ],
+    [
+     1764849600.1,
+     "game/state"
+    ],
+    [
+     1764849600.2,
+     "vision/ball"
+    ],
+    [
+     1764849600.2,
+     "plan/route"
+    ],
+    [
+     1764849600.2,
+     "control/target_tilt"
+    ],
+    [
+     1764849600.2,
+     "ai/target_tilt"
+    ],
+    [
+     1764849600.2,
+     "platform/state"
+    ],
+    [
+     1764849600.2,
+     "glove/state"
+    ],
+    [
+     1764849600.3,
+     "game/warning"
+    ],
+    [
+     1764849600.5,
+     "vision/edit_state"
+    ],
+    [
+     1764849600.6,
+     "game/state"
+    ],
+    [
+     1764849601.0,
+     "vision/maze"
+    ],
+    [
+     1764849601.0,
+     "plan/distance_map"
+    ],
+    [
+     1764849601.0,
+     "vision/edit_state"
+    ],
+    [
+     1764849601.2,
+     "vision/ball"
+    ],
+    [
+     1764849601.2,
+     "plan/route"
+    ],
+    [
+     1764849601.2,
+     "control/target_tilt"
+    ],
+    [
+     1764849601.2,
+     "ai/target_tilt"
+    ],
+    [
+     1764849601.3,
+     "platform/state"
+    ],
+    [
+     1764849601.4,
+     "game/warning"
+    ]
+   ]
+  },
+  "auto-controller/fixtures/D-T6/recording_maze_change.jsonl": {
+   "accepted": true,
+   "header": {
+    "type": "header",
+    "format_version": 1,
+    "game_id": "20261204-140500",
+    "maze_id": "maze-a",
+    "mode": "ai",
+    "start_time_s": 1764849600.0,
+    "git_commit": null
+   },
+   "lines": [
+    [
+     1764849600.0,
+     "game/state"
+    ],
+    [
+     1764849600.01,
+     "vision/maze"
+    ],
+    [
+     1764849600.015,
+     "plan/distance_map"
+    ],
+    [
+     1764849600.02,
+     "platform/state"
+    ],
+    [
+     1764849600.1,
+     "game/state"
+    ],
+    [
+     1764849600.12,
+     "vision/ball"
+    ],
+    [
+     1764849600.9,
+     "game/state"
+    ],
+    [
+     1764849600.905,
+     "platform/state"
+    ],
+    [
+     1764849600.91,
+     "vision/ball"
+    ],
+    [
+     1764849600.912,
+     "plan/route"
+    ],
+    [
+     1764849600.95,
+     "vision/maze"
+    ],
+    [
+     1764849601.0,
+     "game/state"
+    ],
+    [
+     1764849601.01,
+     "glove/state"
+    ],
+    [
+     1764849601.015,
+     "platform/state"
+    ],
+    [
+     1764849601.02,
+     "vision/ball"
+    ],
+    [
+     1764849601.023,
+     "plan/route"
+    ],
+    [
+     1764849601.045,
+     "platform/state"
+    ],
+    [
+     1764849601.055,
+     "vision/ball"
+    ],
+    [
+     1764849601.058,
+     "plan/route"
+    ],
+    [
+     1764849601.06,
+     "vision/ball"
+    ],
+    [
+     1764849601.07,
+     "vision/ball"
+    ],
+    [
+     1764849601.08,
+     "platform/state"
+    ],
+    [
+     1764849601.085,
+     "vision/ball"
+    ],
+    [
+     1764849601.088,
+     "plan/route"
+    ],
+    [
+     1764849601.2,
+     "game/state"
+    ],
+    [
+     1764849601.22,
+     "vision/ball"
+    ],
+    [
+     1764849601.222,
+     "plan/route"
+    ],
+    [
+     1764849601.245,
+     "platform/state"
+    ],
+    [
+     1764849601.25,
+     "vision/ball"
+    ],
+    [
+     1764849602.0,
+     "vision/edit_state"
+    ],
+    [
+     1764849602.005,
+     "game/state"
+    ],
+    [
+     1764849602.01,
+     "platform/state"
+    ],
+    [
+     1764849602.02,
+     "vision/ball"
+    ],
+    [
+     1764849602.3,
+     "vision/edit_state"
+    ],
+    [
+     1764849602.4,
+     "vision/maze"
+    ],
+    [
+     1764849602.41,
+     "vision/edit_state"
+    ],
+    [
+     1764849602.8,
+     "game/state"
+    ],
+    [
+     1764849602.805,
+     "platform/state"
+    ],
+    [
+     1764849602.81,
+     "vision/ball"
+    ],
+    [
+     1764849602.812,
+     "plan/route"
+    ],
+    [
+     1764849602.85,
+     "plan/distance_map"
+    ],
+    [
+     1764849602.89,
+     "platform/state"
+    ],
+    [
+     1764849602.9,
+     "vision/ball"
+    ],
+    [
+     1764849602.902,
+     "plan/route"
+    ],
+    [
+     1764849602.93,
+     "platform/state"
+    ],
+    [
+     1764849602.94,
+     "vision/ball"
+    ],
+    [
+     1764849603.0,
+     "game/state"
+    ],
+    [
+     1764849603.005,
+     "platform/state"
+    ],
+    [
+     1764849603.01,
+     "vision/ball"
+    ],
+    [
+     1764849603.035,
+     "vision/ball"
+    ],
+    [
+     1764849603.037,
+     "plan/route"
+    ],
+    [
+     1764849603.06,
+     "platform/state"
+    ],
+    [
+     1764849603.065,
+     "vision/ball"
+    ],
+    [
+     1764849603.067,
+     "plan/route"
+    ],
+    [
+     1764849603.07,
+     "control/target_tilt"
+    ],
+    [
+     1764849603.09,
+     "plan/route"
+    ],
+    [
+     1764849603.095,
+     "platform/state"
+    ],
+    [
+     1764849603.1,
+     "vision/ball"
+    ],
+    [
+     1764849603.102,
+     "plan/route"
+    ],
+    [
+     1764849603.105,
+     "control/target_tilt"
+    ],
+    [
+     1764849603.13,
+     "platform/state"
+    ],
+    [
+     1764849603.134,
+     "control/target_tilt"
+    ],
+    [
+     1764849603.135,
+     "vision/ball"
+    ],
+    [
+     1764849603.137,
+     "plan/route"
+    ],
+    [
+     1764849603.5,
+     "game/state"
+    ],
+    [
+     1764849603.7,
+     "game/state"
+    ],
+    [
+     1764849603.705,
+     "platform/state"
+    ],
+    [
+     1764849603.71,
+     "vision/ball"
+    ],
+    [
+     1764849603.712,
+     "plan/route"
+    ],
+    [
+     1764849604.0,
+     "game/state"
+    ],
+    [
+     1764849604.01,
+     "vision/ball"
+    ]
+   ]
+  },
+  "shared/cpp/tests/golden/if09/recorder_ts_output.jsonl": {
+   "accepted": true,
+   "header": {
+    "type": "header",
+    "format_version": 1,
+    "game_id": "20261204-120000",
+    "maze_id": "demo",
+    "mode": "simple",
+    "start_time_s": 1797357106.4220688,
+    "git_commit": "b06277004c48d3bea6bd7aa9836554fbfc755693"
+   },
+   "lines": [
+    [
+     1797357106.4220688,
+     "sys/online/vision"
+    ],
+    [
+     1764849599.9,
+     "game/state"
+    ],
+    [
+     1764849600,
+     "vision/maze"
+    ],
+    [
+     1764849600,
+     "plan/distance_map"
+    ],
+    [
+     1764849600,
+     "vision/edit_state"
+    ],
+    [
+     1764849600.1,
+     "game/state"
+    ],
+    [
+     1764849600.2,
+     "vision/ball"
+    ],
+    [
+     1764849600.2,
+     "plan/route"
+    ],
+    [
+     1764849600.2,
+     "control/target_tilt"
+    ],
+    [
+     1764849600.2,
+     "ai/target_tilt"
+    ],
+    [
+     1764849600.2,
+     "platform/state"
+    ],
+    [
+     1764849600.2,
+     "glove/state"
+    ],
+    [
+     1764849600.3,
+     "game/warning"
+    ],
+    [
+     1764849600.5,
+     "vision/edit_state"
+    ],
+    [
+     1764849600.6,
+     "game/state"
+    ],
+    [
+     1764849601,
+     "vision/maze"
+    ],
+    [
+     1764849601,
+     "plan/distance_map"
+    ],
+    [
+     1764849601,
+     "vision/edit_state"
+    ],
+    [
+     1764849601.2,
+     "vision/ball"
+    ],
+    [
+     1764849601.2,
+     "plan/route"
+    ],
+    [
+     1764849601.2,
+     "control/target_tilt"
+    ],
+    [
+     1764849601.2,
+     "ai/target_tilt"
+    ],
+    [
+     1764849601.3,
+     "platform/state"
+    ],
+    [
+     1764849601.4,
+     "game/warning"
+    ],
+    [
+     1764849602.4,
+     "game/state"
+    ]
+   ]
+  }
+ },
+ "fixture_files": {
+  "control-station/fixtures/E-T8/input.jsonl": {
+   "accepted": true,
+   "lines": [
+    [
+     0.0,
+     "vision/maze"
+    ],
+    [
+     0.01,
+     "plan/distance_map"
+    ],
+    [
+     0.05,
+     "game/state"
+    ],
+    [
+     0.1,
+     "game/state"
+    ]
+   ]
+  },
+  "control-station/fixtures/E-T8/live.jsonl": {
+   "accepted": true,
+   "lines": [
+    [
+     0.0,
+     "platform/state"
+    ]
+   ]
+  },
+  "control-station/fixtures/E-T7/input.jsonl": {
+   "accepted": true,
+   "lines": [
+    [
+     0.0,
+     "vision/maze"
+    ],
+    [
+     0.01,
+     "plan/distance_map"
+    ],
+    [
+     0.05,
+     "game/state"
+    ],
+    [
+     0.1,
+     "game/state"
+    ],
+    [
+     0.15,
+     "vision/ball"
+    ],
+    [
+     0.25,
+     "game/state"
+    ],
+    [
+     0.7,
+     "vision/maze"
+    ],
+    [
+     0.71,
+     "plan/distance_map"
+    ],
+    [
+     0.75,
+     "game/state"
+    ],
+    [
+     0.8,
+     "game/state"
+    ],
+    [
+     0.85,
+     "vision/ball"
+    ]
+   ]
+  },
+  "control-station/fixtures/E-T7/after_app_close.jsonl": {
+   "accepted": true,
+   "lines": [
+    [
+     0.1,
+     "vision/ball"
+    ],
+    [
+     0.2,
+     "vision/ball"
+    ]
+   ]
+  },
+  "control-station/fixtures/E-T2/maze.jsonl": {
+   "accepted": true,
+   "lines": [
+    [
+     0.0,
+     "vision/maze"
+    ],
+    [
+     0.0,
+     "plan/distance_map"
+    ]
+   ]
+  },
+  "control-station/fixtures/E-T3/maze.jsonl": {
+   "accepted": true,
+   "lines": [
+    [
+     0.0,
+     "vision/maze"
+    ],
+    [
+     0.0,
+     "plan/distance_map"
+    ],
+    [
+     0.0,
+     "plan/route"
+    ]
+   ]
+  },
+  "auto-controller/fixtures/D-T4/input.jsonl": {
+   "accepted": true,
+   "lines": [
+    [
+     0.02,
+     "vision/maze"
+    ],
+    [
+     0.04,
+     "plan/distance_map"
+    ],
+    [
+     0.1,
+     "game/state"
+    ],
+    [
+     0.11,
+     "platform/state"
+    ],
+    [
+     0.14,
+     "vision/ball"
+    ],
+    [
+     0.15,
+     "plan/route"
+    ],
+    [
+     0.19,
+     "platform/state"
+    ],
+    [
+     0.35,
+     "platform/variables_spec"
+    ],
+    [
+     0.47,
+     "game/state"
+    ],
+    [
+     0.48,
+     "platform/state"
+    ],
+    [
+     0.51,
+     "vision/ball"
+    ],
+    [
+     0.52,
+     "plan/route"
+    ],
+    [
+     0.85,
+     "game/state"
+    ],
+    [
+     0.86,
+     "platform/state"
+    ],
+    [
+     0.89,
+     "vision/ball"
+    ],
+    [
+     0.9,
+     "plan/route"
+    ],
+    [
+     1.25,
+     "game/state"
+    ],
+    [
+     1.26,
+     "platform/state"
+    ],
+    [
+     1.29,
+     "vision/ball"
+    ],
+    [
+     1.3,
+     "plan/route"
+    ],
+    [
+     1.65,
+     "game/state"
+    ],
+    [
+     1.66,
+     "platform/state"
+    ],
+    [
+     1.69,
+     "vision/ball"
+    ],
+    [
+     1.7,
+     "plan/route"
+    ],
+    [
+     1.74,
+     "platform/state"
+    ],
+    [
+     2.05,
+     "game/state"
+    ],
+    [
+     2.06,
+     "platform/state"
+    ],
+    [
+     2.09,
+     "vision/ball"
+    ],
+    [
+     2.1,
+     "plan/route"
+    ],
+    [
+     2.14,
+     "platform/state"
+    ],
+    [
+     2.45,
+     "game/state"
+    ],
+    [
+     2.46,
+     "platform/state"
+    ],
+    [
+     2.49,
+     "vision/ball"
+    ],
+    [
+     2.5,
+     "plan/route"
+    ],
+    [
+     2.85,
+     "game/state"
+    ],
+    [
+     2.86,
+     "platform/state"
+    ],
+    [
+     2.89,
+     "vision/ball"
+    ],
+    [
+     2.9,
+     "plan/route"
+    ],
+    [
+     3.25,
+     "game/state"
+    ],
+    [
+     3.26,
+     "platform/state"
+    ],
+    [
+     3.29,
+     "vision/ball"
+    ],
+    [
+     3.3,
+     "plan/route"
+    ],
+    [
+     3.65,
+     "game/state"
+    ],
+    [
+     3.66,
+     "platform/state"
+    ],
+    [
+     3.69,
+     "vision/ball"
+    ],
+    [
+     3.7,
+     "plan/route"
+    ],
+    [
+     3.74,
+     "platform/state"
+    ],
+    [
+     4.05,
+     "game/state"
+    ],
+    [
+     4.06,
+     "platform/state"
+    ],
+    [
+     4.09,
+     "vision/ball"
+    ],
+    [
+     4.1,
+     "plan/route"
+    ],
+    [
+     4.14,
+     "platform/state"
+    ],
+    [
+     4.45,
+     "game/state"
+    ],
+    [
+     4.46,
+     "platform/state"
+    ],
+    [
+     4.49,
+     "vision/ball"
+    ],
+    [
+     4.5,
+     "plan/route"
+    ],
+    [
+     4.54,
+     "platform/state"
+    ],
+    [
+     4.85,
+     "game/state"
+    ],
+    [
+     4.86,
+     "platform/state"
+    ],
+    [
+     4.89,
+     "vision/ball"
+    ],
+    [
+     4.9,
+     "plan/route"
+    ],
+    [
+     4.94,
+     "platform/state"
+    ],
+    [
+     5.25,
+     "game/state"
+    ],
+    [
+     5.26,
+     "platform/state"
+    ],
+    [
+     5.29,
+     "vision/ball"
+    ],
+    [
+     5.3,
+     "plan/route"
+    ],
+    [
+     5.34,
+     "platform/state"
+    ],
+    [
+     5.5,
+     "platform/state"
+    ],
+    [
+     5.82,
+     "game/state"
+    ],
+    [
+     5.85,
+     "vision/ball"
+    ],
+    [
+     5.86,
+     "plan/route"
+    ],
+    [
+     6.45,
+     "platform/state"
+    ],
+    [
+     6.48,
+     "vision/ball"
+    ],
+    [
+     6.49,
+     "plan/route"
+    ],
+    [
+     6.53,
+     "platform/state"
+    ],
+    [
+     6.85,
+     "game/state"
+    ],
+    [
+     6.86,
+     "platform/state"
+    ],
+    [
+     6.89,
+     "vision/ball"
+    ],
+    [
+     6.9,
+     "plan/route"
+    ],
+    [
+     6.94,
+     "platform/state"
+    ],
+    [
+     7.2,
+     "vision/maze"
+    ],
+    [
+     7.25,
+     "game/state"
+    ],
+    [
+     7.26,
+     "platform/state"
+    ],
+    [
+     7.29,
+     "vision/ball"
+    ],
+    [
+     7.3,
+     "plan/route"
+    ],
+    [
+     7.34,
+     "platform/state"
+    ],
+    [
+     7.45,
+     "vision/maze"
+    ],
+    [
+     7.6,
+     "plan/distance_map"
+    ],
+    [
+     7.65,
+     "game/state"
+    ],
+    [
+     7.66,
+     "platform/state"
+    ],
+    [
+     7.69,
+     "vision/ball"
+    ],
+    [
+     7.7,
+     "plan/route"
+    ],
+    [
+     7.74,
+     "platform/state"
+    ],
+    [
+     7.85,
+     "plan/distance_map"
+    ],
+    [
+     8.0,
+     "sys/online/vision"
+    ],
+    [
+     8.05,
+     "game/state"
+    ],
+    [
+     8.06,
+     "platform/state"
+    ],
+    [
+     8.09,
+     "vision/ball"
+    ],
+    [
+     8.1,
+     "plan/route"
+    ],
+    [
+     8.14,
+     "platform/state"
+    ],
+    [
+     8.25,
+     "sys/online/vision"
+    ],
+    [
+     8.45,
+     "game/state"
+    ],
+    [
+     8.46,
+     "platform/state"
+    ],
+    [
+     8.49,
+     "vision/ball"
+    ],
+    [
+     8.52,
+     "platform/state"
+    ],
+    [
+     8.55,
+     "vision/ball"
+    ],
+    [
+     8.58,
+     "platform/state"
+    ],
+    [
+     8.61,
+     "vision/ball"
+    ],
+    [
+     8.64,
+     "platform/state"
+    ],
+    [
+     8.85,
+     "vision/ball"
+    ],
+    [
+     9.17,
+     "game/state"
+    ],
+    [
+     9.18,
+     "platform/state"
+    ],
+    [
+     9.21,
+     "plan/route"
+    ],
+    [
+     9.25,
+     "platform/state"
+    ],
+    [
+     9.45,
+     "plan/route"
+    ],
+    [
+     9.77,
+     "game/state"
+    ],
+    [
+     9.78,
+     "platform/state"
+    ],
+    [
+     9.81,
+     "vision/ball"
+    ],
+    [
+     9.85,
+     "platform/state"
+    ],
+    [
+     10.15,
+     "game/state"
+    ],
+    [
+     10.16,
+     "platform/state"
+    ],
+    [
+     10.19,
+     "vision/ball"
+    ],
+    [
+     10.2,
+     "plan/route"
+    ],
+    [
+     10.24,
+     "platform/state"
+    ],
+    [
+     10.55,
+     "game/state"
+    ],
+    [
+     10.56,
+     "platform/state"
+    ],
+    [
+     10.59,
+     "vision/ball"
+    ],
+    [
+     10.6,
+     "plan/route"
+    ],
+    [
+     10.64,
+     "platform/state"
+    ],
+    [
+     10.95,
+     "game/state"
+    ],
+    [
+     10.96,
+     "platform/state"
+    ],
+    [
+     10.99,
+     "vision/ball"
+    ],
+    [
+     11.0,
+     "plan/route"
+    ],
+    [
+     11.04,
+     "platform/state"
+    ],
+    [
+     11.35,
+     "game/state"
+    ],
+    [
+     11.36,
+     "platform/state"
+    ],
+    [
+     11.39,
+     "vision/ball"
+    ],
+    [
+     11.4,
+     "plan/route"
+    ],
+    [
+     11.44,
+     "platform/state"
+    ]
+   ]
+  },
+  "vision/fixtures/demo/calibrate_camera.jsonl": {
+   "accepted": true,
+   "lines": [
+    [
+     0,
+     "cs/command"
+    ]
+   ]
+  },
+  "vision/fixtures/demo/read_maze.jsonl": {
+   "accepted": true,
+   "lines": [
+    [
+     0,
+     "cs/command"
+    ]
+   ]
+  }
+ }
+}

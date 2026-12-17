@@ -90,7 +90,7 @@ Unchanged in principle:
 | # | Fix | When | Owner |
 | --- | --- | --- | --- |
 | 1 | **Topic ownership in the broker:** Mosquitto `acl_file`; each process connects with its own username; only the owner may publish a topic. Replay, stubs and the fixture publisher publish on real topics, so the ACL allows them too. The launcher has its own username, allowed to clear retained topics. The ACL is used only on the station broker that the launcher starts; the brokers of the test runners stay open, because the runners publish as stand-ins for other writers. | Now, today's system too | Mohammed |
-| 2 | **Every command gets a reply:** commands carry a `request_id`; the owner answers `accepted`, or `rejected` with a reason, on a reply topic (named in the interface issue; open); the Control Station waits for the reply and, if none arrives within the reply timeout, shows "no reply" and stops waiting. Until the Control Station switches to C++, `request_id` is optional; a C++ receiver replies when it is present. | In the C++ versions | Mohammed + Arif |
+| 2 | **Every command gets a reply:** commands carry a `request_id`; the owner answers `accepted`, or `rejected` with a reason, on `sys/reply/<program>` (#269); the Control Station waits for the reply and, if none arrives within the reply timeout (`COMMAND_REPLY_TIMEOUT_MS`, 1 s), shows "no reply" and stops waiting. Until the Control Station switches to C++, `request_id` is optional; a C++ receiver replies when it is present. | In the C++ versions | Mohammed + Arif |
 | 3 | **Commands are never retained:** `cs/variables/<key>` carries one change and is not retained; each module stores its own values in its own config file. For Vision this replaces the `fixtures/real-plate/variables.jsonl` workflow. C++ modules ignore retained `cs/variables` messages. | In the C++ versions | Mohammed + Arif |
 | 4 | **The launcher owns the lifecycle:** fixed start order; when a process exits, the launcher clears the retained topics it owns, and again before restarting it. | Now | Arif + Mohammed |
 | 5 | **One source for shared rules:** type, range and default of every variable and the commands allowed in each game state live in `shared/interfaces`; `gen.py` generates them for the firmware, the C++ processes and the UI. | Now | Arif + owners |
@@ -280,7 +280,6 @@ Each module updates its README (build, run, test) in its switch PR. An A3 poster
 - Physical target: whether a physical change is needed.
 - `max_tilt_deg` after the re-test on the new platform.
 - Training option: B, or fallback A; decided Sun 20 Dec.
-- Name of the command reply topic (bus fix 2).
 - How the exit fields of `vision/maze` are filled when a target is selected and no exit marker is found.
 - Event loop and libmosquitto integration on Windows, to verify in the first days.
 - Bench: Beyzanur sets up the bench and schedules the INT days; each session needs the owners of the modules it touches. Place and times open.

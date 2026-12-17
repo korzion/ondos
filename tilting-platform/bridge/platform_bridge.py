@@ -6,7 +6,6 @@ import struct
 import serial
 import logging
 
-from serial.tools import list_ports
 from math import isfinite
 from shared.protocol.packets import pack, unpack
 from shared.protocol.framing import frame, FrameReader
@@ -45,20 +44,14 @@ class PlatformBridge:
         self.mqtt_handler = MQTTHandler(bus, self.handle_mqtt_message)
         self.game_state = None
         self.frame_reader = FrameReader()
-        # Only the reader thread reconnects or switches the port, so the two never overlap.
+        # Only the reader thread reconnects the port.
         # lock order: read_lock, then e_stop_lock, then write_lock
-        self.read_lock = threading.Lock()    # held while reading, so a port is never closed during a read
+        self.read_lock = threading.Lock()    # held while reading, so stop() never closes a port during a read
         self.e_stop_lock = threading.Lock()
         self.write_lock = threading.Lock()
         self.is_e_stop_pending = False       # an e_stop that could not be sent; goes first after reconnecting
-        self.is_e_stop_for_new_port = False  # an e_stop sent during a port switch; the new port gets it first too
         self.failed_port = None              # the port a read or write failed on; never used again, the reader reconnects it
-        self.request_lock = threading.Lock()
-        self.requested_port = None           # a serial_port the user chose; the reader switches to it
-        self.is_switching = False            # the reader is working on a requested port
-        self.last_platform_values = None     # the values of the last cs/variables/platform, to spot a resent serial_port
-        self.started_s = now_s()             # a retained serial_port older than this is ignored
-        self.spec_lock = threading.Lock()    # held while a spec is built and published, so an older one never comes last
+        self.spec_lock = threading.Lock()    # held while a spec is built and published (publish_spec)
         self.running = False
         self.stop_event = threading.Event()  # wakes the reader and the Settings resend when the bridge stops
         self.port_lost = False
@@ -75,8 +68,6 @@ class PlatformBridge:
 
         for key in topics.VARIABLES["glove"]:
             self.glove_variables[key] = VARIABLES_range[key]["default"]
-
-        self.platform_variables["serial_port"] = serial_port.port
 
     def start(self) -> None:
         """Subscribe, publish both variables_specs, start the serial reader and the Settings resend threads."""
@@ -108,32 +99,22 @@ class PlatformBridge:
         while not self.stop_event.wait(SETTINGS_RESEND_INTERVAL_S):
             self.send_settings()
 
-    def reopen_serial_port(self, new_port: str) -> bool:
-        """Open new_port and make it the bridge's port. Returns False if it cannot be opened.
-        Called only by the reader thread (reconnect or switch).
-        Same port (reconnect): close the old handle first, or Windows answers "Access is denied"
-        and Linux may give the board another name. Other port (switch): open the new one first,
-        so the old one stays if that fails."""
-        is_same_port = new_port == self.serial_port.port
-        if is_same_port:
-            self._close_port(self.serial_port)
+    def reopen_serial_port(self) -> bool:
+        """Open the bridge's port again after a serial loss. Returns False if it cannot be opened.
+        Called only by the reader thread. The old handle is closed first, or Windows answers
+        "Access is denied" and Linux may give the board another name."""
+        self._close_port(self.serial_port)
 
         try:
-            port = open_serial_port(new_port)
+            port = open_serial_port(self.serial_port.port)
         except (serial.SerialException, OSError):
-            if not self.port_lost:  # while reconnecting, the reader already said the port is lost
-                log.warning("cannot open serial port %s, staying on %s", new_port, self.serial_port.port)
-            return False
+            return False  # the reader already said the port is lost
 
         with self.read_lock, self.e_stop_lock, self.write_lock:  # nothing is read or written while the port is swapped
-            old_port = self.serial_port
             self.serial_port = port
             self.frame_reader = FrameReader()  # drop a half frame from the old port
             self._send_saved_e_stop()
 
-        if not is_same_port:
-            self._close_port(old_port)
-            log.info("serial port switched from %s to %s", old_port.port, new_port)
         self.send_settings()
         return True
 
@@ -146,17 +127,14 @@ class PlatformBridge:
                 pass  # a lost port may fail to close; it is replaced either way
 
     def _send_saved_e_stop(self) -> None:
-        """A saved e_stop is the first packet on a new port (HostState does not replace it): one that was lost,
-        or one sent to the old port during a switch. The caller holds e_stop_lock and write_lock while it swaps
-        the port, so no other packet can go first."""
-        if not (self.is_e_stop_pending or self.is_e_stop_for_new_port):
+        """A saved e_stop is the first packet after reconnecting (HostState does not replace it). The caller holds
+        e_stop_lock and write_lock while it swaps the port, so no other packet can go first."""
+        if not self.is_e_stop_pending:
             return
         if not self._write_packet("Command", {"cmd": "e_stop"}):
-            self.is_e_stop_pending = True  # the new port failed too: it goes first after reconnecting
-            return
+            return  # the port failed again: it stays pending and goes first after the next reconnect
         self.is_e_stop_pending = False
-        self.is_e_stop_for_new_port = False
-        log.warning("sent the saved e_stop to the new serial port")
+        log.warning("sent the saved e_stop after reconnecting")
 
     # ---- ESP32 -> bus
     def handle_serial_message(self, payload: bytes) -> None:
@@ -179,13 +157,6 @@ class PlatformBridge:
         Numbers out of range are clamped to min / max; wrong types, NaN and infinity are dropped."""
         range_info = VARIABLES_range.get(key)
         if range_info is None: return None
-
-        if key == "serial_port":
-            available_ports = [p.device for p in list_ports.comports()]
-            if isinstance(value, str) and value in available_ports:
-                return value
-            else:
-                return None
 
         if not fits_type(value, range_info["type"]):
             return None
@@ -224,7 +195,7 @@ class PlatformBridge:
 
     def publish_spec(self, key: str) -> None:
         """Publish the variables_spec of 'platform' or 'glove' with the current values. Built and published
-        under spec_lock: the MQTT and reader threads both publish, and an older spec must never come last."""
+        under spec_lock: start() and the MQTT thread both publish, and an older spec must never come last."""
         values = self.platform_variables if key == "platform" else self.glove_variables
         with self.spec_lock:
             self.mqtt_handler.publish_variables_spec(key, values)
@@ -263,22 +234,21 @@ class PlatformBridge:
 
     def send_command(self, cmd: str) -> None:
         """Send e_stop / clear_e_stop / calibrate_glove. An e_stop that can't be sent is saved and
-        goes first after reconnecting; one sent during a port switch goes first on the new port too.
-        A clear_e_stop is never saved and never cancels a saved e_stop."""
+        goes first after reconnecting. A clear_e_stop is never saved and never cancels a saved e_stop."""
         if cmd not in ("e_stop", "clear_e_stop", "calibrate_glove"):
             return
         if cmd != "e_stop":
             self.send_packet("Command", {"cmd": cmd})
             return
 
+        # e_stop_lock: the reader must not swap the port between a failed send and setting is_e_stop_pending,
+        # or the new port would not get the e_stop
         with self.e_stop_lock:
             if not self.send_packet("Command", {"cmd": "e_stop"}):
                 self.is_e_stop_pending = True
                 log.warning("e_stop not sent, the serial port is not available; it is sent first after reconnecting")
                 return
             self.is_e_stop_pending = False
-            if self.is_switch_pending():
-                self.is_e_stop_for_new_port = True  # it reached the old port; the board may be on the new one
 
     def update_variables(self, key: str, current: dict, msg: dict) -> None:
         """Apply the values from cs/variables/<key> to that key's variables only.
@@ -289,7 +259,7 @@ class PlatformBridge:
         and a dropped value snaps back."""
         settings_changed = False
         for name in topics.VARIABLES[key]:
-            if name == "serial_port" or name not in msg: continue
+            if name not in msg: continue
             validated_value = self.validate_variable(name, msg[name])
             if validated_value is None or validated_value == current[name]: continue
             if not self.fits_settings_packet(name, validated_value): continue
@@ -297,71 +267,10 @@ class PlatformBridge:
             current[name] = validated_value
             settings_changed = True
 
-        if key == "platform":
-            self.request_port_switch(msg)
-
         if settings_changed:
             self.send_settings()
 
         self.publish_spec(key)
-
-    def request_port_switch(self, msg: dict) -> None:
-        """serial_port is not sent to the ESP32: it is the port the bridge itself uses.
-        The reader thread does the switch, so opening a port never holds up the MQTT thread
-        (and an e_stop waiting behind it). Only a port the user chose counts (is_port_choice)."""
-        values = {name: msg[name] for name in topics.VARIABLES["platform"] if name in msg}
-        last_values, self.last_platform_values = self.last_platform_values, values
-        if not self.is_port_choice(msg["timestamp_s"], values, last_values):
-            return
-        if values["serial_port"] == self.platform_variables["serial_port"]:
-            return  # already on it: nothing for the reader to do, so a reconnect isn't held up
-
-        with self.request_lock:
-            self.requested_port = values["serial_port"]
-
-    def is_port_choice(self, timestamp_s: float, values: dict, last_values: dict | None) -> bool:
-        """The Control Station sends every value it keeps with each change (IF-07), so a serial_port saved
-        earlier comes again with every slider move, and a released slider or an MQTT reconnect can send the
-        same message again. It is a choice only if it differs from the last message. A retained message from
-        before the bridge started is never a choice: the port starts from --port or the config file."""
-        if "serial_port" not in values or timestamp_s < self.started_s:
-            return False
-        if last_values is None:
-            return True
-        return values["serial_port"] != last_values.get("serial_port")
-
-    def is_switch_pending(self) -> bool:
-        return self.requested_port is not None or self.is_switching
-
-    def _switch_to_requested_port(self) -> bool:
-        """Reader thread: move to the requested port, or stay if it can't be used or opened.
-        Returns True if the bridge moved to another port."""
-        self.is_switching = True  # before the request is taken, so an e_stop always sees a switch pending
-        with self.request_lock:
-            requested, self.requested_port = self.requested_port, None
-        try:
-            return self._switch_to(requested)
-        except Exception:  # e.g. listing the ports failed; the reader must keep running
-            log.exception("serial port switch to %s failed", requested)
-            return False
-        finally:
-            with self.e_stop_lock:
-                self.is_switching = False
-                if self.requested_port is None:
-                    # the new port got a saved e_stop when it was swapped in; without a switch, the old one has it
-                    self.is_e_stop_for_new_port = False
-
-    def _switch_to(self, requested: object) -> bool:
-        new_port = self.validate_variable("serial_port", requested)
-        if new_port is None or new_port == self.platform_variables["serial_port"]:
-            return False
-        if not self.reopen_serial_port(new_port):
-            return False
-
-        self.platform_variables["serial_port"] = new_port
-        self.port_lost = False  # a lost port was replaced
-        self.publish_spec("platform")
-        return True
 
     def is_game_state_fresh(self, now: float) -> bool:
         """IF-02: game/state counts only while it is less than GAME_STATE_MAX_AGE_MS old."""
@@ -413,43 +322,31 @@ class PlatformBridge:
             log.debug("dropped %s, serial port not available", name)
             return False
 
-    def _reconnect(self, failed_port) -> None:
-        """Called by the reader after a failed read or write on failed_port: retries that port until it is back or the bridge stops."""
-        if failed_port is not self.serial_port:
-            return  # an error from a port that was already replaced (port switch): the new one is fine
-
+    def _reconnect(self) -> None:
+        """Called by the reader after a failed read or write: retries the same port until it is back or stop()."""
         if not self.port_lost:
             self.port_lost = True
-            log.warning("serial port %s lost, reconnecting", failed_port.port)
+            log.warning("serial port %s lost, reconnecting", self.serial_port.port)
 
         if self.stop_event.wait(RECONNECT_INTERVAL_S):
             return  # the bridge is stopping
-        # a port chosen meanwhile goes first; one that can't be used must not hold up the reconnect
-        if self.requested_port is not None and self._switch_to_requested_port():
-            return
 
-        if self.reopen_serial_port(self.platform_variables["serial_port"]):
+        if self.reopen_serial_port():
             self.port_lost = False
-            log.info("serial port %s reconnected", self.platform_variables["serial_port"])
+            log.info("serial port %s reconnected", self.serial_port.port)
 
     def _read_loop(self) -> None:
-        """Switch the port when asked, reconnect a failed one, otherwise read from the port,
-        feed the frame reader and handle complete frames."""
+        """Reconnect a failed port, otherwise read from the port, feed the frame reader and handle complete frames."""
         while self.running:
-            if self.requested_port is not None:
-                self._switch_to_requested_port()
-
             port = self.serial_port
             if port is self.failed_port:
                 # also after a failed retry: the old handle is closed then, and on Linux
                 # in_waiting on a closed port raises TypeError instead of a SerialException
-                self._reconnect(port)
+                self._reconnect()
                 continue
 
             try:
                 with self.read_lock:
-                    if port is not self.serial_port:
-                        continue  # swapped while waiting for the lock
                     data = port.read(port.in_waiting or 1)
                     frame_reader = self.frame_reader
             except (serial.SerialException, OSError):
