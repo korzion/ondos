@@ -11,7 +11,8 @@
 namespace ondos::auto_controller {
 
 struct OutputLimits {
-  double max_tilt_deg = 0.0;  // platform/variables_spec
+  // platform/variables_spec. Required: shape() refuses limits without it, as the Python class does.
+  std::optional<double> max_tilt_deg;
   // ai/variables_spec; D.7: AI output only. Left empty for the PID Controller, which is never smoothed.
   std::optional<double> action_smoothing_pct;
 };
@@ -22,7 +23,7 @@ class OutputShaper {
   // Returns the bounded (and smoothed) action.
   // Smoothing: new = previous·s + action·(1 − s), s = action_smoothing_pct / 100,
   // with action_smoothing_pct limited to 0…100. The first action after a reset is not smoothed.
-  // Throws std::invalid_argument on a non-finite action or setting, or a negative max_tilt_deg;
+  // Throws std::invalid_argument on a non-finite action or setting, or a missing or negative max_tilt_deg;
   // the previous output is then kept.
   TargetTiltDeg shape(const TargetTiltDeg& action, const OutputLimits& limits);
 

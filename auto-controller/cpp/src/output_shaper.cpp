@@ -23,11 +23,14 @@ void require_finite_action(const TargetTiltDeg& action) {
 }
 
 double checked_max_tilt_deg(const OutputLimits& limits) {
-  if (!(std::isfinite(limits.max_tilt_deg) && limits.max_tilt_deg >= kMinMaxTiltDeg)) {
-    throw std::invalid_argument("max_tilt_deg must be a finite number >= 0, got " +
-                                std::to_string(limits.max_tilt_deg));
+  if (!limits.max_tilt_deg) {
+    throw std::invalid_argument("max_tilt_deg is required");
   }
-  return limits.max_tilt_deg;
+  const double max_tilt_deg = *limits.max_tilt_deg;
+  if (!(std::isfinite(max_tilt_deg) && max_tilt_deg >= kMinMaxTiltDeg)) {
+    throw std::invalid_argument("max_tilt_deg must be a finite number >= 0, got " + std::to_string(max_tilt_deg));
+  }
+  return max_tilt_deg;
 }
 
 // Above 100 the output would move away from the action, below 0 it would overshoot it.

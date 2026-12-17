@@ -75,6 +75,10 @@ TEST(OutputShaper, InvalidMaxTiltIsRefused) {
   EXPECT_THROW(OutputShaper().shape({1.0, 0.0}, OutputLimits{kNaN, std::nullopt}), std::invalid_argument);
 }
 
+TEST(OutputShaper, MissingMaxTiltIsRefused) {
+  EXPECT_THROW(OutputShaper().shape({1.0, 0.0}, OutputLimits{}), std::invalid_argument);
+}
+
 TEST(OutputShaper, RefusedActionKeepsThePreviousOutput) {
   OutputShaper shaper;
   shaper.shape({1.0, 0.0}, smoothing(50.0));
