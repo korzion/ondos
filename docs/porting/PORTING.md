@@ -151,7 +151,7 @@ Compilers: MSVC 2022 on Windows, the gcc of Ubuntu 24.04 on Linux.
 - `plan/distance_map` and `plan/route` carry `target_cell` too, so a route for an old target can be told apart from the new one.
 - `target_cell` is required in all three topics; today's Python Vision writes the current target, or null. The interface change adds `"target_cell": null` to every committed fixture that carries these topics, with a script; null is the exit marker, today's behaviour, so every existing test passes unchanged. The owners of the touched fixtures (C, D, E) review it.
 - `is_on_exit` means "on the selected target": the measured ball centre is within `exit_radius_mm` of the target cell centre.
-- With a selected target the maze scan does not need the physical exit marker. Without a selection, today's exit marker behaviour stays. How the exit fields of `vision/maze` are filled when no exit marker is found is set with the interface change (open).
+- With a selected target the maze scan does not need the physical exit marker. Without a selection, today's exit marker behaviour stays. When no exit marker is found, `exit_cell`, `exit_x_mm` and `exit_y_mm` give the selected target (its cell and the cell centre) and `exit_radius_mm` stays as it is (#268).
 - Owners: schema and UI E (Arif); Vision side C (Talha).
 - If `paused` is allowed later: the start distance for progress is reset, and Resume waits for the new route, as after a maze change.
 - **Physical target (open):** we ask the instructor whether a physical target change is needed. Meanwhile one fixed target is used. A thin sticker is tried on the new platform: with the plate's small tilt a slow ball may not climb even a thin edge, so check that the ball rolls onto it; if not, the default target is printed on the plate.
@@ -280,7 +280,6 @@ Each module updates its README (build, run, test) in its switch PR. An A3 poster
 - Physical target: whether a physical change is needed.
 - `max_tilt_deg` after the re-test on the new platform.
 - Training option: B, or fallback A; decided Sun 20 Dec.
-- How the exit fields of `vision/maze` are filled when a target is selected and no exit marker is found.
 - Event loop and libmosquitto integration on Windows, to verify in the first days.
 - Bench: Beyzanur sets up the bench and schedules the INT days; each session needs the owners of the modules it touches. Place and times open.
 

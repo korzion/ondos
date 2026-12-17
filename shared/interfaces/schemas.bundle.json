@@ -311,6 +311,7 @@
       "clear_e_stop",
       "read_maze",
       "calibrate_camera",
+      "set_target",
       "calibrate_glove",
       "replay",
       "replay_pause",
@@ -402,7 +403,7 @@
    "$schema": "https://json-schema.org/draft/2020-12/schema",
    "$id": "https://ondos.local/schemas/cs.command.schema.json",
    "title": "cs/command",
-   "description": "Payload of cs/command (IF-07). mode is set only for set_mode, file and speed only for replay; otherwise null (D4). request_id is optional until the Control Station switches to C++ (#338); when it is set, the receiver answers on sys/reply/<program>.",
+   "description": "Payload of cs/command (IF-07). mode is set only for set_mode, file and speed only for replay; otherwise null (D4). request_id is optional until the Control Station switches to C++ (#338); when it is set, the receiver answers on sys/reply/<program>. target_cell is set only for set_target; other commands leave it out or set it to null.",
    "x-interface": "IF-07",
    "type": "object",
    "allOf": [
@@ -443,6 +444,28 @@
        }
       }
      }
+    },
+    {
+     "if": {
+      "required": [
+       "cmd"
+      ],
+      "properties": {
+       "cmd": {
+        "const": "set_target"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "target_cell"
+      ],
+      "properties": {
+       "target_cell": {
+        "$ref": "common.schema.json#/$defs/cell"
+       }
+      }
+     }
     }
    ],
    "properties": {
@@ -478,6 +501,17 @@
        "type": "null"
       }
      ]
+    },
+    "target_cell": {
+     "anyOf": [
+      {
+       "$ref": "common.schema.json#/$defs/cell"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Selected target; Vision rejects a cell outside the maze (IF-07 Checks)"
     },
     "request_id": {
      "anyOf": [
@@ -886,6 +920,17 @@
      "type": "integer",
      "minimum": 1
     },
+    "target_cell": {
+     "anyOf": [
+      {
+       "$ref": "common.schema.json#/$defs/cell"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Target this map leads to, as in vision/maze; null = the exit marker"
+    },
     "steps": {
      "type": "array",
      "items": {
@@ -905,7 +950,8 @@
     "cols",
     "maze_id",
     "rows",
-    "steps"
+    "steps",
+    "target_cell"
    ],
    "unevaluatedProperties": false
   },
@@ -924,6 +970,17 @@
    "properties": {
     "maze_id": {
      "type": "string"
+    },
+    "target_cell": {
+     "anyOf": [
+      {
+       "$ref": "common.schema.json#/$defs/cell"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Target the route leads to, as in vision/maze; null = the exit marker"
     },
     "ball_seq": {
      "type": "integer",
@@ -966,6 +1023,7 @@
     "distance_to_exit_cells",
     "maze_id",
     "status",
+    "target_cell",
     "target_points_mm"
    ],
    "unevaluatedProperties": false
@@ -1553,6 +1611,17 @@
      "type": "number",
      "exclusiveMinimum": 0
     },
+    "target_cell": {
+     "anyOf": [
+      {
+       "$ref": "common.schema.json#/$defs/cell"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Target selected with set_target (IF-07); null = the exit marker is the target"
+    },
     "ball_diameter_mm": {
      "type": "number",
      "exclusiveMinimum": 0
@@ -1578,6 +1647,7 @@
     "rows",
     "source",
     "start_cell",
+    "target_cell",
     "wall_height_mm",
     "wall_thickness_mm",
     "walls"

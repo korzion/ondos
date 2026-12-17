@@ -57,6 +57,9 @@ FrameView = Callable[[np.ndarray, np.ndarray], None]  # (camera frame, its overl
 AUTO_RESCAN = "auto_rescan"  # internal commands of the frame loop, not cs/command values
 CANCEL_SCAN = "cancel_scan"
 STOP_ROUTES = "stop_routes"
+# The Python Vision has no target selection (set_target is in the C++ Vision, #308), so its target is always the
+# exit marker: target_cell = null in vision/maze, plan/distance_map and plan/route (IF-04, #268).
+EXIT_MARKER_TARGET_CELL = None
 
 
 class VisionNode:
@@ -425,7 +428,7 @@ class VisionNode:
         self._distance_steps = steps
         self._bus.publish(T.VISION_MAZE, _maze_fields(maze, outcome.source))
         self._bus.publish(T.PLAN_DISTANCE_MAP, {"maze_id": maze.maze_id, "rows": maze.rows, "cols": maze.cols,
-                                                "steps": steps})
+                                                "target_cell": EXIT_MARKER_TARGET_CELL, "steps": steps})
         self._ball_tracker.set_ball_diameter_mm(maze.ball_diameter_mm)
         self._edit_monitor.set_maze(maze)
         has_path = _has_path(maze, steps, self._last_visible_ball_cell(maze))
@@ -504,6 +507,7 @@ def _maze_fields(maze: MazeGrid, source: str) -> dict:
         "exit_x_mm": maze.exit_x_mm,
         "exit_y_mm": maze.exit_y_mm,
         "exit_radius_mm": maze.exit_radius_mm,
+        "target_cell": EXIT_MARKER_TARGET_CELL,
         "ball_diameter_mm": maze.ball_diameter_mm,
         "source": source,
     }
@@ -538,6 +542,7 @@ def _route_fields(route: Route, maze_id: str, ball_seq: int) -> dict:
     """Fields of plan/route for a route on the maze maze_id, answering the vision/ball message ball_seq (IF-04)."""
     return {
         "maze_id": maze_id,
+        "target_cell": EXIT_MARKER_TARGET_CELL,
         "ball_seq": ball_seq,
         "status": route.status,
         "ball_cell": _cell_fields(route.ball_cell),
