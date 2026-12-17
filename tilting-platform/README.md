@@ -70,6 +70,36 @@ Unit tests of the bridge (fake serial ports and a fake bus, no board or broker),
 python -m unittest discover tilting-platform/tests -v
 ```
 
+### C++ bridge (not in use yet)
+
+The same bridge in C++ (#290), in `cpp/`: one event loop, no threads of its own and no locks. The Python bridge above stays the one that runs on the station until the switch described in [PORTING.md](../docs/porting/PORTING.md). Only one of the two can have the serial port, so never start both. The warning about powered servos counts for this one too.
+
+Build and test (Windows, from the repository root; needs CMake, Visual Studio 2022 and `VCPKG_ROOT`; on Linux use the preset `linux-gcc-debug` in all three):
+
+```
+cmake --preset windows-msvc
+cmake --build --preset windows-release
+ctest --preset windows-release
+```
+
+Run, from the repository root, with the broker running:
+
+```
+build/windows-msvc/tilting-platform/cpp/Release/platform_bridge.exe --port COM5
+```
+
+- `--port` is required, because the serial port is not a variable of the bridge. It is read once at start; after a USB unplug the bridge reconnects to the same port.
+- The platform and glove variables are kept in `cpp/config/bridge_config.json` (`--config` for another file). The bridge creates it at the first change; git ignores it. The Python bridge's `bridge/config/bridge_config.json` is neither read nor written.
+- `--broker-host`, `--broker-port` and `--inject` are as in the Python bridge; `--help` lists all options.
+- Without the board: start `python tools/pretend_esp32.py` and use `--port socket://127.0.0.1:7000`. `loop://` does not exist in C++.
+- Without a broker the bridge keeps trying to connect (the Python bridge stops).
+
+`cpp/tests/comparison/` checks that both bridges do the same: `make_golden.py` plays scenarios on the Python bridge and writes `golden.json`, and the C++ test replays them. After a wanted change of the Python bridge, write the file again from the repository root:
+
+```
+python tilting-platform/cpp/tests/comparison/make_golden.py
+```
+
 ## Tests and Dec 4 demo
 
 Every test has its inputs in `fixtures/<TEST-ID>/` (input files + a README saying what can be edited) and runs with
