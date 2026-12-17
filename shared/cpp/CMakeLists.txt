@@ -51,6 +51,24 @@ if(WIN32)
 endif()
 ondos_target_settings(ondos_shared_runtime)
 
+# ondos::testing: TestSuite and TestContext for every run_test (#259). ondos::testing_bus: their bus helpers
+# (require_broker, play_fixture, observe); it links the real Bus, so a run_test that uses them cannot link the fakes.
+# ondos_add_run_test (cmake/OndosRunTest.cmake) picks the right one.
+add_library(ondos_testing STATIC src/testing/test_suite.cpp)
+add_library(ondos::testing ALIAS ondos_testing)
+target_link_libraries(ondos_testing PUBLIC ondos::shared)
+ondos_target_settings(ondos_testing)
+
+add_library(ondos_testing_bus STATIC src/testing/test_suite_bus.cpp)
+add_library(ondos::testing_bus ALIAS ondos_testing_bus)
+target_link_libraries(ondos_testing_bus
+  PUBLIC ondos::testing ondos::shared_runtime
+  PRIVATE asio::asio unofficial::mosquitto::mosquitto)
+if(WIN32)
+  target_compile_definitions(ondos_testing_bus PRIVATE _WIN32_WINNT=0x0A00)  # Windows 10, for Asio
+endif()
+ondos_target_settings(ondos_testing_bus)
+
 # Every header must compile on its own: one generated source file per header, built with our warning settings.
 file(GLOB_RECURSE ONDOS_SHARED_HEADERS CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/include"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/ondos/*.h")
@@ -119,4 +137,24 @@ ondos_add_gtest(ondos_shared_serial_tests tests/serial_port_test.cpp)
 target_link_libraries(ondos_shared_serial_tests PRIVATE ondos::shared_serial ondos::shared_fakes asio::asio)
 if(WIN32)
   target_compile_definitions(ondos_shared_serial_tests PRIVATE _WIN32_WINNT=0x0A00)
+endif()
+
+# TestSuite (#259): unit tests and the comparison test with the Python runner (tests/golden/test_suite).
+ondos_add_gtest(ondos_testing_tests
+  tests/testing/test_suite_test.cpp
+  tests/testing/test_suite_comparison_test.cpp)
+target_link_libraries(ondos_testing_tests PRIVATE ondos::testing)
+target_compile_definitions(ondos_testing_tests PRIVATE
+  ONDOS_TEST_SUITE_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/test_suite")
+
+# Its bus helpers against a broker of the test's own; skipped without the mosquitto program, as the RuntimeBus tests.
+ondos_add_gtest(ondos_testing_bus_tests
+  tests/testing/test_suite_bus_test.cpp
+  tests/runtime/test_broker.cpp)
+target_include_directories(ondos_testing_bus_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime")
+target_link_libraries(ondos_testing_bus_tests PRIVATE ondos::testing_bus asio::asio)
+target_compile_definitions(ondos_testing_bus_tests PRIVATE
+  ONDOS_MOSQUITTO_EXECUTABLE="${ONDOS_MOSQUITTO_EXECUTABLE}")
+if(WIN32)
+  target_compile_definitions(ondos_testing_bus_tests PRIVATE _WIN32_WINNT=0x0A00)
 endif()

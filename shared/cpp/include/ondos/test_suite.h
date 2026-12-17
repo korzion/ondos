@@ -1,4 +1,4 @@
-// Common base of every module's run_test (design document section 3, CONTRIBUTING rule 7). Body: Arif.
+// Common base of every module's run_test (design document section 3, CONTRIBUTING rule 7). Body: Mert (#259).
 //
 //   int main(int argc, char** argv) {
 //     ondos::TestSuite suite(ONDOS_MODULE_DIR);  // set by CMake for the module's run_test target
@@ -44,7 +44,9 @@ class TestContext {
   // Prints "  PASS  name" or "  FAIL  name  (detail)"; returns ok.
   bool check(const std::string& name, bool ok, const std::string& detail = {});
 
+  // "<TEST-ID>: NOT IMPLEMENTED", exit code 2.
   [[noreturn]] void not_implemented();
+  // "  SKIP  needs hardware: <reason>" and "<TEST-ID>: NEEDS HARDWARE", exit code 3: skipped, never passed.
   [[noreturn]] void needs_hardware(const std::string& reason);
 
   // Manual checks: the operator answers y/n for each item.
@@ -63,6 +65,8 @@ class TestContext {
   void play_fixture(const std::string& name);
 
   // Collects messages on the patterns for the duration; calls start once subscribed. Publishes nothing.
+  // The duration counts from the call of start, so a start that blocks (play_fixture) does not lengthen it.
+  // The bus helpers are in ondos::testing_bus (ondos_add_run_test(... BUS)), which links the real Bus.
   std::vector<ObservedMessage> observe(const std::vector<std::string>& patterns, std::chrono::milliseconds duration,
                                        const std::function<void()>& start = {});
 

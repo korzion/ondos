@@ -1,0 +1,9 @@
+name,value,note
+plain,1,first
+"quoted, comma",2,"say ""hi"""
+
+"two
+lines",3,
+short,4
+empty,,
+yes,ünü,"x"y
