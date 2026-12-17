@@ -15,6 +15,10 @@
 namespace ondos::auto_controller {
 namespace {
 
+// Counts given in tests/golden/pid/README.md: a golden file with fewer cases must not pass.
+constexpr std::size_t kGoldenPidSequenceCount = 9;
+constexpr std::size_t kGoldenShaperCaseCount = 2;
+
 Json load_golden() {
   std::ifstream file(std::string(ONDOS_PID_GOLDEN_DIR) + "/python_pid_golden.json");
   return Json::parse(file);
@@ -73,7 +77,7 @@ void expect_same_output(const std::optional<TargetTiltDeg>& got, const Json& exp
 
 TEST(PidComparison, SameOutputsAsPython) {
   const Json golden = load_golden();
-  ASSERT_FALSE(golden.at("pid_sequences").empty());
+  ASSERT_EQ(golden.at("pid_sequences").size(), kGoldenPidSequenceCount);
   for (const Json& sequence : golden.at("pid_sequences")) {
     const Json& settings = sequence.at("settings");
     PIDController controller(gains_from(settings), settings.at("max_tilt_deg").get<double>());
@@ -89,7 +93,7 @@ TEST(PidComparison, SameOutputsAsPython) {
 
 TEST(OutputShaperComparison, SameOutputsAsPython) {
   const Json golden = load_golden();
-  ASSERT_FALSE(golden.at("shaper_cases").empty());
+  ASSERT_EQ(golden.at("shaper_cases").size(), kGoldenShaperCaseCount);
   for (const Json& shaper_case : golden.at("shaper_cases")) {
     OutputShaper shaper;
     const Json& steps = shaper_case.at("steps");
