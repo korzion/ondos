@@ -9,9 +9,13 @@ find_package(nlohmann_json CONFIG REQUIRED)
 find_package(unofficial-mosquitto CONFIG REQUIRED)
 
 add_library(ondos_shared STATIC
+  src/axis_kalman.cpp
+  src/ball_filter.cpp
   src/bus_rules.cpp
   src/freshness.cpp
+  src/maze_grid.cpp
   src/message_checks.cpp
+  src/planning.cpp
   src/recording.cpp
   src/recording_writer.cpp
   src/generated/messages.cpp
@@ -87,6 +91,12 @@ target_link_libraries(ondos_shared_header_check PRIVATE ondos::shared ondos::sha
 ondos_target_settings(ondos_shared_header_check)
 
 ondos_add_gtest(ondos_shared_tests
+  tests/axis_kalman_test.cpp
+  tests/ball_filter_comparison_test.cpp
+  tests/ball_filter_test.cpp
+  tests/maze_comparison_test.cpp
+  tests/maze_grid_test.cpp
+  tests/planning_test.cpp
   tests/smoke_test.cpp
   tests/generated_messages_test.cpp
   tests/generated_topics_test.cpp
@@ -98,7 +108,9 @@ target_link_libraries(ondos_shared_tests PRIVATE ondos::shared ondos::shared_fak
 target_compile_definitions(ondos_shared_tests PRIVATE
   ONDOS_INTERFACES_DIR="${PROJECT_SOURCE_DIR}/shared/interfaces"
   ONDOS_REPO_DIR="${PROJECT_SOURCE_DIR}"
-  ONDOS_IF09_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/if09")
+  ONDOS_IF09_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/if09"
+  ONDOS_BALL_FILTER_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/ball_filter"
+  ONDOS_MAZE_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/mazes")
 
 # The Bus tests start a Mosquitto broker of their own; without the mosquitto program they are skipped.
 find_program(ONDOS_MOSQUITTO_EXECUTABLE mosquitto PATHS "C:/Program Files/mosquitto" /usr/sbin)
