@@ -43,7 +43,7 @@ Revision 1 is the version submitted on November 9, 2026. The port plan is in doc
 | 6 | 2.3, 2.4, 7 (D3), IF-03 | Topic ownership in the broker (ACL on the station broker only, one user name per program); the launcher (start order, log files, clears retained topics of an exited program); one event loop per program with helper threads for blocking work |
 | 7 | IF-03, IF-07 | Shared rules (variable type, range and default; commands allowed per state) come from shared/interfaces/ |
 | 8 | A.7, C.7, IF-02, IF-03 | serial_port and camera_index are set at start in the launcher configuration and leave the control variables; changing one restarts that program |
-| 9 | 6.2, E.5, IF-03, IF-07, IF-09 | In the C++ versions: every command gets a reply (request_id; each acting program replies on sys/reply/<program>, never replayed; reply timeout 1 s); without a reply within the reply timeout the app shows "no reply"; cs/variables/<key> is not retained and each module keeps its own values in its configuration file |
+| 9 | 6.2, E.5, IF-03, IF-07, IF-09 | In the C++ versions: every command and every variable change gets a reply (request_id; each acting program, or the owner of the key, replies rejected, accepted, done or failed on sys/reply/<program>, never replayed); without a first reply within the reply timeout (1 s) the app shows "no reply", and after accepted "in progress" until the last reply; cs/variables/<key> is not retained and each module keeps its own values in its configuration file |
 | 10 | IF-03 | Port 9001 (WebSocket) is removed after the Control Station switches to C++ |
 | 11 | 3, D.9 | Tests run with run_test <TEST-ID> |
 | 12 | 9 | The final day is 28 or 30 December (open) |
@@ -300,7 +300,7 @@ An interface is the agreement about what passes between two modules: messages on
 | platform/state; glove/state | A bridge | D and E; glove to E | 50 Hz / no |
 | cs/command; cs/variables/<key> | E UI | Owning component | On action / settings retained (not retained in the C++ versions, IF-07) |
 | \*/variables_spec; sys/online/\* | Owning component | E | On change / yes |
-| sys/reply/<program> | Program that acts on the command (C++ versions) | E | Once per command with a request_id / no |
+| sys/reply/<program> | Program that acts on the command or owns the key (C++ versions) | E | One or two per command, one per variable change, with a request_id / no |
 
 The rates and timeouts in the field tables are the values we design for. Most of them are control variables (IF-07), so they are tuned in tests without changing any interface.
 
@@ -328,7 +328,7 @@ IF-05 – Game topics. game/state (state, mode, game_id, maze_id, progress, resu
 
 IF-06 – Controller topics. ai/target_tilt and control/target_tilt, each tied to the ball sample it answers; ai/status; the delay budget from camera frame to motor.
 
-IF-07 – Commands and control variables. cs/command (game, safety, Vision, target and replay commands), cs/variables/<key>, the command replies (sys/reply/<program>, C++ versions) and the variables_spec format every module uses.
+IF-07 – Commands and control variables. cs/command (game, safety, Vision, target and replay commands), cs/variables/<key>, the replies to both (sys/reply/<program>, C++ versions) and the variables_spec format every module uses.
 
 IF-08 – Learning environment. The reset/step API inside D, with observation and action units and the randomised parameters.
 
@@ -497,7 +497,7 @@ The Platform Bridge handles USB serial and MQTT communication in one event loop 
 | In | cs/command (e_stop, clear_e_stop, calibrate_glove), cs/variables/platform, cs/variables/glove | from E | on action | IF-07 |
 | Out | platform/state, glove/state | to D, E | 50 Hz | IF-02 |
 | Out | platform/variables_spec, glove/variables_spec | to E | on change | IF-07 |
-| Out | sys/reply/bridge (C++ versions) | to E | once per command with a request_id | IF-07 |
+| Out | sys/reply/bridge (C++ versions) | to E | one or two per command, one per variable change, with a request_id | IF-07 |
 | Inside A | TargetTilt and state frames between bridge and ESP32 | USB serial | 50 Hz | IF-02 |
 
 A owns IF-02. It uses IF-01 (owned by B), IF-05, IF-06 and IF-07.
@@ -729,7 +729,7 @@ Each frame VisionNode updates the calibration, the ball state, the events and th
 | Out | vision/edit_state | to E | on change + 1 Hz | IF-04 |
 | Out | vision/status, vision/event, vision/image | to E | 1 Hz, on event, 5–10 Hz | IF-04 |
 | Out | vision/variables_spec | to E | on change | IF-07 |
-| Out | sys/reply/vision (C++ versions) | to E | once per command with a request_id | IF-07 |
+| Out | sys/reply/vision (C++ versions) | to E | one or two per command, one per variable change, with a request_id | IF-07 |
 | Files | Maze files (shared/mazes/) | read and written by C | – | IF-04 |
 
 C owns IF-04 and the maze file format. Path planning can be tested without the camera: PathPlanner reads maze files from fixtures/ directly.
@@ -907,6 +907,7 @@ A model is a file in auto-controller/ai/models/ named by model_version, <method>
 | Out | ai/target_tilt (AI mode) or control/target_tilt (PID mode) | to A, E | each ball sample | IF-06 |
 | Out | ai/status | to E | 10 Hz | IF-06 |
 | Out | ai/variables_spec, pid/variables_spec | to E | on change | IF-07 |
+| Out | sys/reply/auto_controller (C++ versions) | to E | one per variable change with a request_id | IF-07 |
 | In (offline) | Recording files | from E | – | IF-09 |
 | Inside D | TrainEnv reset/step; model files | Learning → AI Controller | – | IF-08 |
 
@@ -1046,7 +1047,7 @@ The app is one window with docking panels; details open in pop-ups, and every pa
 
 - **On each frame:** the visible panels redraw (PlotsPanel at plot_rate_hz, MazeView at maze_view_rate_hz), and TopicHealthMonitor checks topic ages and turns warnings on or off.
 
-- **On a user action:** the panel publishes cs/command or cs/variables/<key>, and the app shows the result only when game/state or variables_spec reports it. In the C++ versions it also waits for the command reply (IF-07); if no reply arrives within the reply timeout, it shows "no reply" and stops waiting.
+- **On a user action:** the panel publishes cs/command or cs/variables/<key>, and the app shows the result only when game/state or variables_spec reports it. In the C++ versions it also waits for the replies (IF-07); if no first reply arrives within the reply timeout, it shows "no reply" and stops waiting, and after accepted it shows "in progress" until the last reply.
 
 Recorder runs independently of the app, opens a file for each new game_id and records the retained maze and planning data first. During a maze change it records every new maze_id and route. Replay messages carry writer = replay: the Recorder, GameManager, the controllers and the platform bridge ignore them, so nothing built from them reaches the ESP32 or the glove.
 
@@ -1057,11 +1058,11 @@ Recorder runs independently of the app, opens a file for each new game_id and re
 | In | platform/state, glove/state | from A | 50 Hz | IF-02 |
 | In | vision/ball, vision/maze, plan/distance_map, plan/route, vision/edit_state, vision/status, vision/event, vision/image | from C | every frame … 1 Hz | IF-04 |
 | In | ai/target_tilt, control/target_tilt, ai/status | from D | each ball sample, 10 Hz | IF-06 |
-| In | \*/variables_spec, sys/online/\*, sys/reply/\* (C++ versions) | from every module | on change; once per command | IF-07, IF-03 |
+| In | \*/variables_spec, sys/online/\*, sys/reply/\* (C++ versions) | from every module | on change; per command or variable change | IF-07, IF-03 |
 | Out | game/state, game/warning (GameManager) | to A, C, D | 10 Hz + changes, on event | IF-05 |
 | Out | cs/command, cs/variables/<key> (app) | to A, C, GameManager and the replay tool | on action | IF-07 |
 | Out | game/variables_spec (GameManager), cs/variables_spec (app settings) | to the app | on change | IF-07 |
-| Out | sys/reply/game_manager (GameManager), sys/reply/replay (replay tool), C++ versions | to the app | once per command with a request_id | IF-07 |
+| Out | sys/reply/game_manager (GameManager), sys/reply/replay (replay tool), sys/reply/cs_app (app settings), C++ versions | to the app | one or two per command, one per variable change, with a request_id | IF-07 |
 | Out | Recording files (Recorder) | to D Learning, Replay | one file per game | IF-09 |
 
 E owns IF-05, IF-07 and IF-09.
@@ -1884,7 +1885,7 @@ Writer is D Auto Controller. Published on start and on configuration change, ret
 | file | string | – | recording file name | replay only |
 | speed | float | – | 0.5 / 1 / 2 | replay only |
 | target_cell | cell | – |  | set_target only; other commands may leave it out (exception to D4, so existing commands stay valid) or send null |
-| request_id | string or null | – | chosen by the sender | copied into the reply; optional until the Control Station is C++ |
+| request_id | string or null | – | 1–64 letters, digits or -, chosen by the sender | copied into every reply; optional until the Control Station is C++ |
 
 | cmd | Acted on by | Allowed in | Effect |
 | --- | --- | --- | --- |
@@ -1905,18 +1906,39 @@ Writer is D Auto Controller. Published on start and on configuration change, ret
 
 The app greys out buttons that are not allowed in the current state. E-stop is always enabled. The commands allowed in each state come from shared/interfaces/ (IF-03).
 
-- **Replies (in the C++ versions):** every command carries a request_id. Each program in the "Acted on by" column answers accepted, or rejected with a reason, on its own sys/reply/<program>; e_stop and clear_e_stop therefore get two replies (GameManager and the platform bridge). The Control Station subscribes to sys/reply/+ with replay messages accepted, so the replay tool's own replies (writer = replay) arrive, and waits for a reply from every program that acts on the command; a command counts as accepted only when all of them accepted it. If a reply is missing after the reply timeout (COMMAND_REPLY_TIMEOUT_MS = 1 s), it shows "no reply" with the missing program and stops waiting; a rejection is shown with the program and its reason. Until the Control Station switches to C++, request_id is optional; a C++ receiver replies only when it is set.
+- **Replies (in the C++ versions):** every command and every variable change carries a request_id. Each program in the "Acted on by" column, or the program that owns the key of a cs/variables/<key>, answers on its own sys/reply/<program> (below).
+- **In the Control Station:** it subscribes to sys/reply/+ with replay messages accepted, so the replay tool's own replies (writer = replay) arrive, and waits for every program that answers. The reply timeout (COMMAND_REPLY_TIMEOUT_MS = 1 s) is for the first reply of each program: if it is missing, the app shows "no reply" with the missing program and stops waiting. After accepted it shows "in progress" until the last reply, or until the program goes offline (sys/online/<program>). One exception: for calibrate_glove, accepted may be the last reply, so the app shows "calibration requested" and not "in progress". A command counts as done only when every program answered done; rejected and failed are shown with the program and its reason.
+- Until the Control Station switches to C++, request_id is optional in cs/command and cs/variables/<key>; a C++ receiver replies only when it is set.
 
 #### sys/reply/<program>
 
-**Writer:** the program that acts on the command (C++ versions)   ·   **Rate:** once per cs/command with a request_id   ·   **Retained:** no   ·   **QoS:** 1
+**Writer:** the program that acts on the command or owns the key (C++ versions)   ·   **Rate:** one or two per cs/command, one per cs/variables/<key>, with a request_id   ·   **Retained:** no   ·   **QoS:** 1
 
 | Field | Type | Unit | Values / range | Meaning |
 | --- | --- | --- | --- | --- |
-| request_id | string | – |  | request_id of the answered cs/command |
-| cmd | string | – | as in cs/command | Answered command |
-| result | string | – | accepted / rejected | Answer |
-| reason | string or null | – |  | Why it was rejected; null when accepted |
+| request_id | string | – | 1–64 letters, digits or - | request_id of the answered message |
+| cmd | string or null | – | as in cs/command | Answered command; null in a reply to cs/variables/<key> |
+| result | string | – | see the table below | Answer |
+| reason | string or null | – |  | Why it was rejected or failed; otherwise null unless there is something to say |
+
+| result | Meaning | Last reply? |
+| --- | --- | --- |
+| rejected | refused, nothing changed | yes |
+| accepted | working on it, not finished | no |
+| done | it took effect | yes |
+| failed | accepted, but it did not work | yes |
+
+A command that finishes at once gets one reply: done or rejected. A command that takes longer gets rejected, or accepted and then done or failed:
+
+| Message | Answered by | Replies |
+| --- | --- | --- |
+| read_maze | Vision only, although GameManager also leaves ready | accepted, then done or failed |
+| calibrate_camera | Vision | accepted, then done or failed |
+| e_stop | GameManager and the platform bridge | GameManager: done. Bridge: accepted, then done only when the platform reports is_e_stop = true, or failed if it does not within 1 s (E_STOP_CONFIRM_TIMEOUT_MS) |
+| clear_e_stop | GameManager and the platform bridge | both: accepted, then done only when the platform reports is_e_stop = false. Both answer failed if it does not within 1 s (E_STOP_CONFIRM_TIMEOUT_MS), e.g. because the E-stop button is still pressed (IF-02); they cannot see the cause, so the reason says that the platform still reports the E-stop. GameManager then forgets the request and stays in e_stop: clear_e_stop must be sent again |
+| calibrate_glove | platform bridge | accepted, then done or failed; it may stop at accepted if the glove is already calibrated, because the bridge cannot see when a new calibration ends |
+| every other command | the program in the "Acted on by" column | done or rejected |
+| cs/variables/<key> | the program that owns the key | done or rejected, with cmd = null; if a value was limited to its range, done with a reason that says so |
 
 #### cs/variables/<key>
 
@@ -1925,11 +1947,12 @@ The app greys out buttons that are not allowed in the current state. E-stop is a
 | Field | Type | Unit | Values / range | Meaning |
 | --- | --- | --- | --- | --- |
 | <name> | number / bool / string | unit in the name | within the spec | One entry per changed variable, e.g. {"max_tilt_deg": 12} |
+| request_id | string or null | – | 1–64 letters, digits or -, chosen by the sender | copied into the reply; optional until the Control Station is C++ |
 
 **Rules**
 
 - Retained, so a module that restarts gets the values again.
-- **In the C++ versions:** a message carries one change and is not retained. Each module stores its own values in its own configuration file and loads them at start.
+- **In the C++ versions:** a message carries one change and is not retained. Each module stores its own values in its own configuration file and loads them at start. The owner of the key answers on sys/reply/<program>.
 
 #### <key>/variables_spec (format for every module)
 

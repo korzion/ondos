@@ -9,7 +9,7 @@ Single source of the bus and packet interfaces (design document, Appendix IF-01 
 | `variables.json` | Configuration keys, their owner and the variable names of A.7 … E.7 |
 | `constants.json` | The fixed numbers: safety timeouts, broker ports |
 | `packets/*.json` | IF-01 (ESP-NOW) and IF-02 (serial) packets and their number codes — **DRAFT**, see below |
-| `examples/` | One valid example per topic, and an example maze file |
+| `examples/` | At least one valid example per topic (tests use the first one), and an example maze file |
 
 | Generated (never edit) | Used by |
 | --- | --- |
@@ -31,10 +31,11 @@ CI fails when a generated file is out of date (`gen.py --check`).
 ## Rules the schemas enforce
 
 - Envelope on every message except `vision/image` and `sys/online/<program>` (IF-03); `version` must be the supported one (all topics start at 1).
-- Every field is required; a field without a value right now is `null` only where the document allows it (D4). One exception: `request_id` in `cs/command` may be left out until the Control Station is C++ (#338).
+- Every field is required; a field without a value right now is `null` only where the document allows it (D4). One exception: `request_id` in `cs/command` and `cs/variables/<key>` may be left out until the Control Station is C++ (#338).
 - No unknown fields; enum values exactly as in the document.
 - Physical ranges that depend on settings (±max_tilt_deg, frame_age_ms targets) are not enforced here; percentages, counts and enums are.
 - `cs/variables/<key>` and `<key>/variables_spec` may only use the variable names of that key.
+- `request_id` is 1–64 letters, digits or `-`. `reason` in `sys/reply/<program>` is a text when `result` is `rejected` or `failed`.
 
 ## Starting decisions (not in the document)
 

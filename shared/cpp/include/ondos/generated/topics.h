@@ -48,6 +48,7 @@ inline constexpr int kGloveDataLossMs = 300;
 inline constexpr int kGameInfoLossMs = 1000;
 inline constexpr int kControllerInputMaxAgeMs = 100;
 inline constexpr int kCommandReplyTimeoutMs = 1000;
+inline constexpr int kEStopConfirmTimeoutMs = 1000;
 inline constexpr std::string_view kBrokerHost = "127.0.0.1";
 inline constexpr int kBrokerTcpPort = 1883;
 inline constexpr int kBrokerWsPort = 9001;

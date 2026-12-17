@@ -158,6 +158,8 @@ class Model:
             return CppType("boolean", "bool")
         if kind == "string":
             pattern = node.get("pattern")
+            if pattern and not (pattern.startswith("^") and pattern.endswith("$")):
+                fail(where, "a pattern must cover the whole string (^...$), see check_pattern()")
             if pattern and pattern not in self.patterns:
                 self.patterns.append(pattern)
             return CppType("string", "std::string", pattern=pattern)
@@ -194,11 +196,12 @@ class Model:
 @dataclass
 class TopicMessage:
     topic: dict
-    struct: Struct | None  # None for the variables map of cs/variables/<key>
+    struct: Struct
     name: str
     version: int
-    conditions: list[tuple[str, str, str, bool]]  # (field, enum value, other field, other field must be null)
+    conditions: list[tuple[str, str, str]]  # (field, enum value, required field)
     policy: str
+    is_variables_map: bool  # cs/variables/<key>: every field the struct does not know is a variable
 
 
 def build_messages(model: Model, topics: list[dict]) -> list[TopicMessage]:
@@ -226,24 +229,19 @@ def build_messages(model: Model, topics: list[dict]) -> list[TopicMessage]:
             (cond_field, cond), = part["if"]["properties"].items()
             for then_field, then_schema in part["then"]["properties"].items():
                 base = model.classify(own[then_field], file, where, then_field)
-                if base.kind != "optional":
-                    fail(where, f"if/then on {then_field} needs a field that may be null")
-                must_be_null = then_schema == {"type": "null"}
-                if not must_be_null and model.classify(then_schema, file, where, then_field).cpp != base.item.cpp:
-                    fail(where, f"if/then on {then_field} may only forbid or require null")
-                conditions.append((cond_field, cond["const"], then_field, must_be_null))
+                narrowed = model.classify(then_schema, file, where, then_field)
+                if base.kind != "optional" or base.item.cpp != narrowed.cpp:
+                    fail(where, f"if/then on {then_field} must only forbid null")
+                conditions.append((cond_field, cond["const"], then_field))
         policy = "Clamp" if t["name"] in CLAMP_TOPICS else "Reject"
-        if "additionalProperties" in schema and schema["additionalProperties"] is not False:
-            if own:
-                fail(where, "a variables map cannot have own fields")
-            messages.append(TopicMessage(t, None, name, t["version"], conditions, policy))
-            continue
-        if schema.get("unevaluatedProperties") is not False:
+        is_variables_map = schema.get("additionalProperties", False) is not False
+        if not is_variables_map and schema.get("unevaluatedProperties") is not False:
             fail(where, "messages must set unevaluatedProperties: false")
         required = set(schema.get("required", []))
         fields = [model.field(n, s, required, file, f"{file}:{n}") for n, s in own.items()]
-        struct = Struct(name, f"msg::{name}", fields, True, False, ENVELOPE_FIELDS + [f.json for f in fields])
-        messages.append(TopicMessage(t, struct, name, t["version"], conditions, policy))
+        struct = Struct(name, f"msg::{name}", fields, not is_variables_map, False,
+                        ENVELOPE_FIELDS + [f.json for f in fields])
+        messages.append(TopicMessage(t, struct, name, t["version"], conditions, policy, is_variables_map))
     return messages
 
 
@@ -347,11 +345,18 @@ def string_enums(enums: dict) -> dict:
     return {n: v for n, v in enums.items() if all(isinstance(x, str) for x in v)}
 
 
+def struct_fields(s: Struct, enums: dict) -> list[str]:
+    return [f"  {f.type.cpp.replace('msg::', '')} {f.cpp}{default_value(f.type, enums)};" for f in s.fields]
+
+
 def struct_definition(s: Struct, enums: dict, comment: str) -> list[str]:
-    lines = [f"// {comment}", f"struct {s.name} {{"]
-    for f in s.fields:
-        lines.append(f"  {f.type.cpp.replace('msg::', '')} {f.cpp}{default_value(f.type, enums)};")
-    return lines + ["};", ""]
+    return [f"// {comment}", f"struct {s.name} {{"] + struct_fields(s, enums) + ["};", ""]
+
+
+def variables_map_definition(s: Struct, enums: dict, comment: str) -> list[str]:
+    return ([f"// {comment}", f"struct {s.name} {{"] + struct_fields(s, enums)
+            + ["  // The changed variables, by name; names are checked against variables.json for the key in the topic.",
+               "  std::map<std::string, Json> values;", "};", ""])
 
 
 def topic_comment(t: dict) -> str:
@@ -491,12 +496,8 @@ def gen_messages_h(src: dict) -> str:
             out += struct_definition(s, enums, "item of a message array")
     out += ["// ---- messages (own fields only; the Bus adds and checks the envelope)", ""]
     for m in messages:
-        if m.struct is None:
-            out += [f"// {topic_comment(m.topic)}", "// The changed variables, by name; names are checked against "
-                    "variables.json for the key in the topic.", f"struct {m.name} {{",
-                    "  std::map<std::string, Json> values;", "};", ""]
-        else:
-            out += struct_definition(m.struct, enums, topic_comment(m.topic))
+        definition = variables_map_definition if m.is_variables_map else struct_definition
+        out += definition(m.struct, enums, topic_comment(m.topic))
     out += ["}  // namespace ondos::msg", "", "namespace ondos {", ""]
     for m in messages:
         family = is_family(m.topic["name"])
@@ -573,7 +574,7 @@ def gen_messages_cpp(src: dict) -> str:
         out += emit.fields(s.fields, "j", "out", "  ")
         out += ["}", ""]
     for m in messages:
-        if m.struct is not None:
+        if not m.is_variables_map:
             out.append(known_fields(m.name, m.struct.known))
     out += ["", "}  // namespace", "",
             "// Writers of nested objects; in msg itself (not an unnamed namespace), so the writer templates of",
@@ -614,29 +615,31 @@ def parse_function(m: TopicMessage, emit: ReadEmitter) -> list[str]:
              "CheckLog& log) {", f"  const Checker c{{log, RangePolicy::{m.policy}}};",
              "  const Path path = Path::root();", "  if (!expect_object(c, message, path)) {", "    return std::nullopt;",
              "  }", f"  check_envelope(log, message, path, {m.version});", f"  msg::{m.name} out;"]
-    if m.struct is None:
-        envelope = " || ".join(f'name == "{e}"' for e in ENVELOPE_FIELDS)
-        lines += ["  for (const auto& item : message.items()) {", "    const std::string& name = item.key();",
-                  f"    if ({envelope}) {{", "      continue;", "    }", "    Json value;",
-                  "    if (read_scalar(c, item.value(), path.field(name), value)) {",
-                  "      out.values[name] = value;", "    }", "  }"]
-    else:
+    if not m.is_variables_map:
         lines.append(f"  reject_unknown_fields(c, message, path, kFields{m.name});")
-        lines += emit.fields(m.struct.fields, "message", "out", "  ")
-    for cond_field, value, other, must_be_null in m.conditions:
+    lines += emit.fields(m.struct.fields, "message", "out", "  ")
+    if m.is_variables_map:
+        lines += read_variables(m.struct.known)
+    for cond_field, value, needed in m.conditions:
         cond_type = next(f.type for f in m.struct.fields if f.json == cond_field)
-        broken, rule = ("", "must be null") if must_be_null else ("!", "required")
-        lines += [f"  if (out.{cond_field} == {cond_type.cpp}::k{camel(value)} && {broken}out.{other}) {{",
-                  f'    c.reject(path.field("{other}"), "{rule} when {cond_field} is {value}");', "  }"]
+        lines += [f"  if (out.{cond_field} == {cond_type.cpp}::k{camel(value)} && !out.{needed}) {{",
+                  f'    c.reject(path.field("{needed}"), "required when {cond_field} is {value}");', "  }"]
     lines += ["  if (log.is_rejected()) {", "    return std::nullopt;", "  }", "  return out;", "}", ""]
     return lines
 
 
+def read_variables(known: list[str]) -> list[str]:
+    is_known = " || ".join(f'name == "{k}"' for k in known)
+    return ["  for (const auto& item : message.items()) {", "    const std::string& name = item.key();",
+            f"    if ({is_known}) {{", "      continue;", "    }", "    Json value;",
+            "    if (read_scalar(c, item.value(), path.field(name), value)) {",
+            "      out.values[name] = value;", "    }", "  }"]
+
+
 def fields_function(m: TopicMessage) -> list[str]:
-    lines = ["template <>", f"Json message_fields<msg::{m.name}>(const msg::{m.name}& message) {{"]
-    if m.struct is None:
-        return lines + ["  return detail::to_json_value(message.values);", "}", ""]
-    return (lines + ["  using detail::to_json_value;", "  Json out = Json::object();"]
+    start = "to_json_value(message.values)" if m.is_variables_map else "Json::object()"
+    return (["template <>", f"Json message_fields<msg::{m.name}>(const msg::{m.name}& message) {{",
+             "  using detail::to_json_value;", f"  Json out = {start};"]
             + write_fields(m.struct.fields, "message") + ["  return out;", "}", ""])
 
 

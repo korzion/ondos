@@ -115,14 +115,13 @@
     "request_id": {
       "anyOf": [
         {
-          "type": "string",
-          "pattern": "^.+$"
+          "$ref": "common.schema.json#/$defs/request_id"
         },
         {
           "type": "null"
         }
       ],
-      "description": "Chosen by the sender, not empty; copied into the reply. Absent or null: no reply"
+      "description": "Absent or null: no reply"
     },
     "version": {
       "const": 1
