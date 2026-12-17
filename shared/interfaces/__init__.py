@@ -7,10 +7,11 @@
 from __future__ import annotations
 
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, validators
 from jsonschema.exceptions import ValidationError
 from referencing import Registry, Resource
 
@@ -20,6 +21,15 @@ SCHEMA_DIR = Path(__file__).resolve().parent / "schemas"
 CS_VARIABLES_FIELDS = ("timestamp_s", "seq", "version", "writer", "request_id")  # every other name is a variable
 
 __all__ = ["validate", "validate_file", "ValidationError", "SCHEMA_DIR"]
+
+
+def _check_pattern(validator, pattern: str, value, schema: dict):
+    """The schema keyword "pattern" on the whole string: with re.search, $ also matches before a line break at the end."""
+    if validator.is_type(value, "string") and not re.fullmatch(pattern, value):
+        yield ValidationError(f"{value!r} has the wrong format")
+
+
+_SchemaValidator = validators.extend(Draft202012Validator, {"pattern": _check_pattern})
 
 
 @lru_cache(maxsize=None)
@@ -32,12 +42,12 @@ def _registry() -> Registry:
 
 
 @lru_cache(maxsize=None)
-def _validator(schema_file: str) -> Draft202012Validator:
+def _validator(schema_file: str) -> _SchemaValidator:
     s = json.loads((SCHEMA_DIR / schema_file).read_text(encoding="utf-8"))
-    return Draft202012Validator(s, registry=_registry())
+    return _SchemaValidator(s, registry=_registry())
 
 
-def _raise_first(validator: Draft202012Validator, obj, where: str) -> None:
+def _raise_first(validator: _SchemaValidator, obj, where: str) -> None:
     errors = sorted(validator.iter_errors(obj), key=lambda e: list(e.path))
     if errors:
         e = errors[0]

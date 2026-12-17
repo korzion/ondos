@@ -162,6 +162,7 @@ export const GLOVE_DATA_LOSS_MS = 300;
 export const GAME_INFO_LOSS_MS = 1000;
 export const CONTROLLER_INPUT_MAX_AGE_MS = 100;
 export const COMMAND_REPLY_TIMEOUT_MS = 1000;
+export const E_STOP_CONFIRM_TIMEOUT_MS = 1000;
 export const BROKER_HOST = "127.0.0.1";
 export const BROKER_TCP_PORT = 1883;
 export const BROKER_WS_PORT = 9001;

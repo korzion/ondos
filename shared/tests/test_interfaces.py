@@ -84,7 +84,7 @@ def test_good_request_ids_are_accepted(topic, request_id):
 
 
 @pytest.mark.parametrize("topic", REQUEST_ID_TOPICS)
-@pytest.mark.parametrize("request_id", ["A" * 65, "cs_app-7", "cs app", "7/8", "é", "7\n8"])
+@pytest.mark.parametrize("request_id", ["A" * 65, "cs_app-7", "cs app", "7/8", "é", "7\n8", "7\n"])
 def test_bad_request_ids_are_rejected(topic, request_id):
     with pytest.raises(ValidationError):
         validate(topic, {**example(topic), "request_id": request_id})

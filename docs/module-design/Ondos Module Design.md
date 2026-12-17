@@ -1907,7 +1907,7 @@ Writer is D Auto Controller. Published on start and on configuration change, ret
 The app greys out buttons that are not allowed in the current state. E-stop is always enabled. The commands allowed in each state come from shared/interfaces/ (IF-03).
 
 - **Replies (in the C++ versions):** every command and every variable change carries a request_id. Each program in the "Acted on by" column, or the program that owns the key of a cs/variables/<key>, answers on its own sys/reply/<program> (below).
-- **In the Control Station:** it subscribes to sys/reply/+ with replay messages accepted, so the replay tool's own replies (writer = replay) arrive, and waits for every program that answers. The reply timeout (COMMAND_REPLY_TIMEOUT_MS = 1 s) is for the first reply of each program: if it is missing, the app shows "no reply" with the missing program and stops waiting. After accepted it shows "in progress" until the last reply, or until the program goes offline (sys/online/<program>). A command counts as done only when every program answered done; rejected and failed are shown with the program and its reason.
+- **In the Control Station:** it subscribes to sys/reply/+ with replay messages accepted, so the replay tool's own replies (writer = replay) arrive, and waits for every program that answers. The reply timeout (COMMAND_REPLY_TIMEOUT_MS = 1 s) is for the first reply of each program: if it is missing, the app shows "no reply" with the missing program and stops waiting. After accepted it shows "in progress" until the last reply, or until the program goes offline (sys/online/<program>). One exception: for calibrate_glove, accepted may be the last reply, so the app shows "calibration requested" and not "in progress". A command counts as done only when every program answered done; rejected and failed are shown with the program and its reason.
 - Until the Control Station switches to C++, request_id is optional in cs/command and cs/variables/<key>; a C++ receiver replies only when it is set.
 
 #### sys/reply/<program>
@@ -1934,8 +1934,8 @@ A command that finishes at once gets one reply: done or rejected. A command that
 | --- | --- | --- |
 | read_maze | Vision only, although GameManager also leaves ready | accepted, then done or failed |
 | calibrate_camera | Vision | accepted, then done or failed |
-| e_stop | GameManager and the platform bridge | GameManager: done. Bridge: accepted, then done only when the platform reports is_e_stop = true |
-| clear_e_stop | GameManager and the platform bridge | both: accepted, then done only when the platform reports is_e_stop = false |
+| e_stop | GameManager and the platform bridge | GameManager: done. Bridge: accepted, then done only when the platform reports is_e_stop = true, or failed if it does not within 1 s (E_STOP_CONFIRM_TIMEOUT_MS) |
+| clear_e_stop | GameManager and the platform bridge | both: accepted, then done only when the platform reports is_e_stop = false. The bridge answers failed if it does not within 1 s (E_STOP_CONFIRM_TIMEOUT_MS), e.g. because the E-stop button is still pressed (IF-02); the bridge cannot see the cause, so its reason says that the platform still reports the E-stop |
 | calibrate_glove | platform bridge | accepted, then done or failed; it may stop at accepted if the glove is already calibrated, because the bridge cannot see when a new calibration ends |
 | every other command | the program in the "Acted on by" column | done or rejected |
 | cs/variables/<key> | the program that owns the key | done or rejected, with cmd = null; if a value was limited to its range, done with a reason that says so |
