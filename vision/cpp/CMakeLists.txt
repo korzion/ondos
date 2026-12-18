@@ -60,5 +60,4 @@ target_link_libraries(ondos_vision_tests PRIVATE ondos::vision opencv_imgproc op
 target_compile_definitions(ondos_vision_tests PRIVATE
   ONDOS_VISION_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden"
   ONDOS_VISION_CONFIG="${PROJECT_SOURCE_DIR}/vision/config/vision_config.json"
-  ONDOS_SYNTHETIC_PLATE_CONFIG="${PROJECT_SOURCE_DIR}/vision/tests/synthetic_plate_config.json"
-  ONDOS_REPO_DIR="${PROJECT_SOURCE_DIR}")
+  ONDOS_SYNTHETIC_PLATE_CONFIG="${PROJECT_SOURCE_DIR}/vision/tests/synthetic_plate_config.json")

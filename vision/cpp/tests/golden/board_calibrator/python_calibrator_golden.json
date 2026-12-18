@@ -34,7 +34,7 @@
  "scenarios": [
   {
    "name": "real plate",
-   "config": "vision/config/vision_config.json",
+   "config": "real_plate_config.json",
    "steps": [
     {
      "op": "update",
@@ -1796,7 +1796,7 @@
   },
   {
    "name": "narrow lens",
-   "config": "vision/config/vision_config.json",
+   "config": "real_plate_config.json",
    "steps": [
     {
      "op": "calibrate",
@@ -1887,7 +1887,7 @@
   },
   {
    "name": "synthetic plate",
-   "config": "vision/tests/synthetic_plate_config.json",
+   "config": "synthetic_plate_config.json",
    "steps": [
     {
      "op": "update",

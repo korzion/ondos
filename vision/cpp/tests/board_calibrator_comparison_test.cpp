@@ -2,7 +2,8 @@
 //
 // The Python BoardCalibrator ran the steps of golden/board_calibrator/python_calibrator_golden.json (update or
 // calibrate, each on a saved frame) and saved what it returned and its state after each step (see the README next to
-// it). The C++ calibrator runs the same steps on the same frames and must give the same results.
+// it). The C++ calibrator runs the same steps on the same frames, with the frozen copies of the configurations that
+// Python used, and must give the same results.
 #include <gtest/gtest.h>
 
 #include <fstream>
@@ -94,8 +95,7 @@ void expect_same_image(const cv::Mat& actual, const std::string& name) {
 TEST(BoardCalibratorComparison, SameResultsAsPythonStepByStep) {
   const cv::Size rectify_size(golden().at("rectify_size_px")[0], golden().at("rectify_size_px")[1]);
   for (const auto& scenario : golden().at("scenarios")) {
-    const PlateConfig config =
-        read_plate_config(std::string(ONDOS_REPO_DIR) + "/" + scenario.at("config").get<std::string>());
+    const PlateConfig config = read_plate_config(golden_path(scenario.at("config").get<std::string>()));
     BoardCalibrator calibrator(config);
     int step_number = 0;
     for (const auto& step : scenario.at("steps")) {

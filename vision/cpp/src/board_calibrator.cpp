@@ -207,7 +207,7 @@ cv::Mat BoardCalibrator::rectify(const cv::Mat& frame, cv::Size size_px) const {
 
 Calibration BoardCalibrator::calibrate(const cv::Mat& frame) {
   const auto detected = detect_markers(frame);
-  if (detected.size() != kMarkerCount) {
+  if (detected.size() != static_cast<std::size_t>(kMarkerCount)) {
     throw NotCalibratedError("calibrate_camera needs " + std::to_string(kMarkerCount) + " markers, " +
                              std::to_string(detected.size()) + " seen");
   }
@@ -242,7 +242,7 @@ std::map<int, std::array<cv::Point2f, 4>> BoardCalibrator::detect_markers(const 
 void BoardCalibrator::register_markers(const std::map<int, std::array<cv::Point2f, 4>>& detected,
                                        cv::Size frame_size_px) {
   markers_found_ = static_cast<int>(detected.size());
-  if (detected.size() != kMarkerCount) {
+  if (detected.size() != static_cast<std::size_t>(kMarkerCount)) {
     // Counting stops once the hold is over, so a long run without markers cannot overflow.
     frames_without_all_markers_ = std::min(frames_without_all_markers_ + 1, kLastHomographyHoldFrames + 1);
     return;
