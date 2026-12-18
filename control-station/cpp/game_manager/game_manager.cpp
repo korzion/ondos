@@ -205,6 +205,10 @@ void GameManager::on_variables(const Json& message) {
     return;
   }
   const std::vector<std::string> limited = describe_limited_values(message);
+  // IF-07 checks: a clamped value is logged as a warning, also when no request_id asks for a reply.
+  if (!limited.empty()) {
+    log_line("warning: " + *join_reasons(limited));
+  }
   variables_ = apply_variable_changes(variables_, message);
   publish_variables_spec();
   send_reply(request_id, std::nullopt, msg::ReplyResult::kDone, join_reasons(limited));

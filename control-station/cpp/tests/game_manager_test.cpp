@@ -654,6 +654,15 @@ TEST(GameManager, AnswersVariablesDoneAndNamesALimitedValue) {
   EXPECT_EQ(h.last_reply().at("reason"), "exit_hold_frames limited to 120");
 }
 
+// IF-07 checks: a clamped value is logged as a warning, also without request_id (no reply to carry it).
+TEST(GameManager, LogsAWarningForALimitedValue) {
+  GameManagerHarness h;
+  testing::internal::CaptureStdout();
+  h.variables({{"exit_hold_frames", 1000}});
+  const std::string log = testing::internal::GetCapturedStdout();
+  EXPECT_NE(log.find("warning: exit_hold_frames limited to 120"), std::string::npos) << log;
+}
+
 // IF-07 checks: a value of the wrong type makes the whole message rejected; no value of it is taken.
 TEST(GameManager, RejectsVariablesWithAValueThatIsNotANumber) {
   GameManagerHarness h;
@@ -677,7 +686,7 @@ TEST(GameManager, AGameOfAPreviousRunBecomesAbortedAfterARestart) {
   EXPECT_EQ(h.last_state().at("result"), "aborted");
 }
 
-TEST(GameManager, AFinishedGameOfAPreviousRunKeepsItsResult) {
+TEST(GameManager, AFinishedGameOfAPreviousRunStartsWithNoResult) {
   msg::GameState previous;
   previous.state = msg::State::kFinished;
   previous.result = msg::Result::kCompleted;
