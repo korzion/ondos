@@ -119,6 +119,13 @@ class BoardCalibrator:
         """(width, height) of the whole plate; rectify() returns exactly this area (board frame, centre at the origin)."""
         return self._plate_size_mm
 
+    @property
+    def marker_corners_mm(self) -> tuple[np.ndarray, ...]:
+        """The 4 corners of each configured marker in the board frame (mm), one (4, 2) array per marker.
+
+        ASSUMPTION (#50): not in the C.5 table; EditDetector ignores these squares (a printed marker is no hand)."""
+        return tuple(corners.copy() for corners in self._board_corners_mm.values())
+
     def rectified_px_per_mm(self, size_px: tuple[int, int]) -> tuple[float, float]:
         """Scale of rectify(frame, size_px): (pixels per mm along x, pixels per mm along y). Constant over the image."""
         width_mm, height_mm = self._plate_size_mm

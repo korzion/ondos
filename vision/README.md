@@ -67,7 +67,7 @@ Tried with the clip of Dec 3 (1106 frames, converted from an .mp4): the commands
 
 ## Running on the printed plate
 
-`config/vision_config.json` is the printed plate. Two control variables still have to be changed for it, and `fixtures/real-plate/variables.jsonl` sets them as the Control Station would (`cs/variables/vision`):
+`config/vision_config.json` is the printed plate. `fixtures/real-plate/variables.jsonl` still switches edit detection off for the clip demo, as the Control Station would (`cs/variables/vision`):
 
 ```
 python -m vision --show                                                            # camera; --clip DIR for a recorded clip
@@ -75,12 +75,12 @@ python -m shared.tools.replay fixture vision/fixtures/real-plate/variables.jsonl
 python -m shared.tools.replay fixture vision/fixtures/demo/read_maze.jsonl         # plate still and level, ball off the exit marker
 ```
 
-- `exit_s_min = 30`: the exit marker is a pale green with a saturation of 37-54, and the default threshold is 80. With the default every scan ends with `exit_hidden`.
-- `edit_detection_enabled = false`: on this plate the detector reports `hand_present` from the first frame to the last, and Vision never scans. The white marker pads and the exit marker are bright blobs inside the playfield (450-1000 mm² each on a recording; `edit_min_area_mm2` is 340). Open; until then the maze is read with `read_maze`, and step 4 of the demo (a hand moves a wall) is shown by C-T8.
-- `cs/variables/vision` is retained: the broker keeps the two values for every Vision that starts later, until the broker is restarted.
+- `exit_s_min` is 30 by default now: the exit marker is a pale green with a saturation of 37-54; with the old 80 every scan ended with `exit_hidden`.
+- `edit_detection_enabled = false`: kept for the clip demo. With the floor level at 130 and the marker squares ignored, the detector is `clear` during play on the recording below once `read_maze` has read the first maze; before that first maze the walls are not masked and it reports `hand_present`. INT-03 runs with edit detection on (`edit_detection_enabled = true` from the Control Station), with `read_maze` first.
+- `cs/variables/vision` is retained: the broker keeps the value for every Vision that starts later, until the broker is restarted.
 - BallTracker takes only blobs on the plate (`plate_width_mm` × `plate_height_mm`). Before that the ball was measured outside the playing area in 55 of 1106 samples of the recording below, where the red e-stop button is in the frame next to the plate.
 
-Measured on a recording of Dec 3 (1920 × 1080 at 30 fps, 37 s; not in the repository), played with the three commands above, `read_maze` sent while the plate was still: reprojection error 1.1 mm; one maze published (`source = scan`, no maze file of this layout); the ball visible in 1071 of 1106 samples; `plan/route` valid for 689; 12 wall hits; `is_on_exit` true for 138 samples once the ball was rolled onto the exit marker. The clip played in real time (37.2 s). Without the variables file the same clip gives `exit_hidden` and no maze.
+Measured on a recording of Dec 3 (1920 × 1080 at 30 fps, 37 s; not in the repository), played with the three commands above, `read_maze` sent while the plate was still: reprojection error 1.1 mm; one maze published (`source = scan`, no maze file of this layout); the ball visible in 1071 of 1106 samples; `plan/route` valid for 689; 12 wall hits; `is_on_exit` true for 138 samples once the ball was rolled onto the exit marker. The clip played in real time (37.2 s). With the old `exit_s_min` of 80 the same clip gives `exit_hidden` and no maze.
 
 Open for the team:
 

@@ -10,7 +10,7 @@
 
     {"name": "exit_h_min", "default": 45, "min": 0, "max": 179, "step": 1, "choices": null, "is_live": true, "description": "Exit marker colour: lowest hue (HSV)."},
     {"name": "exit_h_max", "default": 90, "min": 0, "max": 179, "step": 1, "choices": null, "is_live": true, "description": "Exit marker colour: highest hue (HSV)."},
-    {"name": "exit_s_min", "default": 80, "min": 0, "max": 255, "step": 1, "choices": null, "is_live": true, "description": "Exit marker colour: lowest saturation (HSV)."},
+    {"name": "exit_s_min", "default": 30, "min": 0, "max": 255, "step": 1, "choices": null, "is_live": true, "description": "Exit marker colour: lowest saturation (HSV)."},
     {"name": "exit_s_max", "default": 255, "min": 0, "max": 255, "step": 1, "choices": null, "is_live": true, "description": "Exit marker colour: highest saturation (HSV)."},
     {"name": "exit_v_min", "default": 60, "min": 0, "max": 255, "step": 1, "choices": null, "is_live": true, "description": "Exit marker colour: lowest value (HSV)."},
     {"name": "exit_v_max", "default": 255, "min": 0, "max": 255, "step": 1, "choices": null, "is_live": true, "description": "Exit marker colour: highest value (HSV)."},
