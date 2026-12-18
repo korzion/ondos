@@ -1,0 +1,2 @@
+# Arrival-times files with CRLF line ends on purpose, as Python's csv module writes them (README.md): never converted on checkout.
+*.csv -text
