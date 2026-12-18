@@ -42,6 +42,7 @@ ondos_target_settings(ondos_recorder)
 add_executable(recorder recorder/main.cpp)
 target_link_libraries(recorder PRIVATE ondos::recorder ondos::program_support ondos::shared_runtime)
 ondos_target_settings(recorder)
+ondos_station_program(recorder)
 
 ondos_add_gtest(ondos_recorder_tests
   tests/recorder_test.cpp
@@ -71,6 +72,7 @@ ondos_target_settings(ondos_game_manager)
 add_executable(game_manager game_manager/main.cpp)
 target_link_libraries(game_manager PRIVATE ondos::game_manager ondos::shared_runtime)
 ondos_target_settings(game_manager)
+ondos_station_program(game_manager)
 
 ondos_add_gtest(ondos_game_manager_tests
   tests/game_id_test.cpp
