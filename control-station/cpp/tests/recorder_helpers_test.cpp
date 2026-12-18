@@ -32,6 +32,14 @@ TEST(GitCommit, AnythingElseIsNotACommit) {
   EXPECT_FALSE(parse_git_commit("g06277004c48d3bea6bd7aa9836554fbfc755693").has_value());   // not hex
 }
 
+TEST(GitCommit, AFolderThatDoesNotExistGivesNoCommit) {
+  EXPECT_FALSE(read_git_commit("this/folder/does/not/exist").has_value());
+}
+
+TEST(GitCommit, AFolderNameWithAQuoteIsNotPutIntoTheCommand) {
+  EXPECT_FALSE(read_git_commit("evil\" & echo x & \"").has_value());
+}
+
 TEST(RetainedCache, TheNewestMessageOfATopicReplacesTheOlderAndKeepsItsPlace) {
   RetainedCache cache;
   cache.keep("platform/variables_spec", Json{{"v", 1}}, 10.0);
@@ -101,6 +109,14 @@ TEST(BrokerOptions, AHostWithoutAPortKeepsTheDefaultPort) {
 TEST(BrokerOptions, TooManyArgumentsAndAPortThatIsNotANumberAreRefused) {
   EXPECT_THROW(parse({"recorder", "mqtt://a:1", "extra"}), std::invalid_argument);
   EXPECT_THROW(parse({"recorder", "mqtt://a:port"}), std::invalid_argument);
+}
+
+TEST(BrokerOptions, APortMustBeAWholeNumberInRange) {
+  EXPECT_THROW(parse({"recorder", "mqtt://a:1884x"}), std::invalid_argument);
+  EXPECT_THROW(parse({"recorder", "mqtt://a:0"}), std::invalid_argument);
+  EXPECT_THROW(parse({"recorder", "mqtt://a:65536"}), std::invalid_argument);
+  EXPECT_THROW(parse({"recorder", "mqtt://a:"}), std::invalid_argument);
+  EXPECT_EQ(parse({"recorder", "mqtt://a:65535"}).port, 65535);
 }
 
 }  // namespace

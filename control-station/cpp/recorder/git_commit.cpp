@@ -23,7 +23,9 @@ constexpr std::size_t kSha256HexLength = 64;  // a repository that uses SHA-256
 constexpr std::size_t kReadChunkSize = 128;
 // stderr goes into the output too, so git's complaints do not reach the console of the Recorder; parse_git_commit
 // then refuses them.
-constexpr char kGitCommand[] = "git rev-parse HEAD 2>&1";
+constexpr char kGitCommandStart[] = "git -C \"";
+constexpr char kGitCommandEnd[] = "\" rev-parse HEAD 2>&1";
+constexpr char kQuote = '"';
 
 struct PipeCloser {
   void operator()(std::FILE* pipe) const { ONDOS_PCLOSE(pipe); }
@@ -44,8 +46,13 @@ std::optional<std::string> parse_git_commit(std::string_view git_output) {
   return std::string(git_output);
 }
 
-std::optional<std::string> read_git_commit() {
-  const std::unique_ptr<std::FILE, PipeCloser> pipe(ONDOS_POPEN(kGitCommand, "r"));
+std::optional<std::string> read_git_commit(const std::filesystem::path& folder) {
+  const std::string folder_text = folder.u8string();
+  if (folder_text.find(kQuote) != std::string::npos) {
+    return std::nullopt;  // cannot be put between the quotes of the command; a folder name with " is not ours
+  }
+  const std::string command = kGitCommandStart + folder_text + kGitCommandEnd;
+  const std::unique_ptr<std::FILE, PipeCloser> pipe(ONDOS_POPEN(command.c_str(), "r"));
   if (!pipe) {
     return std::nullopt;
   }

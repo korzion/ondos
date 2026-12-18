@@ -4,9 +4,9 @@
 //
 // It runs from the folder where `recordings/` belongs and, for the header, where git can name the commit. It keeps
 // recording when the Control Station app closes. A file it cannot write ends the program with exit code 1.
-#include <array>
 #include <chrono>
 #include <exception>
+#include <filesystem>
 #include <functional>
 #include <iostream>
 #include <string>
@@ -16,7 +16,6 @@
 #include "ondos/bus.h"
 #include "ondos/clock.h"
 #include "ondos/event_loop.h"
-#include "ondos/generated/topics.h"
 #include "program_support/program_support.h"
 #include "recorder/git_commit.h"
 #include "recorder/recorder.h"
@@ -26,14 +25,6 @@ namespace {
 
 constexpr std::chrono::milliseconds kTailCheckPeriod{50};
 
-// IF-09: every topic except vision/image, as the patterns the broker knows.
-constexpr std::array kRecordedPatterns = {
-    topics::kGameState,         topics::kGameWarning,   topics::kVisionBall,       topics::kVisionMaze,
-    topics::kPlanDistanceMap,   topics::kPlanRoute,     topics::kVisionStatus,     topics::kVisionEvent,
-    topics::kVisionEditState,   topics::kAiTargetTilt,  topics::kControlTargetTilt, topics::kAiStatus,
-    topics::kPlatformState,     topics::kGloveState,    topics::kCsCommand,        topics::kCsVariablesAll,
-    topics::kSysReplyAll,       topics::kVariablesSpecAll, topics::kSysOnlineAll};
-
 class RecorderProgram {
  public:
   RecorderProgram(EventLoop& loop, BusOptions options, RecorderSettings settings)
@@ -42,14 +33,13 @@ class RecorderProgram {
         recorder_(std::move(settings), now_s, [this] { bus_.resubscribe(); }) {}
 
   void start() {
-    for (const std::string_view pattern : kRecordedPatterns) {
+    for (const std::string_view pattern : recorded_patterns()) {
       bus_.subscribe(std::string(pattern), [this](const ReceivedMessage& received) {
         run_or_fail([&] { recorder_.on_message(received.topic, received.message, received.t_recv_s); });
       });
     }
     bus_.connect();
     loop_.call_every(kTailCheckPeriod, [this] { run_or_fail([this] { recorder_.tick(); }); });
-    std::cout << "recorder started" << std::endl;
   }
 
   void close() {
@@ -77,6 +67,12 @@ class RecorderProgram {
   bool has_failed_ = false;
 };
 
+// The folder the executable is in; the current folder when it was started by name alone.
+std::filesystem::path program_folder(const char* program_path) {
+  const std::filesystem::path folder = std::filesystem::path(program_path).parent_path();
+  return folder.empty() ? std::filesystem::path(".") : folder;
+}
+
 }  // namespace
 }  // namespace ondos::control_station
 
@@ -84,11 +80,14 @@ int main(int argc, char** argv) {
   try {
     ondos::EventLoop loop;
     ondos::control_station::RecorderSettings settings;
-    settings.git_commit = ondos::control_station::read_git_commit();
+    settings.git_commit = ondos::control_station::read_git_commit(ondos::control_station::program_folder(argv[0]));
+    const std::filesystem::path recording_folder = settings.recording_folder;
     ondos::control_station::RecorderProgram program(loop, ondos::control_station::parse_broker_options(argc, argv),
                                                     std::move(settings));
     ondos::control_station::stop_on_signal(loop);
     program.start();
+    std::cout << "recorder started; recordings: "
+              << std::filesystem::absolute(recording_folder).u8string() << std::endl;
     loop.run();
     program.close();
     return program.has_failed() ? 1 : 0;

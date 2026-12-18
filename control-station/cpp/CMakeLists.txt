@@ -46,8 +46,10 @@ ondos_target_settings(recorder)
 ondos_add_gtest(ondos_recorder_tests
   tests/recorder_test.cpp
   tests/recorder_comparison_test.cpp
-  tests/recorder_helpers_test.cpp)
+  tests/recorder_helpers_test.cpp
+  tests/recorded_patterns_test.cpp)
 target_link_libraries(ondos_recorder_tests PRIVATE ondos::recorder ondos::program_support ondos::shared_fakes)
 target_compile_definitions(ondos_recorder_tests PRIVATE
+  ONDOS_INTERFACES_DIR="${PROJECT_SOURCE_DIR}/shared/interfaces"
   ONDOS_E_T7_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../fixtures/E-T7"
   ONDOS_IF09_GOLDEN_DIR="${PROJECT_SOURCE_DIR}/shared/cpp/tests/golden/if09")

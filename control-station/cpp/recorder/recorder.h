@@ -20,6 +20,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "ondos/json.h"
 #include "ondos/recording_writer.h"
@@ -38,6 +39,11 @@ struct RecorderSettings {
   double recording_tail_s = kDefaultRecordingTailS;
   std::optional<std::string> git_commit;  // for the header
 };
+
+// IF-09: every topic except vision/image, as the patterns to subscribe to. The list is written out here, next to the
+// Recorder; the test recorded_patterns_test.cpp checks it against shared/interfaces/topics.json, so a topic that is
+// added there and not here fails the build instead of missing from every recording.
+std::vector<std::string_view> recorded_patterns();
 
 class Recorder {
  public:

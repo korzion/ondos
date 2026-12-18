@@ -9,7 +9,7 @@ namespace ondos::control_station {
 
 // "program [mqtt://host:port]": the form the TypeScript programs took, so the E test runner can start either
 // version. No argument means the station broker of shared/interfaces/constants.json (empty options).
-// Throws std::invalid_argument for more than one argument or a port that is not a number.
+// Throws std::invalid_argument for more than one argument or a port that is not a whole number of 1..65535.
 BusOptions parse_broker_options(int argc, char** argv);
 
 // Ends loop.run() on SIGINT, SIGTERM and, on Windows, CTRL_BREAK_EVENT (what the test runners send). The signal

@@ -35,6 +35,14 @@ std::optional<std::string> read_optional_string(const Json& object, std::string_
 
 }  // namespace
 
+std::vector<std::string_view> recorded_patterns() {
+  return {topics::kGameState,       topics::kGameWarning,    topics::kVisionBall,         topics::kVisionMaze,
+          topics::kPlanDistanceMap, topics::kPlanRoute,      topics::kVisionStatus,       topics::kVisionEvent,
+          topics::kVisionEditState, topics::kAiTargetTilt,   topics::kControlTargetTilt,  topics::kAiStatus,
+          topics::kPlatformState,   topics::kGloveState,     topics::kCsCommand,          topics::kCsVariablesAll,
+          topics::kSysReplyAll,     topics::kVariablesSpecAll, topics::kSysOnlineAll};
+}
+
 Recorder::Recorder(RecorderSettings settings, Clock clock, Resubscribe resubscribe)
     : settings_(std::move(settings)),
       clock_(std::move(clock)),
@@ -77,7 +85,7 @@ void Recorder::open_file(const std::string& game_id) {
   tail_started_at_s_.reset();
   write_snapshot(header.start_time_s);
   resubscribe_();
-  std::cout << "recording " << path.u8string() << std::endl;
+  std::cout << "recording " << std::filesystem::absolute(path).u8string() << std::endl;
 }
 
 void Recorder::close_file() {
