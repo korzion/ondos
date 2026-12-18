@@ -27,10 +27,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Ninja and Mosquitto (bus tests use the broker on 127.0.0.1:1883)
+      # GLFW (Control Station app, #327) is built by vcpkg and needs the X11 and OpenGL headers of the system.
+      - name: Ninja, Mosquitto (bus tests use the broker on 127.0.0.1:1883) and the X11 and OpenGL headers for GLFW
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build mosquitto
+          sudo apt-get install -y ninja-build mosquitto libxinerama-dev libxcursor-dev xorg-dev libglu1-mesa-dev pkg-config
           echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
 
       # The cache is saved right after Configure, where vcpkg builds the packages, and also when Configure failed or
