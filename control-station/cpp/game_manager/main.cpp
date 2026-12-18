@@ -116,6 +116,8 @@ class GameManagerProgram {
     bus_.unsubscribe(*previous_subscription_);
     const auto publish = [this](std::string_view topic, Json fields) { bus_.publish(topic, std::move(fields)); };
     game_manager_.emplace(publish, now_s, previous_state_);
+    // Section 5.4: publish the aborted game of a previous run before the retained maze can lead to ready.
+    game_manager_->tick(now_s());
     subscribe_inputs(bus_, *game_manager_);
     loop_.call_every(kHeartbeatPeriod, [this] { game_manager_->tick(now_s()); });
   }
