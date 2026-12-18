@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "ondos/json.h"
-#include "vision_config.h"
+#include "ondos/vision/vision_config.h"
 
 namespace ondos::vision::tests {
 

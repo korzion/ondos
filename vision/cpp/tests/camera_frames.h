@@ -17,7 +17,7 @@
 #include "maze_layouts.h"
 #include "ondos/board_point.h"
 #include "ondos/maze_grid.h"
-#include "vision_config.h"
+#include "ondos/vision/vision_config.h"
 
 namespace ondos::vision::tests {
 

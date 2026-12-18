@@ -22,7 +22,9 @@ namespace {
 
 // Images: OpenCV is the same (4.14.0) on both sides, so the drawing is the same; sin and cos of the hand outline and
 // the linear interpolation of warpPerspective may still differ in the last bit between builds. Each channel may
-// differ by at most 1 level, and at most this share of the pixels may differ at all.
+// differ by at most 1 level, and at most this share of the values (pixels × channels) may differ at all. A mask has
+// only 0 and 1, so a pixel at a polygon edge that flips differs completely: masks allow the same share of differing
+// pixels, without a level limit.
 constexpr int kMaxLevelDifference = 1;
 constexpr double kMaxDifferentShare = 0.001;
 constexpr double kNumberTolerance = 1e-9;
@@ -80,11 +82,25 @@ void expect_same_image(const cv::Mat& actual, const std::string& file) {
   ASSERT_EQ(actual.type(), expected.type()) << file;
   cv::Mat difference;
   cv::absdiff(actual, expected, difference);
+  const cv::Mat values = difference.reshape(1);
   double largest = 0.0;
-  cv::minMaxLoc(difference.reshape(1), nullptr, &largest);
+  cv::minMaxLoc(values, nullptr, &largest);
   const double different_share =
-      static_cast<double>(cv::countNonZero(difference.reshape(1))) / static_cast<double>(difference.total());
+      static_cast<double>(cv::countNonZero(values)) / static_cast<double>(values.total());
   EXPECT_LE(largest, kMaxLevelDifference) << file;
+  EXPECT_LE(different_share, kMaxDifferentShare) << file;
+}
+
+// The PNG holds the mask × 255 (one channel).
+void expect_same_mask(const cv::Mat& actual, const std::string& file) {
+  const cv::Mat expected = cv::imread(golden_path(file), cv::IMREAD_UNCHANGED);
+  ASSERT_FALSE(expected.empty()) << file;
+  ASSERT_EQ(actual.size(), expected.size()) << file;
+  ASSERT_EQ(actual.type(), CV_8UC1) << file;
+  ASSERT_EQ(expected.type(), CV_8UC1) << file;
+  const cv::Mat different = (actual * 255) != expected;
+  const double different_share =
+      static_cast<double>(cv::countNonZero(different)) / static_cast<double>(different.total());
   EXPECT_LE(different_share, kMaxDifferentShare) << file;
 }
 
@@ -187,7 +203,7 @@ TEST(TestFramesComparison, PolygonMasks) {
       polygons = {outline_mm(*point_of(item, "disc_mm"), radius_mm, radius_mm)};
     }
     const cv::Mat mask = polygon_mask(polygons, synthetic_plate_config(), pose_of(item));
-    expect_same_image(mask * 255, item.at("name").get<std::string>() + ".png");
+    expect_same_mask(mask, item.at("name").get<std::string>() + ".png");
   }
 }
 

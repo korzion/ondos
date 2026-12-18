@@ -2,16 +2,17 @@
 // noise (C++'s random numbers), Python's rounding, errors, and that the frames work as camera frames.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <opencv2/core.hpp>
 #include <opencv2/objdetect/aruco_detector.hpp>
 #include <stdexcept>
 #include <vector>
 
-#include "aruco_dictionary.h"
 #include "camera_frames.h"
 #include "maze_layouts.h"
 #include "ondos/maze_grid.h"
+#include "ondos/vision/aruco_dictionary.h"
 #include "plate_config.h"
 
 namespace ondos::vision::tests {
@@ -51,13 +52,13 @@ TEST(MazeLayouts, NoiseFollowsTheSeedAndHasItsSigma) {
 
   // The floor (25) is far from 0 and 255, so the noise is not clipped there: its mean is about -0.5 (the levels are
   // truncated) and its spread about sigma.
-  cv::Mat difference;
-  scene(maze).convertTo(difference, CV_64F);
+  cv::Mat clean_levels;
+  scene(maze).convertTo(clean_levels, CV_64F);
   cv::Mat noisy_levels;
   first.convertTo(noisy_levels, CV_64F);
   cv::Scalar mean;
   cv::Scalar spread;
-  cv::meanStdDev(noisy_levels - difference, mean, spread);
+  cv::meanStdDev(noisy_levels - clean_levels, mean, spread);
   EXPECT_NEAR(mean[0], -0.5, kStatisticsTolerance);
   EXPECT_NEAR(spread[0], kNoiseSigma, kNoiseSigma * kStatisticsTolerance);
 }
@@ -103,6 +104,32 @@ TEST(CameraFrames, TheHandReachesItsFingertips) {
     }
   }
   EXPECT_DOUBLE_EQ(-leftmost_mm, kHandReachMm);
+}
+
+// Every DICT_ name of cv2.aruco in OpenCV 4.14.0, with the marker size (bits) and number of markers of its dictionary
+// there: sorted(n for n in dir(cv2.aruco) if n.startswith("DICT_")).
+TEST(ArucoDictionary, KnowsTheNamesOfPython) {
+  struct Expected {
+    const char* name;
+    int marker_size;
+    int markers;
+  };
+  const std::vector<Expected> expected{
+      {"DICT_4X4_100", 4, 100},          {"DICT_4X4_1000", 4, 1000},        {"DICT_4X4_250", 4, 250},
+      {"DICT_4X4_50", 4, 50},            {"DICT_5X5_100", 5, 100},          {"DICT_5X5_1000", 5, 1000},
+      {"DICT_5X5_250", 5, 250},          {"DICT_5X5_50", 5, 50},            {"DICT_6X6_100", 6, 100},
+      {"DICT_6X6_1000", 6, 1000},        {"DICT_6X6_250", 6, 250},          {"DICT_6X6_50", 6, 50},
+      {"DICT_7X7_100", 7, 100},          {"DICT_7X7_1000", 7, 1000},        {"DICT_7X7_250", 7, 250},
+      {"DICT_7X7_50", 7, 50},            {"DICT_APRILTAG_16H5", 4, 30},     {"DICT_APRILTAG_16h5", 4, 30},
+      {"DICT_APRILTAG_25H9", 5, 35},     {"DICT_APRILTAG_25h9", 5, 35},     {"DICT_APRILTAG_36H10", 6, 2320},
+      {"DICT_APRILTAG_36H11", 6, 587},   {"DICT_APRILTAG_36h10", 6, 2320},  {"DICT_APRILTAG_36h11", 6, 587},
+      {"DICT_ARUCO_MIP_36H12", 6, 250},  {"DICT_ARUCO_MIP_36h12", 6, 250},  {"DICT_ARUCO_ORIGINAL", 5, 1024},
+  };
+  for (const auto& item : expected) {
+    const cv::aruco::Dictionary dictionary = aruco_dictionary(item.name);
+    EXPECT_EQ(dictionary.markerSize, item.marker_size) << item.name;
+    EXPECT_EQ(dictionary.bytesList.rows, item.markers) << item.name;
+  }
 }
 
 TEST(ArucoDictionary, UnknownNameIsRefused) {

@@ -1,4 +1,4 @@
-#include "aruco_dictionary.h"
+#include "ondos/vision/aruco_dictionary.h"
 
 #include <map>
 #include <stdexcept>
@@ -17,6 +17,13 @@ cv::aruco::Dictionary aruco_dictionary(const std::string& name) {
       {"DICT_7X7_50", cv::aruco::DICT_7X7_50},       {"DICT_7X7_100", cv::aruco::DICT_7X7_100},
       {"DICT_7X7_250", cv::aruco::DICT_7X7_250},     {"DICT_7X7_1000", cv::aruco::DICT_7X7_1000},
       {"DICT_ARUCO_ORIGINAL", cv::aruco::DICT_ARUCO_ORIGINAL},
+      // cv2.aruco has each AprilTag and MIP name twice, with a small and a capital H.
+      {"DICT_APRILTAG_16h5", cv::aruco::DICT_APRILTAG_16h5},   {"DICT_APRILTAG_16H5", cv::aruco::DICT_APRILTAG_16h5},
+      {"DICT_APRILTAG_25h9", cv::aruco::DICT_APRILTAG_25h9},   {"DICT_APRILTAG_25H9", cv::aruco::DICT_APRILTAG_25h9},
+      {"DICT_APRILTAG_36h10", cv::aruco::DICT_APRILTAG_36h10}, {"DICT_APRILTAG_36H10", cv::aruco::DICT_APRILTAG_36h10},
+      {"DICT_APRILTAG_36h11", cv::aruco::DICT_APRILTAG_36h11}, {"DICT_APRILTAG_36H11", cv::aruco::DICT_APRILTAG_36h11},
+      {"DICT_ARUCO_MIP_36h12", cv::aruco::DICT_ARUCO_MIP_36h12},
+      {"DICT_ARUCO_MIP_36H12", cv::aruco::DICT_ARUCO_MIP_36h12},
   };
   const auto found = kDictionaries.find(name);
   if (found == kDictionaries.end()) {

@@ -22,7 +22,7 @@ How it was made: a Python script (OpenCV 4.14.0 from pip, the version of `vcpkg.
 
 ## Tolerance
 
-The C++ images matched the Python ones pixel for pixel on Linux (gcc, OpenCV 4.14.0). The test still allows a difference of 1 level in at most 0.1 % of the values, because sin and cos (hand outline) and the interpolation of `warpPerspective` may differ in the last bit between builds (MSVC, vcpkg).
+The C++ images matched the Python ones pixel for pixel on Linux (gcc, OpenCV 4.14.0). The test still allows a difference of 1 level in at most 0.1 % of the values (pixels × channels), because sin and cos (hand outline) and the interpolation of `warpPerspective` may differ in the last bit between builds (MSVC, vcpkg). The masks have only 0 and 255, so a pixel at a polygon edge that flips differs by 255: for them at most 0.1 % of the pixels may differ, with no limit on the level.
 
 ## Known differences, on purpose
 

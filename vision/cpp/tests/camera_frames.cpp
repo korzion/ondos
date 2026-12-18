@@ -6,7 +6,7 @@
 #include <opencv2/objdetect/aruco_detector.hpp>
 #include <random>
 
-#include "aruco_dictionary.h"
+#include "ondos/vision/aruco_dictionary.h"
 
 namespace ondos::vision::tests {
 namespace {
