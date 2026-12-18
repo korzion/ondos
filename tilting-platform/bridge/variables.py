@@ -1,48 +1,27 @@
+from shared.rules import VARIABLE_RULES
+
 # IF-02
 SERIAL_BAUD = 921600
 SERIAL_READ_TIMEOUT_S = 0.1   # the reader wakes at least this often, so stop() doesn't wait long
 SERIAL_WRITE_TIMEOUT_S = 0.1  # a stuck write gives up after this, so it can't block an e_stop; a Settings frame needs < 1 ms
 
-VARIABLES_range = {
-    # Defaults and hard limits match the firmware (PlatformSettings, HW_MAX_* and MIN_TILT_SPEED_DEG_S in PlatformController.h).
-    # Descriptions are from the design document: A.7 (platform) and B.7 (glove).
-    "max_tilt_deg": {
-        "type": float, "min": 0.0, "max": 15.0, "default": 12.0, "step": 0.5, "choices": None, "is_live": True,
-        "description": "Maximum allowed platform tilt angle.",
-    },
-    "max_tilt_speed_deg_s": {
-        "type": float, "min": 20.0, "max": 120.0, "default": 60.0, "step": 5.0, "choices": None, "is_live": True,
-        "description": "Maximum platform tilt speed.",
-    },
-    "glove_gain": {
-        "type": float, "min": 0, "max": 3.0, "default": 1.0, "step": 0.1, "choices": None, "is_live": True,
-        "description": "Controls the sensitivity of platform response to glove movements.",
-    },
-    "glove_deadzone_deg": {
-        "type": float, "min": 0, "max": 10.0, "default": 1.5, "step": 0.1, "choices": None, "is_live": True,
-        "description": "Minimum glove angle required to generate platform movement.",
-    },
-    "is_vibration_enabled": {
-        "type": bool, "min": None, "max": None, "default": True, "step": None, "choices": None, "is_live": True,
-        "description": "Toggles haptic feedback on/off.",
-    },
-    "vibration_intensity_pct": {
-        "type": int, "min": 0, "max": 100, "default": 100, "step": 1, "choices": None, "is_live": True,
-        "description": "Master volume for vibration strength.",
-    },
-    "filter_strength": {
-        # TEMPORARY range 0-1 (a smoothing factor; default 1.0, step 0.05), noted in #28.
-        # TODO: confirm the final default and range with the glove team (B).
-        "type": float, "min": 0.0, "max": 1.0, "default": 1.0, "step": 0.05, "choices": None, "is_live": True,
-        "description": "Smoothing factor for IMU noise.",
-    },
-}
+# The configuration keys the bridge owns: platform (A.7) and glove (B.7).
+BRIDGE_KEYS = ("platform", "glove")
 
-def fits_type(value, wanted) -> bool:
+# Rule of every bridge variable by name: type, default, min, max, step, is_live and description from
+# shared/interfaces/variables.json (fix 5, #280). The rules themselves, not a copy.
+VARIABLES_range = {name: rule for key in BRIDGE_KEYS for name, rule in VARIABLE_RULES[key].items()}
+
+# Type name in the shared rules -> Python type
+PYTHON_TYPES = {"float": float, "int": int, "bool": bool, "string": str}
+
+
+def fits_type(value, wanted: str) -> bool:
+    """Whether `value` can be used for a variable of type `wanted` ("float", "int", "bool" or "string")."""
     if isinstance(value, bool):           # bool first: True is also an int in Python
-        return wanted is bool
-    if wanted is float:
+        return wanted == "bool"
+    if wanted == "float":
         return isinstance(value, (int, float))
-    if wanted is int:
+    if wanted == "int":
         return isinstance(value, int) or (isinstance(value, float) and value.is_integer())
-    return isinstance(value, wanted)
+    return isinstance(value, PYTHON_TYPES[wanted])
