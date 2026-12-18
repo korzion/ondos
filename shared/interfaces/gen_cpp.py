@@ -8,7 +8,8 @@ Checks (same verdict as the Python and TypeScript schema checks, so mixed system
 - missing field, wrong type, null in a non-null field, unknown field, value outside its set (enum, numeric set,
   pattern, variable name), too many array items, unsupported version: the message is rejected;
 - a number outside its range: rejected, except on the topics of CLAMP_TOPICS (receivers of cs/command and
-  cs/variables, IF-07 Checks rule), where it is clamped and a warning is logged.
+  cs/variables, IF-07 Checks rule), where it is clamped and a warning is logged. A cell is a value from a set (the
+  cells of the maze), so it is rejected there too: clamping would select another cell.
 """
 from __future__ import annotations
 
@@ -568,7 +569,11 @@ def gen_messages_cpp(src: dict) -> str:
     out += [""] + envelope_reader()
     for s in model.structs:
         out.append(known_fields(s.name, s.known))
-        out += [f"void read_{s.name}(const Checker& c, const Json& j, const Path& path, {s.cpp}& out) {{",
+        checker = ["void read_Cell(const Checker& caller, const Json& j, const Path& path, Cell& out) {",
+                   "  // A cell outside the maze is rejected on every topic, never clamped to another cell (IF-07 Checks).",
+                   "  const Checker c{caller.log, RangePolicy::Reject};"] if s.is_external else \
+            [f"void read_{s.name}(const Checker& c, const Json& j, const Path& path, {s.cpp}& out) {{"]
+        out += [*checker,
                 "  if (!expect_object(c, j, path)) {", "    return;", "  }",
                 f"  reject_unknown_fields(c, j, path, kFields{s.name});"]
         out += emit.fields(s.fields, "j", "out", "  ")
@@ -647,7 +652,9 @@ def check_message_function(messages: list[TopicMessage]) -> list[str]:
     lines = ["namespace {", "", "template <typename Message>",
              "bool check_as(Json& message, CheckLog& log, const std::optional<Message>& parsed) {",
              "  if (!parsed) {", "    return false;", "  }", "  if (!log.warnings.empty()) {",
-             "    for (const auto& item : message_fields<Message>(*parsed).items()) {",
+             "    // items() only refers to the Json, so the fields need a name that outlives the loop.",
+             "    const Json fields = message_fields<Message>(*parsed);",
+             "    for (const auto& item : fields.items()) {",
              "      message[item.key()] = item.value();", "    }", "  }", "  return true;", "}", "",
              "}  // namespace", "", "bool check_message(std::string_view topic, Json& message, CheckLog& log) {",
              "  const TopicInfo* info = find_topic(topic);", "  if (info == nullptr) {",

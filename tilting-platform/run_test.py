@@ -1070,6 +1070,7 @@ def a_t5(t):
     # eye_check: the IMU is not used (none fitted, or it does not follow the plate). The test
     # reads the angle the firmware commands and asks the operator what the plate really did.
     cfg["keys"] = COMMANDED if cfg.get("eye_check") else MEASURED
+    require_no_bridge(t)  # the last part starts its own bridge
     if cfg.get("eye_check"):
         print("  EYE CHECK: the plate angle is not measured. Watch the plate and answer y/n.")
     try:
@@ -1078,21 +1079,41 @@ def a_t5(t):
         t.check("serial port opens", False, f"{cfg['port']}: {error}")
         return
     try:
-        if not _a_t5_wait_ready(t, link, cfg):
+        try:
+            if not _a_t5_wait_ready(t, link, cfg):
+                return
+            _a_t5_command_timeout(t, link, cfg)
+            _a_t5_software_e_stop(t, link, cfg)
+            _a_t5_button(t, link, cfg)
+        finally:
+            link.close()  # the bridge needs the port
+        _a_t5_through_bridge(t, cfg)
+    finally:
+        print("  The servo power may still be ON: use the main switch.")
+
+
+def _a_t5_through_bridge(t, cfg):
+    """Command timeout and software E-stop again, with the bridge between the test and the board."""
+    from fixtures.bridge_link import BridgeLink
+
+    print("  Through the bridge (MQTT):")
+    cfg = {**cfg, "e_stop_seen_within_s": cfg["bridge_e_stop_seen_within_s"]}  # the bridge adds a little
+    link = BridgeLink(cfg["port"], t.host, t.port, t.test_id)
+    try:
+        link.start(cfg["bridge_start_timeout_s"])
+        if not _a_t5_wait_ready(t, link, cfg, "bridge: "):
             return
-        _a_t5_command_timeout(t, link, cfg)
-        _a_t5_software_e_stop(t, link, cfg)
-        _a_t5_button(t, link, cfg)
+        _a_t5_command_timeout(t, link, cfg, "bridge: ")
+        _a_t5_software_e_stop(t, link, cfg, "bridge: ")
     finally:
         link.close()
-        print("  The servo power may still be ON: use the main switch.")
 
 
 def _is_ready(s):
     return s["is_laptop_connected"] and not s["is_e_stop"] and s["fault"] == "none"
 
 
-def _a_t5_wait_ready(t, link, cfg):
+def _a_t5_wait_ready(t, link, cfg, via=""):
     print("  Waiting for the platform (laptop connected, no E-stop, fault = none) ...")
     state = link.wait_for(lambda s: s["is_laptop_connected"], 3)
     if state and state.state["is_e_stop"]:
@@ -1101,7 +1122,7 @@ def _a_t5_wait_ready(t, link, cfg):
     last = link.latest()
     detail = "no PlatformState: is the firmware on the board and the port right?" if last is None else (
         f"e_stop={last.state['is_e_stop']} laptop={last.state['is_laptop_connected']} fault={last.state['fault']}")
-    return t.check("platform ready", ready is not None, "" if ready else detail)
+    return t.check(f"{via}platform ready", ready is not None, "" if ready else detail)
 
 
 def _a_t5_tilt(t, link, cfg, name):
@@ -1137,9 +1158,9 @@ def _first_level(link, start_s, cfg):
     return None
 
 
-def _a_t5_command_timeout(t, link, cfg):
+def _a_t5_command_timeout(t, link, cfg, via=""):
     print("  1) Command timeout: tilt, then stop the TargetTilt stream")
-    if not _a_t5_tilt(t, link, cfg, "timeout"):
+    if not _a_t5_tilt(t, link, cfg, f"{via}timeout"):
         link.stop_targets()
         return
     _wait_enter(cfg, "the commands STOP, the plate must become level within 1 s")
@@ -1147,27 +1168,27 @@ def _a_t5_command_timeout(t, link, cfg):
     timeout_s = last_sent_s + cfg["command_timeout_s"]
     level = _first_level(link, timeout_s, cfg)
     took_s = None if level is None else level.time_s - timeout_s
-    t.check(f"timeout: below {cfg['level_deg']} deg within {cfg['level_within_s']} s",
+    t.check(f"{via}timeout: below {cfg['level_deg']} deg within {cfg['level_within_s']} s",
             took_s is not None and took_s <= cfg["level_within_s"],
             "never level" if took_s is None else f"{max(took_s, 0):.2f} s after the timeout")
     last = link.latest()
-    t.check("timeout: source = none", last.state["source"] == "none", f"source={last.state['source']}")
+    t.check(f"{via}timeout: source = none", last.state["source"] == "none", f"source={last.state['source']}")
     if cfg.get("eye_check"):
-        _eye(t, f"timeout: the plate became level within about {cfg['level_within_s']} s and stays level")
+        _eye(t, f"{via}timeout: the plate became level within about {cfg['level_within_s']} s and stays level")
 
 
-def _a_t5_software_e_stop(t, link, cfg):
+def _a_t5_software_e_stop(t, link, cfg, via=""):
     print("  2) Software E-stop while the laptop keeps sending targets")
-    if not _a_t5_tilt(t, link, cfg, "software E-stop"):
+    if not _a_t5_tilt(t, link, cfg, f"{via}software E-stop"):
         link.stop_targets()
         return
     _wait_enter(cfg, "software E-STOP, the plate must become level and stay level")
     sent_s = link.send_command("e_stop")
     seen = link.wait_for(lambda s: s["is_e_stop"], cfg["e_stop_seen_within_s"])
-    t.check("software E-stop: is_e_stop = 1", seen is not None)
+    t.check(f"{via}software E-stop: is_e_stop = 1", seen is not None)
     level = _first_level(link, sent_s, cfg)
     took_s = None if level is None else level.time_s - sent_s
-    t.check(f"software E-stop: below {cfg['level_deg']} deg within {cfg['level_within_s']} s",
+    t.check(f"{via}software E-stop: below {cfg['level_deg']} deg within {cfg['level_within_s']} s",
             took_s is not None and took_s <= cfg["level_within_s"],
             "never level" if took_s is None else f"{took_s:.2f} s")
 
@@ -1177,14 +1198,14 @@ def _a_t5_software_e_stop(t, link, cfg):
     held = link.samples_since(lock_start_s)
     locked = bool(held) and all(s.state["is_e_stop"] and s.state["source"] == "none"
                                 and s.is_level(cfg["level_deg"], cfg["keys"]) for s in held)
-    t.check(f"software E-stop: locked for {cfg['lock_check_s']} s while targets are sent", locked,
+    t.check(f"{via}software E-stop: locked for {cfg['lock_check_s']} s while targets are sent", locked,
             f"max tilt {max((s.max_tilt_deg(cfg['keys']) for s in held), default=0):.1f} deg")
     if cfg.get("eye_check"):
-        _eye(t, "software E-stop: the plate became level within about 1 s and did not move again")
+        _eye(t, f"{via}software E-stop: the plate became level within about 1 s and did not move again")
 
     link.stop_targets()
     link.send_command("clear_e_stop")
-    t.check("software E-stop: clear_e_stop ends it", link.wait_for(_is_ready, cfg["clear_wait_s"]) is not None)
+    t.check(f"{via}software E-stop: clear_e_stop ends it", link.wait_for(_is_ready, cfg["clear_wait_s"]) is not None)
 
 
 def _a_t5_button(t, link, cfg):

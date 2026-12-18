@@ -388,7 +388,9 @@ void check_envelope(CheckLog& log, const Json& j, const Path& path, int version)
 }
 
 constexpr std::array<std::string_view, 2> kFieldsCell = {std::string_view{"row"}, std::string_view{"col"}};
-void read_Cell(const Checker& c, const Json& j, const Path& path, Cell& out) {
+void read_Cell(const Checker& caller, const Json& j, const Path& path, Cell& out) {
+  // A cell outside the maze is rejected on every topic, never clamped to another cell (IF-07 Checks).
+  const Checker c{caller.log, RangePolicy::Reject};
   if (!expect_object(c, j, path)) {
     return;
   }
@@ -1764,7 +1766,9 @@ bool check_as(Json& message, CheckLog& log, const std::optional<Message>& parsed
     return false;
   }
   if (!log.warnings.empty()) {
-    for (const auto& item : message_fields<Message>(*parsed).items()) {
+    // items() only refers to the Json, so the fields need a name that outlives the loop.
+    const Json fields = message_fields<Message>(*parsed);
+    for (const auto& item : fields.items()) {
       message[item.key()] = item.value();
     }
   }

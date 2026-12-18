@@ -10,6 +10,8 @@
   "level_within_s": 1.0,
   "stay_level_s": 1.0,
   "e_stop_seen_within_s": 0.3,
+  "bridge_e_stop_seen_within_s": 0.5,
+  "bridge_start_timeout_s": 10,
   "lock_check_s": 2.0,
   "ready_wait_s": 15.0,
   "clear_wait_s": 3.0,

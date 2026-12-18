@@ -1,0 +1,27 @@
+{
+  "$comment": "The plate of the synthetic test frames (C-T3, C-T4, C-T6, C-T8, C-T9 and their drawings in vision/tests): the team's maze sheet before the plate was printed. Markers outside the maze area on a 300 mm plate, a 15 mm exit square, the exit in the near right corner cell. It is not the real plate (vision/config/vision_config.json): its fixtures keep the exit in a corner cell, where the real plate has a marker. A recorded clip uses the real plate's configuration.",
+  "plate_width_mm": 300.0,
+  "plate_height_mm": 300.0,
+  "marker_dictionary": "DICT_4X4_50",
+  "marker_size_mm": 35.0,
+  "markers": [
+    {"id": 0, "centre_x_mm": -127.5, "centre_y_mm": -127.5},
+    {"id": 1, "centre_x_mm": 127.5, "centre_y_mm": -127.5},
+    {"id": 2, "centre_x_mm": 127.5, "centre_y_mm": 127.5},
+    {"id": 3, "centre_x_mm": -127.5, "centre_y_mm": 127.5}
+  ],
+  "camera_index": 0,
+  "frame_width_px": 640,
+  "frame_height_px": 480,
+  "camera_fps_hz": 30.0,
+  "maze_grid": {
+    "rows": 8,
+    "cols": 8,
+    "cell_size_mm": 25.0,
+    "origin_x_mm": -100.0,
+    "origin_y_mm": -100.0,
+    "wall_thickness_mm": 2.0,
+    "wall_height_mm": 10.0,
+    "exit_marker_side_mm": 15.0
+  }
+}

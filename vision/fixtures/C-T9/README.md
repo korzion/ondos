@@ -59,4 +59,4 @@ ASSUMPTIONs (#61):
 
 ## Broken version (end of the demo)
 
-Make the detector take a small area for a hand: `"variables": {"edit_min_area_mm2": 100}`. It then sees hand_present from the start, Vision never reads the maze, and "clip usable" and "no hand_present" FAIL (the second prints the times).
+In `vision/edit_detector.py` set `FLOOR_MAX_LEVEL = 20`, as if the detector took anything brighter than black for a hand: the floor itself is then a hand, Vision sees hand_present from the start and never reads the maze, and "clip usable" and "no hand_present" FAIL (the second prints the times). A smaller `edit_min_area_mm2` no longer gives a false pause on this clip: the floor and the shadow stay far below the hand level, and the marker squares are ignored.

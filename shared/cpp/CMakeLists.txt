@@ -18,7 +18,9 @@ add_library(ondos_shared STATIC
   src/planning.cpp
   src/recording.cpp
   src/recording_writer.cpp
+  src/variable_rules.cpp
   src/generated/messages.cpp
+  src/generated/rules.cpp
   src/generated/topics.cpp)
 add_library(ondos::shared ALIAS ondos_shared)
 target_include_directories(ondos_shared PUBLIC
@@ -102,6 +104,7 @@ ondos_add_gtest(ondos_shared_tests
   tests/generated_topics_test.cpp
   tests/freshness_test.cpp
   tests/fakes_test.cpp
+  tests/shared_rules_test.cpp
   tests/recording_test.cpp
   tests/recording_comparison_test.cpp)
 target_link_libraries(ondos_shared_tests PRIVATE ondos::shared ondos::shared_fakes)
