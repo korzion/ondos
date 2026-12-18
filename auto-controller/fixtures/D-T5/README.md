@@ -11,6 +11,12 @@ python run_test.py D-T5
 python run_test.py D-T5 --input <folder with your own sequences.json>
 ```
 
+The C++ PIDController has the same test, with the same inputs and checks (`auto-controller/cpp/run_test.cpp`):
+
+```
+build/<preset>/auto-controller/cpp/run_test D-T5
+```
+
 ## Inputs
 
 `sequences.json`

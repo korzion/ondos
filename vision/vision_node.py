@@ -51,12 +51,15 @@ LOST_CAMERA_BALL_PERIOD_S = 1.0 / 30.0
 NO_FRAME_AGE_MS = 0.0
 NO_FRAME_WAIT_S = 0.01       # short pause when no frame came, so a missing camera does not use a full CPU core
 ENVELOPE_FIELDS = frozenset({"timestamp_s", "seq", "version", "writer"})
-CAMERA_SELECT_VARIABLES = frozenset({"camera_index"})
+DEFAULT_CAMERA_INDEX = 0  # the first USB camera; python -m vision passes the one of the start configuration
 EXPOSURE_VARIABLES = frozenset({"exposure", "gain"})
 FrameView = Callable[[np.ndarray, np.ndarray], None]  # (camera frame, its overlay), called for every frame
 AUTO_RESCAN = "auto_rescan"  # internal commands of the frame loop, not cs/command values
 CANCEL_SCAN = "cancel_scan"
 STOP_ROUTES = "stop_routes"
+# The Python Vision has no target selection (set_target is in the C++ Vision, #308), so its target is always the
+# exit marker: target_cell = null in vision/maze, plan/distance_map and plan/route (IF-04, #268).
+EXIT_MARKER_TARGET_CELL = None
 
 
 class VisionNode:
@@ -65,11 +68,14 @@ class VisionNode:
     def __init__(self, variables: VisionVariables, grabber: FrameGrabber, bus: Bus, calibrator: BoardCalibrator,
                  clip_dir: Path | None = None, path_planner: PathPlanner | None = None,
                  maze_scan_path: MazeScanPath | None = None, overlay_renderer: OverlayRenderer | None = None,
-                 overlay_window: OverlayWindow | None = None, frame_view: FrameView | None = None) -> None:
+                 overlay_window: OverlayWindow | None = None, frame_view: FrameView | None = None,
+                 camera_index: int = DEFAULT_CAMERA_INDEX) -> None:
         self._variables = variables
         self._grabber = grabber
         self._bus = bus
         self._clip_dir = clip_dir  # None = USB camera
+        # Set at start (C.7, IF-03): a different camera means a restart of Vision, never a live change.
+        self._camera_index = camera_index
         self._frame_stats = FrameStats()
         self._cpu_meter = CpuMeter()
         self._calibrator = calibrator
@@ -94,7 +100,8 @@ class VisionNode:
         self._edit_monitor = EditMonitor(variables, calibrator.plate_size_mm, self._publish_edit_state,
                                          lambda: self._pending_commands.put(AUTO_RESCAN),
                                          lambda: self._pending_commands.put(CANCEL_SCAN),
-                                         lambda: self._pending_commands.put(STOP_ROUTES))
+                                         lambda: self._pending_commands.put(STOP_ROUTES),
+                                         marker_corners_mm=calibrator.marker_corners_mm)
         self._has_seen_markers = False
         self._is_calibrated_once = False  # calibrate() ran, at start-up or by the command
         self._next_start_up_calibration_s = 0.0
@@ -107,7 +114,6 @@ class VisionNode:
         # Bus callbacks run on the MQTT thread; camera and command work is handed to the frame loop
         # through these, so OpenCV is used from one thread only.
         self._pending_commands: queue.SimpleQueue[str] = queue.SimpleQueue()
-        self._camera_reopen_request = threading.Event()
         self._exposure_update_request = threading.Event()
         self._stop_request = threading.Event()
         self._command_handlers = {
@@ -160,8 +166,6 @@ class VisionNode:
         """cs/variables/vision: check and apply the values, then republish the spec with the values in use."""
         requested = {name: value for name, value in msg.items() if name not in ENVELOPE_FIELDS}
         changed = set(self._variables.apply(requested))
-        if changed & CAMERA_SELECT_VARIABLES:
-            self._camera_reopen_request.set()
         if changed & EXPOSURE_VARIABLES:
             self._exposure_update_request.set()
         self._publish_variables_spec()
@@ -217,11 +221,10 @@ class VisionNode:
 
     def _open_camera(self) -> None:
         self._last_open_attempt_s = now_s()
-        camera_index = self._variables.get("camera_index")
-        if not self._grabber.open(camera_index):
-            log.warning("camera %s cannot be opened; retrying every %.0f s", camera_index, CAMERA_RETRY_PERIOD_S)
+        if not self._grabber.open(self._camera_index):
+            log.warning("camera %s cannot be opened; retrying every %.0f s", self._camera_index, CAMERA_RETRY_PERIOD_S)
             return
-        log.info("camera %s opened", camera_index)
+        log.info("camera %s opened", self._camera_index)
         self._apply_exposure()
 
     def _apply_exposure(self) -> None:
@@ -247,8 +250,6 @@ class VisionNode:
         self._publish_status_if_due(now_s())
 
     def _apply_requested_settings(self) -> None:
-        if _take_request(self._camera_reopen_request) and self._clip_dir is None:
-            self._open_camera()
         if _take_request(self._exposure_update_request):
             self._apply_exposure()
 
@@ -428,7 +429,7 @@ class VisionNode:
         self._distance_steps = steps
         self._bus.publish(T.VISION_MAZE, _maze_fields(maze, outcome.source))
         self._bus.publish(T.PLAN_DISTANCE_MAP, {"maze_id": maze.maze_id, "rows": maze.rows, "cols": maze.cols,
-                                                "steps": steps})
+                                                "target_cell": EXIT_MARKER_TARGET_CELL, "steps": steps})
         self._ball_tracker.set_ball_diameter_mm(maze.ball_diameter_mm)
         self._edit_monitor.set_maze(maze)
         has_path = _has_path(maze, steps, self._last_visible_ball_cell(maze))
@@ -507,6 +508,7 @@ def _maze_fields(maze: MazeGrid, source: str) -> dict:
         "exit_x_mm": maze.exit_x_mm,
         "exit_y_mm": maze.exit_y_mm,
         "exit_radius_mm": maze.exit_radius_mm,
+        "target_cell": EXIT_MARKER_TARGET_CELL,
         "ball_diameter_mm": maze.ball_diameter_mm,
         "source": source,
     }
@@ -541,6 +543,7 @@ def _route_fields(route: Route, maze_id: str, ball_seq: int) -> dict:
     """Fields of plan/route for a route on the maze maze_id, answering the vision/ball message ball_seq (IF-04)."""
     return {
         "maze_id": maze_id,
+        "target_cell": EXIT_MARKER_TARGET_CELL,
         "ball_seq": ball_seq,
         "status": route.status,
         "ball_cell": _cell_fields(route.ball_cell),

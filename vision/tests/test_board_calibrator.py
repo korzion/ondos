@@ -229,6 +229,17 @@ def test_rectify_scale_is_constant_and_covers_the_whole_plate(config):
     assert scale_y * config.plate_height_mm == pytest.approx(120)
 
 
+def test_marker_corners_are_the_configured_squares(config):
+    calibrator = BoardCalibrator(config)
+    half_mm = config.marker_size_mm / 2
+    for marker, corners_mm in zip(config.markers, calibrator.marker_corners_mm):
+        assert corners_mm.shape == (4, 2)
+        assert corners_mm[:, 0].min() == pytest.approx(marker.centre_x_mm - half_mm)
+        assert corners_mm[:, 0].max() == pytest.approx(marker.centre_x_mm + half_mm)
+        assert corners_mm[:, 1].min() == pytest.approx(marker.centre_y_mm - half_mm)
+        assert corners_mm[:, 1].max() == pytest.approx(marker.centre_y_mm + half_mm)
+
+
 def test_rectify_puts_board_points_where_the_layout_says(config):
     """Column 0 = left edge (-x), row 0 = far edge (+y), constant px per mm over the whole plate."""
     matrix = board_to_pixel_matrix()

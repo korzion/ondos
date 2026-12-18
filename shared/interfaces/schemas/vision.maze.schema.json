@@ -64,6 +64,17 @@
       "type": "number",
       "exclusiveMinimum": 0
     },
+    "target_cell": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/cell"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Target selected with set_target (IF-07); null = the exit marker is the target"
+    },
     "ball_diameter_mm": {
       "type": "number",
       "exclusiveMinimum": 0
@@ -89,6 +100,7 @@
     "rows",
     "source",
     "start_cell",
+    "target_cell",
     "wall_height_mm",
     "wall_thickness_mm",
     "walls"

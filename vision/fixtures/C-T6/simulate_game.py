@@ -176,7 +176,7 @@ def _line(t_s: float, topic: str, msg: dict) -> dict:
 def _maze_fields() -> dict:
     """vision/maze of the simulated game: the maze file, read from a file (IF-04 source)."""
     fields = json.loads(MAZE_FILE.read_text(encoding="utf-8"))
-    return {**fields, "source": "file"}
+    return {**fields, "source": "file", "target_cell": None}
 
 
 def _write(lines: list[dict], hits: list[dict], maze: MazeGrid) -> None:

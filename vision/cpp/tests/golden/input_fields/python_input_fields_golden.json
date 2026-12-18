@@ -1,0 +1,4197 @@
+{
+ "cases": [
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": 7
+   },
+   "value": 7
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": 0
+   },
+   "error": "v must be a whole number of at least 1, got 0"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": -3
+   },
+   "error": "v must be a whole number of at least 1, got -3"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": 7.0
+   },
+   "error": "v must be a whole number of at least 1, got 7.0"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": 7.9
+   },
+   "error": "v must be a whole number of at least 1, got 7.9"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": -0.5
+   },
+   "error": "v must be a whole number of at least 1, got -0.5"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": 1e-05
+   },
+   "error": "v must be a whole number of at least 1, got 1e-05"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": 0.0001
+   },
+   "error": "v must be a whole number of at least 1, got 0.0001"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": 123456789012345.0
+   },
+   "error": "v must be a whole number of at least 1, got 123456789012345.0"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": 1e+16
+   },
+   "error": "v must be a whole number of at least 1, got 1e+16"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": 2.5e-07
+   },
+   "error": "v must be a whole number of at least 1, got 2.5e-07"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": -0.0
+   },
+   "error": "v must be a whole number of at least 1, got -0.0"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": 100.0
+   },
+   "error": "v must be a whole number of at least 1, got 100.0"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": true
+   },
+   "error": "v must be a whole number of at least 1, got True"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": false
+   },
+   "error": "v must be a whole number of at least 1, got False"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": null
+   },
+   "error": "v must be a whole number of at least 1, got None"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": "7"
+   },
+   "error": "v must be a whole number of at least 1, got '7'"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": "it's"
+   },
+   "error": "v must be a whole number of at least 1, got \"it's\""
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": "say \"hi\""
+   },
+   "error": "v must be a whole number of at least 1, got 'say \"hi\"'"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": "a\tb\\c\n"
+   },
+   "error": "v must be a whole number of at least 1, got 'a\\tb\\\\c\\n'"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": "çıkış"
+   },
+   "error": "v must be a whole number of at least 1, got 'çıkış'"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": []
+   },
+   "error": "v must be a whole number of at least 1, got []"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": [
+     1,
+     2
+    ]
+   },
+   "error": "v must be a whole number of at least 1, got [1, 2]"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": [
+     1.5,
+     "x"
+    ]
+   },
+   "error": "v must be a whole number of at least 1, got [1.5, 'x']"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": [
+     1,
+     true
+    ]
+   },
+   "error": "v must be a whole number of at least 1, got [1, True]"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": [
+     3,
+     1
+    ]
+   },
+   "error": "v must be a whole number of at least 1, got [3, 1]"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": [
+     1,
+     2,
+     3
+    ]
+   },
+   "error": "v must be a whole number of at least 1, got [1, 2, 3]"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": [
+     0,
+     255
+    ]
+   },
+   "error": "v must be a whole number of at least 1, got [0, 255]"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": [
+     -1,
+     5
+    ]
+   },
+   "error": "v must be a whole number of at least 1, got [-1, 5]"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": [
+     10,
+     300
+    ]
+   },
+   "error": "v must be a whole number of at least 1, got [10, 300]"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {
+    "v": {
+     "b": 1,
+     "a": [
+      2.0
+     ]
+    }
+   },
+   "error": "v must be a whole number of at least 1, got {'b': 1, 'a': [2.0]}",
+   "repr_in_file_order": "{'b': 1, 'a': [2.0]}",
+   "repr_sorted": "{'a': [2.0], 'b': 1}"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": 1
+   },
+   "fields": {},
+   "name": "missing",
+   "error": "'missing'"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": 7
+   },
+   "value": 7
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": 0
+   },
+   "value": 0
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": -3
+   },
+   "value": -3
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": 7.0
+   },
+   "error": "v must be a whole number of at least -5, got 7.0"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": 7.9
+   },
+   "error": "v must be a whole number of at least -5, got 7.9"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": -0.5
+   },
+   "error": "v must be a whole number of at least -5, got -0.5"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": 1e-05
+   },
+   "error": "v must be a whole number of at least -5, got 1e-05"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": 0.0001
+   },
+   "error": "v must be a whole number of at least -5, got 0.0001"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": 123456789012345.0
+   },
+   "error": "v must be a whole number of at least -5, got 123456789012345.0"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": 1e+16
+   },
+   "error": "v must be a whole number of at least -5, got 1e+16"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": 2.5e-07
+   },
+   "error": "v must be a whole number of at least -5, got 2.5e-07"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": -0.0
+   },
+   "error": "v must be a whole number of at least -5, got -0.0"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": 100.0
+   },
+   "error": "v must be a whole number of at least -5, got 100.0"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": true
+   },
+   "error": "v must be a whole number of at least -5, got True"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": false
+   },
+   "error": "v must be a whole number of at least -5, got False"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": null
+   },
+   "error": "v must be a whole number of at least -5, got None"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": "7"
+   },
+   "error": "v must be a whole number of at least -5, got '7'"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": "it's"
+   },
+   "error": "v must be a whole number of at least -5, got \"it's\""
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": "say \"hi\""
+   },
+   "error": "v must be a whole number of at least -5, got 'say \"hi\"'"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": "a\tb\\c\n"
+   },
+   "error": "v must be a whole number of at least -5, got 'a\\tb\\\\c\\n'"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": "çıkış"
+   },
+   "error": "v must be a whole number of at least -5, got 'çıkış'"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": []
+   },
+   "error": "v must be a whole number of at least -5, got []"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": [
+     1,
+     2
+    ]
+   },
+   "error": "v must be a whole number of at least -5, got [1, 2]"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": [
+     1.5,
+     "x"
+    ]
+   },
+   "error": "v must be a whole number of at least -5, got [1.5, 'x']"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": [
+     1,
+     true
+    ]
+   },
+   "error": "v must be a whole number of at least -5, got [1, True]"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": [
+     3,
+     1
+    ]
+   },
+   "error": "v must be a whole number of at least -5, got [3, 1]"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": [
+     1,
+     2,
+     3
+    ]
+   },
+   "error": "v must be a whole number of at least -5, got [1, 2, 3]"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": [
+     0,
+     255
+    ]
+   },
+   "error": "v must be a whole number of at least -5, got [0, 255]"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": [
+     -1,
+     5
+    ]
+   },
+   "error": "v must be a whole number of at least -5, got [-1, 5]"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": [
+     10,
+     300
+    ]
+   },
+   "error": "v must be a whole number of at least -5, got [10, 300]"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {
+    "v": {
+     "b": 1,
+     "a": [
+      2.0
+     ]
+    }
+   },
+   "error": "v must be a whole number of at least -5, got {'b': 1, 'a': [2.0]}",
+   "repr_in_file_order": "{'b': 1, 'a': [2.0]}",
+   "repr_sorted": "{'a': [2.0], 'b': 1}"
+  },
+  {
+   "function": "whole_number",
+   "args": {
+    "minimum": -5
+   },
+   "fields": {},
+   "name": "missing",
+   "error": "'missing'"
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": 7
+   },
+   "value": 7.0
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": 0
+   },
+   "value": 0.0
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": -3
+   },
+   "value": -3.0
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": 7.0
+   },
+   "value": 7.0
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": 7.9
+   },
+   "value": 7.9
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": -0.5
+   },
+   "value": -0.5
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": 1e-05
+   },
+   "value": 1e-05
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": 0.0001
+   },
+   "value": 0.0001
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": 123456789012345.0
+   },
+   "value": 123456789012345.0
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": 1e+16
+   },
+   "value": 1e+16
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": 2.5e-07
+   },
+   "value": 2.5e-07
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": -0.0
+   },
+   "value": -0.0
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": 100.0
+   },
+   "value": 100.0
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": true
+   },
+   "error": "v must be a number, got True"
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": false
+   },
+   "error": "v must be a number, got False"
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": null
+   },
+   "error": "v must be a number, got None"
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": "7"
+   },
+   "error": "v must be a number, got '7'"
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": "it's"
+   },
+   "error": "v must be a number, got \"it's\""
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": "say \"hi\""
+   },
+   "error": "v must be a number, got 'say \"hi\"'"
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": "a\tb\\c\n"
+   },
+   "error": "v must be a number, got 'a\\tb\\\\c\\n'"
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": "çıkış"
+   },
+   "error": "v must be a number, got 'çıkış'"
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": []
+   },
+   "error": "v must be a number, got []"
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": [
+     1,
+     2
+    ]
+   },
+   "error": "v must be a number, got [1, 2]"
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": [
+     1.5,
+     "x"
+    ]
+   },
+   "error": "v must be a number, got [1.5, 'x']"
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": [
+     1,
+     true
+    ]
+   },
+   "error": "v must be a number, got [1, True]"
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": [
+     3,
+     1
+    ]
+   },
+   "error": "v must be a number, got [3, 1]"
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": [
+     1,
+     2,
+     3
+    ]
+   },
+   "error": "v must be a number, got [1, 2, 3]"
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": [
+     0,
+     255
+    ]
+   },
+   "error": "v must be a number, got [0, 255]"
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": [
+     -1,
+     5
+    ]
+   },
+   "error": "v must be a number, got [-1, 5]"
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": [
+     10,
+     300
+    ]
+   },
+   "error": "v must be a number, got [10, 300]"
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {
+    "v": {
+     "b": 1,
+     "a": [
+      2.0
+     ]
+    }
+   },
+   "error": "v must be a number, got {'b': 1, 'a': [2.0]}",
+   "repr_in_file_order": "{'b': 1, 'a': [2.0]}",
+   "repr_sorted": "{'a': [2.0], 'b': 1}"
+  },
+  {
+   "function": "number",
+   "args": {},
+   "fields": {},
+   "name": "missing",
+   "error": "'missing'"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": 7
+   },
+   "value": 7.0
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": 0
+   },
+   "value": 0.0
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": -3
+   },
+   "error": "v must be a number of at least 0, got -3"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": 7.0
+   },
+   "value": 7.0
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": 7.9
+   },
+   "value": 7.9
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": -0.5
+   },
+   "error": "v must be a number of at least 0, got -0.5"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": 1e-05
+   },
+   "value": 1e-05
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": 0.0001
+   },
+   "value": 0.0001
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": 123456789012345.0
+   },
+   "value": 123456789012345.0
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": 1e+16
+   },
+   "value": 1e+16
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": 2.5e-07
+   },
+   "value": 2.5e-07
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": -0.0
+   },
+   "value": -0.0
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": 100.0
+   },
+   "value": 100.0
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": true
+   },
+   "error": "v must be a number of at least 0, got True"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": false
+   },
+   "error": "v must be a number of at least 0, got False"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": null
+   },
+   "error": "v must be a number of at least 0, got None"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": "7"
+   },
+   "error": "v must be a number of at least 0, got '7'"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": "it's"
+   },
+   "error": "v must be a number of at least 0, got \"it's\""
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": "say \"hi\""
+   },
+   "error": "v must be a number of at least 0, got 'say \"hi\"'"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": "a\tb\\c\n"
+   },
+   "error": "v must be a number of at least 0, got 'a\\tb\\\\c\\n'"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": "çıkış"
+   },
+   "error": "v must be a number of at least 0, got 'çıkış'"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": []
+   },
+   "error": "v must be a number of at least 0, got []"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": [
+     1,
+     2
+    ]
+   },
+   "error": "v must be a number of at least 0, got [1, 2]"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": [
+     1.5,
+     "x"
+    ]
+   },
+   "error": "v must be a number of at least 0, got [1.5, 'x']"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": [
+     1,
+     true
+    ]
+   },
+   "error": "v must be a number of at least 0, got [1, True]"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": [
+     3,
+     1
+    ]
+   },
+   "error": "v must be a number of at least 0, got [3, 1]"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": [
+     1,
+     2,
+     3
+    ]
+   },
+   "error": "v must be a number of at least 0, got [1, 2, 3]"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": [
+     0,
+     255
+    ]
+   },
+   "error": "v must be a number of at least 0, got [0, 255]"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": [
+     -1,
+     5
+    ]
+   },
+   "error": "v must be a number of at least 0, got [-1, 5]"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": [
+     10,
+     300
+    ]
+   },
+   "error": "v must be a number of at least 0, got [10, 300]"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {
+    "v": {
+     "b": 1,
+     "a": [
+      2.0
+     ]
+    }
+   },
+   "error": "v must be a number of at least 0, got {'b': 1, 'a': [2.0]}",
+   "repr_in_file_order": "{'b': 1, 'a': [2.0]}",
+   "repr_sorted": "{'a': [2.0], 'b': 1}"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0
+   },
+   "fields": {},
+   "name": "missing",
+   "error": "'missing'"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": 7
+   },
+   "value": 7.0
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": 0
+   },
+   "error": "v must be a number of at least 0.25, got 0"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": -3
+   },
+   "error": "v must be a number of at least 0.25, got -3"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": 7.0
+   },
+   "value": 7.0
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": 7.9
+   },
+   "value": 7.9
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": -0.5
+   },
+   "error": "v must be a number of at least 0.25, got -0.5"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": 1e-05
+   },
+   "error": "v must be a number of at least 0.25, got 1e-05"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": 0.0001
+   },
+   "error": "v must be a number of at least 0.25, got 0.0001"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": 123456789012345.0
+   },
+   "value": 123456789012345.0
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": 1e+16
+   },
+   "value": 1e+16
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": 2.5e-07
+   },
+   "error": "v must be a number of at least 0.25, got 2.5e-07"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": -0.0
+   },
+   "error": "v must be a number of at least 0.25, got -0.0"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": 100.0
+   },
+   "value": 100.0
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": true
+   },
+   "error": "v must be a number of at least 0.25, got True"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": false
+   },
+   "error": "v must be a number of at least 0.25, got False"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": null
+   },
+   "error": "v must be a number of at least 0.25, got None"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": "7"
+   },
+   "error": "v must be a number of at least 0.25, got '7'"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": "it's"
+   },
+   "error": "v must be a number of at least 0.25, got \"it's\""
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": "say \"hi\""
+   },
+   "error": "v must be a number of at least 0.25, got 'say \"hi\"'"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": "a\tb\\c\n"
+   },
+   "error": "v must be a number of at least 0.25, got 'a\\tb\\\\c\\n'"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": "çıkış"
+   },
+   "error": "v must be a number of at least 0.25, got 'çıkış'"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": []
+   },
+   "error": "v must be a number of at least 0.25, got []"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": [
+     1,
+     2
+    ]
+   },
+   "error": "v must be a number of at least 0.25, got [1, 2]"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": [
+     1.5,
+     "x"
+    ]
+   },
+   "error": "v must be a number of at least 0.25, got [1.5, 'x']"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": [
+     1,
+     true
+    ]
+   },
+   "error": "v must be a number of at least 0.25, got [1, True]"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": [
+     3,
+     1
+    ]
+   },
+   "error": "v must be a number of at least 0.25, got [3, 1]"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": [
+     1,
+     2,
+     3
+    ]
+   },
+   "error": "v must be a number of at least 0.25, got [1, 2, 3]"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": [
+     0,
+     255
+    ]
+   },
+   "error": "v must be a number of at least 0.25, got [0, 255]"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": [
+     -1,
+     5
+    ]
+   },
+   "error": "v must be a number of at least 0.25, got [-1, 5]"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": [
+     10,
+     300
+    ]
+   },
+   "error": "v must be a number of at least 0.25, got [10, 300]"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {
+    "v": {
+     "b": 1,
+     "a": [
+      2.0
+     ]
+    }
+   },
+   "error": "v must be a number of at least 0.25, got {'b': 1, 'a': [2.0]}",
+   "repr_in_file_order": "{'b': 1, 'a': [2.0]}",
+   "repr_sorted": "{'a': [2.0], 'b': 1}"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 0.25
+   },
+   "fields": {},
+   "name": "missing",
+   "error": "'missing'"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": 7
+   },
+   "value": 7.0
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": 0
+   },
+   "error": "v must be a number of at least 1e-06, got 0"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": -3
+   },
+   "error": "v must be a number of at least 1e-06, got -3"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": 7.0
+   },
+   "value": 7.0
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": 7.9
+   },
+   "value": 7.9
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": -0.5
+   },
+   "error": "v must be a number of at least 1e-06, got -0.5"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": 1e-05
+   },
+   "value": 1e-05
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": 0.0001
+   },
+   "value": 0.0001
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": 123456789012345.0
+   },
+   "value": 123456789012345.0
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": 1e+16
+   },
+   "value": 1e+16
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": 2.5e-07
+   },
+   "error": "v must be a number of at least 1e-06, got 2.5e-07"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": -0.0
+   },
+   "error": "v must be a number of at least 1e-06, got -0.0"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": 100.0
+   },
+   "value": 100.0
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": true
+   },
+   "error": "v must be a number of at least 1e-06, got True"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": false
+   },
+   "error": "v must be a number of at least 1e-06, got False"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": null
+   },
+   "error": "v must be a number of at least 1e-06, got None"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": "7"
+   },
+   "error": "v must be a number of at least 1e-06, got '7'"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": "it's"
+   },
+   "error": "v must be a number of at least 1e-06, got \"it's\""
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": "say \"hi\""
+   },
+   "error": "v must be a number of at least 1e-06, got 'say \"hi\"'"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": "a\tb\\c\n"
+   },
+   "error": "v must be a number of at least 1e-06, got 'a\\tb\\\\c\\n'"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": "çıkış"
+   },
+   "error": "v must be a number of at least 1e-06, got 'çıkış'"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": []
+   },
+   "error": "v must be a number of at least 1e-06, got []"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": [
+     1,
+     2
+    ]
+   },
+   "error": "v must be a number of at least 1e-06, got [1, 2]"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": [
+     1.5,
+     "x"
+    ]
+   },
+   "error": "v must be a number of at least 1e-06, got [1.5, 'x']"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": [
+     1,
+     true
+    ]
+   },
+   "error": "v must be a number of at least 1e-06, got [1, True]"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": [
+     3,
+     1
+    ]
+   },
+   "error": "v must be a number of at least 1e-06, got [3, 1]"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": [
+     1,
+     2,
+     3
+    ]
+   },
+   "error": "v must be a number of at least 1e-06, got [1, 2, 3]"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": [
+     0,
+     255
+    ]
+   },
+   "error": "v must be a number of at least 1e-06, got [0, 255]"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": [
+     -1,
+     5
+    ]
+   },
+   "error": "v must be a number of at least 1e-06, got [-1, 5]"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": [
+     10,
+     300
+    ]
+   },
+   "error": "v must be a number of at least 1e-06, got [10, 300]"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {
+    "v": {
+     "b": 1,
+     "a": [
+      2.0
+     ]
+    }
+   },
+   "error": "v must be a number of at least 1e-06, got {'b': 1, 'a': [2.0]}",
+   "repr_in_file_order": "{'b': 1, 'a': [2.0]}",
+   "repr_sorted": "{'a': [2.0], 'b': 1}"
+  },
+  {
+   "function": "number",
+   "args": {
+    "minimum": 1e-06
+   },
+   "fields": {},
+   "name": "missing",
+   "error": "'missing'"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": 7
+   },
+   "error": "v must be a list of 2 numbers, got 7"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": 0
+   },
+   "error": "v must be a list of 2 numbers, got 0"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": -3
+   },
+   "error": "v must be a list of 2 numbers, got -3"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": 7.0
+   },
+   "error": "v must be a list of 2 numbers, got 7.0"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": 7.9
+   },
+   "error": "v must be a list of 2 numbers, got 7.9"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": -0.5
+   },
+   "error": "v must be a list of 2 numbers, got -0.5"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": 1e-05
+   },
+   "error": "v must be a list of 2 numbers, got 1e-05"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": 0.0001
+   },
+   "error": "v must be a list of 2 numbers, got 0.0001"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": 123456789012345.0
+   },
+   "error": "v must be a list of 2 numbers, got 123456789012345.0"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": 1e+16
+   },
+   "error": "v must be a list of 2 numbers, got 1e+16"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": 2.5e-07
+   },
+   "error": "v must be a list of 2 numbers, got 2.5e-07"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": -0.0
+   },
+   "error": "v must be a list of 2 numbers, got -0.0"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": 100.0
+   },
+   "error": "v must be a list of 2 numbers, got 100.0"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": true
+   },
+   "error": "v must be a list of 2 numbers, got True"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": false
+   },
+   "error": "v must be a list of 2 numbers, got False"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": null
+   },
+   "error": "v must be a list of 2 numbers, got None"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": "7"
+   },
+   "error": "v must be a list of 2 numbers, got '7'"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": "it's"
+   },
+   "error": "v must be a list of 2 numbers, got \"it's\""
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": "say \"hi\""
+   },
+   "error": "v must be a list of 2 numbers, got 'say \"hi\"'"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": "a\tb\\c\n"
+   },
+   "error": "v must be a list of 2 numbers, got 'a\\tb\\\\c\\n'"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": "çıkış"
+   },
+   "error": "v must be a list of 2 numbers, got 'çıkış'"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": []
+   },
+   "error": "v must be a list of 2 numbers, got []"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": [
+     1,
+     2
+    ]
+   },
+   "value": [
+    1.0,
+    2.0
+   ]
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": [
+     1.5,
+     "x"
+    ]
+   },
+   "error": "v must be a list of 2 numbers, got [1.5, 'x']"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": [
+     1,
+     true
+    ]
+   },
+   "error": "v must be a list of 2 numbers, got [1, True]"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": [
+     3,
+     1
+    ]
+   },
+   "value": [
+    3.0,
+    1.0
+   ]
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": [
+     1,
+     2,
+     3
+    ]
+   },
+   "error": "v must be a list of 2 numbers, got [1, 2, 3]"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": [
+     0,
+     255
+    ]
+   },
+   "value": [
+    0.0,
+    255.0
+   ]
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": [
+     -1,
+     5
+    ]
+   },
+   "value": [
+    -1.0,
+    5.0
+   ]
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": [
+     10,
+     300
+    ]
+   },
+   "value": [
+    10.0,
+    300.0
+   ]
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {
+    "v": {
+     "b": 1,
+     "a": [
+      2.0
+     ]
+    }
+   },
+   "error": "v must be a list of 2 numbers, got {'b': 1, 'a': [2.0]}",
+   "repr_in_file_order": "{'b': 1, 'a': [2.0]}",
+   "repr_sorted": "{'a': [2.0], 'b': 1}"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 2
+   },
+   "fields": {},
+   "name": "missing",
+   "error": "'missing'"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": 7
+   },
+   "error": "v must be a list of 3 numbers, got 7"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": 0
+   },
+   "error": "v must be a list of 3 numbers, got 0"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": -3
+   },
+   "error": "v must be a list of 3 numbers, got -3"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": 7.0
+   },
+   "error": "v must be a list of 3 numbers, got 7.0"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": 7.9
+   },
+   "error": "v must be a list of 3 numbers, got 7.9"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": -0.5
+   },
+   "error": "v must be a list of 3 numbers, got -0.5"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": 1e-05
+   },
+   "error": "v must be a list of 3 numbers, got 1e-05"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": 0.0001
+   },
+   "error": "v must be a list of 3 numbers, got 0.0001"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": 123456789012345.0
+   },
+   "error": "v must be a list of 3 numbers, got 123456789012345.0"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": 1e+16
+   },
+   "error": "v must be a list of 3 numbers, got 1e+16"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": 2.5e-07
+   },
+   "error": "v must be a list of 3 numbers, got 2.5e-07"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": -0.0
+   },
+   "error": "v must be a list of 3 numbers, got -0.0"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": 100.0
+   },
+   "error": "v must be a list of 3 numbers, got 100.0"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": true
+   },
+   "error": "v must be a list of 3 numbers, got True"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": false
+   },
+   "error": "v must be a list of 3 numbers, got False"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": null
+   },
+   "error": "v must be a list of 3 numbers, got None"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": "7"
+   },
+   "error": "v must be a list of 3 numbers, got '7'"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": "it's"
+   },
+   "error": "v must be a list of 3 numbers, got \"it's\""
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": "say \"hi\""
+   },
+   "error": "v must be a list of 3 numbers, got 'say \"hi\"'"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": "a\tb\\c\n"
+   },
+   "error": "v must be a list of 3 numbers, got 'a\\tb\\\\c\\n'"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": "çıkış"
+   },
+   "error": "v must be a list of 3 numbers, got 'çıkış'"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": []
+   },
+   "error": "v must be a list of 3 numbers, got []"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": [
+     1,
+     2
+    ]
+   },
+   "error": "v must be a list of 3 numbers, got [1, 2]"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": [
+     1.5,
+     "x"
+    ]
+   },
+   "error": "v must be a list of 3 numbers, got [1.5, 'x']"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": [
+     1,
+     true
+    ]
+   },
+   "error": "v must be a list of 3 numbers, got [1, True]"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": [
+     3,
+     1
+    ]
+   },
+   "error": "v must be a list of 3 numbers, got [3, 1]"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": [
+     1,
+     2,
+     3
+    ]
+   },
+   "value": [
+    1.0,
+    2.0,
+    3.0
+   ]
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": [
+     0,
+     255
+    ]
+   },
+   "error": "v must be a list of 3 numbers, got [0, 255]"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": [
+     -1,
+     5
+    ]
+   },
+   "error": "v must be a list of 3 numbers, got [-1, 5]"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": [
+     10,
+     300
+    ]
+   },
+   "error": "v must be a list of 3 numbers, got [10, 300]"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {
+    "v": {
+     "b": 1,
+     "a": [
+      2.0
+     ]
+    }
+   },
+   "error": "v must be a list of 3 numbers, got {'b': 1, 'a': [2.0]}",
+   "repr_in_file_order": "{'b': 1, 'a': [2.0]}",
+   "repr_sorted": "{'a': [2.0], 'b': 1}"
+  },
+  {
+   "function": "numbers",
+   "args": {
+    "count": 3
+   },
+   "fields": {},
+   "name": "missing",
+   "error": "'missing'"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": 7
+   },
+   "error": "v must be a list of 2 numbers, got 7"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": 0
+   },
+   "error": "v must be a list of 2 numbers, got 0"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": -3
+   },
+   "error": "v must be a list of 2 numbers, got -3"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": 7.0
+   },
+   "error": "v must be a list of 2 numbers, got 7.0"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": 7.9
+   },
+   "error": "v must be a list of 2 numbers, got 7.9"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": -0.5
+   },
+   "error": "v must be a list of 2 numbers, got -0.5"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": 1e-05
+   },
+   "error": "v must be a list of 2 numbers, got 1e-05"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": 0.0001
+   },
+   "error": "v must be a list of 2 numbers, got 0.0001"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": 123456789012345.0
+   },
+   "error": "v must be a list of 2 numbers, got 123456789012345.0"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": 1e+16
+   },
+   "error": "v must be a list of 2 numbers, got 1e+16"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": 2.5e-07
+   },
+   "error": "v must be a list of 2 numbers, got 2.5e-07"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": -0.0
+   },
+   "error": "v must be a list of 2 numbers, got -0.0"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": 100.0
+   },
+   "error": "v must be a list of 2 numbers, got 100.0"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": true
+   },
+   "error": "v must be a list of 2 numbers, got True"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": false
+   },
+   "error": "v must be a list of 2 numbers, got False"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": null
+   },
+   "error": "v must be a list of 2 numbers, got None"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": "7"
+   },
+   "error": "v must be a list of 2 numbers, got '7'"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": "it's"
+   },
+   "error": "v must be a list of 2 numbers, got \"it's\""
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": "say \"hi\""
+   },
+   "error": "v must be a list of 2 numbers, got 'say \"hi\"'"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": "a\tb\\c\n"
+   },
+   "error": "v must be a list of 2 numbers, got 'a\\tb\\\\c\\n'"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": "çıkış"
+   },
+   "error": "v must be a list of 2 numbers, got 'çıkış'"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": []
+   },
+   "error": "v must be a list of 2 numbers, got []"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": [
+     1,
+     2
+    ]
+   },
+   "value": [
+    1.0,
+    2.0
+   ]
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": [
+     1.5,
+     "x"
+    ]
+   },
+   "error": "v must be a list of 2 numbers, got [1.5, 'x']"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": [
+     1,
+     true
+    ]
+   },
+   "error": "v must be a list of 2 numbers, got [1, True]"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": [
+     3,
+     1
+    ]
+   },
+   "error": "v must be [lowest, highest], got [3, 1]"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": [
+     1,
+     2,
+     3
+    ]
+   },
+   "error": "v must be a list of 2 numbers, got [1, 2, 3]"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": [
+     0,
+     255
+    ]
+   },
+   "value": [
+    0.0,
+    255.0
+   ]
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": [
+     -1,
+     5
+    ]
+   },
+   "value": [
+    -1.0,
+    5.0
+   ]
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": [
+     10,
+     300
+    ]
+   },
+   "value": [
+    10.0,
+    300.0
+   ]
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {
+    "v": {
+     "b": 1,
+     "a": [
+      2.0
+     ]
+    }
+   },
+   "error": "v must be a list of 2 numbers, got {'b': 1, 'a': [2.0]}",
+   "repr_in_file_order": "{'b': 1, 'a': [2.0]}",
+   "repr_sorted": "{'a': [2.0], 'b': 1}"
+  },
+  {
+   "function": "number_range",
+   "args": {},
+   "fields": {},
+   "name": "missing",
+   "error": "'missing'"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": 7
+   },
+   "error": "v must be 2 whole numbers from 0, got 7"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": 0
+   },
+   "error": "v must be 2 whole numbers from 0, got 0"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": -3
+   },
+   "error": "v must be 2 whole numbers from 0, got -3"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": 7.0
+   },
+   "error": "v must be 2 whole numbers from 0, got 7.0"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": 7.9
+   },
+   "error": "v must be 2 whole numbers from 0, got 7.9"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": -0.5
+   },
+   "error": "v must be 2 whole numbers from 0, got -0.5"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": 1e-05
+   },
+   "error": "v must be 2 whole numbers from 0, got 1e-05"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": 0.0001
+   },
+   "error": "v must be 2 whole numbers from 0, got 0.0001"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": 123456789012345.0
+   },
+   "error": "v must be 2 whole numbers from 0, got 123456789012345.0"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": 1e+16
+   },
+   "error": "v must be 2 whole numbers from 0, got 1e+16"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": 2.5e-07
+   },
+   "error": "v must be 2 whole numbers from 0, got 2.5e-07"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": -0.0
+   },
+   "error": "v must be 2 whole numbers from 0, got -0.0"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": 100.0
+   },
+   "error": "v must be 2 whole numbers from 0, got 100.0"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": true
+   },
+   "error": "v must be 2 whole numbers from 0, got True"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": false
+   },
+   "error": "v must be 2 whole numbers from 0, got False"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": null
+   },
+   "error": "v must be 2 whole numbers from 0, got None"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": "7"
+   },
+   "error": "v must be 2 whole numbers from 0, got '7'"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": "it's"
+   },
+   "error": "v must be 2 whole numbers from 0, got \"it's\""
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": "say \"hi\""
+   },
+   "error": "v must be 2 whole numbers from 0, got 'say \"hi\"'"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": "a\tb\\c\n"
+   },
+   "error": "v must be 2 whole numbers from 0, got 'a\\tb\\\\c\\n'"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": "çıkış"
+   },
+   "error": "v must be 2 whole numbers from 0, got 'çıkış'"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": []
+   },
+   "error": "v must be 2 whole numbers from 0, got []"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": [
+     1,
+     2
+    ]
+   },
+   "value": [
+    1,
+    2
+   ]
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": [
+     1.5,
+     "x"
+    ]
+   },
+   "error": "v must be 2 whole numbers from 0, got [1.5, 'x']"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": [
+     1,
+     true
+    ]
+   },
+   "error": "v must be 2 whole numbers from 0, got [1, True]"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": [
+     3,
+     1
+    ]
+   },
+   "value": [
+    3,
+    1
+   ]
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": [
+     1,
+     2,
+     3
+    ]
+   },
+   "error": "v must be 2 whole numbers from 0, got [1, 2, 3]"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": [
+     0,
+     255
+    ]
+   },
+   "value": [
+    0,
+    255
+   ]
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": [
+     -1,
+     5
+    ]
+   },
+   "error": "v must be 2 whole numbers from 0, got [-1, 5]"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": [
+     10,
+     300
+    ]
+   },
+   "value": [
+    10,
+    300
+   ]
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {
+    "v": {
+     "b": 1,
+     "a": [
+      2.0
+     ]
+    }
+   },
+   "error": "v must be 2 whole numbers from 0, got {'b': 1, 'a': [2.0]}",
+   "repr_in_file_order": "{'b': 1, 'a': [2.0]}",
+   "repr_sorted": "{'a': [2.0], 'b': 1}"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0
+   },
+   "fields": {},
+   "name": "missing",
+   "error": "'missing'"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": 7
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got 7"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": 0
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got 0"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": -3
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got -3"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": 7.0
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got 7.0"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": 7.9
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got 7.9"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": -0.5
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got -0.5"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": 1e-05
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got 1e-05"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": 0.0001
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got 0.0001"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": 123456789012345.0
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got 123456789012345.0"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": 1e+16
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got 1e+16"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": 2.5e-07
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got 2.5e-07"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": -0.0
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got -0.0"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": 100.0
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got 100.0"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": true
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got True"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": false
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got False"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": null
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got None"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": "7"
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got '7'"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": "it's"
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got \"it's\""
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": "say \"hi\""
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got 'say \"hi\"'"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": "a\tb\\c\n"
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got 'a\\tb\\\\c\\n'"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": "çıkış"
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got 'çıkış'"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": []
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got []"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": [
+     1,
+     2
+    ]
+   },
+   "value": [
+    1,
+    2
+   ]
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": [
+     1.5,
+     "x"
+    ]
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got [1.5, 'x']"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": [
+     1,
+     true
+    ]
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got [1, True]"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": [
+     3,
+     1
+    ]
+   },
+   "value": [
+    3,
+    1
+   ]
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": [
+     1,
+     2,
+     3
+    ]
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got [1, 2, 3]"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": [
+     0,
+     255
+    ]
+   },
+   "value": [
+    0,
+    255
+   ]
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": [
+     -1,
+     5
+    ]
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got [-1, 5]"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": [
+     10,
+     300
+    ]
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got [10, 300]"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {
+    "v": {
+     "b": 1,
+     "a": [
+      2.0
+     ]
+    }
+   },
+   "error": "v must be 2 whole numbers from 0 to 255, got {'b': 1, 'a': [2.0]}",
+   "repr_in_file_order": "{'b': 1, 'a': [2.0]}",
+   "repr_sorted": "{'a': [2.0], 'b': 1}"
+  },
+  {
+   "function": "whole_numbers",
+   "args": {
+    "count": 2,
+    "lowest": 0,
+    "highest": 255
+   },
+   "fields": {},
+   "name": "missing",
+   "error": "'missing'"
+  }
+ ],
+ "reprs": [
+  {
+   "value": 7,
+   "repr": "7"
+  },
+  {
+   "value": 0,
+   "repr": "0"
+  },
+  {
+   "value": -3,
+   "repr": "-3"
+  },
+  {
+   "value": 7.0,
+   "repr": "7.0"
+  },
+  {
+   "value": 7.9,
+   "repr": "7.9"
+  },
+  {
+   "value": -0.5,
+   "repr": "-0.5"
+  },
+  {
+   "value": 1e-05,
+   "repr": "1e-05"
+  },
+  {
+   "value": 0.0001,
+   "repr": "0.0001"
+  },
+  {
+   "value": 123456789012345.0,
+   "repr": "123456789012345.0"
+  },
+  {
+   "value": 1e+16,
+   "repr": "1e+16"
+  },
+  {
+   "value": 2.5e-07,
+   "repr": "2.5e-07"
+  },
+  {
+   "value": -0.0,
+   "repr": "-0.0"
+  },
+  {
+   "value": 100.0,
+   "repr": "100.0"
+  },
+  {
+   "value": true,
+   "repr": "True"
+  },
+  {
+   "value": false,
+   "repr": "False"
+  },
+  {
+   "value": null,
+   "repr": "None"
+  },
+  {
+   "value": "7",
+   "repr": "'7'"
+  },
+  {
+   "value": "it's",
+   "repr": "\"it's\""
+  },
+  {
+   "value": "say \"hi\"",
+   "repr": "'say \"hi\"'"
+  },
+  {
+   "value": "a\tb\\c\n",
+   "repr": "'a\\tb\\\\c\\n'"
+  },
+  {
+   "value": "çıkış",
+   "repr": "'çıkış'"
+  },
+  {
+   "value": [],
+   "repr": "[]"
+  },
+  {
+   "value": [
+    1,
+    2
+   ],
+   "repr": "[1, 2]"
+  },
+  {
+   "value": [
+    1.5,
+    "x"
+   ],
+   "repr": "[1.5, 'x']"
+  },
+  {
+   "value": [
+    1,
+    true
+   ],
+   "repr": "[1, True]"
+  },
+  {
+   "value": [
+    3,
+    1
+   ],
+   "repr": "[3, 1]"
+  },
+  {
+   "value": [
+    1,
+    2,
+    3
+   ],
+   "repr": "[1, 2, 3]"
+  },
+  {
+   "value": [
+    0,
+    255
+   ],
+   "repr": "[0, 255]"
+  },
+  {
+   "value": [
+    -1,
+    5
+   ],
+   "repr": "[-1, 5]"
+  },
+  {
+   "value": [
+    10,
+    300
+   ],
+   "repr": "[10, 300]"
+  },
+  {
+   "value": {
+    "b": 1,
+    "a": [
+     2.0
+    ]
+   },
+   "repr": "{'a': [2.0], 'b': 1}"
+  }
+ ],
+ "is_number": [
+  {
+   "value": 7,
+   "is_number": true
+  },
+  {
+   "value": 0,
+   "is_number": true
+  },
+  {
+   "value": -3,
+   "is_number": true
+  },
+  {
+   "value": 7.0,
+   "is_number": true
+  },
+  {
+   "value": 7.9,
+   "is_number": true
+  },
+  {
+   "value": -0.5,
+   "is_number": true
+  },
+  {
+   "value": 1e-05,
+   "is_number": true
+  },
+  {
+   "value": 0.0001,
+   "is_number": true
+  },
+  {
+   "value": 123456789012345.0,
+   "is_number": true
+  },
+  {
+   "value": 1e+16,
+   "is_number": true
+  },
+  {
+   "value": 2.5e-07,
+   "is_number": true
+  },
+  {
+   "value": -0.0,
+   "is_number": true
+  },
+  {
+   "value": 100.0,
+   "is_number": true
+  },
+  {
+   "value": true,
+   "is_number": false
+  },
+  {
+   "value": false,
+   "is_number": false
+  },
+  {
+   "value": null,
+   "is_number": false
+  },
+  {
+   "value": "7",
+   "is_number": false
+  },
+  {
+   "value": "it's",
+   "is_number": false
+  },
+  {
+   "value": "say \"hi\"",
+   "is_number": false
+  },
+  {
+   "value": "a\tb\\c\n",
+   "is_number": false
+  },
+  {
+   "value": "çıkış",
+   "is_number": false
+  },
+  {
+   "value": [],
+   "is_number": false
+  },
+  {
+   "value": [
+    1,
+    2
+   ],
+   "is_number": false
+  },
+  {
+   "value": [
+    1.5,
+    "x"
+   ],
+   "is_number": false
+  },
+  {
+   "value": [
+    1,
+    true
+   ],
+   "is_number": false
+  },
+  {
+   "value": [
+    3,
+    1
+   ],
+   "is_number": false
+  },
+  {
+   "value": [
+    1,
+    2,
+    3
+   ],
+   "is_number": false
+  },
+  {
+   "value": [
+    0,
+    255
+   ],
+   "is_number": false
+  },
+  {
+   "value": [
+    -1,
+    5
+   ],
+   "is_number": false
+  },
+  {
+   "value": [
+    10,
+    300
+   ],
+   "is_number": false
+  },
+  {
+   "value": {
+    "b": 1,
+    "a": [
+     2.0
+    ]
+   },
+   "is_number": false
+  }
+ ]
+}

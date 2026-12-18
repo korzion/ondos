@@ -71,6 +71,20 @@
         "aborted"
       ]
     },
+    "reply_result": {
+      "enum": [
+        "accepted",
+        "rejected",
+        "done",
+        "failed"
+      ],
+      "description": "Answer to a cs/command or cs/variables/<key> (sys/reply/<program>, IF-07): rejected = refused, nothing changed; accepted = working on it, another reply follows; done = it took effect; failed = accepted, but it did not work"
+    },
+    "request_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]{1,64}$",
+      "description": "Chosen by the sender of a cs/command or cs/variables/<key> and copied into every reply to it (IF-07)"
+    },
     "writer": {
       "enum": [
         "bridge",
@@ -204,6 +218,7 @@
         "clear_e_stop",
         "read_maze",
         "calibrate_camera",
+        "set_target",
         "calibrate_glove",
         "replay",
         "replay_pause",

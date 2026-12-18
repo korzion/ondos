@@ -27,6 +27,8 @@ export const MODE_VALUES = ["glove", "ai", "simple"] as const;
 export type Mode = (typeof MODE_VALUES)[number];
 export const RESULT_VALUES = ["none", "completed", "timeout", "stopped", "aborted"] as const;
 export type Result = (typeof RESULT_VALUES)[number];
+export const REPLY_RESULT_VALUES = ["accepted", "rejected", "done", "failed"] as const;
+export type ReplyResult = (typeof REPLY_RESULT_VALUES)[number];
 export const WRITER_VALUES = ["bridge", "vision", "auto_controller", "game_manager", "cs_app", "recorder", "replay"] as const;
 export type Writer = (typeof WRITER_VALUES)[number];
 export const CONFIG_KEY_VALUES = ["platform", "glove", "vision", "ai", "pid", "game", "cs"] as const;
@@ -55,7 +57,7 @@ export const AI_STATUS_VALUES = ["idle", "active", "ball_lost", "no_maze", "no_p
 export type AiStatus = (typeof AI_STATUS_VALUES)[number];
 export const POLICY_VALUES = ["rl", "imitation"] as const;
 export type Policy = (typeof POLICY_VALUES)[number];
-export const COMMAND_VALUES = ["start", "pause", "resume", "stop", "new_game", "set_mode", "e_stop", "clear_e_stop", "read_maze", "calibrate_camera", "calibrate_glove", "replay", "replay_pause", "replay_resume", "replay_stop"] as const;
+export const COMMAND_VALUES = ["start", "pause", "resume", "stop", "new_game", "set_mode", "e_stop", "clear_e_stop", "read_maze", "calibrate_camera", "set_target", "calibrate_glove", "replay", "replay_pause", "replay_resume", "replay_stop"] as const;
 export type Command = (typeof COMMAND_VALUES)[number];
 export const REPLAY_SPEED_VALUES = [0.5, 1, 2] as const;
 export type ReplaySpeed = (typeof REPLAY_SPEED_VALUES)[number];
@@ -67,6 +69,7 @@ export type GloveInfoState = (typeof GLOVE_INFO_STATE_VALUES)[number];
 export function csVariables(key: ConfigKey): string { return `cs/variables/${key}`; }
 export function variablesSpec(key: ConfigKey): string { return `${key}/variables_spec`; }
 export function sysOnline(program: Writer): string { return `sys/online/${program}`; }
+export function sysReply(program: Writer): string { return `sys/reply/${program}`; }
 
 // ---- configuration keys and variable names (variables.json)
 export const VARIABLES: Record<ConfigKey, readonly string[]> = {
@@ -74,8 +77,7 @@ export const VARIABLES: Record<ConfigKey, readonly string[]> = {
     "max_tilt_deg",
     "max_tilt_speed_deg_s",
     "glove_gain",
-    "glove_deadzone_deg",
-    "serial_port"
+    "glove_deadzone_deg"
   ],
   "glove": [
     "is_vibration_enabled",
@@ -83,7 +85,6 @@ export const VARIABLES: Record<ConfigKey, readonly string[]> = {
     "filter_strength"
   ],
   "vision": [
-    "camera_index",
     "ball_h_min",
     "ball_h_max",
     "ball_s_min",
@@ -159,6 +160,8 @@ export const GAME_STATE_MAX_AGE_MS = 300;
 export const GLOVE_DATA_LOSS_MS = 300;
 export const GAME_INFO_LOSS_MS = 1000;
 export const CONTROLLER_INPUT_MAX_AGE_MS = 100;
+export const COMMAND_REPLY_TIMEOUT_MS = 1000;
+export const E_STOP_CONFIRM_TIMEOUT_MS = 1000;
 export const BROKER_HOST = "127.0.0.1";
 export const BROKER_TCP_PORT = 1883;
 export const BROKER_WS_PORT = 9001;
@@ -354,6 +357,17 @@ export const TOPIC_TABLE: readonly TopicEntry[] = [
     "schema": "cs.variables.schema.json",
     "version": 1,
     "rate": "on Apply, max 10/s while sliding"
+  },
+  {
+    "name": "sys/reply/{program}",
+    "interface": "IF-07",
+    "writer": "{program}",
+    "retained": false,
+    "qos": 1,
+    "payload": "json",
+    "schema": "sys.reply.schema.json",
+    "version": 1,
+    "rate": "one or two per cs/command, one per cs/variables/<key>, with a request_id"
   },
   {
     "name": "{key}/variables_spec",

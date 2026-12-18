@@ -119,11 +119,12 @@ def _base_maze() -> dict:
         "exit_y_mm": -20.0,
         "exit_radius_mm": 8.0,
         "ball_diameter_mm": 12.0,
+        "target_cell": None,
     }
 
 
 def _base_dmap() -> dict:
-    return {"maze_id": "demo", "rows": 2, "cols": 2, "steps": [[3, 0], [2, 1]]}
+    return {"maze_id": "demo", "rows": 2, "cols": 2, "target_cell": None, "steps": [[3, 0], [2, 1]]}
 
 
 def _base_platform(fault: str = "none", is_e_stop: bool = False) -> dict:
@@ -175,6 +176,7 @@ def _base_ball(seq: int = 1, x_mm: float = -20.0, y_mm: float = -20.0, is_visibl
 def _base_route(ball_seq: int = 1, maze_id: str = "demo", status: str = "valid") -> dict:
     return {
         "maze_id": maze_id,
+        "target_cell": None,
         "ball_seq": ball_seq,
         "status": status,
         "ball_cell": {"row": 0, "col": 0},

@@ -5,6 +5,7 @@
 // - schema check on publish and on receive; repeated QoS 1 deliveries dropped
 // - writer = replay dropped unless subscribe(..., { acceptReplay: true })
 // - sys/online/<program>: true on connect, false via MQTT Last Will
+// - username = program, no password: the station broker (station.conf) lets only a topic's writer publish it
 //
 //   const bus = new Bus("game_manager");
 //   bus.subscribe(VISION_BALL, (topic, msg, tRecv) => { ... });
@@ -43,6 +44,7 @@ export function ageS(msg: Message, now = nowS()): number {
 
 // ------------------------------------------------------------------ validation
 const ENVELOPE_FIELDS = ["timestamp_s", "seq", "version", "writer"];
+const CS_VARIABLES_FIELDS = [...ENVELOPE_FIELDS, "request_id"]; // every other name is a variable
 const ajv = new Ajv2020({ allErrors: false, allowUnionTypes: true });
 ajv.addKeyword("x-interface");
 for (const schema of Object.values((bundle as { schemas: Record<string, object> }).schemas)) ajv.addSchema(schema);
@@ -77,7 +79,7 @@ export function validate(topic: string, msg: unknown): void {
     const allowed = new Set(VARIABLES[key]);
     const m = msg as Message;
     const names = topic.startsWith("cs/variables/")
-      ? Object.keys(m).filter((k) => !ENVELOPE_FIELDS.includes(k))
+      ? Object.keys(m).filter((k) => !CS_VARIABLES_FIELDS.includes(k))
       : (m.variables as { name: string }[]).map((v) => v.name);
     const unknown = names.filter((n) => !allowed.has(n));
     if (unknown.length) throw new ValidationError(`${topic}: unknown variable(s) ${unknown.join(", ")} for key ${key}`);
@@ -123,6 +125,7 @@ export class Bus {
     return new Promise((resolve, reject) => {
       const client = mqtt.connect(this.url, {
         clientId: `ondos-${this.program}-${Math.random().toString(16).slice(2, 10)}`,
+        username: this.program, // open brokers accept it; the station broker's ACL needs it
         keepalive: 10,
         reconnectPeriod: 1000,
         will: { topic: sysOnline(this.program), payload: "false", qos: 1, retain: true },

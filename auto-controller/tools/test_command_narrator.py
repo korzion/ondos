@@ -46,7 +46,8 @@ def ball(seq: int, writer: str = "vision") -> bytes:
 
 
 def route(ball_seq: int, writer: str = "vision") -> bytes:
-    return payload(writer, maze_id="demo", ball_seq=ball_seq, status="valid", ball_cell={"row": 0, "col": 0},
+    return payload(writer, maze_id="demo", target_cell=None, ball_seq=ball_seq, status="valid",
+                   ball_cell={"row": 0, "col": 0},
                    target_points_mm=[[-20.0, 20.0], [20.0, 20.0]], distance_to_exit_cells=3)
 
 

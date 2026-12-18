@@ -2,11 +2,10 @@
   "$comment": "Configuration keys (IF-03) with their owning program and the variable names of sections A.7, B.7, C.7, D.7 and E.7. Names are fixed; values, limits and live flags come from each module's variables_spec at runtime.",
   "keys": {
     "platform": {"owner": "bridge", "section": "A.7", "names": [
-      "max_tilt_deg", "max_tilt_speed_deg_s", "glove_gain", "glove_deadzone_deg", "serial_port"]},
+      "max_tilt_deg", "max_tilt_speed_deg_s", "glove_gain", "glove_deadzone_deg"]},
     "glove": {"owner": "bridge", "section": "B.7", "names": [
       "is_vibration_enabled", "vibration_intensity_pct", "filter_strength"]},
     "vision": {"owner": "vision", "section": "C.7", "names": [
-      "camera_index",
       "ball_h_min", "ball_h_max", "ball_s_min", "ball_s_max", "ball_v_min", "ball_v_max",
       "exit_h_min", "exit_h_max", "exit_s_min", "exit_s_max", "exit_v_min", "exit_v_max",
       "ball_diameter_mm", "exposure", "gain", "lost_timeout_ms", "wall_hit_margin_mm", "filter_noise",

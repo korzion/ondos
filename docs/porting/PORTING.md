@@ -90,7 +90,7 @@ Unchanged in principle:
 | # | Fix | When | Owner |
 | --- | --- | --- | --- |
 | 1 | **Topic ownership in the broker:** Mosquitto `acl_file`; each process connects with its own username; only the owner may publish a topic. Replay, stubs and the fixture publisher publish on real topics, so the ACL allows them too. The launcher has its own username, allowed to clear retained topics. The ACL is used only on the station broker that the launcher starts; the brokers of the test runners stay open, because the runners publish as stand-ins for other writers. | Now, today's system too | Mohammed |
-| 2 | **Every command gets a reply:** commands carry a `request_id`; the owner answers `accepted`, or `rejected` with a reason, on a reply topic (named in the interface issue; open); the Control Station waits for the reply and, if none arrives within the reply timeout, shows "no reply" and stops waiting. Until the Control Station switches to C++, `request_id` is optional; a C++ receiver replies when it is present. | In the C++ versions | Mohammed + Arif |
+| 2 | **Every command and variable change gets a reply:** `cs/command` and `cs/variables/<key>` carry a `request_id`; each program that acts on the command, or the owner of the key, answers on `sys/reply/<program>` (#269, #365). `rejected` (refused, nothing changed), `done` (it took effect) and `failed` (accepted, but it did not work) are last replies; `accepted` (working on it) is followed by `done` or `failed`. `rejected` and `failed` carry a reason. A command that finishes at once gets one reply, `done` or `rejected`; a variable change too, with `cmd` null. `read_maze` is answered by Vision only, `e_stop` / `clear_e_stop` by GameManager and the bridge; who answers each command is in IF-07. If no first reply arrives within the reply timeout (`COMMAND_REPLY_TIMEOUT_MS`, 1 s), the Control Station shows "no reply" and stops waiting; after `accepted` it shows "in progress" until the last reply or until the program goes offline (exception: `calibrate_glove`, IF-07). Until the Control Station switches to C++, `request_id` is optional; a C++ receiver replies when it is present. | In the C++ versions | Mohammed + Arif |
 | 3 | **Commands are never retained:** `cs/variables/<key>` carries one change and is not retained; each module stores its own values in its own config file. For Vision this replaces the `fixtures/real-plate/variables.jsonl` workflow. C++ modules ignore retained `cs/variables` messages. | In the C++ versions | Mohammed + Arif |
 | 4 | **The launcher owns the lifecycle:** fixed start order; when a process exits, the launcher clears the retained topics it owns, and again before restarting it. | Now | Arif + Mohammed |
 | 5 | **One source for shared rules:** type, range and default of every variable and the commands allowed in each game state live in `shared/interfaces`; `gen.py` generates them for the firmware, the C++ processes and the UI. | Now | Arif + owners |
@@ -124,7 +124,7 @@ CMake and the common CI: Arif. Mosquitto ACL: Mohammed.
 | libmosquitto | MQTT | Client library of the broker we already use |
 | nlohmann/json | JSON messages and files | Header-only, plain C++ types |
 | GoogleTest | Unit tests | Standard, runs under `ctest` |
-| OpenCV 4.x (pinned) | Vision | Same algorithms as today; pinned because a Vision test broke on 5.0 |
+| OpenCV 4.x (pinned: 4.14.0 from the vcpkg baseline; only the features Vision uses) | Vision | Same algorithms as today; pinned because a Vision test broke on 5.0 |
 | Standalone Asio (`serial_port`) | Serial port (A bridge, B bench tools) | One helper in `shared/cpp`; DTR/RTS off, otherwise the glove resets |
 | Dear ImGui (docking) + ImPlot + GLFW + OpenGL 3.3, glm, stb_image, portable-file-dialogs | Control Station UI and Twin | One page with docking and live plots, same on Windows and Linux. Not Qt |
 | Bullet3, pybind11 | Training environment (option B) | Environment in C++, used from Python for the learning step |
@@ -151,7 +151,7 @@ Compilers: MSVC 2022 on Windows, the gcc of Ubuntu 24.04 on Linux.
 - `plan/distance_map` and `plan/route` carry `target_cell` too, so a route for an old target can be told apart from the new one.
 - `target_cell` is required in all three topics; today's Python Vision writes the current target, or null. The interface change adds `"target_cell": null` to every committed fixture that carries these topics, with a script; null is the exit marker, today's behaviour, so every existing test passes unchanged. The owners of the touched fixtures (C, D, E) review it.
 - `is_on_exit` means "on the selected target": the measured ball centre is within `exit_radius_mm` of the target cell centre.
-- With a selected target the maze scan does not need the physical exit marker. Without a selection, today's exit marker behaviour stays. How the exit fields of `vision/maze` are filled when no exit marker is found is set with the interface change (open).
+- With a selected target the maze scan does not need the physical exit marker. Without a selection, today's exit marker behaviour stays. When no exit marker is found, `exit_cell`, `exit_x_mm` and `exit_y_mm` give the selected target (its cell and the cell centre) and `exit_radius_mm` stays as it is (#268).
 - Owners: schema and UI E (Arif); Vision side C (Talha).
 - If `paused` is allowed later: the start distance for progress is reset, and Resume waits for the new route, as after a maze change.
 - **Physical target (open):** we ask the instructor whether a physical target change is needed. Meanwhile one fixed target is used. A thin sticker is tried on the new platform: with the plate's small tilt a slow ball may not climb even a thin edge, so check that the ball rolls onto it; if not, the default target is printed on the plate.
@@ -187,7 +187,7 @@ Compilers: MSVC 2022 on Windows, the gcc of Ubuntu 24.04 on Linux.
 
 - One GitHub Actions workflow for the C++ side, on every PR to `main` and every push to `main`.
 - Linux (gcc): Debug with ASan and UBSan. Windows (MSVC): Release.
-- Warnings are errors in our code, not in vcpkg dependencies. vcpkg binary caching; a run stays under 15 minutes.
+- Warnings are errors in our code, not in vcpkg dependencies. vcpkg binary caching; with the cache a run stays under 15 minutes. A run that has to build the packages (after `vcpkg.json` changes) builds OpenCV too and may take up to the job limit of 60 minutes.
 - `ctest`: all C++ unit tests and the requirement tests that need no hardware. Bus tests on Linux with a Mosquitto service. Hardware tests are skipped explicitly ("needs hardware"), never counted as passed. Logs are uploaded as artifacts on failure.
 - The existing Python workflows stay until their runners are ported.
 - **Language bar:** the percentage is posted on every PR, computed by a script in the repository that reproduces GitHub's numbers byte for byte; the final measurement uses the same script. Informational for two weeks, then red below 88%.
@@ -280,8 +280,6 @@ Each module updates its README (build, run, test) in its switch PR. An A3 poster
 - Physical target: whether a physical change is needed.
 - `max_tilt_deg` after the re-test on the new platform.
 - Training option: B, or fallback A; decided Sun 20 Dec.
-- Name of the command reply topic (bus fix 2).
-- How the exit fields of `vision/maze` are filled when a target is selected and no exit marker is found.
 - Event loop and libmosquitto integration on Windows, to verify in the first days.
 - Bench: Beyzanur sets up the bench and schedules the INT days; each session needs the owners of the modules it touches. Place and times open.
 
