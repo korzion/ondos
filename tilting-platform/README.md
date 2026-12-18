@@ -39,7 +39,7 @@ MotorController's own tests are separate; the command is at the top of `firmware
 
 ## Platform bridge
 
-Connects the ESP32 (USB serial, IF-02) to the MQTT bus. Code in `bridge/`: `platform_bridge.py` (serial side and the target-tilt gate), `mqtt_handler.py` (topics), `variables.py` (platform and glove variables with their defaults and limits).
+Connects the ESP32 (USB serial, IF-02) to the MQTT bus. Code in `bridge/`: `platform_bridge.py` (serial side and the target-tilt gate), `mqtt_handler.py` (topics), `variables.py` (the platform and glove variables; type, default and range from `shared/rules.py`).
 
 > **Warning: don't run the bridge with the servos powered yet.** The bridge now resends Settings every second (an ESP32 that restarted gets its limits back), and sends a saved `e_stop` before any other packet after it reconnects. Until these are checked on the board, test with the servos unpowered.
 
