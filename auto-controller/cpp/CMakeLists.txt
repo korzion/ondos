@@ -2,6 +2,7 @@
 
 add_library(ondos_auto_controller STATIC
   src/action_scaling.cpp
+  src/ai_controller.cpp
   src/observation_builder.cpp
   src/observation_scales.cpp
   src/output_shaper.cpp
@@ -30,6 +31,8 @@ ondos_target_settings(ondos_auto_controller_header_check)
 # Unit tests and the comparison tests with the Python classes (tests/golden/<part>/README.md).
 ondos_add_gtest(ondos_auto_controller_tests
   tests/action_scaling_test.cpp
+  tests/ai_controller_test.cpp
+  tests/ai_controller_comparison_test.cpp
   tests/observation_builder_test.cpp
   tests/observation_comparison_test.cpp
   tests/output_shaper_test.cpp
@@ -40,6 +43,8 @@ ondos_add_gtest(ondos_auto_controller_tests
 target_include_directories(ondos_auto_controller_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(ondos_auto_controller_tests PRIVATE ondos::auto_controller)
 target_compile_definitions(ondos_auto_controller_tests PRIVATE
+  ONDOS_MLP_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/mlp"
+  ONDOS_MODELS_DIR="${PROJECT_SOURCE_DIR}/auto-controller/ai/models"
   ONDOS_OBSERVATION_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/observation"
   ONDOS_PID_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/pid"
   ONDOS_RECORDING_READER_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/recording_reader"
