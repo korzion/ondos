@@ -1,6 +1,9 @@
 # auto-controller/cpp: C++ runtime and training-data port (docs/porting/PORTING.md, section 13).
 
 add_library(ondos_auto_controller STATIC
+  src/action_scaling.cpp
+  src/observation_builder.cpp
+  src/observation_scales.cpp
   src/output_shaper.cpp
   src/pid_controller.cpp)
 add_library(ondos::auto_controller ALIAS ondos_auto_controller)
@@ -25,12 +28,16 @@ ondos_target_settings(ondos_auto_controller_header_check)
 
 # Unit tests and the comparison tests with the Python classes (tests/golden/<part>/README.md).
 ondos_add_gtest(ondos_auto_controller_tests
+  tests/action_scaling_test.cpp
+  tests/observation_builder_test.cpp
+  tests/observation_comparison_test.cpp
   tests/output_shaper_test.cpp
   tests/pid_controller_test.cpp
   tests/pid_comparison_test.cpp)
 target_include_directories(ondos_auto_controller_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(ondos_auto_controller_tests PRIVATE ondos::auto_controller)
 target_compile_definitions(ondos_auto_controller_tests PRIVATE
+  ONDOS_OBSERVATION_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/observation"
   ONDOS_PID_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/pid")
 
 # run_test <TEST-ID>; the inputs are in auto-controller/fixtures/<TEST-ID>/.
