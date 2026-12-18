@@ -187,7 +187,8 @@ MazeGrid MazeGrid::load(const std::filesystem::path& path) {
   }
   try {
     return from_json(Json::parse(input));
-  } catch (const Json::parse_error& error) {
+  } catch (const Json::exception& error) {
+    // Not only parse_error: a number too large for a double (1e999) is reported as out_of_range.
     throw std::runtime_error(path.u8string() + ": " + error.what());
   } catch (const std::runtime_error& error) {
     throw std::runtime_error(path.u8string() + ": " + error.what());

@@ -1,6 +1,8 @@
 // MazeGrid (C.5, IF-04): the example maze file is 2 x 2 cells of 40 mm, start (0, 0), exit (0, 1).
 #include <gtest/gtest.h>
 
+#include <cstddef>
+#include <fstream>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -68,6 +70,20 @@ TEST(MazeGrid, AFileThatIsNotAMazeFileIsRefused) {
   EXPECT_THROW(changed_example({{"walls", {{14, 16}, {9, 3}}}}), std::runtime_error);
   EXPECT_THROW(MazeGrid::from_json(Json::array()), std::runtime_error);
   EXPECT_THROW(MazeGrid::load(example_path().parent_path() / "no_such_maze.json"), std::runtime_error);
+}
+
+TEST(MazeGrid, AFileWithANumberTooLargeForADoubleIsRefusedAsAnyOtherBadFile) {
+  // The JSON library reports such a number with an exception of its own that is not a parse error. A caller that
+  // loads a list of maze files catches std::runtime_error, as load() promises, and must not be left with another type.
+  const std::string height = "\"wall_height_mm\": 10.0";
+  std::string text = maze_test::read_bytes(example_path());
+  const std::size_t position = text.find(height);
+  ASSERT_NE(position, std::string::npos);
+  text.replace(position, height.size(), "\"wall_height_mm\": 1e999");
+  const maze_test::TemporaryFile file("ondos_maze_grid_test_overflow.json");
+  std::ofstream(file.path(), std::ios::binary) << text;
+
+  EXPECT_THROW(MazeGrid::load(file.path()), std::runtime_error);
 }
 
 TEST(MazeGrid, WallsOfAnotherShapeThanRowsAndColsAreRefused) {
