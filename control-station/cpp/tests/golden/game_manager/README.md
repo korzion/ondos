@@ -44,5 +44,10 @@ it to the C++ class at the same clock and compares the whole published list:
   `game_manager_test.cpp`.
 - A variable whose value is not a number: the TypeScript class skipped only that value, the C++ class rejects the
   whole message, as IF-07 asks (#367). Checked in `game_manager_test.cpp`.
+- A `clear_e_stop` that waits for the platform: the TypeScript class keeps it without a time limit, so releasing the
+  button later is enough. The C++ class ends it with `failed` after `E_STOP_CONFIRM_TIMEOUT_MS` (1 s) and forgets
+  it (#367). Checked in `game_manager_test.cpp`.
+- An `e_stop` while a `clear_e_stop` waits: the TypeScript class keeps the waiting request; the C++ class ends it
+  with `failed` ("replaced by a newer e_stop", #376). Checked in `game_manager_test.cpp`.
 - A plan/distance_map or plan/route for another target than vision/maze: the TypeScript class does not look at
   `target_cell`; every input here has `target_cell` = null (the exit marker). Checked in `game_manager_test.cpp`.
