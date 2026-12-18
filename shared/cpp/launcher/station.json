@@ -1,0 +1,15 @@
+{
+  "$comment": "Launcher configuration (IF-03 Launcher, #279): the mode of every program (cpp, python, stub or off) and the hardware settings set at start. See shared/cpp/launcher/README.md.",
+  "cpp_folder": "build/windows-msvc/bin",
+  "serial_port": "COM3",
+  "camera_index": 0,
+  "programs": {
+    "bridge": {"mode": "python"},
+    "vision": {"mode": "python"},
+    "auto_controller": {"mode": "python"},
+    "game_manager": {"mode": "python"},
+    "cs_app": {"mode": "python"},
+    "recorder": {"mode": "python"},
+    "replay": {"mode": "python"}
+  }
+}

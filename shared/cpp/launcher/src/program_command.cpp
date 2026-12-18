@@ -1,0 +1,176 @@
+#include "program_command.h"
+
+#include <stdexcept>
+#include <string_view>
+#include <utility>
+
+namespace ondos::launcher {
+namespace {
+
+constexpr std::string_view kStationBrokerConfig = "shared/bus/station.conf";
+
+constexpr std::string_view kFixPython = "create the virtual environment .venv in the repository root (README)";
+constexpr std::string_view kFixNode = "install Node.js and put node on PATH";
+constexpr std::string_view kFixMosquitto = "install Mosquitto (README)";
+constexpr std::string_view kFixNodePackages = "run npm install in the repository root and in control-station/";
+constexpr std::string_view kFixAppBuild = "build the app: npm run build in control-station/";
+constexpr std::string_view kFixRepository = "start the launcher from the repository root of an up-to-date checkout";
+
+// Relative to control-station/: tsx is installed in the repository root (package.json), and npm is a .cmd file on
+// Windows that cannot be started without a shell.
+constexpr std::string_view kTsx = "../node_modules/tsx/dist/cli.mjs";
+constexpr std::string_view kElectron = "node_modules/electron/cli.js";
+
+enum class Interpreter { Python, Node };
+
+// A file a script needs, relative to the script's working folder.
+struct ScriptFile {
+  std::string_view path;
+  std::string_view fix;
+};
+
+// How a program starts in python mode: as today, before its port.
+struct ScriptStart {
+  std::string_view program;
+  Interpreter interpreter;
+  std::string_view working_folder;          // relative to the repository; empty = the repository root
+  std::vector<std::string_view> arguments;  // after the interpreter
+  std::vector<ScriptFile> required_files;
+};
+
+const std::vector<ScriptStart>& script_starts() {
+  static const std::vector<ScriptStart> starts = {
+      {"bridge", Interpreter::Python, "tilting-platform", {"-m", "bridge"},
+       {{"bridge/__main__.py", kFixRepository}}},
+      {"vision", Interpreter::Python, "", {"-m", "vision"}, {{"vision/__main__.py", kFixRepository}}},
+      {"auto_controller", Interpreter::Python, "", {"auto-controller/auto_controller_app.py"},
+       {{"auto-controller/auto_controller_app.py", kFixRepository}}},
+      {"game_manager", Interpreter::Node, "control-station", {kTsx, "game-manager/main.ts"},
+       {{kTsx, kFixNodePackages}, {"node_modules", kFixNodePackages},
+        {"game-manager/main.ts", kFixRepository}}},
+      {"cs_app", Interpreter::Node, "control-station", {kElectron, "."},
+       {{kElectron, kFixNodePackages}, {"out/main/main.js", kFixAppBuild}}},
+      {"recorder", Interpreter::Node, "control-station", {kTsx, "recorder.ts"},
+       {{kTsx, kFixNodePackages}, {"node_modules", kFixNodePackages},
+        {"recorder.ts", kFixRepository}}},
+      {"replay", Interpreter::Python, "",
+       {"-m", "shared.tools.replay", "listen", "--recordings", "control-station/recordings"},
+       {{"shared/tools/replay/__main__.py", kFixRepository}}},
+  };
+  return starts;
+}
+
+const ScriptStart* find_script_start(std::string_view program) {
+  for (const auto& start : script_starts()) {
+    if (start.program == program) {
+      return &start;
+    }
+  }
+  return nullptr;
+}
+
+// The hardware settings that are set at start (bus fix 6), the same for every mode.
+std::vector<std::string> hardware_arguments(const std::string& program, const LauncherConfig& config) {
+  if (program == "bridge") {
+    return {"--port", config.serial_port};
+  }
+  if (program == "vision") {
+    return {"--camera", std::to_string(config.camera_index)};
+  }
+  return {};
+}
+
+// -u: the output reaches the log file at once, not when a buffer is full or never if the program is killed.
+std::vector<std::string> python_arguments(std::vector<std::string> arguments) {
+  arguments.insert(arguments.begin(), "-u");
+  return arguments;
+}
+
+RequiredFile interpreter_file(Interpreter interpreter, const StationPaths& paths) {
+  if (interpreter == Interpreter::Python) {
+    return {paths.python, std::string(kFixPython)};
+  }
+  return {paths.node, std::string(kFixNode)};
+}
+
+ProgramCommand cpp_command(const ProgramSetting& setting, const LauncherConfig& config, const StationPaths& paths) {
+  const std::filesystem::path executable =
+      paths.repository / config.cpp_folder / executable_file_name(setting.program);
+  const std::string fix = "build the C++ programs (README), or set cpp_folder to where they are";
+  return {Command{executable, hardware_arguments(setting.program, config), paths.repository}, {{executable, fix}}};
+}
+
+ProgramCommand script_command(const ScriptStart& start, const LauncherConfig& config, const StationPaths& paths) {
+  const std::filesystem::path folder =
+      start.working_folder.empty() ? paths.repository : paths.repository / start.working_folder;
+  std::vector<std::string> arguments(start.arguments.begin(), start.arguments.end());
+  const std::vector<std::string> hardware = hardware_arguments(std::string(start.program), config);
+  arguments.insert(arguments.end(), hardware.begin(), hardware.end());
+  if (start.interpreter == Interpreter::Python) {
+    arguments = python_arguments(std::move(arguments));
+  }
+  ProgramCommand command{Command{interpreter_file(start.interpreter, paths).path, arguments, folder}, {}};
+  command.required_files.push_back(interpreter_file(start.interpreter, paths));
+  for (const auto& file : start.required_files) {
+    command.required_files.push_back({folder / file.path, std::string(file.fix)});
+  }
+  return command;
+}
+
+ProgramCommand stub_command(const ProgramSetting& setting, const StationPaths& paths) {
+  const std::filesystem::path script = paths.repository / setting.stub_script;
+  const std::string fix = "set programs." + setting.program + ".stub_script to an existing script";
+  return {Command{paths.python, python_arguments({script.string()}), paths.repository},
+          {interpreter_file(Interpreter::Python, paths), {script, fix}}};
+}
+
+std::string missing_file_problem(const std::string& program, const RequiredFile& file) {
+  if (file.path.empty()) {
+    return program + ": " + file.fix;
+  }
+  return program + ": " + file.path.lexically_normal().string() + " is missing: " + file.fix;
+}
+
+void add_missing_files(const std::string& program, const ProgramCommand& command, std::vector<std::string>& problems) {
+  for (const auto& file : command.required_files) {
+    if (file.path.empty() || !std::filesystem::exists(file.path)) {
+      problems.push_back(missing_file_problem(program, file));
+    }
+  }
+}
+
+}  // namespace
+
+ProgramCommand program_command(const ProgramSetting& setting, const LauncherConfig& config, const StationPaths& paths) {
+  if (setting.mode == RunMode::Cpp) {
+    return cpp_command(setting, config, paths);
+  }
+  if (setting.mode == RunMode::Stub) {
+    return stub_command(setting, paths);
+  }
+  const ScriptStart* start = find_script_start(setting.program);
+  if (setting.mode != RunMode::Python || start == nullptr) {
+    throw std::invalid_argument("no command for " + setting.program + " in mode " +
+                                std::string(mode_name(setting.mode)));
+  }
+  return script_command(*start, config, paths);
+}
+
+ProgramCommand broker_command(const StationPaths& paths) {
+  return {Command{paths.mosquitto, {"-c", std::string(kStationBrokerConfig)}, paths.repository},
+          {{paths.mosquitto, std::string(kFixMosquitto)},
+           {paths.repository / kStationBrokerConfig, std::string(kFixRepository)}}};
+}
+
+std::vector<std::string> start_problems(const LauncherConfig& config, const StationPaths& paths) {
+  std::vector<std::string> problems;
+  add_missing_files("broker", broker_command(paths), problems);
+  for (const auto& setting : config.programs) {
+    if (setting.mode != RunMode::Off) {
+      add_missing_files(setting.program, program_command(setting, config, paths), problems);
+    }
+  }
+  return problems;
+}
+
+}  // namespace ondos::launcher

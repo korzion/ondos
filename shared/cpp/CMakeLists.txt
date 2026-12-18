@@ -158,3 +158,6 @@ target_compile_definitions(ondos_testing_bus_tests PRIVATE
 if(WIN32)
   target_compile_definitions(ondos_testing_bus_tests PRIVATE _WIN32_WINNT=0x0A00)
 endif()
+
+# The launcher (#279): starts the station broker and the programs. See launcher/README.md.
+add_subdirectory(launcher)

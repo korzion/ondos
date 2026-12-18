@@ -1,0 +1,61 @@
+// The launcher's own connection to the station broker, as the user "launcher" of shared/bus/station.acl
+// (bus fix 1): it follows sys/online/<program> and clears retained topics.
+//
+// Not the shared Bus: a Bus belongs to one of the runtime programs of IF-03 and publishes its sys/online/<program>,
+// and the launcher is not such a program. The launcher publishes nothing but empty retained messages.
+//
+// Driven by pump() from the launcher's one thread; libmosquitto runs no thread of its own here.
+#pragma once
+
+#include <chrono>
+#include <functional>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <string_view>
+
+struct mosquitto;
+struct mosquitto_message;
+
+namespace ondos::launcher {
+
+class StationClient {
+ public:
+  StationClient();
+  ~StationClient();
+  StationClient(const StationClient&) = delete;
+  StationClient& operator=(const StationClient&) = delete;
+  StationClient(StationClient&&) = delete;
+  StationClient& operator=(StationClient&&) = delete;
+
+  // One attempt to reach the broker at the station address of shared/interfaces/constants.json. True if a broker
+  // accepted the connection, also one the launcher did not start.
+  bool try_connect();
+
+  // Handles the broker traffic for up to timeout; tries to connect again if the connection is down.
+  void pump(std::chrono::milliseconds timeout);
+
+  // The broker has accepted the launcher (CONNACK).
+  [[nodiscard]] bool is_connected() const;
+
+  // The last sys/online/<program> says true.
+  [[nodiscard]] bool is_online(std::string_view program) const;
+
+  void clear_retained(const std::string& topic);
+  [[nodiscard]] bool has_unacknowledged_clears() const;
+
+ private:
+  static void on_connect(mosquitto* client, void* self, int result);
+  static void on_disconnect(mosquitto* client, void* self, int reason);
+  static void on_message(mosquitto* client, void* self, const mosquitto_message* message);
+  static void on_publish(mosquitto* client, void* self, int message_id);
+
+  std::unique_ptr<mosquitto, std::function<void(mosquitto*)>> client_;
+  bool is_socket_open_ = false;
+  bool is_connected_ = false;
+  std::map<std::string, bool, std::less<>> online_by_topic_;
+  std::set<int> unacknowledged_clears_;
+};
+
+}  // namespace ondos::launcher
