@@ -133,8 +133,9 @@ void PlatformBridge::forward_platform_state(const Bytes& payload) {
     return;
   }
   board_.report_e_stop_state(state->is_e_stop);
-  mqtt_.publish_platform_state(*state);
+  // Before the publish: the Bus throws for a value it refuses (a NaN tilt), and the confirmation must not be lost.
   replies_.report_e_stop_state(state->is_e_stop);
+  mqtt_.publish_platform_state(*state);
 }
 
 void PlatformBridge::forward_glove_data(const Bytes& payload) {

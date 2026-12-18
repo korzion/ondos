@@ -94,7 +94,16 @@ build/windows-msvc/tilting-platform/cpp/Release/platform_bridge.exe --port COM5
 - Without a broker the bridge keeps trying to connect (the Python bridge stops).
 - A command or variable change with a `request_id` is answered on `sys/reply/bridge` (IF-07); the Python bridge sends no replies. With `socket://`, a reply can come up to 2 s late while the pretend board is not running, because Windows waits that long for a closed TCP port.
 
-`cpp/tests/comparison/` checks that both bridges do the same: `make_golden.py` plays scenarios on the Python bridge and writes `golden.json`, and the C++ test replays them. After a wanted change of the Python bridge, write the file again from the repository root:
+Run A-T3 and A-T4 against the C++ bridge (PowerShell, from `tilting-platform/`, broker running, `python tools/pretend_esp32.py --glove` in another terminal as in the test READMEs): `run_test.py` starts the Python bridge unless `ONDOS_BRIDGE_CMD` holds another command. It is split like a shell would, so put a path with spaces in quotes and write it with `/`, not `\`. The test adds `--port`, `--broker-host` and `--broker-port` itself. Give `--config` with a file of its own, so that the test does not read or write your `cpp/config/bridge_config.json`:
+
+```
+$env:ONDOS_BRIDGE_CMD = '"C:/path/to/ondos/build/windows-msvc/tilting-platform/cpp/Release/platform_bridge.exe" --config "C:/path/to/test_config.json"'
+python run_test.py A-T3
+python run_test.py A-T4
+Remove-Item Env:ONDOS_BRIDGE_CMD
+```
+
+`cpp/tests/comparison/` checks that both bridges do the same: `make_golden.py` plays scenarios on the Python bridge and writes `cpp/tests/golden/bridge/python_bridge_golden.json` (see the README there), and the C++ test replays them. After a wanted change of the Python bridge, write the file again from the repository root:
 
 ```
 python tilting-platform/cpp/tests/comparison/make_golden.py

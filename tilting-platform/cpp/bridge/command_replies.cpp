@@ -4,7 +4,7 @@
 #include <iterator>
 #include <utility>
 
-#include "board_link.h"
+#include "e_stop_timing.h"
 #include "ondos/clock.h"
 #include "ondos/generated/topics.h"
 

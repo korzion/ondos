@@ -1,9 +1,9 @@
-"""Writes golden.json: named scenarios with their inputs and what the Python platform bridge does with them.
+"""Writes ../golden/bridge/python_bridge_golden.json: named scenarios with their inputs and what the Python bridge does.
 
 The C++ test (comparison_test.cpp) replays the inputs on the C++ bridge and compares, step by step, the bytes written
-to the serial port and the messages published on the bus. Run it with the tree of the Python bridge on PYTHONPATH:
+to the serial port and the messages published on the bus. Run it from the repository root:
 
-    PYTHONPATH=<repository root> python make_golden.py
+    python tilting-platform/cpp/tests/comparison/make_golden.py
 
 The script takes the repository root from its own location (tilting-platform/cpp/tests/comparison). It does not call
 PlatformBridge.start(), which starts threads: it does the steps of start() itself, and the work of the two timers of the
@@ -32,7 +32,7 @@ from shared import topics  # noqa: E402
 from shared.protocol.framing import frame  # noqa: E402
 from shared.protocol.packets import pack  # noqa: E402
 
-GOLDEN_FILE = Path(__file__).with_name("golden.json")
+GOLDEN_FILE = Path(__file__).parents[1] / "golden" / "bridge" / "python_bridge_golden.json"
 START_TIME_S = 1797256800.0  # fakes::kStartTimeS of shared/cpp, the clock of the C++ test
 PORT_NAME = "COM5"
 SECOND_MS = 1000

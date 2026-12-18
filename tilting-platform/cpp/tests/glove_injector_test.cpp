@@ -52,10 +52,8 @@ class GloveInjectorTest : public PlatformBridgeTest {
 // ---- the file
 
 TEST_F(GloveInjectorTest, TheFixtureOfATwoIsValid) {
-  // The default config is <platform>/cpp/config/bridge_config.json. Its folder may not exist: no ".." through it.
-  const auto config_file = std::filesystem::u8path(ONDOS_BRIDGE_DEFAULT_CONFIG);
-  const auto platform_folder = config_file.parent_path().parent_path().parent_path();
-  const InjectProfile profile = load_inject_profile(platform_folder / "fixtures" / "A-T2" / "glove_data.json");
+  const auto fixtures_folder = std::filesystem::u8path(ONDOS_BRIDGE_FIXTURES_DIR);
+  const InjectProfile profile = load_inject_profile(fixtures_folder / "A-T2" / "glove_data.json");
   EXPECT_EQ(profile.sample_rate_hz, 50.0);
   ASSERT_EQ(profile.steps.size(), 9U);
   EXPECT_EQ(profile.steps[2].hand_tilt_x_deg, 10.0);

@@ -7,6 +7,7 @@
 #include <memory>
 #include <string>
 
+#include "e_stop_timing.h"
 #include "frame_reader.h"
 #include "ondos/event_loop.h"
 #include "packets.h"
@@ -16,9 +17,6 @@
 namespace ondos::bridge {
 
 inline constexpr std::chrono::milliseconds kReconnectInterval{1000};  // A.8: retry the port about once a second
-// A report of is_e_stop younger than this, counted from the write of the e_stop, may have been sent before the
-// command reached the board (the E-stop button is held, or an earlier e_stop), so it does not confirm the e_stop.
-inline constexpr std::chrono::milliseconds kMinEStopReportDelay{100};
 
 struct BoardLinkHandlers {
   std::function<void(const Bytes& payload)> on_payload;  // one complete, CRC-checked payload from the board

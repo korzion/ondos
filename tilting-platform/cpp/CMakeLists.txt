@@ -9,6 +9,7 @@ find_package(nlohmann_json CONFIG REQUIRED)
 find_package(unofficial-mosquitto CONFIG REQUIRED)
 
 set(ONDOS_BRIDGE_DEFAULT_CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/config/bridge_config.json")
+get_filename_component(ONDOS_BRIDGE_FIXTURES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../fixtures" ABSOLUTE)  # no ".." left
 
 add_library(ondos_bridge_core STATIC
   bridge/board_link.cpp
@@ -51,4 +52,5 @@ ondos_add_gtest(ondos_bridge_tests
 target_link_libraries(ondos_bridge_tests PRIVATE ondos::bridge_core ondos::shared_fakes)
 target_compile_definitions(ondos_bridge_tests PRIVATE
   ONDOS_BRIDGE_DEFAULT_CONFIG="${ONDOS_BRIDGE_DEFAULT_CONFIG}"
-  ONDOS_BRIDGE_GOLDEN_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/comparison/golden.json")
+  ONDOS_BRIDGE_FIXTURES_DIR="${ONDOS_BRIDGE_FIXTURES_DIR}"
+  ONDOS_BRIDGE_GOLDEN_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/bridge/python_bridge_golden.json")

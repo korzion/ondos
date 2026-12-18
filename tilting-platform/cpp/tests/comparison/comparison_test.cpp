@@ -1,5 +1,5 @@
-// Replays the scenarios of golden.json (written by make_golden.py from the Python platform bridge) on the C++ bridge
-// and compares, step by step, the bytes written to the serial port and the messages published on the bus.
+// Replays the scenarios of python_bridge_golden.json (written by make_golden.py from the Python bridge) on the C++
+// bridge and compares, step by step, the bytes written to the serial port and the messages published on the bus.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -12,14 +12,16 @@
 #include <vector>
 
 #include "../bridge_fixture.h"
+#include "ondos/generated/topics.h"
 
 namespace ondos::bridge {
 namespace {
 
 using std::chrono::milliseconds;
 
-const std::vector<std::string> kBridgeTopics = {"platform/state", "glove/state", "platform/variables_spec",
-                                                "glove/variables_spec"};
+const std::vector<std::string> kBridgeTopics = {
+    std::string(topics::kPlatformState), std::string(topics::kGloveState),
+    topics::variables_spec(kPlatformKey), topics::variables_spec(kGloveKey)};
 const std::vector<std::string> kEnvelopeFields = {"timestamp_s", "seq", "version", "writer"};
 
 Json read_golden() {

@@ -631,6 +631,19 @@ TEST_F(ReplyTest, AnEStopIsAcceptedAfterItIsWrittenAndDoneWhenThePlatformReports
   EXPECT_EQ(results().size(), 2U);  // no failed after done
 }
 
+// The bridge replies before it publishes: the Bus throws for a NaN tilt, and the confirmation must not be lost.
+TEST_F(ReplyTest, AnEStopIsDoneEvenWhenTheBusRefusesThePlatformState) {
+  send_command(msg::Command::kEStop, "req-1");
+  run_for(kLongerThanMinReportDelay);
+  serial::PlatformState state = platform_state_packet();
+  state.is_e_stop = 1;
+  state.tilt_x_deg = std::numeric_limits<float>::quiet_NaN();
+  ports_.deliver(frame_packet(state));
+  run_queued();
+  EXPECT_TRUE(published_on(topics::kPlatformState).empty());  // refused by the Bus
+  EXPECT_EQ(results(), kAcceptedThenDone);
+}
+
 TEST_F(ReplyTest, AnEStopFailsWithoutAReport) {
   send_command(msg::Command::kEStop, "req-1");
   run_for(kJustAfterTimeout);
