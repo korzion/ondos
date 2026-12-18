@@ -124,7 +124,7 @@ CMake and the common CI: Arif. Mosquitto ACL: Mohammed.
 | libmosquitto | MQTT | Client library of the broker we already use |
 | nlohmann/json | JSON messages and files | Header-only, plain C++ types |
 | GoogleTest | Unit tests | Standard, runs under `ctest` |
-| OpenCV 4.x (pinned) | Vision | Same algorithms as today; pinned because a Vision test broke on 5.0 |
+| OpenCV 4.x (pinned: 4.14.0 from the vcpkg baseline; only the features Vision uses) | Vision | Same algorithms as today; pinned because a Vision test broke on 5.0 |
 | Standalone Asio (`serial_port`) | Serial port (A bridge, B bench tools) | One helper in `shared/cpp`; DTR/RTS off, otherwise the glove resets |
 | Dear ImGui (docking) + ImPlot + GLFW + OpenGL 3.3, glm, stb_image, portable-file-dialogs | Control Station UI and Twin | One page with docking and live plots, same on Windows and Linux. Not Qt |
 | Bullet3, pybind11 | Training environment (option B) | Environment in C++, used from Python for the learning step |
@@ -187,7 +187,7 @@ Compilers: MSVC 2022 on Windows, the gcc of Ubuntu 24.04 on Linux.
 
 - One GitHub Actions workflow for the C++ side, on every PR to `main` and every push to `main`.
 - Linux (gcc): Debug with ASan and UBSan. Windows (MSVC): Release.
-- Warnings are errors in our code, not in vcpkg dependencies. vcpkg binary caching; a run stays under 15 minutes.
+- Warnings are errors in our code, not in vcpkg dependencies. vcpkg binary caching; with the cache a run stays under 15 minutes. A run that has to build the packages (after `vcpkg.json` changes) builds OpenCV too and may take up to the job limit of 60 minutes.
 - `ctest`: all C++ unit tests and the requirement tests that need no hardware. Bus tests on Linux with a Mosquitto service. Hardware tests are skipped explicitly ("needs hardware"), never counted as passed. Logs are uploaded as artifacts on failure.
 - The existing Python workflows stay until their runners are ported.
 - **Language bar:** the percentage is posted on every PR, computed by a script in the repository that reproduces GitHub's numbers byte for byte; the final measurement uses the same script. Informational for two weeks, then red below 88%.

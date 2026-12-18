@@ -16,6 +16,9 @@ include(OndosRunTest)
 
 enable_testing()
 find_package(GTest CONFIG REQUIRED)
+# Vision (PORTING.md section 6): OpenCV 4.14.0 from the vcpkg baseline, only the features in vcpkg.json. Found here so
+# that vision/cpp and the check in shared/cpp both see it.
+find_package(OpenCV CONFIG REQUIRED COMPONENTS core imgproc imgcodecs videoio calib3d objdetect)
 
 add_subdirectory(shared/cpp)
 

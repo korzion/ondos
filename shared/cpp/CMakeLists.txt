@@ -170,3 +170,8 @@ target_compile_definitions(ondos_testing_bus_tests PRIVATE
 if(WIN32)
   target_compile_definitions(ondos_testing_bus_tests PRIVATE _WIN32_WINNT=0x0A00)
 endif()
+
+# OpenCV (vcpkg.json): the features chosen for Vision are there, on Windows and Linux.
+ondos_add_gtest(ondos_opencv_features_tests tests/opencv_features_test.cpp)
+target_link_libraries(ondos_opencv_features_tests PRIVATE
+  opencv_core opencv_imgproc opencv_imgcodecs opencv_videoio opencv_calib3d opencv_objdetect)
