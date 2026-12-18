@@ -1,31 +1,16 @@
 #include "fixtures/pretend_platform.h"
 
-#include <chrono>
-#include <cmath>
-#include <stdexcept>
 #include <string>
 #include <utility>
 
+#include "fixtures/timer_period.h"
 #include "ondos/generated/topics.h"
 
 namespace ondos::control_station {
 namespace {
 
-constexpr double kMsPerSecond = 1000.0;
 constexpr const char* kIsEStopField = "is_e_stop";
 constexpr const char* kWriterField = "writer";
-
-// The loop's timers count whole milliseconds, so the period is rounded to them: 50 Hz gives 20 ms exactly, and a
-// rate that does not divide 1000 runs at the nearest one. A rate with no positive period is a bug in the caller.
-std::chrono::milliseconds period_from_rate(double rate_hz) {
-  // The negated comparison also rejects NaN.
-  const double period_ms = !(rate_hz > 0.0) ? 0.0 : std::round(kMsPerSecond / rate_hz);
-  if (period_ms < 1.0) {
-    throw std::invalid_argument("PretendPlatform needs a rate that gives a period of at least 1 ms, got " +
-                                std::to_string(rate_hz) + " Hz");
-  }
-  return std::chrono::milliseconds(static_cast<long long>(period_ms));
-}
 
 }  // namespace
 
