@@ -48,9 +48,15 @@ RunResult run_c_t2(const std::string& input_dir) {
   return run;
 }
 
-std::string with_input_placeholder(std::string text, const std::string& input_dir) {
-  for (auto at = text.find(input_dir); at != std::string::npos; at = text.find(input_dir, at)) {
-    text.replace(at, input_dir.size(), "<INPUT>");
+// The first line names the input folder; the golden output has <INPUT> there. The folder is replaced as the runner
+// prints it, which depends on the platform (Windows prints it with backslashes).
+std::string with_input_placeholder(std::string text) {
+  const std::string label = "inputs: ";
+  const auto line_end = text.find('\n');
+  const auto at = text.rfind(label, line_end);
+  if (at != std::string::npos) {
+    const auto start = at + label.size();
+    text.replace(start, line_end - start, "<INPUT>");
   }
   return text;
 }
@@ -61,7 +67,7 @@ TEST(CT2Comparison, SameOutputAsPython) {
     const std::string name = expected.at("name");
     const std::string input_dir = kGoldenDir + "/cases/" + name;
     const RunResult run = run_c_t2(input_dir);
-    EXPECT_EQ(with_input_placeholder(run.out, input_dir), expected.at("stdout").get<std::string>()) << name;
+    EXPECT_EQ(with_input_placeholder(run.out), expected.at("stdout").get<std::string>()) << name;
     EXPECT_EQ(run.exit_code, expected.at("exit_code").get<int>()) << name;
   }
 }
