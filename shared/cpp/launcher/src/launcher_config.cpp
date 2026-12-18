@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <fstream>
+#include <limits>
 #include <optional>
 #include <utility>
 
@@ -19,6 +21,7 @@ constexpr std::array kModeNames = {
 };
 
 constexpr std::string_view kModeChoices = "cpp, python, stub or off";
+constexpr auto kMaxCameraIndex = static_cast<std::uint64_t>(std::numeric_limits<int>::max());
 
 std::optional<RunMode> parse_mode(std::string_view name) {
   for (const auto& [mode, mode_text] : kModeNames) {
@@ -63,13 +66,15 @@ std::string read_string(const Json& document, const std::string& key, std::strin
   return document[key].get<std::string>();
 }
 
+// A whole number from 0 to the largest int; the JSON parser keeps every number of 0 or more as unsigned.
 int read_camera_index(const Json& document, std::vector<std::string>& problems) {
   const std::string key = "camera_index";
-  if (!document.contains(key) || !document[key].is_number_integer() || document[key].get<int>() < 0) {
+  if (!document.contains(key) || !document[key].is_number_unsigned() ||
+      document[key].get<std::uint64_t>() > kMaxCameraIndex) {
     problems.push_back("give \"camera_index\": the USB camera of Vision, 0 or more");
     return 0;
   }
-  return document[key].get<int>();
+  return static_cast<int>(document[key].get<std::uint64_t>());
 }
 
 ProgramSetting read_program(const std::string& program, const Json& entry, std::vector<std::string>& problems) {
@@ -93,7 +98,7 @@ ProgramSetting read_program(const std::string& program, const Json& entry, std::
     problems.push_back(where + ": stub mode needs \"stub_script\", the Python script that stands in for " + program);
     return setting;
   }
-  setting.stub_script = entry["stub_script"].get<std::string>();
+  setting.stub_script = std::filesystem::u8path(entry["stub_script"].get<std::string>());
   return setting;
 }
 
@@ -123,8 +128,9 @@ std::vector<ProgramSetting> read_programs(const Json& document, std::vector<std:
 }  // namespace
 
 const std::vector<std::string_view>& start_order() {
+  // The Recorder before the app, so that nobody can start a game before the Recorder listens (review of #390).
   static const std::vector<std::string_view> order = {"bridge", "vision", "auto_controller", "game_manager",
-                                                       "cs_app", "recorder", "replay"};
+                                                       "recorder", "cs_app", "replay"};
   return order;
 }
 
@@ -146,8 +152,8 @@ LauncherConfig load_config(const std::filesystem::path& file) {
   const Json document = read_document(file);
   std::vector<std::string> problems;
   LauncherConfig config;
-  config.cpp_folder = read_string(document, "cpp_folder", "the folder of the C++ programs, e.g. build/windows-msvc/bin",
-                                  problems);
+  config.cpp_folder = std::filesystem::u8path(read_string(
+      document, "cpp_folder", "the folder of the C++ programs, e.g. build/windows-msvc/bin/Release", problems));
   config.serial_port = read_string(document, "serial_port", "the serial port of the ESP32, e.g. COM3 or /dev/ttyUSB0",
                                    problems);
   config.camera_index = read_camera_index(document, problems);

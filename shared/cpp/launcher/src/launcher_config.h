@@ -27,7 +27,7 @@ struct LauncherConfig {
   std::vector<ProgramSetting> programs;  // every program of start_order(), in that order
 };
 
-// The fixed start order: the order of the runtime program ids in IF-03.
+// The fixed start order: the runtime program ids of IF-03, with the Recorder before the app.
 const std::vector<std::string_view>& start_order();
 
 std::string_view mode_name(RunMode mode);

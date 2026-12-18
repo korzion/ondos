@@ -22,7 +22,7 @@ StationClient& client_of(void* self) { return *static_cast<StationClient*>(self)
 
 }  // namespace
 
-StationClient::StationClient() {
+StationClient::StationClient(int broker_port) : broker_port_(broker_port) {
   mosquitto_lib_init();
   client_ = {mosquitto_new(kUserName, true, this), [](mosquitto* client) {
                mosquitto_destroy(client);
@@ -43,7 +43,7 @@ StationClient::~StationClient() = default;
 
 bool StationClient::try_connect() {
   const std::string host(constants::kBrokerHost);
-  is_socket_open_ = mosquitto_connect(client_.get(), host.c_str(), constants::kBrokerTcpPort, kKeepAliveS) ==
+  is_socket_open_ = mosquitto_connect(client_.get(), host.c_str(), broker_port_, kKeepAliveS) ==
                     MOSQ_ERR_SUCCESS;
   return is_socket_open_;
 }

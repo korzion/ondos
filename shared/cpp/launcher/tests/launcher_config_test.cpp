@@ -52,6 +52,11 @@ TEST(StartOrder, HoldsEveryRuntimeProgramOnce) {
   }
 }
 
+TEST(StartOrder, StartsTheRecorderBeforeTheApp) {
+  const auto& order = start_order();
+  EXPECT_LT(std::find(order.begin(), order.end(), "recorder"), std::find(order.begin(), order.end(), "cs_app"));
+}
+
 TEST_F(LauncherConfigTest, ReadsEveryProgramInTheStartOrder) {
   Json config = valid_config();
   config["programs"]["vision"]["mode"] = "cpp";
@@ -108,6 +113,14 @@ TEST_F(LauncherConfigTest, CameraIndexIsZeroOrMore) {
   Json config = valid_config();
   config["camera_index"] = -1;
   EXPECT_TRUE(has_problem_with(problems_of(config), "camera_index"));
+}
+
+TEST_F(LauncherConfigTest, CameraIndexFitsAnInt) {
+  Json config = valid_config();
+  config["camera_index"] = 4294967296ULL;  // 2^32: get<int>() would make it 0
+  EXPECT_TRUE(has_problem_with(problems_of(config), "camera_index"));
+  config["camera_index"] = 2147483647;
+  EXPECT_EQ(load_config(write(config)).camera_index, 2147483647);
 }
 
 TEST_F(LauncherConfigTest, ListsEveryProblemAtOnce) {

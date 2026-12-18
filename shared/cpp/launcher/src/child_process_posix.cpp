@@ -1,5 +1,6 @@
 // ChildProcess on Linux. Each program runs in a process group of its own, so that request_stop() and kill() reach
-// every process it started and the terminal's Ctrl+C reaches only the launcher.
+// every process it started and the terminal's Ctrl+C reaches only the launcher. A process that leaves the group
+// (setsid, setpgid) is not followed.
 #include "child_process.h"
 
 #include <fcntl.h>
@@ -79,7 +80,7 @@ struct ExecArguments {
 [[noreturn]] void run_in_child(const ExecArguments& exec, int log_fd, int no_input_fd) {
   setpgid(0, 0);
 #ifdef __linux__
-  prctl(PR_SET_PDEATHSIG, SIGKILL);  // ends with the launcher, as KILL_ON_JOB_CLOSE on Windows
+  prctl(PR_SET_PDEATHSIG, SIGKILL);  // ends if the launcher is killed; the processes it starts do not (header)
 #endif
   dup2(no_input_fd, STDIN_FILENO);
   dup2(log_fd, STDOUT_FILENO);
@@ -118,11 +119,12 @@ ChildProcess::ChildProcess(const Command& command, const std::filesystem::path& 
   impl_->process_id = process_id;
 }
 
+// Kills the whole group, also when the program itself has already ended: processes it started may still run.
 ChildProcess::~ChildProcess() {
+  kill();
   if (exit_code()) {
     return;
   }
-  kill();
   int status = 0;
   waitpid(impl_->process_id, &status, 0);
 }
@@ -133,6 +135,14 @@ std::optional<int> ChildProcess::exit_code() {
     impl_->exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : kSignalExitCodeBase + WTERMSIG(status);
   }
   return impl_->exit_code;
+}
+
+// The group exists while one of its processes runs. The program itself is reaped first, so that it does not count.
+bool ChildProcess::is_running() {
+  if (!exit_code()) {
+    return true;
+  }
+  return ::kill(-impl_->process_id, 0) == 0 || errno == EPERM;
 }
 
 void ChildProcess::request_stop() { ::kill(-impl_->process_id, SIGTERM); }

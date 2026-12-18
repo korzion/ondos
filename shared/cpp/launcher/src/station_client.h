@@ -22,14 +22,15 @@ namespace ondos::launcher {
 
 class StationClient {
  public:
-  StationClient();
+  // broker_port: the station broker's port (shared/interfaces/constants.json); tests give their own broker's.
+  explicit StationClient(int broker_port);
   ~StationClient();
   StationClient(const StationClient&) = delete;
   StationClient& operator=(const StationClient&) = delete;
   StationClient(StationClient&&) = delete;
   StationClient& operator=(StationClient&&) = delete;
 
-  // One attempt to reach the broker at the station address of shared/interfaces/constants.json. True if a broker
+  // One attempt to reach the broker on the station host of shared/interfaces/constants.json. True if a broker
   // accepted the connection, also one the launcher did not start.
   bool try_connect();
 
@@ -51,6 +52,7 @@ class StationClient {
   static void on_message(mosquitto* client, void* self, const mosquitto_message* message);
   static void on_publish(mosquitto* client, void* self, int message_id);
 
+  int broker_port_;
   std::unique_ptr<mosquitto, std::function<void(mosquitto*)>> client_;
   bool is_socket_open_ = false;
   bool is_connected_ = false;

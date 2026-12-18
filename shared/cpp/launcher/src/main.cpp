@@ -1,5 +1,6 @@
 // The launcher (#279, IF-03 "Launcher"): starts the station broker and the programs, writes each program's output
-// to its own log file in logs/, and stops everything cleanly on Ctrl+C. Start it from the repository root:
+// to its own log file in logs/, and stops everything cleanly on Ctrl+C or when the broker exits. Start it from the
+// repository root:
 //   launcher [--config <file>]
 // The configuration format is in shared/cpp/launcher/README.md.
 #include <csignal>
@@ -28,13 +29,21 @@ constexpr std::string_view kUsage = "usage: launcher [--config <file>]   (from t
 
 volatile std::sig_atomic_t g_is_stop_requested = 0;
 
-extern "C" void request_stop(int /*signal*/) { g_is_stop_requested = 1; }
+// Set again for its signal, because Windows resets a handler after the first signal: a second Ctrl+C would
+// otherwise end the launcher at once, before it has stopped its programs.
+extern "C" void request_stop(int signal) {
+  g_is_stop_requested = 1;
+  std::signal(signal, request_stop);
+}
 
 void install_stop_handlers() {
   std::signal(SIGINT, request_stop);
   std::signal(SIGTERM, request_stop);
 #ifdef SIGBREAK
   std::signal(SIGBREAK, request_stop);  // Ctrl+Break on Windows
+#endif
+#ifdef SIGHUP
+  std::signal(SIGHUP, request_stop);  // the terminal was closed (Linux)
 #endif
 }
 
@@ -69,12 +78,9 @@ int run_station(const std::filesystem::path& config_file, const std::filesystem:
   std::filesystem::create_directories(log_folder);
   install_stop_handlers();
   ondos::launcher::Station station(config, paths, log_folder, [] { return g_is_stop_requested != 0; });
-  const bool is_started = station.start();
-  if (is_started) {
-    station.run();
-  }
+  const bool is_ok = station.start() && station.run();
   station.stop();
-  return is_started ? EXIT_SUCCESS : EXIT_FAILURE;
+  return is_ok ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
 }  // namespace

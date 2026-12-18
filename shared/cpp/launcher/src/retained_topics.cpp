@@ -1,8 +1,10 @@
 #include "retained_topics.h"
 
+#include <algorithm>
 #include <fstream>
 #include <stdexcept>
 
+#include "ondos/generated/topics.h"
 #include "ondos/json.h"
 #include "ondos/topic_info.h"
 
@@ -53,6 +55,16 @@ std::vector<std::string> concrete_names(const std::string& name, const std::vect
   return {name};
 }
 
+// The fixed part of a topic family, from its subscription pattern: "cs/variables/+" gives "cs/variables/".
+std::string_view family_prefix(std::string_view pattern) { return pattern.substr(0, pattern.find('+')); }
+
+bool starts_with(std::string_view text, std::string_view prefix) { return text.substr(0, prefix.size()) == prefix; }
+
+bool is_kept_after_exit(std::string_view topic) {
+  return topic == topics::kGameState || starts_with(topic, family_prefix(topics::kCsVariablesAll)) ||
+         starts_with(topic, family_prefix(topics::kSysOnlineAll));
+}
+
 }  // namespace
 
 std::vector<std::string> retained_topics_of(std::string_view program, const std::filesystem::path& interfaces_folder) {
@@ -68,6 +80,13 @@ std::vector<std::string> retained_topics_of(std::string_view program, const std:
     }
   }
   return retained;
+}
+
+std::vector<std::string> topics_cleared_on_exit(std::string_view program,
+                                                const std::filesystem::path& interfaces_folder) {
+  std::vector<std::string> cleared = retained_topics_of(program, interfaces_folder);
+  cleared.erase(std::remove_if(cleared.begin(), cleared.end(), is_kept_after_exit), cleared.end());
+  return cleared;
 }
 
 }  // namespace ondos::launcher

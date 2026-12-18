@@ -194,7 +194,7 @@ ChildProcess::ChildProcess(const Command& command, const std::filesystem::path& 
   ResumeThread(thread.get());
 }
 
-// Closing the job ends the program if it still runs (KILL_ON_JOB_CLOSE).
+// Closing the job ends every process in it that still runs (KILL_ON_JOB_CLOSE).
 ChildProcess::~ChildProcess() = default;
 
 std::optional<int> ChildProcess::exit_code() {
@@ -204,6 +204,19 @@ std::optional<int> ChildProcess::exit_code() {
     impl_->exit_code = static_cast<int>(code);
   }
   return impl_->exit_code;
+}
+
+// The program itself is checked first: the job counts it as gone a moment before its exit code can be read.
+bool ChildProcess::is_running() {
+  if (!exit_code()) {
+    return true;
+  }
+  JOBOBJECT_BASIC_ACCOUNTING_INFORMATION accounting{};
+  if (!QueryInformationJobObject(impl_->job.get(), JobObjectBasicAccountingInformation, &accounting,
+                                 sizeof(accounting), nullptr)) {
+    return false;
+  }
+  return accounting.ActiveProcesses > 0;
 }
 
 void ChildProcess::request_stop() { GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, impl_->process_id); }

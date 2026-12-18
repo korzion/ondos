@@ -64,19 +64,35 @@ TEST_F(ProgramCommandTest, TypeScriptProgramsRunWithNodeAndTsx) {
   EXPECT_EQ(command.working_folder, folder_.path() / "control-station");
 }
 
-TEST_F(ProgramCommandTest, CppProgramsRunFromTheCppFolderWithTheSameHardwareSettings) {
+TEST_F(ProgramCommandTest, TheCppBridgeIsThePlatformBridgeWithTheSameHardwareSettings) {
   const LauncherConfig config = config_with(RunMode::Cpp);
   const Command command = program_command(setting_of(config, "bridge"), config, paths_).command;
-  EXPECT_EQ(command.executable, folder_.path() / "build/test/bin" / executable_file_name("bridge"));
+  EXPECT_EQ(command.executable, folder_.path() / "build/test/bin" / executable_file_name("platform_bridge"));
   EXPECT_EQ(command.arguments, (std::vector<std::string>{"--port", "COM9"}));
+  EXPECT_EQ(command.working_folder, folder_.path() / "tilting-platform");
 }
 
-TEST_F(ProgramCommandTest, AStubRunsItsScriptWithPython) {
+TEST_F(ProgramCommandTest, TheCppRecorderRunsWhereReplayReadsItsRecordings) {
+  const LauncherConfig config = config_with(RunMode::Cpp);
+  const Command command = program_command(setting_of(config, "recorder"), config, paths_).command;
+  EXPECT_EQ(command.executable, folder_.path() / "build/test/bin" / executable_file_name("recorder"));
+  EXPECT_EQ(command.working_folder, folder_.path() / "control-station");
+}
+
+TEST_F(ProgramCommandTest, CppGameManagerGetsNoArgumentsAndUsesTheStationBroker) {
+  const LauncherConfig config = config_with(RunMode::Cpp);
+  const Command command = program_command(setting_of(config, "game_manager"), config, paths_).command;
+  EXPECT_EQ(command.executable, folder_.path() / "build/test/bin" / executable_file_name("game_manager"));
+  EXPECT_TRUE(command.arguments.empty());
+}
+
+TEST_F(ProgramCommandTest, AStubRunsItsScriptWithPythonFromTheRepositoryRoot) {
   LauncherConfig config = config_with(RunMode::Off);
   config.programs.front() = {"bridge", RunMode::Stub, "fixtures/stand_in.py"};
   const Command command = program_command(config.programs.front(), config, paths_).command;
   EXPECT_EQ(command.executable, paths_.python);
-  EXPECT_EQ(command.arguments, (std::vector<std::string>{"-u", (folder_.path() / "fixtures/stand_in.py").string()}));
+  EXPECT_EQ(command.arguments, (std::vector<std::string>{"-u", "fixtures/stand_in.py"}));
+  EXPECT_EQ(command.working_folder, folder_.path());
 }
 
 TEST_F(ProgramCommandTest, EveryProgramHasAPythonAndACppCommand) {

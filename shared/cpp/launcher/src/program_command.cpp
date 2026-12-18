@@ -60,13 +60,40 @@ const std::vector<ScriptStart>& script_starts() {
   return starts;
 }
 
-const ScriptStart* find_script_start(std::string_view program) {
-  for (const auto& start : script_starts()) {
+// How a program starts in cpp mode: its executable in cpp_folder (the CMake target) and its working folder. Programs
+// without a C++ version yet are listed under their program id; their port corrects the row if needed.
+struct CppStart {
+  std::string_view program;
+  std::string_view target;          // file name without .exe
+  std::string_view working_folder;  // relative to the repository; empty = the repository root
+};
+
+const std::vector<CppStart>& cpp_starts() {
+  static const std::vector<CppStart> starts = {
+      {"bridge", "platform_bridge", "tilting-platform"},
+      {"vision", "vision", ""},
+      {"auto_controller", "auto_controller", ""},
+      {"game_manager", "game_manager", "control-station"},
+      {"cs_app", "cs_app", "control-station"},
+      // It writes recordings/ in its working folder, where replay reads them (control-station/recordings).
+      {"recorder", "recorder", "control-station"},
+      {"replay", "replay", ""},
+  };
+  return starts;
+}
+
+template <typename Start>
+const Start* find_start(const std::vector<Start>& starts, std::string_view program) {
+  for (const auto& start : starts) {
     if (start.program == program) {
       return &start;
     }
   }
   return nullptr;
+}
+
+std::filesystem::path folder_in(const StationPaths& paths, std::string_view working_folder) {
+  return working_folder.empty() ? paths.repository : paths.repository / working_folder;
 }
 
 // The hardware settings that are set at start (bus fix 6), the same for every mode.
@@ -93,16 +120,17 @@ RequiredFile interpreter_file(Interpreter interpreter, const StationPaths& paths
   return {paths.node, std::string(kFixNode)};
 }
 
-ProgramCommand cpp_command(const ProgramSetting& setting, const LauncherConfig& config, const StationPaths& paths) {
+ProgramCommand cpp_command(const CppStart& start, const LauncherConfig& config, const StationPaths& paths) {
   const std::filesystem::path executable =
-      paths.repository / config.cpp_folder / executable_file_name(setting.program);
+      paths.repository / config.cpp_folder / executable_file_name(start.target);
   const std::string fix = "build the C++ programs (README), or set cpp_folder to where they are";
-  return {Command{executable, hardware_arguments(setting.program, config), paths.repository}, {{executable, fix}}};
+  return {Command{executable, hardware_arguments(std::string(start.program), config),
+                  folder_in(paths, start.working_folder)},
+          {{executable, fix}}};
 }
 
 ProgramCommand script_command(const ScriptStart& start, const LauncherConfig& config, const StationPaths& paths) {
-  const std::filesystem::path folder =
-      start.working_folder.empty() ? paths.repository : paths.repository / start.working_folder;
+  const std::filesystem::path folder = folder_in(paths, start.working_folder);
   std::vector<std::string> arguments(start.arguments.begin(), start.arguments.end());
   const std::vector<std::string> hardware = hardware_arguments(std::string(start.program), config);
   arguments.insert(arguments.end(), hardware.begin(), hardware.end());
@@ -117,10 +145,12 @@ ProgramCommand script_command(const ScriptStart& start, const LauncherConfig& co
   return command;
 }
 
+// The script is passed relative to the repository root, where it runs: the argument is UTF-8, and a full path
+// could hold characters of the local code page.
 ProgramCommand stub_command(const ProgramSetting& setting, const StationPaths& paths) {
   const std::filesystem::path script = paths.repository / setting.stub_script;
   const std::string fix = "set programs." + setting.program + ".stub_script to an existing script";
-  return {Command{paths.python, python_arguments({script.string()}), paths.repository},
+  return {Command{paths.python, python_arguments({setting.stub_script.u8string()}), paths.repository},
           {interpreter_file(Interpreter::Python, paths), {script, fix}}};
 }
 
@@ -142,18 +172,18 @@ void add_missing_files(const std::string& program, const ProgramCommand& command
 }  // namespace
 
 ProgramCommand program_command(const ProgramSetting& setting, const LauncherConfig& config, const StationPaths& paths) {
-  if (setting.mode == RunMode::Cpp) {
-    return cpp_command(setting, config, paths);
-  }
   if (setting.mode == RunMode::Stub) {
     return stub_command(setting, paths);
   }
-  const ScriptStart* start = find_script_start(setting.program);
-  if (setting.mode != RunMode::Python || start == nullptr) {
-    throw std::invalid_argument("no command for " + setting.program + " in mode " +
-                                std::string(mode_name(setting.mode)));
+  const CppStart* cpp_start = find_start(cpp_starts(), setting.program);
+  if (setting.mode == RunMode::Cpp && cpp_start != nullptr) {
+    return cpp_command(*cpp_start, config, paths);
   }
-  return script_command(*start, config, paths);
+  const ScriptStart* script_start = find_start(script_starts(), setting.program);
+  if (setting.mode == RunMode::Python && script_start != nullptr) {
+    return script_command(*script_start, config, paths);
+  }
+  throw std::invalid_argument("no command for " + setting.program + " in mode " + std::string(mode_name(setting.mode)));
 }
 
 ProgramCommand broker_command(const StationPaths& paths) {

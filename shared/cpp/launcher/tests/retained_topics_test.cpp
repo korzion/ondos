@@ -50,6 +50,29 @@ TEST(RetainedTopics, EveryTopicIsRetainedAndWrittenByItsProgram) {
   }
 }
 
+std::set<std::string> cleared_set(std::string_view program) {
+  const std::vector<std::string> topics = topics_cleared_on_exit(program, ONDOS_INTERFACES_DIR);
+  return {topics.begin(), topics.end()};
+}
+
+TEST(TopicsClearedOnExit, KeepOnlyTheOnlineTopic) {
+  std::set<std::string> expected = retained_set("vision");
+  expected.erase(topics::sys_online("vision"));
+  EXPECT_EQ(cleared_set("vision"), expected);
+}
+
+TEST(TopicsClearedOnExit, KeepTheGameStateForGameManagersRestart) {
+  const std::set<std::string> cleared = cleared_set("game_manager");
+  EXPECT_EQ(cleared.count(std::string(topics::kGameState)), 0U);
+  EXPECT_EQ(cleared.count(topics::variables_spec("game")), 1U);
+}
+
+TEST(TopicsClearedOnExit, KeepTheCsVariablesTheModulesStillRead) {
+  EXPECT_EQ(cleared_set("cs_app"), (std::set<std::string>{topics::variables_spec("cs")}));
+}
+
+TEST(TopicsClearedOnExit, ClearNothingOfReplay) { EXPECT_TRUE(cleared_set("replay").empty()); }
+
 TEST(RetainedTopics, NamesAnInterfacesFolderItCannotRead) {
   EXPECT_THROW(retained_topics_of("vision", "no/such/folder"), std::runtime_error);
 }

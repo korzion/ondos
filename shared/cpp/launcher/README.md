@@ -5,13 +5,14 @@ stops everything cleanly (design document IF-03 "Launcher", PORTING.md bus fixes
 
 ## Build and run
 
-Built with the rest of the C++ code (`cmake --preset windows-msvc`, then `cmake --build build/windows-msvc --config
-Release`). Start it from the repository root, because the station broker settings (`shared/bus/station.conf`) use
-paths relative to it:
+Built with the rest of the C++ code (`cmake --preset windows-msvc`, then `cmake --build --preset windows-release`).
+The launcher and the programs it starts are built into `build/<preset>/bin/<config>` (`ondos_station_program()` in
+`shared/cpp/cmake`). Start it from the repository root, because the station broker settings
+(`shared/bus/station.conf`) use paths relative to it:
 
 ```
-build/windows-msvc/shared/cpp/launcher/Release/launcher.exe                       # shared/cpp/launcher/station.json
-build/windows-msvc/shared/cpp/launcher/Release/launcher.exe --config my_station.json
+build/windows-msvc/bin/Release/launcher.exe                         # shared/cpp/launcher/station.json
+build/windows-msvc/bin/Release/launcher.exe --config my_station.json
 ```
 
 Ctrl+C stops the station. No other broker may run on port 1883 (for example the Mosquitto Windows service): the
@@ -21,7 +22,7 @@ launcher starts the station broker itself, with the topic ACL of `shared/bus/sta
 
 ```json
 {
-  "cpp_folder": "build/windows-msvc/bin",
+  "cpp_folder": "build/windows-msvc/bin/Release",
   "serial_port": "COM3",
   "camera_index": 0,
   "programs": {
@@ -29,8 +30,8 @@ launcher starts the station broker itself, with the topic ACL of `shared/bus/sta
     "vision": {"mode": "cpp"},
     "auto_controller": {"mode": "stub", "stub_script": "auto-controller/fixtures/stand_in.py"},
     "game_manager": {"mode": "python"},
-    "cs_app": {"mode": "python"},
     "recorder": {"mode": "python"},
+    "cs_app": {"mode": "python"},
     "replay": {"mode": "off"}
   }
 }
@@ -38,7 +39,7 @@ launcher starts the station broker itself, with the topic ACL of `shared/bus/sta
 
 | Key | Meaning |
 | --- | --- |
-| `cpp_folder` | Folder of the C++ programs, relative to the repository; each one is `<program>` (`<program>.exe` on Windows) |
+| `cpp_folder` | Folder of the C++ programs, relative to the repository: `build/<preset>/bin/<config>` |
 | `serial_port` | Serial port of the ESP32; given to the bridge as `--port` |
 | `camera_index` | USB camera of Vision; given to Vision as `--camera` |
 | `programs` | The mode of every program; all seven must be listed |
@@ -47,9 +48,9 @@ Modes:
 
 | Mode | Started as |
 | --- | --- |
-| `cpp` | `<cpp_folder>/<program>`, from the repository root |
+| `cpp` | The program's executable in `cpp_folder` (`.exe` on Windows): `platform_bridge` from `tilting-platform/`, `game_manager` and `recorder` from `control-station/`; the programs not ported yet under their program id |
 | `python` | As before the port: the Python programs with `.venv` Python (`-m bridge` from `tilting-platform/`, `-m vision`, `auto-controller/auto_controller_app.py`, `-m shared.tools.replay listen`); the TypeScript programs of the Control Station with Node.js from `control-station/` (GameManager and the Recorder through tsx, the app through Electron, which needs `npm run build`) |
-| `stub` | The Python script `stub_script` (relative to the repository), with `.venv` Python |
+| `stub` | The Python script `stub_script` (relative to the repository), with `.venv` Python, from the repository root |
 | `off` | Not started |
 
 Before anything starts the launcher checks the file and that every program's executable, interpreter and files
@@ -57,18 +58,28 @@ exist, and lists each problem with what to do.
 
 ## What it does
 
-- Starts Mosquitto with `shared/bus/station.conf`, then the programs that are not `off`, in the fixed order of
-  IF-03: bridge, vision, auto_controller, game_manager, cs_app, recorder, replay. It waits for each
-  `sys/online/<program>` = true (at most 30 s) before it starts the next one. Replay is not waited for: it is online
-  only while it plays a recording.
+- Starts Mosquitto with `shared/bus/station.conf`, then the programs that are not `off`, in a fixed order: bridge,
+  vision, auto_controller, game_manager, recorder, cs_app, replay (the Recorder before the app, so that nobody can
+  start a game before it listens). It waits for each `sys/online/<program>` = true (at most 30 s) before it starts the
+  next one. Replay is not waited for: it is online only while it plays a recording. The line "station started" names
+  every program that did not start, exited or is not online.
 - Programs are started directly, never through a shell. Each one's stdout and stderr go to `logs/<program>.log`
   (`logs/broker.log` for the broker), emptied at every start.
-- A program that exits on its own is only reported on the console; the station goes on and nothing is restarted.
-- Ctrl+C: stops the programs in reverse order (SIGTERM on Linux, CTRL_BREAK on Windows, then a kill after 5 s),
-  clears the retained topics the started programs own (connected as the user `launcher`), then stops the broker.
-- If the launcher itself ends, its programs end too (a job object on Windows, PR_SET_PDEATHSIG on Linux).
+- A program that exits on its own is reported and not restarted; the station goes on. What it started is killed, and
+  its retained topics are cleared (connected as the user `launcher`, bus fix 4), except `game/state` (GameManager
+  restores its game from it), `cs/variables/*` (the Python modules read their values from it) and
+  `sys/online/<program>` (its Last Will has set it to false).
+- If the broker exits, the launcher stops the station and exits with an error: nothing works without the broker.
+- Ctrl+C (or SIGTERM, or closing the terminal on Linux): stops the programs in reverse order, then the broker. Each
+  program gets SIGTERM on Linux or CTRL_BREAK on Windows; whatever of it still runs after 5 s is killed. A program
+  counts as stopped only when the processes it started have ended too (Electron's window gets no CTRL_BREAK, so it
+  is killed after 5 s). Nothing is cleared: the station broker keeps no retained messages once it stops.
+- If the launcher itself ends, on Windows every process it started ends too (a job object per program). On Linux the
+  launcher kills each program's process group when it ends normally; if it is killed (SIGKILL) or crashes, only the
+  programs themselves end (PR_SET_PDEATHSIG), and processes they started (by tsx, Electron) can stay.
 
 ## Tests
 
 `ondos_launcher_tests` (under `ctest`): the configuration checks, the commands of each mode, the retained topics of
-each program, and starting, logging and killing real processes.
+each program and the ones cleared on exit, starting, logging, stopping and killing real processes and the processes
+they start, and the launcher's broker client against a broker of its own (skipped without the mosquitto program).
