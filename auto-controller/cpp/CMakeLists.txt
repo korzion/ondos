@@ -14,6 +14,25 @@ target_include_directories(ondos_auto_controller PUBLIC
 target_link_libraries(ondos_auto_controller PUBLIC ondos::shared)
 ondos_target_settings(ondos_auto_controller)
 
+# TrainEnv (IF-08, issue #317): only for training and offline evaluation, so Bullet stays out of the runtime library.
+# vcpkg builds Bullet with double precision (vcpkg.json), as PyBullet; only plate_world.cpp includes Bullet.
+find_package(Bullet CONFIG REQUIRED)
+add_library(ondos_train_env STATIC
+  src/episode_params.cpp
+  src/plate_world.cpp
+  src/simulated_vision.cpp
+  src/tilt_actuator.cpp
+  src/train_env.cpp
+  src/train_env_config.cpp
+  src/train_random.cpp
+  src/wall_segment.cpp)
+add_library(ondos::train_env ALIAS ondos_train_env)
+target_include_directories(ondos_train_env PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_link_libraries(ondos_train_env PUBLIC ondos::shared PRIVATE BulletDynamics BulletCollision LinearMath)
+target_compile_definitions(ondos_train_env PRIVATE BT_USE_DOUBLE_PRECISION)
+ondos_target_settings(ondos_train_env)
+
 # Every public header must compile on its own with our warning settings.
 file(GLOB_RECURSE ONDOS_AUTO_CONTROLLER_HEADERS CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/include"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/ondos/*.h")
@@ -48,6 +67,15 @@ target_compile_definitions(ondos_auto_controller_tests PRIVATE
   ONDOS_OBSERVATION_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/observation"
   ONDOS_PID_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/pid"
   ONDOS_RECORDING_READER_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/recording_reader"
+  ONDOS_REPO_DIR="${PROJECT_SOURCE_DIR}")
+
+# TrainEnv unit tests and the comparison test with the Python classes (tests/golden/train_env/README.md).
+ondos_add_gtest(ondos_train_env_tests
+  tests/train_env_test.cpp
+  tests/train_env_comparison_test.cpp)
+target_link_libraries(ondos_train_env_tests PRIVATE ondos::train_env)
+target_compile_definitions(ondos_train_env_tests PRIVATE
+  ONDOS_TRAIN_ENV_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/train_env"
   ONDOS_REPO_DIR="${PROJECT_SOURCE_DIR}")
 
 # run_test <TEST-ID>; the inputs are in auto-controller/fixtures/<TEST-ID>/.
