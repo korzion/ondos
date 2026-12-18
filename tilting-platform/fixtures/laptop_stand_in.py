@@ -6,7 +6,17 @@ fixed rate, with any state, mode, maze_id and age) and the controller (target ti
 every platform/state with the time it arrived, and the bridge's platform/variables_spec.
 
 GameManager and the controllers must not run during the test: the stand-in is their only writer.
+
+The bridge started is the Python one (python -m bridge). To test the C++ bridge, set ONDOS_BRIDGE_CMD to its command,
+for example in PowerShell:
+
+    $env:ONDOS_BRIDGE_CMD = '"C:/path/platform_bridge.exe" --config "C:/path/test_config.json"'
+
+The text is split like a shell would (quotes for a path with spaces; write the path with a forward slash, because the
+split reads a backslash as an escape). The test adds --port, --broker-host and --broker-port (and --inject) to it.
 """
+import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -18,18 +28,26 @@ from shared import topics as T
 from shared.bus import Bus
 
 MODULE_DIR = Path(__file__).resolve().parents[1]
+BRIDGE_CMD_ENV = "ONDOS_BRIDGE_CMD"  # the command of a bridge other than python -m bridge, e.g. the C++ one
 
 GAME_MANAGER, CONTROLLER, REPLAY = "game_manager", "auto_controller", "replay"
 GAME_ID = "20261204-140500"
 MODEL_VERSION = "a-t3"  # ai/target_tilt needs one; the bridge does not read it
 
 
+def bridge_command() -> list[str]:
+    """ONDOS_BRIDGE_CMD split into words, or python -m bridge when it is not set or empty."""
+    text = os.environ.get(BRIDGE_CMD_ENV, "").strip()
+    if not text:
+        return [sys.executable, "-m", "bridge"]
+    return shlex.split(text)
+
+
 class BridgeProcess:
-    """The real bridge (python -m bridge) as a child process; its log goes to a file in the temp folder."""
+    """The real bridge as a child process (python -m bridge, or ONDOS_BRIDGE_CMD); its log goes to the temp folder."""
 
     def __init__(self, serial_port: str, host: str, port: int, test_id: str, inject_path: Path | None = None) -> None:
-        self.args = [sys.executable, "-m", "bridge", "--port", serial_port,
-                     "--broker-host", host, "--broker-port", str(port)]
+        self.args = [*bridge_command(), "--port", serial_port, "--broker-host", host, "--broker-port", str(port)]
         if inject_path is not None:
             self.args += ["--inject", str(inject_path)]
         self.log_path = Path(tempfile.gettempdir()) / f"ondos-{test_id}-bridge.log"

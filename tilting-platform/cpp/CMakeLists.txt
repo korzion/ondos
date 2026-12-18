@@ -1,0 +1,56 @@
+# A Tilting Platform, C++ side (docs/porting/PORTING.md, row A): the platform bridge between the ESP32's serial port and
+# the MQTT bus. ondos_bridge_core is everything except main() and the real serial port, so the tests need neither.
+# The core links only ondos::shared; a program or test adds the runtime or the fakes after it (GNU ld resolves from left
+# to right).
+
+# Imported targets are visible only in the folder that found them, so the libraries of shared/cpp are found here again.
+find_package(asio CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
+find_package(unofficial-mosquitto CONFIG REQUIRED)
+
+set(ONDOS_BRIDGE_DEFAULT_CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/config/bridge_config.json")
+get_filename_component(ONDOS_BRIDGE_FIXTURES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../fixtures" ABSOLUTE)  # no ".." left
+
+add_library(ondos_bridge_core STATIC
+  bridge/board_link.cpp
+  bridge/bridge_options.cpp
+  bridge/command_replies.cpp
+  bridge/frame_reader.cpp
+  bridge/game_state_gate.cpp
+  bridge/glove_injector.cpp
+  bridge/mqtt_handler.cpp
+  bridge/packets.cpp
+  bridge/platform_bridge.cpp
+  bridge/variables.cpp
+  bridge/variables_file.cpp)
+add_library(ondos::bridge_core ALIAS ondos_bridge_core)
+target_include_directories(ondos_bridge_core PUBLIC bridge)
+target_link_libraries(ondos_bridge_core PUBLIC ondos::shared)
+target_compile_definitions(ondos_bridge_core PRIVATE ONDOS_BRIDGE_DEFAULT_CONFIG="${ONDOS_BRIDGE_DEFAULT_CONFIG}")
+ondos_target_settings(ondos_bridge_core)
+
+add_executable(platform_bridge bridge/main.cpp bridge/serial_port_link.cpp)
+target_link_libraries(platform_bridge PRIVATE
+  ondos::bridge_core ondos::shared_serial ondos::shared_runtime asio::asio)
+if(WIN32)
+  target_compile_definitions(platform_bridge PRIVATE _WIN32_WINNT=0x0A00)  # Windows 10, for Asio
+endif()
+ondos_target_settings(platform_bridge)
+
+ondos_add_gtest(ondos_bridge_tests
+  tests/board_link_test.cpp
+  tests/bridge_options_test.cpp
+  tests/command_replies_test.cpp
+  tests/comparison/comparison_test.cpp
+  tests/frame_reader_test.cpp
+  tests/game_state_gate_test.cpp
+  tests/glove_injector_test.cpp
+  tests/packets_test.cpp
+  tests/platform_bridge_test.cpp
+  tests/variables_file_test.cpp
+  tests/variables_test.cpp)
+target_link_libraries(ondos_bridge_tests PRIVATE ondos::bridge_core ondos::shared_fakes)
+target_compile_definitions(ondos_bridge_tests PRIVATE
+  ONDOS_BRIDGE_DEFAULT_CONFIG="${ONDOS_BRIDGE_DEFAULT_CONFIG}"
+  ONDOS_BRIDGE_FIXTURES_DIR="${ONDOS_BRIDGE_FIXTURES_DIR}"
+  ONDOS_BRIDGE_GOLDEN_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/bridge/python_bridge_golden.json")
