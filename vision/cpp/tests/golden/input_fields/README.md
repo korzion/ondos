@@ -20,4 +20,4 @@ How it was made: a Python script called each function of `vision.tests.input_fie
 
 - **Object keys:** `nlohmann::json` keeps the keys of an object sorted, Python keeps the file's order. For the one object value, the case also holds the repr in file order and sorted (`repr_in_file_order`, `repr_sorted`); the test expects the sorted one, and `reprs` holds the sorted repr.
 - **A missing field** is a `KeyError` in Python and an `InputError` in C++, with the same text (`'missing'`). Fields that are not an object are refused the same way in C++; Python gives a `TypeError` there.
-- **Whole numbers that do not fit an `int`** are refused in C++ with the usual text; Python's `int` has no limit.
+- **Whole numbers that do not fit an `int`** are refused in C++ with the usual text, by `whole_number` and `whole_numbers` alike; Python's `int` has no limit.

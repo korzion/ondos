@@ -1,8 +1,10 @@
 // Unit tests of the input checks (#298) for what the comparison test does not show: edges of the C++ types.
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <limits>
 #include <string>
+#include <vector>
 
 #include "input_fields.h"
 #include "ondos/json.h"
@@ -15,6 +17,16 @@ TEST(InputFields, AWholeNumberTooLargeForAnIntIsRefused) {
   EXPECT_THROW((void)whole_number(fields, "n", 0), InputError);
   const Json largest = {{"n", std::numeric_limits<int>::max()}};
   EXPECT_EQ(whole_number(largest, "n", 0), std::numeric_limits<int>::max());
+}
+
+TEST(InputFields, AListWithAWholeNumberTooLargeForAnIntIsRefused) {
+  const Json beyond_int = {{"a", Json::array({3000000000LL, 1})}};
+  EXPECT_THROW((void)whole_numbers(beyond_int, "a", 2, 0), InputError);
+  const Json beyond_int64 = {{"a", Json::array({std::numeric_limits<std::uint64_t>::max(), 1})}};
+  EXPECT_THROW((void)whole_numbers(beyond_int64, "a", 2, -5), InputError);
+  const Json fits = {{"a", Json::array({std::numeric_limits<int>::max(), std::numeric_limits<int>::min()})}};
+  EXPECT_EQ(whole_numbers(fits, "a", 2, std::numeric_limits<int>::min()),
+            (std::vector<int>{std::numeric_limits<int>::max(), std::numeric_limits<int>::min()}));
 }
 
 TEST(InputFields, AnInputErrorIsAnInvalidArgument) {

@@ -27,7 +27,14 @@ const Json& field(const Json& fields, const std::string& name) {
   return fields.at(name);
 }
 
-bool is_whole(const Json& value) { return value.is_number_integer(); }
+// A JSON whole number that fits an int (true, 7.0 and 7.9 are not whole numbers).
+bool fits_int(const Json& value) {
+  if (value.is_number_unsigned()) {
+    return value.get<std::uint64_t>() <= static_cast<std::uint64_t>(std::numeric_limits<int>::max());
+  }
+  return value.is_number_integer() && value.get<std::int64_t>() >= std::numeric_limits<int>::min() &&
+         value.get<std::int64_t>() <= std::numeric_limits<int>::max();
+}
 
 // Python's '{:g}' of a number (6 significant digits).
 std::string g_format(double value) {
@@ -106,11 +113,7 @@ bool is_number(const Json& value) { return value.is_number(); }
 
 int whole_number(const Json& fields, const std::string& name, int minimum) {
   const Json& value = field(fields, name);
-  const bool fits = value.is_number_unsigned()
-                        ? value.get<std::uint64_t>() <= static_cast<std::uint64_t>(std::numeric_limits<int>::max())
-                        : is_whole(value) && value.get<std::int64_t>() >= std::numeric_limits<int>::min() &&
-                              value.get<std::int64_t>() <= std::numeric_limits<int>::max();
-  if (!fits || value.get<std::int64_t>() < minimum) {
+  if (!fits_int(value) || value.get<int>() < minimum) {
     throw InputError(name + " must be a whole number of at least " + std::to_string(minimum) + ", got " +
                      python_repr(value));
   }
@@ -152,7 +155,7 @@ std::vector<int> whole_numbers(const Json& fields, const std::string& name, std:
   bool ok = value.is_array() && value.size() == count;
   for (std::size_t i = 0; ok && i < value.size(); ++i) {
     const Json& item = value[i];
-    ok = is_whole(item) && item.get<std::int64_t>() >= lowest && (!highest || item.get<std::int64_t>() <= *highest);
+    ok = fits_int(item) && item.get<int>() >= lowest && (!highest || item.get<int>() <= *highest);
   }
   if (!ok) {
     const std::string limits = highest ? "from " + std::to_string(lowest) + " to " + std::to_string(*highest)
