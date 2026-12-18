@@ -7,7 +7,22 @@
     "asio",
     "gtest",
     "mosquitto",
-    "nlohmann-json"
+    "nlohmann-json",
+    {
+      "name": "opencv4",
+      "default-features": false,
+      "features": [
+        "calib3d",
+        "fs",
+        "intrinsics",
+        "jpeg",
+        "png",
+        "thread",
+        { "name": "v4l", "platform": "linux" },
+        { "name": "dshow", "platform": "windows" },
+        { "name": "msmf", "platform": "windows" }
+      ]
+    }
   ],
   "vcpkg-configuration": {
     "default-registry": {
