@@ -1,7 +1,6 @@
 #include "ondos/auto_controller/ai_controller.h"
 
 #include <algorithm>
-#include <array>
 #include <charconv>
 #include <cmath>
 #include <cstdint>
@@ -10,7 +9,6 @@
 #include <utility>
 
 #include "ondos/auto_controller/observation_scales.h"
-#include "ondos/json.h"
 
 namespace ondos::auto_controller {
 namespace {
@@ -90,8 +88,8 @@ Json read_json_object(const fs::path& path, std::string_view kind) {
   Json data;
   try {
     data = Json::parse(input);
-  } catch (const Json::parse_error& error) {
-    throw ModelLoadError(path.u8string() + ": not valid JSON (" + error.what() + ")");
+  } catch (const Json::exception& error) {
+    throw ModelLoadError(path.u8string() + ": invalid JSON (" + error.what() + ")");
   }
   if (!data.is_object()) {
     throw ModelLoadError(path.u8string() + ": top level must be a JSON object");
@@ -158,82 +156,16 @@ ObservationBuilder load_metadata(const fs::path& path, std::string_view version,
   }
 }
 
-std::vector<std::string> parse_input_keys(const fs::path& path, const Json& weights_json, std::size_t& input_dim) {
-  const Json& keys_json = require_field(path, weights_json, kFieldInputKeys);
-  if (!keys_json.is_array()) {
-    throw ModelLoadError(path.u8string() + ": input_keys must be an array");
-  }
-  std::vector<std::string> keys;
-  keys.reserve(keys_json.size());
-  for (const Json& key : keys_json) {
-    if (!key.is_string()) {
-      throw ModelLoadError(path.u8string() + ": every input_key must be a string");
-    }
-    keys.push_back(key.get<std::string>());
-  }
-  try {
-    const std::vector<float> probe = network_input(Observation{}, keys);
-    input_dim = probe.size();
-  } catch (const std::invalid_argument& error) {
-    throw ModelLoadError(path.u8string() + ": " + error.what());
-  }
-  return keys;
-}
-
-struct ParsedLayer {
-  bool is_tanh = false;
-  std::size_t input_dim = 0;
-  std::size_t output_dim = 0;
-  std::vector<double> biases;
-  std::vector<double> weights;
-};
-
-ParsedLayer parse_layer(const fs::path& path, const Json& layer_json, std::size_t expected_input_dim) {
-  if (!layer_json.is_object()) {
-    throw ModelLoadError(path.u8string() + ": layer must be an object");
-  }
-  constexpr std::array<const char*, 3> kLayerFields = {kFieldActivation, kFieldBiases, kFieldWeights};
-  reject_unknown_fields(path, layer_json, kLayerFields);
-
-  const std::string activation_text = require_string_field(path, layer_json, kFieldActivation);
-  bool is_tanh = false;
-  if (activation_text == kActivationTanh) {
-    is_tanh = true;
-  } else if (activation_text != kActivationNone) {
-    throw ModelLoadError(path.u8string() + ": unknown activation \"" + activation_text + "\"");
-  }
-
-  const Json& biases_json = require_field(path, layer_json, kFieldBiases);
-  const Json& rows_json = require_field(path, layer_json, kFieldWeights);
-  if (!biases_json.is_array() || biases_json.empty()) {
-    throw ModelLoadError(path.u8string() + ": layer biases must be a non-empty array");
-  }
-  if (!rows_json.is_array() || rows_json.size() != biases_json.size()) {
-    throw ModelLoadError(path.u8string() + ": layer weights row count must match biases");
-  }
-
-  ParsedLayer layer;
-  layer.is_tanh = is_tanh;
-  layer.input_dim = expected_input_dim;
-  layer.output_dim = biases_json.size();
-  layer.biases.reserve(layer.output_dim);
-  for (const Json& bias : biases_json) {
-    layer.biases.push_back(require_finite_number(path, bias, "layer bias"));
-  }
-  layer.weights.reserve(layer.output_dim * layer.input_dim);
-  for (const Json& row : rows_json) {
-    if (!row.is_array() || row.size() != layer.input_dim) {
-      throw ModelLoadError(path.u8string() + ": layer weight row size mismatch");
-    }
-    for (const Json& weight : row) {
-      layer.weights.push_back(require_finite_number(path, weight, "layer weight"));
-    }
-  }
-  return layer;
-}
-
 double clamp_value(double value, double low, double high) {
   return std::min(high, std::max(low, value));
+}
+
+void push_finite(float value, const std::string& model_version, std::vector<double>& out) {
+  const double widened = static_cast<double>(value);
+  if (!std::isfinite(widened)) {
+    throw InvalidActionError("non-finite observation input for model " + model_version);
+  }
+  out.push_back(widened);
 }
 
 }  // namespace
@@ -310,6 +242,51 @@ std::optional<std::string> newest_model_version(const fs::path& models_dir) {
 
 AIController::AIController(fs::path models_dir) : models_dir_(std::move(models_dir)) {}
 
+AIController::Layer AIController::parse_layer(const fs::path& path, const Json& layer_json,
+                                              std::size_t expected_input_dim) {
+  if (!layer_json.is_object()) {
+    throw ModelLoadError(path.u8string() + ": layer must be an object");
+  }
+  constexpr std::array<const char*, 3> kLayerFields = {kFieldActivation, kFieldBiases, kFieldWeights};
+  reject_unknown_fields(path, layer_json, kLayerFields);
+
+  const std::string activation_text = require_string_field(path, layer_json, kFieldActivation);
+  Activation activation = Activation::kNone;
+  if (activation_text == kActivationTanh) {
+    activation = Activation::kTanh;
+  } else if (activation_text != kActivationNone) {
+    throw ModelLoadError(path.u8string() + ": unknown activation \"" + activation_text + "\"");
+  }
+
+  const Json& biases_json = require_field(path, layer_json, kFieldBiases);
+  const Json& rows_json = require_field(path, layer_json, kFieldWeights);
+  if (!biases_json.is_array() || biases_json.empty()) {
+    throw ModelLoadError(path.u8string() + ": layer biases must be a non-empty array");
+  }
+  if (!rows_json.is_array() || rows_json.size() != biases_json.size()) {
+    throw ModelLoadError(path.u8string() + ": layer weights row count must match biases");
+  }
+
+  Layer layer;
+  layer.activation = activation;
+  layer.input_dim = expected_input_dim;
+  layer.output_dim = biases_json.size();
+  layer.biases.reserve(layer.output_dim);
+  for (const Json& bias : biases_json) {
+    layer.biases.push_back(require_finite_number(path, bias, "layer bias"));
+  }
+  layer.weights.reserve(layer.output_dim * layer.input_dim);
+  for (const Json& row : rows_json) {
+    if (!row.is_array() || row.size() != layer.input_dim) {
+      throw ModelLoadError(path.u8string() + ": layer weight row size mismatch");
+    }
+    for (const Json& weight : row) {
+      layer.weights.push_back(require_finite_number(path, weight, "layer weight"));
+    }
+  }
+  return layer;
+}
+
 void AIController::load(const std::optional<std::string>& model_version) {
   std::string target_version;
   if (!model_version.has_value() || model_version->empty()) {
@@ -327,7 +304,8 @@ void AIController::load(const std::optional<std::string>& model_version) {
   }
 
   const msg::Policy expected_policy = policy_of(target_version);
-  ObservationBuilder obs_builder = load_metadata(metadata_file(models_dir_, target_version), target_version, expected_policy);
+  ObservationBuilder obs_builder =
+      load_metadata(metadata_file(models_dir_, target_version), target_version, expected_policy);
 
   const fs::path w_path = weights_file(models_dir_, target_version);
   const Json w_json = read_json_object(w_path, "weights JSON");
@@ -340,11 +318,52 @@ void AIController::load(const std::optional<std::string>& model_version) {
     throw ModelLoadError(w_path.u8string() + ": model_version does not match \"" + target_version + "\"");
   }
 
+  const Json& keys_json = require_field(w_path, w_json, kFieldInputKeys);
+  if (!keys_json.is_array()) {
+    throw ModelLoadError(w_path.u8string() + ": input_keys must be an array");
+  }
+  std::vector<std::string> keys;
+  keys.reserve(keys_json.size());
+  for (const Json& key : keys_json) {
+    if (!key.is_string()) {
+      throw ModelLoadError(w_path.u8string() + ": every input_key must be a string");
+    }
+    keys.push_back(key.get<std::string>());
+  }
   std::size_t current_dim = 0;
-  std::vector<std::string> input_keys = parse_input_keys(w_path, w_json, current_dim);
+  try {
+    current_dim = network_input(Observation{}, keys).size();
+  } catch (const std::invalid_argument& error) {
+    throw ModelLoadError(w_path.u8string() + ": " + error.what());
+  }
 
-  const double output_min = require_finite_number(w_path, require_field(w_path, w_json, kFieldOutputMin), kFieldOutputMin);
-  const double output_max = require_finite_number(w_path, require_field(w_path, w_json, kFieldOutputMax), kFieldOutputMax);
+  struct SlotMapping {
+    std::string_view key;
+    InputSlot slot;
+  };
+  constexpr std::array<SlotMapping, kObservationKeyCount> kSlotMappings = {{
+      {"target_points_mm", InputSlot::kTargetPoints},
+      {"target_tilt_x_deg", InputSlot::kTargetTiltX},
+      {"target_tilt_y_deg", InputSlot::kTargetTiltY},
+      {"tilt_x_deg", InputSlot::kTiltX},
+      {"tilt_y_deg", InputSlot::kTiltY},
+      {"vx_mm_s", InputSlot::kVx},
+      {"vy_mm_s", InputSlot::kVy},
+  }};
+  std::array<InputSlot, kObservationKeyCount> input_order{};
+  for (std::size_t i = 0; i < kObservationKeyCount; ++i) {
+    const auto found = std::find_if(kSlotMappings.begin(), kSlotMappings.end(),
+                                    [&](const SlotMapping& mapping) { return mapping.key == keys[i]; });
+    if (found == kSlotMappings.end()) {
+      throw ModelLoadError(w_path.u8string() + ": unknown observation key \"" + keys[i] + "\"");
+    }
+    input_order[i] = found->slot;
+  }
+
+  const double output_min =
+      require_finite_number(w_path, require_field(w_path, w_json, kFieldOutputMin), kFieldOutputMin);
+  const double output_max =
+      require_finite_number(w_path, require_field(w_path, w_json, kFieldOutputMax), kFieldOutputMax);
   if (output_min != kExpectedOutputMin || output_max != kExpectedOutputMax) {
     throw ModelLoadError(w_path.u8string() + ": output bounds must be [-1, 1]");
   }
@@ -354,28 +373,26 @@ void AIController::load(const std::optional<std::string>& model_version) {
     throw ModelLoadError(w_path.u8string() + ": layers must be a non-empty array");
   }
 
+  std::size_t max_width = current_dim;
   std::vector<Layer> parsed_layers;
   parsed_layers.reserve(layers_json.size());
   for (const Json& layer_json : layers_json) {
-    ParsedLayer parsed = parse_layer(w_path, layer_json, current_dim);
-    current_dim = parsed.output_dim;
-    Layer layer;
-    layer.activation = parsed.is_tanh ? Activation::kTanh : Activation::kNone;
-    layer.input_dim = parsed.input_dim;
-    layer.output_dim = parsed.output_dim;
-    layer.biases = std::move(parsed.biases);
-    layer.weights = std::move(parsed.weights);
+    Layer layer = parse_layer(w_path, layer_json, current_dim);
+    current_dim = layer.output_dim;
+    max_width = std::max(max_width, layer.output_dim);
     parsed_layers.push_back(std::move(layer));
   }
   if (current_dim != kActionDimensions) {
-    throw ModelLoadError(w_path.u8string() + ": final layer output must have size " + std::to_string(kActionDimensions));
+    throw ModelLoadError(w_path.u8string() + ": final layer output must have size " +
+                         std::to_string(kActionDimensions));
   }
 
   LoadedModel candidate{
       std::move(target_version),
       expected_policy,
       std::move(obs_builder),
-      std::move(input_keys),
+      input_order,
+      max_width,
       output_min,
       output_max,
       std::move(parsed_layers),
@@ -410,17 +427,40 @@ NormalizedAction AIController::act(const Observation& observation) const {
   if (!loaded_.has_value()) {
     throw NoModelError("no model loaded");
   }
-  const std::vector<float> raw_input = network_input(observation, loaded_->input_keys);
   std::vector<double> current;
-  current.reserve(raw_input.size());
-  for (float value : raw_input) {
-    if (!std::isfinite(value)) {
-      throw InvalidActionError("non-finite observation input for model " + loaded_->model_version);
+  std::vector<double> next;
+  current.reserve(loaded_->max_layer_width);
+  next.reserve(loaded_->max_layer_width);
+
+  for (const InputSlot slot : loaded_->input_order) {
+    switch (slot) {
+      case InputSlot::kTargetPoints:
+        for (const auto& point : observation.target_points_mm) {
+          push_finite(point[0], loaded_->model_version, current);
+          push_finite(point[1], loaded_->model_version, current);
+        }
+        break;
+      case InputSlot::kTargetTiltX:
+        push_finite(observation.target_tilt_x_deg, loaded_->model_version, current);
+        break;
+      case InputSlot::kTargetTiltY:
+        push_finite(observation.target_tilt_y_deg, loaded_->model_version, current);
+        break;
+      case InputSlot::kTiltX:
+        push_finite(observation.tilt_x_deg, loaded_->model_version, current);
+        break;
+      case InputSlot::kTiltY:
+        push_finite(observation.tilt_y_deg, loaded_->model_version, current);
+        break;
+      case InputSlot::kVx:
+        push_finite(observation.vx_mm_s, loaded_->model_version, current);
+        break;
+      case InputSlot::kVy:
+        push_finite(observation.vy_mm_s, loaded_->model_version, current);
+        break;
     }
-    current.push_back(static_cast<double>(value));
   }
 
-  std::vector<double> next;
   for (const Layer& layer : loaded_->layers) {
     next.resize(layer.output_dim);
     for (std::size_t row = 0; row < layer.output_dim; ++row) {

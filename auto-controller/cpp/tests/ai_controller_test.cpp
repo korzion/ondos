@@ -246,6 +246,12 @@ TEST_F(AIControllerFiles, InvalidMetadataThrowsModelLoadError) {
   // Corrupt JSON
   write_text(metadata_file(dir_, "ppo-20261201-1"), "{broken");
   EXPECT_THROW(controller.load("ppo-20261201-1"), ModelLoadError);
+
+  // Number overflow (Json::out_of_range) must become ModelLoadError, not crash.
+  write_text(metadata_file(dir_, "ppo-20261201-1"),
+             "{\"model_version\": \"ppo-20261201-1\", \"policy\": \"rl\", "
+             "\"observation_scales\": {\"velocity_mm_s\": 1e999, \"tilt_deg\": 15.0, \"target_offset_mm\": 100.0}}");
+  EXPECT_THROW(controller.load("ppo-20261201-1"), ModelLoadError);
 }
 
 TEST_F(AIControllerFiles, InvalidWeightsThrowsModelLoadError) {
@@ -302,6 +308,16 @@ TEST_F(AIControllerFiles, InvalidWeightsThrowsModelLoadError) {
 
   // Truncated / broken weights JSON
   write_text(weights_file(dir_, "ppo-20261201-1"), "{not json");
+  EXPECT_THROW(controller.load("ppo-20261201-1"), ModelLoadError);
+
+  // Number overflow (Json::out_of_range) in weights file must become ModelLoadError.
+  write_complete_model("ppo-20261201-1");
+  write_text(weights_file(dir_, "ppo-20261201-1"),
+             "{\"model_version\": \"ppo-20261201-1\", \"input_keys\": "
+             "[\"target_points_mm\",\"target_tilt_x_deg\",\"target_tilt_y_deg\","
+             "\"tilt_x_deg\",\"tilt_y_deg\",\"vx_mm_s\",\"vy_mm_s\"], "
+             "\"output_min\": -1.0, \"output_max\": 1.0, "
+             "\"layers\": [{\"activation\": \"none\", \"biases\": [1e999, 0.0], \"weights\": []}]}");
   EXPECT_THROW(controller.load("ppo-20261201-1"), ModelLoadError);
 }
 

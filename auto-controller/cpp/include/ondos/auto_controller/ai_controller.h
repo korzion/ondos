@@ -3,6 +3,7 @@
 // without PyTorch at runtime.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <filesystem>
 #include <optional>
@@ -14,6 +15,7 @@
 #include "ondos/auto_controller/action_scaling.h"
 #include "ondos/auto_controller/observation_builder.h"
 #include "ondos/generated/messages.h"
+#include "ondos/json.h"
 
 namespace ondos::auto_controller {
 
@@ -74,7 +76,11 @@ class AIController {
   [[nodiscard]] NormalizedAction act(const Observation& observation) const;
 
  private:
+  static constexpr std::size_t kObservationKeyCount = 7;
+
   enum class Activation { kNone, kTanh };
+
+  enum class InputSlot { kTargetPoints, kTargetTiltX, kTargetTiltY, kTiltX, kTiltY, kVx, kVy };
 
   struct Layer {
     Activation activation = Activation::kNone;
@@ -88,11 +94,15 @@ class AIController {
     std::string model_version;
     msg::Policy policy = msg::Policy::kRl;
     ObservationBuilder observation_builder;
-    std::vector<std::string> input_keys;
+    std::array<InputSlot, kObservationKeyCount> input_order{};
+    std::size_t max_layer_width = 0;
     double output_min = -1.0;
     double output_max = 1.0;
     std::vector<Layer> layers;
   };
+
+  static Layer parse_layer(const std::filesystem::path& path, const Json& layer_json,
+                           std::size_t expected_input_dim);
 
   std::filesystem::path models_dir_;
   std::optional<LoadedModel> loaded_;

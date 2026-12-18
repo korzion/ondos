@@ -70,10 +70,12 @@ void verify_model_against_golden(const std::string& version, msg::Policy expecte
 }
 
 TEST(AIControllerComparison, DefaultLoadSelectsNewestCommittedModel) {
+  const std::optional<std::string> expected = newest_model_version(fs::path(ONDOS_MODELS_DIR));
+  ASSERT_TRUE(expected.has_value());
   AIController controller(fs::path(ONDOS_MODELS_DIR));
   controller.load();
-  EXPECT_EQ(controller.model_version(), std::optional<std::string>("ppo-20261201-2"));
-  EXPECT_EQ(controller.policy(), std::optional<msg::Policy>(msg::Policy::kRl));
+  EXPECT_EQ(controller.model_version(), expected);
+  EXPECT_EQ(controller.policy(), std::optional<msg::Policy>(policy_of(*expected)));
 }
 
 TEST(AIControllerComparison, BcModelMatchesPythonGoldenVectors) {
