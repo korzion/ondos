@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -17,6 +18,7 @@
 #include <vector>
 
 #include "clip_helpers.h"
+#include "ondos/json.h"
 #include "ondos/vision/clip_reader.h"
 #include "ondos/vision/clip_writer.h"
 
@@ -152,6 +154,22 @@ TEST_F(ClipComparison, WriteClipWithoutTimesWritesWhatPythonWrites) {
     const fs::path clip_dir = folder_ / golden_name;
     tests::write_clip(clip_dir, frames, fps_hz);
     EXPECT_EQ(file_bytes(clip_dir / "arrival_times.csv"), file_bytes(kGoldenDir / golden_name));
+  }
+}
+
+// The times are compared exactly: PythonRandom gives Python's numbers, and the sums are done in the same order.
+TEST(ClipJitterComparison, JitteredTimesAreThoseOfPython) {
+  constexpr std::size_t kJitterCaseCount = 7;  // as in the README: a golden file cut short must not pass
+  std::ifstream input(kGoldenDir / "python_jittered_arrival_times.json");
+  const Json cases = Json::parse(input).at("cases");
+  ASSERT_EQ(cases.size(), kJitterCaseCount);
+  for (const Json& golden_case : cases) {
+    SCOPED_TRACE(golden_case.at("seed").dump());
+    tests::PythonRandom rng(golden_case.at("seed").get<std::uint32_t>());
+    const std::vector<double> times_s = tests::jittered_arrival_times_s(
+        golden_case.at("frame_count").get<int>(), golden_case.at("fps_hz").get<double>(),
+        golden_case.at("jitter_ms").get<double>(), rng);
+    EXPECT_EQ(times_s, golden_case.at("times_s").get<std::vector<double>>());
   }
 }
 

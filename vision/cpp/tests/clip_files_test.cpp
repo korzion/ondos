@@ -221,6 +221,25 @@ TEST_F(ClipFiles, WriteClipWithoutTimesGivesAFrameEveryPeriod) {
   }
 }
 
+TEST_F(ClipFiles, JitteredTimesStartAtThePlaybackStartAndNeverGoBack) {
+  constexpr int kJitterFrameCount = 200;
+  constexpr double kLargeJitterMs = 40.0;  // more than a period, so the order must be kept by the function
+  tests::PythonRandom rng(1);
+  const std::vector<double> times_s = tests::jittered_arrival_times_s(kJitterFrameCount, kFpsHz, kLargeJitterMs, rng);
+  ASSERT_EQ(times_s.size(), static_cast<std::size_t>(kJitterFrameCount));
+  EXPECT_EQ(times_s.front(), tests::kClipPlaybackStartS);
+  for (std::size_t index = 1; index < times_s.size(); ++index) {
+    EXPECT_GE(times_s[index], times_s[index - 1]);
+    const double planned_s = static_cast<double>(index) / kFpsHz;
+    EXPECT_LE(times_s[index], planned_s + kLargeJitterMs / 1000.0 + 1e-12);
+  }
+}
+
+TEST_F(ClipFiles, JitteredTimesNeedAtLeastOneFrame) {
+  tests::PythonRandom rng(1);
+  EXPECT_THROW(tests::jittered_arrival_times_s(0, kFpsHz, 2.0, rng), std::invalid_argument);
+}
+
 TEST_F(ClipFiles, WriteClipRefusesTimesThatDoNotMatchTheFrames) {
   const std::vector<cv::Mat> frames{make_frame(0), make_frame(1)};
   EXPECT_THROW(tests::write_clip(folder_ / "clip", frames, kFpsHz, std::vector<double>{0.0}), std::invalid_argument);

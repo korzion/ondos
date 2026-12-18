@@ -57,7 +57,7 @@ void ClipWriter::open_video(const cv::Mat& frame) {
   const bool is_color = frame.channels() == 3;
   const int fourcc =
       cv::VideoWriter::fourcc(kClipVideoFourcc[0], kClipVideoFourcc[1], kClipVideoFourcc[2], kClipVideoFourcc[3]);
-  video_.open(video_path_.string(), fourcc, fps_hz_, frame.size(), is_color);
+  video_.open(video_path_.string(), kClipVideoBackend, fourcc, fps_hz_, frame.size(), is_color);
   if (!video_.isOpened()) {
     throw ClipWriteError("cannot write " + video_path_.u8string());
   }

@@ -74,7 +74,7 @@ std::vector<double> read_arrival_times_s(const std::filesystem::path& path) {
 ClipReader::ClipReader(const std::filesystem::path& clip_dir)
     : arrival_times_s_(read_arrival_times_s(clip_dir / kClipArrivalTimesFileName)) {
   const std::filesystem::path video_path = clip_dir / kClipVideoFileName;
-  if (!std::filesystem::exists(video_path) || !video_.open(video_path.string())) {
+  if (!std::filesystem::exists(video_path) || !video_.open(video_path.string(), kClipVideoBackend)) {
     throw ClipReadError("cannot open " + video_path.u8string());
   }
 }
