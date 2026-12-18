@@ -8,9 +8,10 @@ A maze file has exactly the fields of `shared/interfaces/schemas/maze_file.schem
 
 | File | Maze |
 | --- | --- |
-| `demo.json` | The demo maze (D-R1): 8 x 8 cells of 25 mm, 2 mm walls, 12.7 mm ball, exit marker of 7.5 mm radius in the near right cell. Four routes lead from the start to the exit. |
+| `demo.json` | The demo maze (D-R1), layout 6 of the team's maze sheet: 8 x 8 cells of 25 mm, 2 mm walls, 12.7 mm ball, exit marker of 7.5 mm radius in the near right cell. Four routes lead from the start to the exit. |
+| `maze-1.json` … `maze-5.json` | Layouts 1 to 5 of the team's maze sheet, with the grid, wall, ball and exit values of `demo.json`. Each has one route from the start to the exit. |
 
-Every file in this folder is a valid maze, is named by its `maze_id` and has at least two different routes from the start to the exit that enter no cell twice (design document, section 5.5: "at least two routes"). `shared/tests/test_maze_files.py` checks this for every file. It does not mean that every blocked passage can be bypassed: in `demo.json` 48 of the 65 open passages lie on every route, among them the corridor from the start and the opening of the exit cell.
+Every file in this folder is a valid maze, is named by its `maze_id` and has at least one route from the start to the exit (design document, section 5.5; decided in #202). With more than one route, Vision plans one of the shortest. `shared/tests/test_maze_files.py` checks this for every file.
 
 ## Python
 
