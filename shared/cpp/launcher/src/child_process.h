@@ -37,7 +37,7 @@ class ChildProcess {
   bool is_running();
 
   // Asks the program and the processes it started to end: SIGTERM on Linux, CTRL_BREAK on Windows, to its own
-  // process group. Programs without a console on Windows (Electron's window) do not get CTRL_BREAK.
+  // process group.
   void request_stop();
 
   // Ends the program and every process it started.

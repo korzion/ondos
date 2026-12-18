@@ -45,6 +45,11 @@ void install_stop_handlers() {
 #ifdef SIGHUP
   std::signal(SIGHUP, request_stop);  // the terminal was closed (Linux)
 #endif
+#ifdef SIGPIPE
+  // With "launcher | tee log", Ctrl+C also ends tee: the next log line would then end the launcher before it has
+  // stopped its programs.
+  std::signal(SIGPIPE, SIG_IGN);
+#endif
 }
 
 // The configuration file of the command line; nullopt after printing the usage.

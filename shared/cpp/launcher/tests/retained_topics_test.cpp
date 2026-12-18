@@ -56,8 +56,9 @@ std::set<std::string> cleared_set(std::string_view program) {
 }
 
 TEST(TopicsClearedOnExit, KeepOnlyTheOnlineTopic) {
-  std::set<std::string> expected = retained_set("vision");
-  expected.erase(topics::sys_online("vision"));
+  const std::set<std::string> expected = {std::string(topics::kVisionMaze), std::string(topics::kPlanDistanceMap),
+                                          std::string(topics::kVisionStatus), std::string(topics::kVisionEditState),
+                                          topics::variables_spec("vision")};
   EXPECT_EQ(cleared_set("vision"), expected);
 }
 

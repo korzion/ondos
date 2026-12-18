@@ -49,7 +49,8 @@ class Station {
     std::filesystem::path log_file;
     ChildProcess process;
     bool is_exit_reported = false;  // also set when the launcher stops it
-    bool is_clear_pending = false;  // exited on its own: its topics are cleared once nothing of it runs
+    // Exited on its own: its topics are cleared once nothing of it runs and the launcher is connected.
+    bool is_clear_pending = false;
   };
 
   bool start_broker();
@@ -59,7 +60,7 @@ class Station {
   void stop_program(RunningProgram& running);
   void check_broker();
   void handle_exit(RunningProgram& running);
-  void clear_topics_after_exit(const std::string& program);
+  bool clear_topics_after_exit(const std::string& program);
   [[nodiscard]] bool is_stopping() const;
   [[nodiscard]] const RunningProgram* find_running(const std::string& program) const;
   void tick();

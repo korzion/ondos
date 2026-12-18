@@ -43,7 +43,9 @@ class StationClient {
   // The last sys/online/<program> says true.
   [[nodiscard]] bool is_online(std::string_view program) const;
 
-  void clear_retained(const std::string& topic);
+  // Sends an empty retained message to the topic. False if libmosquitto refused it; after a lost connection
+  // is_connected() is then false until the launcher is connected again.
+  [[nodiscard]] bool clear_retained(const std::string& topic);
   [[nodiscard]] bool has_unacknowledged_clears() const;
 
  private:

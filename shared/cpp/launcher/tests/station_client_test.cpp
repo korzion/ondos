@@ -117,9 +117,12 @@ TEST_F(StationClientTest, ClearsARetainedTopic) {
   const std::string topic = topics::variables_spec("vision");
   OtherClient program(broker_.port());
   program.publish_retained(topic, "{}");
+  OtherClient earlier_subscriber(broker_.port());
+  earlier_subscriber.subscribe(topic);
+  ASSERT_TRUE(earlier_subscriber.has_received(topic));  // the broker kept it, so the clear below has work to do
   StationClient client(broker_.port());
   connect(client);
-  client.clear_retained(topic);
+  EXPECT_TRUE(client.clear_retained(topic));
   EXPECT_TRUE(pump_until(client, [&] { return !client.has_unacknowledged_clears(); }));
   OtherClient later_subscriber(broker_.port());
   later_subscriber.subscribe(topic);
@@ -135,7 +138,7 @@ TEST_F(StationClientTest, FindsNoBrokerOnAFreePort) {
 TEST(StationClient, RefusesToClearATopicThatIsNotRetained) {
   ASSERT_FALSE(find_topic(topics::kCsCommand)->retained);
   StationClient client(constants::kBrokerTcpPort);
-  EXPECT_THROW(client.clear_retained(std::string(topics::kCsCommand)), std::invalid_argument);
+  EXPECT_THROW(static_cast<void>(client.clear_retained(std::string(topics::kCsCommand))), std::invalid_argument);
 }
 
 }  // namespace

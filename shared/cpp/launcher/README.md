@@ -37,6 +37,17 @@ launcher starts the station broker itself, with the topic ACL of `shared/bus/sta
 }
 ```
 
+`station.json` is for Windows. On Linux, copy it, change these two keys and start the launcher with `--config`:
+
+```json
+  "cpp_folder": "build/linux-gcc-release/bin/Release",
+  "serial_port": "/dev/ttyUSB0",
+```
+
+```
+build/linux-gcc-release/bin/Release/launcher --config my_station.json
+```
+
 | Key | Meaning |
 | --- | --- |
 | `cpp_folder` | Folder of the C++ programs, relative to the repository: `build/<preset>/bin/<config>` |
@@ -68,12 +79,13 @@ exist, and lists each problem with what to do.
 - A program that exits on its own is reported and not restarted; the station goes on. What it started is killed, and
   its retained topics are cleared (connected as the user `launcher`, bus fix 4), except `game/state` (GameManager
   restores its game from it), `cs/variables/*` (the Python modules read their values from it) and
-  `sys/online/<program>` (its Last Will has set it to false).
+  `sys/online/<program>` (its Last Will has set it to false). If the launcher is not connected to the broker at that
+  moment, they are cleared once it is connected again.
 - If the broker exits, the launcher stops the station and exits with an error: nothing works without the broker.
 - Ctrl+C (or SIGTERM, or closing the terminal on Linux): stops the programs in reverse order, then the broker. Each
   program gets SIGTERM on Linux or CTRL_BREAK on Windows; whatever of it still runs after 5 s is killed. A program
-  counts as stopped only when the processes it started have ended too (Electron's window gets no CTRL_BREAK, so it
-  is killed after 5 s). Nothing is cleared: the station broker keeps no retained messages once it stops.
+  counts as stopped only when the processes it started have ended too. Nothing is cleared: the station broker keeps
+  no retained messages once it stops.
 - If the launcher itself ends, on Windows every process it started ends too (a job object per program). On Linux the
   launcher kills each program's process group when it ends normally; if it is killed (SIGKILL) or crashes, only the
   programs themselves end (PR_SET_PDEATHSIG), and processes they started (by tsx, Electron) can stay.

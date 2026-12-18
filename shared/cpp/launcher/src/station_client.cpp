@@ -67,15 +67,21 @@ bool StationClient::is_online(std::string_view program) const {
   return online != online_by_topic_.end() && online->second;
 }
 
-void StationClient::clear_retained(const std::string& topic) {
+bool StationClient::clear_retained(const std::string& topic) {
   const TopicInfo* info = find_topic(topic);
   if (info == nullptr || !info->retained) {
     throw std::invalid_argument(topic + " is not a retained topic");
   }
   int message_id = 0;
-  if (mosquitto_publish(client_.get(), &message_id, topic.c_str(), 0, nullptr, info->qos, true) == MOSQ_ERR_SUCCESS) {
-    unacknowledged_clears_.insert(message_id);
+  const int result = mosquitto_publish(client_.get(), &message_id, topic.c_str(), 0, nullptr, info->qos, true);
+  if (result == MOSQ_ERR_NO_CONN || result == MOSQ_ERR_CONN_LOST) {
+    is_connected_ = false;  // pump() connects again
   }
+  if (result != MOSQ_ERR_SUCCESS) {
+    return false;
+  }
+  unacknowledged_clears_.insert(message_id);
+  return true;
 }
 
 bool StationClient::has_unacknowledged_clears() const { return !unacknowledged_clears_.empty(); }

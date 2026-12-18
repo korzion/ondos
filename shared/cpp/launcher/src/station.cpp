@@ -161,7 +161,7 @@ void Station::log_start_summary() {
   log_line(state + "; Ctrl+C stops it");
 }
 
-// Done only when nothing of the program runs any more: what it started may outlive it (Electron's window).
+// Done only when nothing of the program runs any more: what it started may outlive it.
 void Station::stop_program(RunningProgram& running) {
   running.is_exit_reported = true;
   running.is_clear_pending = false;
@@ -194,27 +194,37 @@ void Station::handle_exit(RunningProgram& running) {
     log_line(running.program + " exited with code " + std::to_string(*running.process.exit_code()) + ", see " +
              running.log_file.string());
     running.process.kill();
-    running.is_clear_pending = true;
+    running.is_clear_pending = !topics_cleared_on_exit_.at(running.program).empty();
+    if (running.is_clear_pending && !client_.is_connected()) {
+      log_line("not connected to the broker: the retained topics of " + running.program +
+               " are cleared once it is");
+    }
   }
-  if (running.is_clear_pending && !running.process.is_running()) {
-    running.is_clear_pending = false;
-    clear_topics_after_exit(running.program);
+  if (running.is_clear_pending && !running.process.is_running() && client_.is_connected()) {
+    running.is_clear_pending = !clear_topics_after_exit(running.program);
   }
 }
 
-void Station::clear_topics_after_exit(const std::string& program) {
+// False if the connection was lost on the way: then they are all cleared again once it is back.
+bool Station::clear_topics_after_exit(const std::string& program) {
   const std::vector<std::string>& cleared = topics_cleared_on_exit_.at(program);
-  if (cleared.empty()) {
-    return;
+  std::vector<std::string> failed;
+  for (const auto& topic : cleared) {
+    if (!client_.clear_retained(topic)) {
+      failed.push_back(topic);
+    }
+  }
+  if (failed.empty()) {
+    log_line("cleared the retained topics of " + program + ": " + joined(cleared));
+    return true;
   }
   if (!client_.is_connected()) {
-    log_line("not connected to the broker: the retained topics of " + program + " are not cleared");
-    return;
+    log_line("lost the connection to the broker while clearing the retained topics of " + program +
+             ": trying again once it is back");
+    return false;
   }
-  for (const auto& topic : cleared) {
-    client_.clear_retained(topic);
-  }
-  log_line("cleared the retained topics of " + program + ": " + joined(cleared));
+  log_line("could not clear the retained topics of " + program + ": " + joined(failed));
+  return true;
 }
 
 bool Station::is_stopping() const { return stop_requested_() || is_broker_lost_; }
