@@ -20,6 +20,15 @@ class InputError : public std::invalid_argument {
   using std::invalid_argument::invalid_argument;
 };
 
+// A field that is not there: Python's KeyError, whose text is the repr of the name ('name').
+class MissingFieldError : public InputError {
+ public:
+  using InputError::InputError;
+};
+
+// fields[name]; throws MissingFieldError when fields is not an object or has no such field.
+const Json& field(const Json& fields, const std::string& name);
+
 // A JSON number that is finite and not a boolean (JSON has no NaN or infinity, so every JSON number is finite).
 bool is_number(const Json& value);
 

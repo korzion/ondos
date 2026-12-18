@@ -19,14 +19,6 @@ constexpr std::size_t kDoubleCharsMax = 32;
 constexpr unsigned char kFirstPrintable = 0x20;
 constexpr unsigned char kDelete = 0x7f;
 
-// fields[name]; a missing name is the KeyError of Python, whose text is the repr of the name.
-const Json& field(const Json& fields, const std::string& name) {
-  if (!fields.is_object() || !fields.contains(name)) {
-    throw InputError(python_repr(Json(name)));
-  }
-  return fields.at(name);
-}
-
 // A JSON whole number that fits an int (true, 7.0 and 7.9 are not whole numbers).
 bool fits_int(const Json& value) {
   if (value.is_number_unsigned()) {
@@ -199,6 +191,13 @@ std::string python_repr(const Json& value) {
     default:
       return value.dump();  // binary and discarded values do not come from json.load
   }
+}
+
+const Json& field(const Json& fields, const std::string& name) {
+  if (!fields.is_object() || !fields.contains(name)) {
+    throw MissingFieldError(python_repr(Json(name)));
+  }
+  return fields.at(name);
 }
 
 }  // namespace ondos::vision::tests
