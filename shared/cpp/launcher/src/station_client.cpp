@@ -67,6 +67,10 @@ bool StationClient::is_online(std::string_view program) const {
   return online != online_by_topic_.end() && online->second;
 }
 
+void StationClient::forget_online(std::string_view program) {
+  online_by_topic_[topics::sys_online(program)] = false;
+}
+
 bool StationClient::clear_retained(const std::string& topic) {
   const TopicInfo* info = find_topic(topic);
   if (info == nullptr || !info->retained) {

@@ -117,6 +117,27 @@ TEST_F(ChildProcessTest, WritesTheProgramOutputToItsLogFile) {
   EXPECT_NE(read_file(log_file_).find("launcher-log-check"), std::string::npos);
 }
 
+TEST_F(ChildProcessTest, EmptiesTheLogFileAtTheStart) {
+  folder_.write("program.log", "old-output\n");
+  {
+    ChildProcess process(cmake({"echo", "new-output"}), log_file_);
+    EXPECT_EQ(wait_for_exit(process), 0);
+  }
+  EXPECT_EQ(read_file(log_file_).find("old-output"), std::string::npos);
+}
+
+// A restart keeps what the program wrote before.
+TEST_F(ChildProcessTest, WritesOnAfterTheOldOutputWhenAskedTo) {
+  folder_.write("program.log", "old-output\n");
+  {
+    ChildProcess process(cmake({"echo", "new-output"}), log_file_, LogStart::Append);
+    EXPECT_EQ(wait_for_exit(process), 0);
+  }
+  const std::string log = read_file(log_file_);
+  EXPECT_EQ(log.find("old-output"), 0U);
+  EXPECT_NE(log.find("new-output"), std::string::npos);
+}
+
 TEST_F(ChildProcessTest, ReportsTheExitCode) {
   ChildProcess process(cmake({"false"}), log_file_);
   const std::optional<int> exit_code = wait_for_exit(process);

@@ -43,6 +43,10 @@ class StationClient {
   // The last sys/online/<program> says true.
   [[nodiscard]] bool is_online(std::string_view program) const;
 
+  // Counts the program as offline until its next sys/online/<program> = true: for a restart, whose new process
+  // publishes it again.
+  void forget_online(std::string_view program);
+
   // Sends an empty retained message to the topic. False if libmosquitto refused it; after a lost connection
   // is_connected() is then false until the launcher is connected again.
   [[nodiscard]] bool clear_retained(const std::string& topic);
