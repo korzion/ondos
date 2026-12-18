@@ -232,6 +232,41 @@ TEST(GeneratedMessages, RequestIdIsOneToSixtyFourLettersDigitsOrHyphens) {
   }
 }
 
+// A cell is a value from a set (IF-07 Checks): outside its range it is rejected, never clamped to another cell.
+TEST(GeneratedMessages, ATargetCellOutsideItsRangeIsRejectedNotClamped) {
+  for (const std::string name : {"row", "col"}) {
+    Json message = example("cs/command");
+    message["cmd"] = "set_target";
+    message["mode"] = nullptr;
+    message["target_cell"] = Json{{"row", 2}, {"col", 3}};
+    message["target_cell"][name] = -1;
+    const Json received = message;
+
+    CheckLog log;
+    EXPECT_FALSE(check_message("cs/command", message, log)) << name;
+    EXPECT_EQ(log.rejection, "target_cell." + name + ": -1 is below the allowed range");
+    EXPECT_TRUE(log.warnings.empty()) << name;
+    EXPECT_EQ(message, received) << name;
+  }
+}
+
+// After a warning the checked fields are written back into the message. They were read from a temporary that was
+// already destroyed (#379; ASan finds it). No schema range of cs/command or cs/variables is clamped today, so the
+// warning is put into the log here.
+TEST(GeneratedMessages, FieldsAreWrittenBackIntactAfterAWarning) {
+  Json message = example("cs/command");
+  message["cmd"] = "set_target";
+  message["mode"] = nullptr;
+  message["target_cell"] = Json{{"row", 2}, {"col", 3}};
+  message["request_id"] = "r-1";
+  const Json received = message;
+
+  CheckLog log;
+  log.warnings.emplace_back("a value was clamped");
+  ASSERT_TRUE(check_message("cs/command", message, log)) << log.rejection;
+  EXPECT_EQ(message, received);
+}
+
 TEST(GeneratedMessages, IntegerWrittenAsWholeFloatIsAccepted) {
   Json message = example("glove/state");
   message["battery_pct"] = 80.0;
@@ -263,8 +298,8 @@ TEST(GeneratedMessages, EnvelopeIsReadOnItsOwn) {
   EXPECT_EQ(envelope->version, 1);
 }
 
-// The clamp half of the IF-07 Checks rule. No schema range sits on cs/command or cs/variables today (variable
-// ranges come from each module's variables_spec), so the rule is checked on the building block itself.
+// The clamp half of the IF-07 Checks rule. No schema range of cs/command or cs/variables is clamped today (a cell is
+// rejected, variable ranges come from each module's variables_spec), so it is checked on the building block itself.
 TEST(MessageChecks, ClampPolicyClampsAndWarns) {
   CheckLog log;
   const detail::Checker c{log, detail::RangePolicy::Clamp};
