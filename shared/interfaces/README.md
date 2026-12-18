@@ -6,7 +6,8 @@ Single source of the bus and packet interfaces (design document, Appendix IF-01 
 | --- | --- |
 | `topics.json` | Every topic: writer, QoS, retained, payload type, schema, version (section 6.2, IF-03) |
 | `schemas/*.schema.json` | JSON Schema (2020-12) of every message and file; `common.schema.json` holds every enum |
-| `variables.json` | Configuration keys, their owner and the variable names of A.7 … E.7 |
+| `variables.json` | Configuration keys, their owner, and the type, default, range and live flag of every variable of A.7 … E.7 |
+| `commands.json` | Game states in which each `cs/command` is accepted (IF-07) |
 | `constants.json` | The fixed numbers: safety timeouts, broker ports |
 | `packets/*.json` | IF-01 (ESP-NOW) and IF-02 (serial) packets and their number codes — **DRAFT**, see below |
 | `examples/` | At least one valid example per topic (tests use the first one), and an example maze file |
@@ -14,6 +15,8 @@ Single source of the bus and packet interfaces (design document, Appendix IF-01 
 | Generated (never edit) | Used by |
 | --- | --- |
 | `shared/topics.py`, `shared/topics.ts` | every laptop program: topic names, enums, constants |
+| `shared/rules.py`, `shared/rules.ts`, `shared/cpp/src/generated/rules.cpp` | the owner of each configuration key (ranges and defaults), and every program that accepts or sends commands; in C++ through `ondos/variable_rules.h` and `ondos/command_rules.h` |
+| `shared/firmware/include/ondos_rules.h` | platform firmware: defaults and limits of the variables in the Settings packet |
 | `schemas.bundle.json` | `shared/bus/bus.ts` |
 | `shared/protocol/packets.py` | platform bridge |
 | `shared/firmware/include/ondos_packets.h` | platform and glove firmware |

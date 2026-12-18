@@ -1,25 +1,74 @@
 {
-  "$comment": "Configuration keys (IF-03) with their owning program and the variable names of sections A.7, B.7, C.7, D.7 and E.7. Names are fixed; values, limits and live flags come from each module's variables_spec at runtime.",
+  "$comment": "Configuration keys (IF-03), their owning program, and the rules of every variable of sections A.7, B.7, C.7, D.7 and E.7: type, default, range, step and live flag. float and int have a range; bool and string have none (null). A value outside its range is clamped with a warning, a value of the wrong type is rejected (IF-07 Checks). The choices of model_version are the saved models, so the auto controller adds them at runtime.",
   "keys": {
-    "platform": {"owner": "bridge", "section": "A.7", "names": [
-      "max_tilt_deg", "max_tilt_speed_deg_s", "glove_gain", "glove_deadzone_deg"]},
-    "glove": {"owner": "bridge", "section": "B.7", "names": [
-      "is_vibration_enabled", "vibration_intensity_pct", "filter_strength"]},
-    "vision": {"owner": "vision", "section": "C.7", "names": [
-      "ball_h_min", "ball_h_max", "ball_s_min", "ball_s_max", "ball_v_min", "ball_v_max",
-      "exit_h_min", "exit_h_max", "exit_s_min", "exit_s_max", "exit_v_min", "exit_v_max",
-      "ball_diameter_mm", "exposure", "gain", "lost_timeout_ms", "wall_hit_margin_mm", "filter_noise",
-      "image_rate_hz", "edit_clear_time_s", "edit_detection_enabled", "edit_min_area_mm2",
-      "edit_enter_frames", "occluded_frames", "edit_rate_hz", "wall_hit_min_speed_mm_s"]},
-    "ai": {"owner": "auto_controller", "section": "D.7", "names": [
-      "model_version", "action_smoothing_pct", "tilt_scale_pct"]},
-    "pid": {"owner": "auto_controller", "section": "D.7", "names": [
-      "pid_kp_deg_per_mm", "pid_ki_deg_per_mm_per_s", "pid_kd_deg_per_mm_s", "pid_integral_limit_deg"]},
-    "game": {"owner": "game_manager", "section": "E.7", "names": [
-      "not_moving_time_s", "not_moving_radius_mm", "away_hold_time_s", "warning_cooldown_s",
-      "ball_lost_pause_s", "glove_lost_pause_s", "exit_hold_frames", "time_limit_s"]},
-    "cs": {"owner": "cs_app", "section": "E.7", "names": [
-      "plot_window_s", "plot_rate_hz", "maze_view_rate_hz", "health_check_rate_hz", "log_max_lines",
-      "recording_folder", "recording_tail_s"]}
+    "platform": {"owner": "bridge", "section": "A.7", "variables": [
+      {"name": "max_tilt_deg", "type": "float", "default": 12.0, "min": 0.0, "max": 15.0, "step": 0.5, "is_live": true, "description": "Maximum allowed platform tilt angle."},
+      {"name": "max_tilt_speed_deg_s", "type": "float", "default": 60.0, "min": 20.0, "max": 120.0, "step": 5.0, "is_live": true, "description": "Maximum platform tilt speed."},
+      {"name": "glove_gain", "type": "float", "default": 1.0, "min": 0.0, "max": 3.0, "step": 0.1, "is_live": true, "description": "Controls the sensitivity of platform response to glove movements."},
+      {"name": "glove_deadzone_deg", "type": "float", "default": 1.5, "min": 0.0, "max": 10.0, "step": 0.1, "is_live": true, "description": "Minimum glove angle required to generate platform movement."}
+    ]},
+    "glove": {"owner": "bridge", "section": "B.7", "variables": [
+      {"name": "is_vibration_enabled", "type": "bool", "default": true, "min": null, "max": null, "step": null, "is_live": true, "description": "Toggles haptic feedback on/off."},
+      {"name": "vibration_intensity_pct", "type": "int", "default": 100, "min": 0, "max": 100, "step": 1, "is_live": true, "description": "Master volume for vibration strength."},
+      {"name": "filter_strength", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05, "is_live": true, "description": "Smoothing factor for IMU noise."}
+    ]},
+    "vision": {"owner": "vision", "section": "C.7", "variables": [
+      {"name": "ball_h_min", "type": "int", "default": 165, "min": 0, "max": 179, "step": 1, "is_live": true, "description": "Ball colour: lowest hue (HSV). Above ball_h_max, the range wraps through 179 to 0 (red)."},
+      {"name": "ball_h_max", "type": "int", "default": 10, "min": 0, "max": 179, "step": 1, "is_live": true, "description": "Ball colour: highest hue (HSV). Below ball_h_min, the range wraps through 179 to 0 (red)."},
+      {"name": "ball_s_min", "type": "int", "default": 120, "min": 0, "max": 255, "step": 1, "is_live": true, "description": "Ball colour: lowest saturation (HSV)."},
+      {"name": "ball_s_max", "type": "int", "default": 255, "min": 0, "max": 255, "step": 1, "is_live": true, "description": "Ball colour: highest saturation (HSV)."},
+      {"name": "ball_v_min", "type": "int", "default": 50, "min": 0, "max": 255, "step": 1, "is_live": true, "description": "Ball colour: lowest value (HSV)."},
+      {"name": "ball_v_max", "type": "int", "default": 255, "min": 0, "max": 255, "step": 1, "is_live": true, "description": "Ball colour: highest value (HSV)."},
+      {"name": "exit_h_min", "type": "int", "default": 45, "min": 0, "max": 179, "step": 1, "is_live": true, "description": "Exit marker colour: lowest hue (HSV)."},
+      {"name": "exit_h_max", "type": "int", "default": 90, "min": 0, "max": 179, "step": 1, "is_live": true, "description": "Exit marker colour: highest hue (HSV)."},
+      {"name": "exit_s_min", "type": "int", "default": 80, "min": 0, "max": 255, "step": 1, "is_live": true, "description": "Exit marker colour: lowest saturation (HSV)."},
+      {"name": "exit_s_max", "type": "int", "default": 255, "min": 0, "max": 255, "step": 1, "is_live": true, "description": "Exit marker colour: highest saturation (HSV)."},
+      {"name": "exit_v_min", "type": "int", "default": 60, "min": 0, "max": 255, "step": 1, "is_live": true, "description": "Exit marker colour: lowest value (HSV)."},
+      {"name": "exit_v_max", "type": "int", "default": 255, "min": 0, "max": 255, "step": 1, "is_live": true, "description": "Exit marker colour: highest value (HSV)."},
+      {"name": "ball_diameter_mm", "type": "float", "default": 12.7, "min": 5.0, "max": 40.0, "step": 0.1, "is_live": false, "description": "Ball size used for detection and the parallax correction; used from the next read_maze."},
+      {"name": "exposure", "type": "int", "default": -6, "min": -13, "max": 10000, "step": 1, "is_live": true, "description": "Locked camera exposure (raw OpenCV value, depends on the camera backend)."},
+      {"name": "gain", "type": "int", "default": 0, "min": 0, "max": 255, "step": 1, "is_live": true, "description": "Locked camera gain (raw OpenCV value)."},
+      {"name": "lost_timeout_ms", "type": "int", "default": 200, "min": 50, "max": 1000, "step": 10, "is_live": true, "description": "Time without a ball detection before is_visible = false."},
+      {"name": "wall_hit_margin_mm", "type": "float", "default": 2.0, "min": 0.0, "max": 10.0, "step": 0.5, "is_live": true, "description": "Extra distance allowed when deciding a wall hit."},
+      {"name": "filter_noise", "type": "float", "default": 1.0, "min": 0.1, "max": 10.0, "step": 0.1, "is_live": true, "description": "Smoothing of the ball filter: lower = smoother, higher = faster reaction."},
+      {"name": "image_rate_hz", "type": "int", "default": 10, "min": 0, "max": 15, "step": 1, "is_live": true, "description": "Rate of vision/image; 0 = off."},
+      {"name": "edit_clear_time_s", "type": "float", "default": 1.5, "min": 0.5, "max": 5.0, "step": 0.1, "is_live": true, "description": "Stillness needed in the playfield before the automatic rescan starts."},
+      {"name": "edit_detection_enabled", "type": "bool", "default": true, "min": null, "max": null, "step": null, "is_live": true, "description": "Hand detection on or off; off = change the maze with Pause, Read maze and Resume."},
+      {"name": "edit_min_area_mm2", "type": "float", "default": 340.0, "min": 50.0, "max": 5000.0, "step": 10.0, "is_live": true, "description": "Smallest changed area that counts as a hand (about 3 x ball area)."},
+      {"name": "edit_enter_frames", "type": "int", "default": 2, "min": 1, "max": 10, "step": 1, "is_live": true, "description": "Detector checks in a row before hand_present."},
+      {"name": "occluded_frames", "type": "int", "default": 5, "min": 1, "max": 30, "step": 1, "is_live": true, "description": "Frames in a row with fewer than 4 markers before occluded."},
+      {"name": "edit_rate_hz", "type": "int", "default": 10, "min": 1, "max": 30, "step": 1, "is_live": true, "description": "How often the hand detector runs."},
+      {"name": "wall_hit_min_speed_mm_s", "type": "float", "default": 30.0, "min": 0.0, "max": 500.0, "step": 5.0, "is_live": true, "description": "Slowest contact speed that counts as a wall hit."}
+    ]},
+    "ai": {"owner": "auto_controller", "section": "D.7", "variables": [
+      {"name": "model_version", "type": "string", "default": "none", "min": null, "max": null, "step": null, "is_live": false, "description": "Trained AI model version (takes effect next game)."},
+      {"name": "action_smoothing_pct", "type": "float", "default": 0.0, "min": 0.0, "max": 100.0, "step": 5.0, "is_live": true, "description": "AI output smoothing percentage."},
+      {"name": "tilt_scale_pct", "type": "float", "default": 100.0, "min": 10.0, "max": 100.0, "step": 5.0, "is_live": true, "description": "AI output scale percentage."}
+    ]},
+    "pid": {"owner": "auto_controller", "section": "D.7", "variables": [
+      {"name": "pid_kp_deg_per_mm", "type": "float", "default": 0.05, "min": 0.0, "max": 2.0, "step": 0.01, "is_live": true, "description": "Proportional gain (deg/mm)."},
+      {"name": "pid_ki_deg_per_mm_per_s", "type": "float", "default": 0.05, "min": 0.0, "max": 2.0, "step": 0.01, "is_live": true, "description": "Integral gain (deg/(mm*s))."},
+      {"name": "pid_kd_deg_per_mm_s", "type": "float", "default": 0.02, "min": 0.0, "max": 1.0, "step": 0.01, "is_live": true, "description": "Velocity damping gain (deg per mm/s)."},
+      {"name": "pid_integral_limit_deg", "type": "float", "default": 2.0, "min": 0.0, "max": 15.0, "step": 0.5, "is_live": true, "description": "Maximum integral tilt contribution (deg)."}
+    ]},
+    "game": {"owner": "game_manager", "section": "E.7", "variables": [
+      {"name": "not_moving_time_s", "type": "float", "default": 3.0, "min": 0.5, "max": 30.0, "step": 0.5, "is_live": true, "description": "Time the ball must stay still before the not_moving warning."},
+      {"name": "not_moving_radius_mm", "type": "float", "default": 5.0, "min": 1.0, "max": 50.0, "step": 1.0, "is_live": true, "description": "Movement inside this radius counts as still."},
+      {"name": "away_hold_time_s", "type": "float", "default": 1.5, "min": 0.5, "max": 30.0, "step": 0.5, "is_live": true, "description": "Time the distance must stay larger before away_from_exit."},
+      {"name": "warning_cooldown_s", "type": "float", "default": 3.0, "min": 0.5, "max": 60.0, "step": 0.5, "is_live": true, "description": "Minimum time between repeated warnings of one kind."},
+      {"name": "ball_lost_pause_s", "type": "float", "default": 2.0, "min": 0.5, "max": 10.0, "step": 0.5, "is_live": true, "description": "Time without the ball before paused."},
+      {"name": "glove_lost_pause_s", "type": "float", "default": 1.0, "min": 0.2, "max": 10.0, "step": 0.1, "is_live": true, "description": "Time without the glove before paused (glove mode)."},
+      {"name": "exit_hold_frames", "type": "int", "default": 15, "min": 1, "max": 120, "step": 1, "is_live": false, "description": "Consecutive is_on_exit frames that finish the game."},
+      {"name": "time_limit_s", "type": "float", "default": 0.0, "min": 0.0, "max": 600.0, "step": 10.0, "is_live": false, "description": "Optional game time limit; 0 = off."}
+    ]},
+    "cs": {"owner": "cs_app", "section": "E.7", "variables": [
+      {"name": "plot_window_s", "type": "float", "default": 30.0, "min": 5.0, "max": 120.0, "step": 5.0, "is_live": true, "description": "How much time each plot shows and keeps."},
+      {"name": "plot_rate_hz", "type": "int", "default": 20, "min": 1, "max": 60, "step": 1, "is_live": true, "description": "How often the plots redraw."},
+      {"name": "maze_view_rate_hz", "type": "int", "default": 20, "min": 1, "max": 60, "step": 1, "is_live": true, "description": "How often the 2D maze view redraws."},
+      {"name": "health_check_rate_hz", "type": "int", "default": 10, "min": 5, "max": 20, "step": 1, "is_live": true, "description": "How often topic ages are checked."},
+      {"name": "log_max_lines", "type": "int", "default": 200, "min": 50, "max": 5000, "step": 50, "is_live": true, "description": "How many lines the log keeps."},
+      {"name": "recording_folder", "type": "string", "default": "recordings", "min": null, "max": null, "step": null, "is_live": false, "description": "Where the Recorder saves its files."},
+      {"name": "recording_tail_s", "type": "float", "default": 2.0, "min": 0.0, "max": 30.0, "step": 0.5, "is_live": false, "description": "How long recording continues after a game ends."}
+    ]}
   }
 }
