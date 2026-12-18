@@ -18,6 +18,8 @@ from dataclasses import dataclass, field
 
 # Receivers of these topics clamp instead of rejecting (IF-07 Checks rule).
 CLAMP_TOPICS = {"cs/command", "cs/variables/{key}"}
+# Structs that are a value from a set: a number outside its range is rejected on every topic, also on CLAMP_TOPICS.
+NEVER_CLAMPED_STRUCTS = {"Cell"}
 # Names chosen by hand where the schema has none.
 STRUCT_NAMES = {"variables_spec.schema.json:variables[]": "VariableSpecEntry"}
 # Topic structs whose plain name is taken by an enum of common.schema.json.
@@ -569,12 +571,13 @@ def gen_messages_cpp(src: dict) -> str:
     out += [""] + envelope_reader()
     for s in model.structs:
         out.append(known_fields(s.name, s.known))
-        checker = ["void read_Cell(const Checker& caller, const Json& j, const Path& path, Cell& out) {",
-                   "  // A cell outside the maze is rejected on every topic, never clamped to another cell (IF-07 Checks).",
-                   "  const Checker c{caller.log, RangePolicy::Reject};"] if s.is_external else \
-            [f"void read_{s.name}(const Checker& c, const Json& j, const Path& path, {s.cpp}& out) {{"]
-        out += [*checker,
-                "  if (!expect_object(c, j, path)) {", "    return;", "  }",
+        is_never_clamped = s.name in NEVER_CLAMPED_STRUCTS
+        out.append(f"void read_{s.name}(const Checker& {'caller' if is_never_clamped else 'c'}, const Json& j, "
+                   f"const Path& path, {s.cpp}& out) {{")
+        if is_never_clamped:
+            out += ["  // A cell outside the maze is rejected on every topic, never clamped to another cell (IF-07 Checks).",
+                    "  const Checker c{caller.log, RangePolicy::Reject};"]
+        out += ["  if (!expect_object(c, j, path)) {", "    return;", "  }",
                 f"  reject_unknown_fields(c, j, path, kFields{s.name});"]
         out += emit.fields(s.fields, "j", "out", "  ")
         out += ["}", ""]
