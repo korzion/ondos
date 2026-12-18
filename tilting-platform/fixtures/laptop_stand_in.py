@@ -56,7 +56,9 @@ class BridgeProcess:
 
     def start(self) -> None:
         self._log = open(self.log_path, "w", encoding="utf-8")
-        self.process = subprocess.Popen(self.args, cwd=MODULE_DIR, stdout=self._log, stderr=subprocess.STDOUT)
+        repo_root = str(MODULE_DIR.parent)  # for `import shared` in the child
+        env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [repo_root, os.environ.get("PYTHONPATH")]))}
+        self.process = subprocess.Popen(self.args, cwd=MODULE_DIR, env=env, stdout=self._log, stderr=subprocess.STDOUT)
 
     def has_exited(self) -> bool:
         return self.process is not None and self.process.poll() is not None
