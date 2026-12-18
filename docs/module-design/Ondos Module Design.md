@@ -1397,8 +1397,9 @@ The bridge accepts only commands for the active game maze and current mode, neve
 
 #### Launcher
 
-- One launcher program starts the broker and the programs in a fixed order. Per module the setting is cpp, python, stub or off. It waits for each program's sys/online/<program>, writes each program's output to its own log file and stops everything cleanly.
-- When a program exits, the launcher clears the retained topics that program owns, and again before restarting it.
+- One launcher program starts the broker and the programs in a fixed order: bridge, vision, auto_controller, game_manager, recorder, cs_app, replay (the Recorder before the app, so that no game starts before it listens). Per module the setting is cpp, python, stub or off. It waits for each program's sys/online/<program> (not for replay, which is online only while it plays), writes each program's output to its own log file and stops everything cleanly.
+- When a program exits on its own, the launcher reports it and does not restart it. It kills what the program started and clears the retained topics the program owns, except game/state (GameManager restores from it after a restart, 5.4), cs/variables/\* (the modules read their values from it while it is retained) and sys/online/<program> (its Last Will has already set it to false). It clears them again before restarting a program.
+- A clean stop clears nothing: the station broker keeps no retained messages once it stops. If the broker exits, the launcher stops the station.
 - Hardware settings (serial_port, camera_index) are in the launcher configuration; changing one restarts that program.
 - The safety checks (the bridge's gate, the ESP32's own checks, the E-stop path) do not depend on the launcher: they work if it is not used or crashes.
 
