@@ -444,6 +444,27 @@ TEST(GameManager, ClearEStopFailsWithoutAReleaseInTimeAndIsForgotten) {
   EXPECT_EQ(h.last_reply().at("result"), "done");
 }
 
+// e_stop while a clear_e_stop waits ends it: a platform/state sent before the ESP32 handled the new e_stop must not
+// leave e_stop (#376 review).
+TEST(GameManager, AnEStopEndsTheWaitingClearEStop) {
+  GameManagerHarness h;
+  h.make_ready();
+  h.platform(true);
+  h.command(Command::kClearEStop, "r1");
+  h.advance_s(kShortS);
+  h.command(Command::kEStop, "r2");
+  EXPECT_EQ(h.last_reply().at("request_id"), "r2");
+  EXPECT_EQ(h.last_reply().at("result"), "done");
+  const std::vector<Json> replies = h.messages_on(topics::sys_reply(kGameManagerProgram));
+  ASSERT_EQ(replies.size(), 3U);
+  EXPECT_EQ(replies[1].at("request_id"), "r1");
+  EXPECT_EQ(replies[1].at("result"), "failed");
+  EXPECT_EQ(replies[1].at("reason"), "replaced by a newer e_stop");
+  h.advance_s(kShortS);
+  h.platform(false);
+  EXPECT_EQ(h.state(), "e_stop");
+}
+
 // A second clear_e_stop replaces the waiting one; the first gets its last reply, so the app does not wait for it.
 TEST(GameManager, ANewClearEStopEndsTheWaitingOne) {
   GameManagerHarness h;
@@ -605,7 +626,7 @@ TEST(GameManager, AResumeStartsTheWarningWindowsAgain) {  // ASSUMPTION #188
 Json spec_value(const GameManagerHarness& h, std::string_view name) {
   const Json spec = h.last_on(topics::variables_spec("game"));
   for (const Json& variable : spec.at("variables")) {
-    if (variable.at("name") == name) {
+    if (variable.at("name").get<std::string>() == name) {  // MSVC: Json == string_view is ambiguous (C2666)
       return variable.at("value");
     }
   }

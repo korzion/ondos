@@ -23,6 +23,7 @@ constexpr double kEStopConfirmS = constants::kEStopConfirmTimeoutMs / kMsPerS;
 // The platform cannot say why it still reports the E-stop (e.g. the button is still pressed, IF-02).
 constexpr std::string_view kStillInEStopReason = "the platform still reports the E-stop";
 constexpr std::string_view kReplacedReason = "replaced by a newer clear_e_stop";
+constexpr std::string_view kReplacedByEStopReason = "replaced by a newer e_stop";
 
 // One log line on stdout; the launcher writes it to the program's log file.
 void log_line(const std::string& text) { std::cout << kGameManagerProgram << ": " << text << std::endl; }
@@ -298,8 +299,12 @@ GameManager::Rejection GameManager::handle_set_mode(std::optional<msg::Mode> mod
   return std::nullopt;
 }
 
-// e_stop is allowed in any state (IF-07), also when GameManager is already in e_stop.
+// e_stop is allowed in any state (IF-07), also when GameManager is already in e_stop. A waiting clear_e_stop ends here:
+// a platform/state sent before the ESP32 handled this e_stop must not clear it (#376 review).
 GameManager::Rejection GameManager::handle_e_stop(double now_s) {
+  if (clear_e_stop_) {
+    end_clear_e_stop(msg::ReplyResult::kFailed, std::string(kReplacedByEStopReason));
+  }
   enter_e_stop(now_s);
   return std::nullopt;
 }
