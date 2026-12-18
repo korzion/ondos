@@ -5,7 +5,8 @@ add_library(ondos_auto_controller STATIC
   src/observation_builder.cpp
   src/observation_scales.cpp
   src/output_shaper.cpp
-  src/pid_controller.cpp)
+  src/pid_controller.cpp
+  src/recording_reader.cpp)
 add_library(ondos::auto_controller ALIAS ondos_auto_controller)
 target_include_directories(ondos_auto_controller PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/include")
@@ -33,17 +34,21 @@ ondos_add_gtest(ondos_auto_controller_tests
   tests/observation_comparison_test.cpp
   tests/output_shaper_test.cpp
   tests/pid_controller_test.cpp
-  tests/pid_comparison_test.cpp)
+  tests/pid_comparison_test.cpp
+  tests/recording_reader_test.cpp
+  tests/recording_reader_comparison_test.cpp)
 target_include_directories(ondos_auto_controller_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(ondos_auto_controller_tests PRIVATE ondos::auto_controller)
 target_compile_definitions(ondos_auto_controller_tests PRIVATE
   ONDOS_OBSERVATION_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/observation"
   ONDOS_PID_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/pid")
+  ONDOS_RECORDING_READER_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/recording_reader"
+  ONDOS_REPO_DIR="${PROJECT_SOURCE_DIR}")
 
 # run_test <TEST-ID>; the inputs are in auto-controller/fixtures/<TEST-ID>/.
 ondos_add_run_test(auto_controller_run_test
   MODULE_DIR "${PROJECT_SOURCE_DIR}/auto-controller"
   SOURCES run_test.cpp
-  TESTS D-T5)
+  TESTS D-T5 D-T6)
 target_include_directories(auto_controller_run_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(auto_controller_run_test PRIVATE ondos::auto_controller)
