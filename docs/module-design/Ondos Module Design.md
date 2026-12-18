@@ -52,6 +52,7 @@ Revision 1 is the version submitted on November 9, 2026. The port plan is in doc
 | 15 | B.3, C.3 (Figures 14, 15) | Diagram source aligned with the published figure |
 | 16 | 5.3, D.5, IF-04, IF-06 | plan/distance_map and plan/route carry target_cell (required; null = the exit marker), so a route for an old target can be told apart from the new one; start, resume and the controllers check target_cell as they check maze_id |
 | 17 | IF-07 | Receivers of cs/command and cs/variables clamp out-of-range numeric values and log a warning; they reject malformed messages and values that are not in their set (e.g. a target_cell outside the maze) |
+| 18 | 5.5, 7 (D16) | A maze needs at least one route from the start to the exit instead of two; with several, the route follows one of the shortest (#202) |
 
 ## Part I – System
 
@@ -263,7 +264,7 @@ Figure 11 – Maze change during a game
 
 Hand detection may only pause a game; it never resumes one. A false pause costs one Resume press.
 
-Every maze plate carries its own 4 ArUco markers on its corners, at the same positions on every plate, so a swapped or shifted plate is measured correctly. Walls snap in on the cell edges, so every arrangement is a grid maze; a wall that is not seated shows up as a validation error. Mazes are built with at least two routes from the start to the exit, so that a blocked passage can be bypassed. The maze plate sits on top of the tilting plate and can be swapped as a whole.
+Every maze plate carries its own 4 ArUco markers on its corners, at the same positions on every plate, so a swapped or shifted plate is measured correctly. Walls snap in on the cell edges, so every arrangement is a grid maze; a wall that is not seated shows up as a validation error. Every maze has at least one route from the start to the exit; when there are several, the route follows one of the shortest. The maze plate sits on top of the tilting plate and can be swapped as a whole.
 
 ### 6. Interfaces
 
@@ -353,7 +354,7 @@ IF-09 – Recordings and replay. One JSONL file per game with every message, the
 | D13 | Control Station | C++ desktop app with Dear ImGui [5], one page with docking; every laptop program runs on Windows and Linux with the same interface | Decided |
 | D14 | Maze grid | Cells with walls on edges; maze files in shared/; Vision owns maze reading and route planning | Decided |
 | D15 | Modules | Five modules A–E; each demonstrated alone with its own fixtures, which the instructor can edit | Decided |
-| D16 | Maze change during a game | Pause, rescan, new maze_id and route, explicit resume (section 5.5); mazes with at least two routes on a removable plate | Decided |
+| D16 | Maze change during a game | Pause, rescan, new maze_id and route, explicit resume (section 5.5); mazes with at least one route on a removable plate | Decided |
 | D17 | Language of the laptop programs | C++17 for every laptop program (CMake + vcpkg); the firmware stays C++ (PlatformIO); only the learning step of training stays Python (D9) | Decided |
 | D18 | Target selection | The operator selects the target cell in the Control Station's 2D maze view in setup and ready (set_target, IF-07); without a selection the exit marker is the target | Decided; a physical target change is open |
 
