@@ -11,6 +11,8 @@ Requirement: A-R5
 Real platform on USB, firmware flashed, servo power and E-stop button connected.
 Close the bridge and every serial monitor first, and start the MQTT broker
 (`mosquitto -c shared/bus/mosquitto.conf` from the repo root). Needs `pip install pyserial paho-mqtt`.
+Close GameManager and the controllers too: a running controller could keep sending targets and make the
+timeout check fail.
 
 ```
 python run_test.py A-T5
