@@ -62,11 +62,19 @@ std::string formatted(const char* spec, double value) {
 std::string one_decimal(double value) { return formatted("%.1f", value); }
 std::string short_number(double value) { return formatted("%g", value); }
 
+// A recording line of vision/ball (the header line has no topic).
+bool is_vision_ball(const Json& line) {
+  if (!line.contains("topic") || !line.at("topic").is_string()) {
+    return false;
+  }
+  return line.at("topic").get_ref<const std::string&>() == topics::kVisionBall;
+}
+
 // The vision/ball lines of an IF-09 recording (the header line and the other topics are not needed).
 std::vector<BallLine> recording_balls(const TestContext& t, const std::string& name) {
   std::vector<BallLine> balls;
   for (const Json& line : read_jsonl(input_path(t, name))) {
-    if (!line.contains("topic") || line.at("topic") != topics::kVisionBall) {
+    if (!is_vision_ball(line)) {
       continue;
     }
     const Json& message = line.at("msg");
