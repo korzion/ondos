@@ -144,8 +144,9 @@ void PlatformBridge::forward_glove_data(const Bytes& payload) {
     log_warning("GloveDataFwd of the wrong size dropped");
     return;
   }
-  mqtt_.publish_glove_state(*packet);
+  // Before the publish: the Bus throws for a value it refuses (a NaN hand tilt), and the confirmation must not be lost.
   replies_.report_glove_calibrated(packet->is_calibrated != 0);
+  mqtt_.publish_glove_state(*packet);
 }
 
 void PlatformBridge::remember_glove_status(const Bytes& payload) {

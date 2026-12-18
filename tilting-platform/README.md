@@ -13,7 +13,7 @@ Team: `@korzion/tilting-platform` · Design: *Ondos Module Design*, Part II-A
 
 - The C++ bridge and `pretend_esp32` go in `tilting-platform/cpp/`. The firmware stays as it is.
 - Plan, owners and status: row A in [PORTING.md, section 13](../docs/porting/PORTING.md#13-modules).
-- A-T1 … A-T4 run unchanged against the C++ bridge; the switch makes the bridge start command in `fixtures/laptop_stand_in.py` configurable. A-T5 talks to the ESP32 directly and does not change.
+- A-T1 … A-T4 run unchanged against the C++ bridge; set `ONDOS_BRIDGE_CMD` to start the C++ bridge instead of the Python one (see "C++ bridge (not in use yet)"). A-T5 talks to the ESP32 directly and does not change.
 - What the module keeps, ports or deletes (bridge unit tests, demo scripts) is listed in its first port issue.
 
 ## Parts (from the design document)

@@ -644,6 +644,19 @@ TEST_F(ReplyTest, AnEStopIsDoneEvenWhenTheBusRefusesThePlatformState) {
   EXPECT_EQ(results(), kAcceptedThenDone);
 }
 
+TEST_F(ReplyTest, ACalibrationIsDoneEvenWhenTheBusRefusesTheGloveState) {
+  report_glove(false);
+  send_command(msg::Command::kCalibrateGlove, "req-1");
+  const auto glove_states_before = published_on(topics::kGloveState).size();
+  serial::GloveDataFwd data = glove_data_packet();
+  data.is_calibrated = 1;
+  data.hand_tilt_x_deg = std::numeric_limits<float>::quiet_NaN();
+  ports_.deliver(frame_packet(data));
+  run_queued();
+  EXPECT_EQ(published_on(topics::kGloveState).size(), glove_states_before);  // refused by the Bus
+  EXPECT_EQ(results(), kAcceptedThenDone);
+}
+
 TEST_F(ReplyTest, AnEStopFailsWithoutAReport) {
   send_command(msg::Command::kEStop, "req-1");
   run_for(kJustAfterTimeout);
