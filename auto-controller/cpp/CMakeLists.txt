@@ -41,7 +41,7 @@ target_include_directories(ondos_auto_controller_tests PRIVATE "${CMAKE_CURRENT_
 target_link_libraries(ondos_auto_controller_tests PRIVATE ondos::auto_controller)
 target_compile_definitions(ondos_auto_controller_tests PRIVATE
   ONDOS_OBSERVATION_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/observation"
-  ONDOS_PID_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/pid")
+  ONDOS_PID_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/pid"
   ONDOS_RECORDING_READER_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/recording_reader"
   ONDOS_REPO_DIR="${PROJECT_SOURCE_DIR}")
 
