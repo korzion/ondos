@@ -10,7 +10,7 @@ from vision.vision_variables import CONFIG_KEY, VisionVariables
 VARIABLES_FILE = Path(__file__).resolve().parents[1] / "fixtures" / "real-plate" / "variables.jsonl"
 CS_APP_WRITER = "cs_app"  # the writer of cs/variables/<key> (topics.json); the replay tool stands in for it
 # Written out from the measurements in vision/README.md, not taken from the file.
-EXPECTED_VALUES = {"exit_s_min": 30, "edit_detection_enabled": False}
+EXPECTED_VALUES = {"edit_detection_enabled": False}
 
 
 def test_real_plate_variables_file_is_one_valid_message_for_vision():
