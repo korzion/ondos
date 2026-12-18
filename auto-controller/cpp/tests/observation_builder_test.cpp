@@ -98,7 +98,8 @@ TEST(ObservationBuilder, MoreThanThreePointsAreCutToThree) {
 }
 
 TEST(ObservationBuilder, DefaultScalesAreUsedWithoutAModel) {
-  const ObservationScales& scales = ObservationBuilder().scales();
+  const ObservationBuilder builder;
+  const ObservationScales& scales = builder.scales();
   EXPECT_DOUBLE_EQ(scales.velocity_mm_s, kDefaultVelocityScaleMmS);
   EXPECT_DOUBLE_EQ(scales.tilt_deg, kDefaultTiltScaleDeg);
   EXPECT_DOUBLE_EQ(scales.target_offset_mm, kDefaultTargetOffsetScaleMm);
