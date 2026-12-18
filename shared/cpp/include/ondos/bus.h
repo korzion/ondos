@@ -12,6 +12,8 @@
 // - ignores retained cs/variables/<key> messages (bus fix 3)
 // - keeps the latest message of every subscribed topic except vision/image (JPEGs are not copied)
 // - callbacks run in the loop thread; nothing blocks the loop; a callback that throws is logged and the bus goes on
+// - a message that matches the patterns of two subscriptions (vision/image and vision/#) reaches each callback once,
+//   also a JPEG: MQTT 5 with a subscription identifier per pattern, as bus.py and bus.ts (#357)
 //
 // Clock: t_recv_s and the envelope timestamp_s both come from now_s() (clock.h), the one laptop clock of IF-03, so
 // a reader compares them directly (Freshness does).

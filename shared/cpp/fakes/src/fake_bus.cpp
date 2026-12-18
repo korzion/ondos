@@ -222,7 +222,7 @@ void Broker::set_up(bool is_up) {
 
 bool Client::passes_checks(const TopicInfo& info, ReceivedMessage& received) {
   CheckLog log;
-  const auto verdict = detail::check_received(info, received, options.check_messages, repeats, log);
+  const auto verdict = detail::check_received(info, received, options.check_messages, &repeats, log);
   if (verdict == detail::ReceiveVerdict::Reject) {
     ++rejected_count;
     log_warning(program, "message on " + received.topic + " dropped: " + log.rejection);

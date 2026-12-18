@@ -8,11 +8,18 @@
 // Retained messages go only to subscriptions that have no message of that topic yet: MQTT sends the retained
 // messages of a pattern again on every SUBSCRIBE of it, also when a second subscription shares the pattern.
 //
+// MQTT 5 with a subscription identifier per pattern (#357): the broker sends one copy of a message per matching
+// pattern, and a copy reaches only the subscriptions of its own pattern. So a message that matches two patterns
+// (vision/image and vision/#) reaches each callback once, also a JPEG, which has no envelope for the repeat filter;
+// and the repeat filter is kept per subscription, so the copy for the second pattern is not taken for a repeat.
+//
 // A connect finishes when the broker acknowledges sys/online = true, not in on_connect: libmosquitto sends the QoS 1
 // messages the broker had not acknowledged before the disconnect again only after on_connect returns. Retained
 // messages kept while disconnected go after them, so an older one never replaces the newest (review of #353).
 #include <mosquitto.h>
+#include <mqtt_protocol.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -75,6 +82,7 @@ struct Arrived {
   std::vector<std::uint8_t> payload;
   bool is_retained = false;
   double t_recv_s = 0.0;
+  std::vector<std::uint32_t> subscription_ids;  // sorted; empty when the copy has none (a broker without MQTT 5)
 };
 
 // Shared with libmosquitto's thread and with the tasks queued in the loop. Tasks hold a weak_ptr, so a Bus may go
@@ -120,13 +128,17 @@ struct Client : std::enable_shared_from_this<Client> {
   std::optional<EventLoop::TimerId> retry_timer;
   std::map<std::uint64_t, Subscription> subscriptions;
   std::uint64_t next_subscription = 1;
+  std::map<std::string, std::uint32_t> broker_id_by_pattern;  // MQTT 5 subscription identifier of each pattern
+  std::uint32_t next_broker_id = 1;
   std::map<std::string, std::uint64_t> seq_by_topic;
   std::map<std::string, ReceivedMessage> latest;
-  detail::RepeatFilter repeats;
+  std::map<std::uint32_t, detail::RepeatFilter> repeats_by_id;  // per subscription; 0: a copy with no identifier
 
   // Hands a message to libmosquitto. While disconnected a retained message is kept for the reconnect, any other
   // is dropped and counted (bus.h).
   void send(const std::string& topic, const void* payload, std::size_t size, int qos, bool retain, int* mid);
+  std::uint32_t broker_id(const std::string& pattern);  // the pattern's identifier; a new one for a new pattern
+  void forget_pattern(const std::string& pattern);       // after its last subscription went
   void subscribe_pattern(const std::string& pattern);
   void subscribe_all_again();
   void receive(Arrived arrived);
@@ -138,7 +150,8 @@ struct Client : std::enable_shared_from_this<Client> {
   static void on_connect(mosquitto* mosq, void* obj, int rc);
   static void on_disconnect(mosquitto* mosq, void* obj, int rc);
   static void on_publish(mosquitto* mosq, void* obj, int mid);
-  static void on_message(mosquitto* mosq, void* obj, const mosquitto_message* message);
+  static void on_message(mosquitto* mosq, void* obj, const mosquitto_message* message,
+                         const mosquitto_property* properties);
 
  private:
   void send_live(const std::string& topic, const void* payload, std::size_t size, int qos, bool retain, int* mid);
@@ -187,8 +200,25 @@ bool Client::has_pattern(const std::string& pattern) const {
   return false;
 }
 
+std::uint32_t Client::broker_id(const std::string& pattern) {
+  const auto [it, is_new] = broker_id_by_pattern.try_emplace(pattern, next_broker_id);
+  if (is_new) {
+    ++next_broker_id;
+  }
+  return it->second;
+}
+
+void Client::forget_pattern(const std::string& pattern) {
+  broker_id_by_pattern.erase(pattern);  // a copy still on its way for it is dropped in receive()
+}
+
 void Client::subscribe_pattern(const std::string& pattern) {
-  const int rc = mosquitto_subscribe(mosq, nullptr, pattern.c_str(), 1);
+  mosquitto_property* properties = nullptr;
+  int rc = mosquitto_property_add_varint(&properties, MQTT_PROP_SUBSCRIPTION_IDENTIFIER, broker_id(pattern));
+  if (rc == MOSQ_ERR_SUCCESS) {
+    rc = mosquitto_subscribe_v5(mosq, nullptr, pattern.c_str(), 1, 0, properties);
+  }
+  mosquitto_property_free_all(&properties);
   if (rc != MOSQ_ERR_SUCCESS && rc != MOSQ_ERR_NO_CONN) {  // no connection: the reconnect subscribes again
     log_warning(program, "subscribe to " + pattern + " failed: " + mosquitto_strerror(rc));
   }
@@ -226,8 +256,11 @@ void Client::receive(Arrived arrived) {
       return;
     }
   }
+  // Without identifiers (a broker without MQTT 5): every pattern that matches, as with MQTT 3.1.1.
+  const bool has_ids = !arrived.subscription_ids.empty();
   CheckLog log;
-  const auto verdict = detail::check_received(*info, received, options.check_messages, repeats, log);
+  const auto verdict = detail::check_received(*info, received, options.check_messages,
+                                              has_ids ? nullptr : &repeats_by_id[0], log);
   for (const auto& warning : log.warnings) {
     log_warning(program, received.topic + ": " + warning);
   }
@@ -238,12 +271,21 @@ void Client::receive(Arrived arrived) {
   if (verdict != detail::ReceiveVerdict::Accept) {
     return;
   }
+  std::set<std::string> copy_patterns;
+  if (has_ids) {
+    copy_patterns = detail::patterns_of_copy(broker_id_by_pattern, arrived.subscription_ids, *info, received,
+                                             repeats_by_id);
+    if (copy_patterns.empty()) {
+      return;  // a pattern unsubscribed meanwhile, or a repeated delivery
+    }
+  }
 
   const bool is_replay = detail::is_replay(received.message);
   std::vector<std::uint64_t> targets;
   for (auto& [id, subscription] : subscriptions) {
-    if (!detail::topic_matches(subscription.pattern, received.topic) ||
-        (is_replay && subscription.replay == ReplayMessages::Ignore)) {
+    const bool is_for_it = has_ids ? copy_patterns.count(subscription.pattern) > 0
+                                   : detail::topic_matches(subscription.pattern, received.topic);
+    if (!is_for_it || (is_replay && subscription.replay == ReplayMessages::Ignore)) {
       continue;
     }
     const bool is_new_topic = subscription.topics_seen.insert(received.topic).second;
@@ -373,11 +415,19 @@ void Client::on_publish(mosquitto* /*mosq*/, void* obj, int mid) {
   }
 }
 
-void Client::on_message(mosquitto* /*mosq*/, void* obj, const mosquitto_message* message) {
+void Client::on_message(mosquitto* /*mosq*/, void* obj, const mosquitto_message* message,
+                        const mosquitto_property* properties) {
   auto& client = *static_cast<Client*>(obj);
-  Arrived arrived{message->topic, {}, message->retain, now_s()};
+  Arrived arrived{message->topic, {}, message->retain, now_s(), {}};
   const auto* bytes = static_cast<const std::uint8_t*>(message->payload);
   arrived.payload.assign(bytes, bytes + message->payloadlen);
+  std::uint32_t id = 0;
+  for (const mosquitto_property* p =
+           mosquitto_property_read_varint(properties, MQTT_PROP_SUBSCRIPTION_IDENTIFIER, &id, false);
+       p != nullptr; p = mosquitto_property_read_varint(p, MQTT_PROP_SUBSCRIPTION_IDENTIFIER, &id, true)) {
+    arrived.subscription_ids.push_back(id);
+  }
+  std::sort(arrived.subscription_ids.begin(), arrived.subscription_ids.end());
   std::weak_ptr<Client> weak = client.weak_from_this();
   client.loop.post([weak, arrived = std::move(arrived)]() mutable {
     if (auto c = weak.lock()) {
@@ -409,6 +459,8 @@ Bus::Bus(EventLoop& loop, std::string program, BusOptions options) : impl_(std::
     throw std::runtime_error("libmosquitto: cannot create a client");
   }
   mosquitto_int_option(client->mosq, MOSQ_OPT_TCP_NODELAY, 1);  // small messages at 50 Hz: no Nagle delay
+  // MQTT 5 for the subscription identifiers (#357); mosquitto_new(clean_session = true) is a clean start.
+  mosquitto_int_option(client->mosq, MOSQ_OPT_PROTOCOL_VERSION, MQTT_PROTOCOL_V5);
   const std::string& user_name = client->options.username.empty() ? client->program : client->options.username;
   mosquitto_username_pw_set(client->mosq, user_name.c_str(), nullptr);  // no password, as bus.py
   const std::string online = topics::sys_online(client->program);
@@ -417,7 +469,7 @@ Bus::Bus(EventLoop& loop, std::string program, BusOptions options) : impl_(std::
   mosquitto_connect_callback_set(client->mosq, &Client::on_connect);
   mosquitto_disconnect_callback_set(client->mosq, &Client::on_disconnect);
   mosquitto_publish_callback_set(client->mosq, &Client::on_publish);
-  mosquitto_message_callback_set(client->mosq, &Client::on_message);
+  mosquitto_message_v5_callback_set(client->mosq, &Client::on_message);
   impl_->client = std::move(client);
 }
 
@@ -472,6 +524,7 @@ void Bus::close() {
 SubscriptionId Bus::subscribe(std::string pattern, Callback callback, ReplayMessages replay) {
   auto& client = *impl_->client;
   const std::uint64_t id = client.next_subscription++;
+  client.broker_id(pattern);  // a new pattern gets its identifier now, so a reconnect subscribes it with it
   client.subscriptions[id] = {pattern, std::move(callback), replay, {}};
   if (client.is_connected) {
     client.subscribe_pattern(pattern);  // the broker sends the retained messages again; only this one takes them
@@ -487,8 +540,11 @@ bool Bus::unsubscribe(SubscriptionId subscription) {
   }
   const std::string pattern = it->second.pattern;
   client.subscriptions.erase(it);
-  if (!client.has_pattern(pattern) && client.is_connected) {
-    mosquitto_unsubscribe(client.mosq, nullptr, pattern.c_str());
+  if (!client.has_pattern(pattern)) {
+    client.forget_pattern(pattern);
+    if (client.is_connected) {
+      mosquitto_unsubscribe(client.mosq, nullptr, pattern.c_str());
+    }
   }
   return true;
 }
@@ -504,8 +560,11 @@ std::size_t Bus::unsubscribe(const std::string& pattern) {
       ++it;
     }
   }
-  if (removed > 0 && client.is_connected) {
-    mosquitto_unsubscribe(client.mosq, nullptr, pattern.c_str());
+  if (removed > 0) {
+    client.forget_pattern(pattern);
+    if (client.is_connected) {
+      mosquitto_unsubscribe(client.mosq, nullptr, pattern.c_str());
+    }
   }
   return removed;
 }

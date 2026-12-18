@@ -8,7 +8,15 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Bus, ValidationError, validate, type Message, type Payload } from "./bus";
-import { BROKER_TCP_PORT, BROKER_WS_PORT, GAME_STATE, VISION_BALL } from "../topics";
+import {
+  BROKER_TCP_PORT,
+  BROKER_WS_PORT,
+  GAME_STATE,
+  VISION_BALL,
+  VISION_IMAGE,
+  VISION_MAZE,
+  VISION_STATUS,
+} from "../topics";
 
 const hasMosquitto = spawnSync("mosquitto", ["-h"]).error === undefined;
 
@@ -231,3 +239,225 @@ test("station broker: a Bus may publish its own topics and no topic of another w
       rmSync(workDir, { recursive: true, force: true });
     }
   });
+
+// ------------------------------------------------------------------ overlapping subscriptions (#357)
+// Mosquitto sends one copy of a message per matching subscription; each copy must reach only the callbacks of its
+// own pattern, so a message that matches two patterns reaches each callback once.
+
+const SETTLE_MS = 300; // time for a second copy to arrive, if the broker sent one
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]);
+const EXAMPLES = (
+  JSON.parse(readFileSync(join(REPO_ROOT, "shared", "interfaces", "examples", "messages.json"), "utf8")) as {
+    examples: { topic: string; msg: Message }[];
+  }
+).examples;
+const example = (topic: string): Message => {
+  const found = EXAMPLES.find((e) => e.topic === topic);
+  if (!found) throw new Error(`no example for ${topic}`);
+  return found.msg;
+};
+const fieldsOf = (msg: Message): Message =>
+  Object.fromEntries(Object.entries(msg).filter(([k]) => !["timestamp_s", "seq", "version", "writer"].includes(k)));
+
+/** A broker on a port of its own, a vision bus and a cs_app bus with one callback per pattern. */
+async function withOverlap(
+  patterns: string[],
+  run: (ctx: { vision: Bus; obs: Bus; got: Map<string, [string, Payload][]>; url: string }) => Promise<void>,
+  opts: { retainedMaze?: boolean } = {},
+): Promise<void> {
+  const port = await freePort();
+  const broker = spawn("mosquitto", ["-p", String(port)], { stdio: "ignore" });
+  const url = `mqtt://127.0.0.1:${port}`;
+  const vision = new Bus("vision", url);
+  const obs = new Bus("cs_app", url);
+  try {
+    await waitForPort(port);
+    await vision.connect();
+    if (opts.retainedMaze) vision.publishRaw(VISION_MAZE, example(VISION_MAZE));
+    const got = new Map<string, [string, Payload][]>(patterns.map((p) => [p, []]));
+    for (const p of patterns) obs.subscribe(p, (t, m) => got.get(p)!.push([t, m]));
+    await obs.connect();
+    await run({ vision, obs, got, url });
+  } finally {
+    await obs.close().catch(() => {});
+    await vision.close().catch(() => {});
+    broker.kill();
+  }
+}
+
+const ofTopic = (got: [string, Payload][], topic: string) => got.filter(([t]) => t === topic).map(([, m]) => m);
+
+/** Publish vision/ball until a callback whose pattern matches it gets a new one. The broker handles the SUBSCRIBEs in
+ * order, so once the last pattern is active, every earlier one is too. */
+async function waitSubscribed(vision: Bus, got: [string, Payload][]): Promise<void> {
+  const before = ofTopic(got, VISION_BALL).length;
+  const arrived = async () => {
+    vision.publish(VISION_BALL, BALL);
+    return waitUntil(() => ofTopic(got, VISION_BALL).length > before, 200);
+  };
+  assert.ok(await waitUntil(arrived), "the subscriptions did not become active");
+}
+
+test("a JPEG matching two patterns reaches each callback once", { skip: !hasMosquitto }, async () => {
+  await withOverlap([VISION_IMAGE, "vision/#"], async ({ vision, got }) => {
+    await waitSubscribed(vision, got.get("vision/#")!);
+    for (let i = 0; i < 3; i++) vision.publish(VISION_IMAGE, new Uint8Array([...JPEG, i]));
+    const both = () => [VISION_IMAGE, "vision/#"].every((p) => ofTopic(got.get(p)!, VISION_IMAGE).length >= 3);
+    assert.ok(await waitUntil(both));
+    await sleep(SETTLE_MS);
+    for (const p of [VISION_IMAGE, "vision/#"]) {
+      assert.deepEqual(
+        ofTopic(got.get(p)!, VISION_IMAGE).map((m) => Array.from(m as Uint8Array).at(-1)),
+        [0, 1, 2],
+        p,
+      );
+    }
+  });
+});
+
+test("partly overlapping patterns each get a JPEG once", { skip: !hasMosquitto }, async () => {
+  // Neither pattern covers the other, but both match vision/image.
+  await withOverlap(["+/image", "vision/+"], async ({ vision, got }) => {
+    await waitSubscribed(vision, got.get("vision/+")!);
+    vision.publish(VISION_IMAGE, JPEG);
+    assert.ok(await waitUntil(() => ["+/image", "vision/+"].every((p) => ofTopic(got.get(p)!, VISION_IMAGE).length > 0)));
+    await sleep(SETTLE_MS);
+    for (const p of ["+/image", "vision/+"]) assert.equal(ofTopic(got.get(p)!, VISION_IMAGE).length, 1, p);
+  });
+});
+
+test("a JSON message matching two patterns reaches each callback once", { skip: !hasMosquitto }, async () => {
+  // The second copy is for the other pattern, so the repeat check must not drop it.
+  await withOverlap([VISION_STATUS, "vision/#"], async ({ vision, got }) => {
+    await waitSubscribed(vision, got.get("vision/#")!);
+    const sent = [0, 1, 2].map(() => vision.publish(VISION_STATUS, fieldsOf(example(VISION_STATUS))) as Message);
+    const both = () => [VISION_STATUS, "vision/#"].every((p) => ofTopic(got.get(p)!, VISION_STATUS).length >= 3);
+    assert.ok(await waitUntil(both));
+    await sleep(SETTLE_MS);
+    for (const p of [VISION_STATUS, "vision/#"]) {
+      assert.deepEqual(ofTopic(got.get(p)!, VISION_STATUS).map((m) => (m as Message).seq), sent.map((m) => m.seq), p);
+    }
+  });
+});
+
+test("the retained message for a new pattern reaches only the new callback", { skip: !hasMosquitto }, async () => {
+  await withOverlap(["vision/#"], async ({ obs, got }) => {
+    assert.ok(await waitUntil(() => ofTopic(got.get("vision/#")!, VISION_MAZE).length > 0));
+    const added: Payload[] = [];
+    obs.subscribe(VISION_MAZE, (_t, m) => added.push(m));
+    assert.ok(await waitUntil(() => added.length > 0));
+    await sleep(SETTLE_MS);
+    assert.equal(added.length, 1);
+    assert.equal(ofTopic(got.get("vision/#")!, VISION_MAZE).length, 1); // not again for the older pattern
+  }, { retainedMaze: true });
+});
+
+test("a second callback on a pattern takes the retained message and the first does not again",
+  { skip: !hasMosquitto }, async () => {
+    await withOverlap([VISION_MAZE], async ({ obs, got }) => {
+      assert.ok(await waitUntil(() => got.get(VISION_MAZE)!.length > 0));
+      const second: Payload[] = [];
+      obs.subscribe(VISION_MAZE, (_t, m) => second.push(m));
+      assert.ok(await waitUntil(() => second.length > 0));
+      await sleep(SETTLE_MS);
+      assert.equal(second.length, 1);
+      assert.equal(got.get(VISION_MAZE)!.length, 1);
+    }, { retainedMaze: true });
+  });
+
+test("resubscribe delivers the retained messages again to every callback", { skip: !hasMosquitto }, async () => {
+  await withOverlap([VISION_MAZE, "vision/#"], async ({ obs, got }) => {
+    const counts = () => [VISION_MAZE, "vision/#"].map((p) => ofTopic(got.get(p)!, VISION_MAZE).length);
+    assert.ok(await waitUntil(() => counts().every((n) => n === 1)));
+    obs.resubscribe(); // the Recorder does this at the start of a recording (IF-09)
+    assert.ok(await waitUntil(() => counts().every((n) => n === 2)));
+    await sleep(SETTLE_MS);
+    assert.deepEqual(counts(), [2, 2]);
+  }, { retainedMaze: true });
+});
+
+test("after unsubscribe the other pattern still gets each message once", { skip: !hasMosquitto }, async () => {
+  await withOverlap([VISION_IMAGE, "vision/#"], async ({ vision, obs, got }) => {
+    await waitSubscribed(vision, got.get("vision/#")!);
+    assert.equal(obs.unsubscribe(VISION_IMAGE), 1);
+    vision.publish(VISION_IMAGE, JPEG);
+    assert.ok(await waitUntil(() => ofTopic(got.get("vision/#")!, VISION_IMAGE).length > 0));
+    await sleep(SETTLE_MS);
+    assert.equal(ofTopic(got.get("vision/#")!, VISION_IMAGE).length, 1);
+    assert.equal(ofTopic(got.get(VISION_IMAGE)!, VISION_IMAGE).length, 0);
+  });
+});
+
+test("after a reconnect each callback still gets a JPEG once", { skip: !hasMosquitto }, async () => {
+  const port = await freePort();
+  let broker = spawn("mosquitto", ["-p", String(port)], { stdio: "ignore" });
+  const url = `mqtt://127.0.0.1:${port}`;
+  const vision = new Bus("vision", url);
+  const obs = new Bus("cs_app", url);
+  const patterns = [VISION_IMAGE, "vision/#"];
+  const got = new Map<string, [string, Payload][]>(patterns.map((p) => [p, []]));
+  try {
+    await waitForPort(port);
+    await vision.connect();
+    for (const p of patterns) obs.subscribe(p, (t, m) => got.get(p)!.push([t, m]));
+    await obs.connect();
+    await waitSubscribed(vision, got.get("vision/#")!);
+    broker.kill();
+    await new Promise((resolve) => broker.once("exit", resolve));
+    broker = spawn("mosquitto", ["-p", String(port)], { stdio: "ignore" }); // both buses reconnect and subscribe again
+    await waitForPort(port);
+    await waitSubscribed(vision, got.get("vision/#")!);
+    const before = patterns.map((p) => ofTopic(got.get(p)!, VISION_IMAGE).length);
+    vision.publish(VISION_IMAGE, JPEG);
+    const added = () => patterns.map((p, i) => ofTopic(got.get(p)!, VISION_IMAGE).length - before[i]);
+    assert.ok(await waitUntil(() => added().every((n) => n > 0)));
+    await sleep(SETTLE_MS);
+    assert.deepEqual(added(), [1, 1]);
+  } finally {
+    await obs.close().catch(() => {});
+    await vision.close().catch(() => {});
+    broker.kill();
+  }
+});
+
+// One copy with several identifiers: MQTT 5 allows it, Mosquitto sends a copy per subscription instead, so these
+// tests hand the copy to the Bus directly, with no broker.
+
+type CopyHandler = { onMessage(topic: string, payload: Uint8Array, retained: boolean, ids: number[] | null): void };
+
+/** Subscriptions get the identifiers 1, 2, 3, ... in the order of the patterns. */
+function unconnectedObserver(patterns: string[]): { deliver: CopyHandler["onMessage"]; counts: () => number[] } {
+  const bus = new Bus("cs_app", "mqtt://127.0.0.1:1");
+  const got = patterns.map(() => 0);
+  patterns.forEach((p, i) => bus.subscribe(p, () => got[i]++));
+  const handler = bus as unknown as CopyHandler;
+  return { deliver: (...args) => handler.onMessage(...args), counts: () => [...got] };
+}
+
+const ballBytes = () => new TextEncoder().encode(JSON.stringify(example(VISION_BALL)));
+
+test("one copy with several identifiers reaches the callbacks of each of them once", () => {
+  const { deliver, counts } = unconnectedObserver([VISION_BALL, "vision/#", "+/image"]);
+  deliver(VISION_BALL, ballBytes(), false, [1, 2]);
+  assert.deepEqual(counts(), [1, 1, 0]);
+  deliver(VISION_BALL, ballBytes(), false, [1, 2]); // a QoS 1 redelivery of the same copy
+  assert.deepEqual(counts(), [1, 1, 0]);
+});
+
+test("the repeat check is per subscription", () => {
+  const { deliver, counts } = unconnectedObserver([VISION_BALL, "vision/#"]);
+  deliver(VISION_BALL, ballBytes(), false, [1]);
+  deliver(VISION_BALL, ballBytes(), false, [2]); // the copy for the second subscription
+  deliver(VISION_BALL, ballBytes(), false, [1, 2]); // a redelivery for both
+  assert.deepEqual(counts(), [1, 1]);
+});
+
+test("a copy for an unsubscribed pattern reaches nobody", () => {
+  const bus = new Bus("cs_app", "mqtt://127.0.0.1:1");
+  const got = [0, 0];
+  bus.subscribe(VISION_BALL, () => got[0]++);
+  bus.subscribe("vision/#", () => got[1]++);
+  assert.equal(bus.unsubscribe("vision/#"), 1);
+  (bus as unknown as CopyHandler).onMessage(VISION_BALL, ballBytes(), false, [2]);
+  assert.deepEqual(got, [0, 0]);
+});

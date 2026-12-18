@@ -8,9 +8,11 @@
 #include <deque>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <vector>
 
 #include "ondos/bus.h"
 #include "ondos/json.h"
@@ -57,9 +59,18 @@ enum class ReceiveVerdict {
 };
 
 // Decides on a message that arrived. JSON checks may clamp (cs/command, cs/variables), so received changes; log gets
-// the warnings and the rejection.
+// the warnings and the rejection. repeats = nullptr: the caller checks repeated deliveries itself (patterns_of_copy).
 ReceiveVerdict check_received(const TopicInfo& info, ReceivedMessage& received, bool check_messages,
-                              RepeatFilter& repeats, CheckLog& log);
+                              RepeatFilter* repeats, CheckLog& log);
+
+// MQTT 5 subscription identifiers (#357): the patterns an accepted copy of a message goes to. The broker sends one
+// copy per matching subscription, or one copy with several identifiers. An identifier of a pattern that was
+// unsubscribed meanwhile is left out, and so is one for which a live JSON message repeats an earlier delivery
+// (QoS 1): the repeat filter is per subscription, so the copy for a second subscription is not a repeat.
+std::set<std::string> patterns_of_copy(const std::map<std::string, std::uint32_t>& id_by_pattern,
+                                       const std::vector<std::uint32_t>& copy_ids, const TopicInfo& info,
+                                       const ReceivedMessage& received,
+                                       std::map<std::uint32_t, RepeatFilter>& repeats_by_id);
 
 // writer = replay (IF-09): delivered only to subscriptions that accept replay.
 bool is_replay(const Json& message);
