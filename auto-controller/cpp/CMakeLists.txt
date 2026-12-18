@@ -3,6 +3,7 @@
 add_library(ondos_auto_controller STATIC
   src/action_scaling.cpp
   src/ai_controller.cpp
+  src/auto_controller_app.cpp
   src/observation_builder.cpp
   src/observation_scales.cpp
   src/output_shaper.cpp
@@ -28,11 +29,21 @@ add_library(ondos_auto_controller_header_check OBJECT ${ONDOS_AUTO_CONTROLLER_HE
 target_link_libraries(ondos_auto_controller_header_check PRIVATE ondos::auto_controller)
 ondos_target_settings(ondos_auto_controller_header_check)
 
+add_executable(auto_controller main.cpp)
+target_link_libraries(auto_controller PRIVATE
+  ondos::auto_controller
+  ondos::shared_runtime)
+target_compile_definitions(auto_controller PRIVATE
+  ONDOS_MODELS_DIR="${PROJECT_SOURCE_DIR}/auto-controller/ai/models")
+ondos_target_settings(auto_controller)
+
 # Unit tests and the comparison tests with the Python classes (tests/golden/<part>/README.md).
 ondos_add_gtest(ondos_auto_controller_tests
   tests/action_scaling_test.cpp
   tests/ai_controller_test.cpp
   tests/ai_controller_comparison_test.cpp
+  tests/auto_controller_app_test.cpp
+  tests/auto_controller_app_comparison_test.cpp
   tests/observation_builder_test.cpp
   tests/observation_comparison_test.cpp
   tests/output_shaper_test.cpp
@@ -43,6 +54,7 @@ ondos_add_gtest(ondos_auto_controller_tests
 target_include_directories(ondos_auto_controller_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(ondos_auto_controller_tests PRIVATE ondos::auto_controller)
 target_compile_definitions(ondos_auto_controller_tests PRIVATE
+  ONDOS_APP_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/app"
   ONDOS_MLP_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/mlp"
   ONDOS_MODELS_DIR="${PROJECT_SOURCE_DIR}/auto-controller/ai/models"
   ONDOS_OBSERVATION_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/observation"
@@ -54,6 +66,9 @@ target_compile_definitions(ondos_auto_controller_tests PRIVATE
 ondos_add_run_test(auto_controller_run_test
   MODULE_DIR "${PROJECT_SOURCE_DIR}/auto-controller"
   SOURCES run_test.cpp
+  BUS
   TESTS D-T5 D-T6)
 target_include_directories(auto_controller_run_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(auto_controller_run_test PRIVATE ondos::auto_controller)
+target_compile_definitions(auto_controller_run_test PRIVATE
+  ONDOS_MODELS_DIR="${PROJECT_SOURCE_DIR}/auto-controller/ai/models")
