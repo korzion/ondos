@@ -479,13 +479,19 @@ The support plate and the removable maze plates are made by the team by 3D print
 | IMUHandler | Reads and processes platform orientation data. | readIMU(), getTilt() |
 | SafetyManager | Handles emergency stop, the 200 ms command timeout, the software watchdog and safe-state transitions. | triggerEStop(), checkCommandTimeout(), checkWatchdog(), enterSafeState() |
 | GloveHandler | Receives glove data and sends haptic commands via ESP-NOW. | processGloveData(), sendHaptic() |
-| SerialHandler | Handles framed USB serial communication between ESP32 and Platform Bridge. | sendFrame(), receiveFrame() |
-| PlatformBridge | Connects ESP32 serial messages with the MQTT bus. | start(), handleSerialMessage(), handleMQTTMessage() |
-| MQTTHandler | Publishes platform/state and glove/state and receives platform commands through MQTT. | publishState(), subscribeTopics(), publishVariablesSpec() |
+| SerialHandler | Handles framed USB serial communication between ESP32 and Platform Bridge; it runs on the ESP32 (firmware), the bridge side is BoardLink. | sendFrame(), receiveFrame() |
+| PlatformBridge | Connects ESP32 serial messages with the MQTT bus. | start(), stop() |
+| MQTTHandler | Publishes platform/state and glove/state and receives platform commands through MQTT. | subscribe_topics(), publish_platform_state(), publish_glove_state(), update_glove_status(), publish_variables_spec(), publish_reply() |
+| BoardLink | Owns the USB serial port to the ESP32, reconnects after a loss and sends an e_stop again until the ESP32 reports it. | open(), close(), send(), send_e_stop(), report_e_stop_state() |
+| FrameReader | Turns the bytes from the serial port into complete, CRC-checked payloads (IF-02 framing). | feed() |
+| GameStateGate | Keeps the last game/state and decides which TargetTilt and Warning packets may go to the ESP32 while it is fresh (300 ms). | update(), is_fresh(), allows_target(), allows_warning(), is_playing_in_glove_mode() |
+| CommandReplies | Sends the IF-07 replies on sys/reply/bridge and waits for the ESP32 to confirm an E-stop or a glove calibration. | accepted(), rejected(), done(), failed(), wait_for_e_stop(), report_e_stop_state(), wait_for_glove_calibration(), report_glove_calibrated() |
+| Variables | Keeps the platform and glove control variables (A.7, B.7) with their checks and builds the variables_spec and the Settings packet from them. | update(), spec(), settings(), to_json(); the file functions load_variables_file(), save_variables_file() |
+| GloveInjector | Test A-T2 only: plays a recorded glove movement into the ESP32 once the game is playing in glove mode. | start(), stop() |
 
 The ESP32 continuously reads IMU data, processes glove and serial messages, checks safety conditions, determines the active control mode, and updates the motor outputs. Platform state and glove data are periodically transmitted to the Platform Bridge.
 
-The Platform Bridge handles USB serial and MQTT communication in one event loop (IF-03). It forwards ESP32 status messages to MQTT and validates incoming commands before forwarding them to the ESP32. AI and PID tilt commands are sent only when the corresponding mode and game-state conditions are satisfied.
+The Platform Bridge handles USB serial and MQTT communication in one event loop (IF-03). It forwards ESP32 status messages to MQTT and validates incoming commands before forwarding them to the ESP32. AI and PID tilt commands are sent only when the corresponding mode and game-state conditions are satisfied. PlatformBridge does this with the classes below it in the table (MQTTHandler to GloveInjector), which run on the laptop; the classes above it run on the ESP32.
 
 #### A.6 Inputs and outputs
 
