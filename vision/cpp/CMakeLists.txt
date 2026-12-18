@@ -1,9 +1,11 @@
 # vision/cpp: the C++ part of C · Vision (docs/porting/PORTING.md, section 13).
 #
-# ondos_vision: the parts of Vision, as they are ported. So far the ArUco dictionary of the configuration. Public
-# headers in include/ondos/vision/, included as "ondos/vision/<name>.h".
+# ondos_vision: the parts of Vision, as they are ported. So far the ArUco dictionary of the configuration, BallState
+# and PathPlanner. Public headers in include/ondos/vision/, included as "ondos/vision/<name>.h".
 
-add_library(ondos_vision STATIC src/aruco_dictionary.cpp)
+add_library(ondos_vision STATIC
+  src/aruco_dictionary.cpp
+  src/path_planner.cpp)
 add_library(ondos::vision ALIAS ondos_vision)
 target_include_directories(ondos_vision PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(ondos_vision PUBLIC ondos::shared opencv_core opencv_objdetect)
@@ -47,3 +49,19 @@ target_link_libraries(ondos_vision_test_helper_tests PRIVATE ondos::vision_test_
 target_compile_definitions(ondos_vision_test_helper_tests PRIVATE
   ONDOS_VISION_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden"
   ONDOS_DEMO_MAZE_FILE="${PROJECT_SOURCE_DIR}/shared/mazes/demo.json")
+
+# Unit tests of the parts and the comparison tests with the Python classes (tests/golden/<part>/README.md).
+ondos_add_gtest(ondos_vision_tests
+  tests/path_planner_test.cpp
+  tests/path_planner_comparison_test.cpp)
+target_link_libraries(ondos_vision_tests PRIVATE ondos::vision)
+target_compile_definitions(ondos_vision_tests PRIVATE
+  ONDOS_VISION_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden"
+  ONDOS_EXAMPLE_MAZE_FILE="${PROJECT_SOURCE_DIR}/shared/interfaces/examples/maze_file.json")
+
+# run_test <TEST-ID>; the inputs are in vision/fixtures/<TEST-ID>/.
+ondos_add_run_test(vision_run_test
+  MODULE_DIR "${PROJECT_SOURCE_DIR}/vision"
+  SOURCES run_test.cpp
+  TESTS C-T7)
+target_link_libraries(vision_run_test PRIVATE ondos::vision ondos::vision_test_helpers)
