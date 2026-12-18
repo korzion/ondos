@@ -1,8 +1,11 @@
-// Parts of the Vision configuration (vision/vision_config.py) that the C test helpers need already (#298): one ArUco
-// marker and the maze grid. Same names and fields as in Python. The VisionConfig of #300 holds them as its fields.
+// Parts of the Vision configuration (vision/vision_config.py) that the C test helpers (#298) and BoardCalibrator (#301)
+// need already: the marker count, one ArUco marker and the maze grid. Same names and fields as in Python. The
+// VisionConfig of #300 holds them as its fields.
 #pragma once
 
 namespace ondos::vision {
+
+constexpr int kMarkerCount = 4;  // one ArUco marker on each corner of every maze plate (C.4)
 
 // One ArUco marker: its ID and the centre of the marker in the board frame (D4).
 struct MarkerConfig {
