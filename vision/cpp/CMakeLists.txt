@@ -1,11 +1,13 @@
 # vision/cpp: the C++ part of C · Vision (docs/porting/PORTING.md, section 13).
 #
-# ondos_vision: the parts of Vision, as they are ported: the ArUco dictionary of the configuration and BoardCalibrator.
+# ondos_vision: the parts of Vision, as they are ported: the ArUco dictionary of the configuration, BoardCalibrator and
+# EditDetector.
 # Public headers in include/ondos/vision/, included as "ondos/vision/<name>.h".
 
 add_library(ondos_vision STATIC
   src/aruco_dictionary.cpp
-  src/board_calibrator.cpp)
+  src/board_calibrator.cpp
+  src/edit_detector.cpp)
 add_library(ondos::vision ALIAS ondos_vision)
 target_include_directories(ondos_vision PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(ondos_vision PUBLIC ondos::shared opencv_core opencv_objdetect
@@ -54,10 +56,13 @@ target_compile_definitions(ondos_vision_test_helper_tests PRIVATE
 # Unit tests and the comparison tests of the Vision parts against the Python classes (tests/golden/<part>/README.md).
 ondos_add_gtest(ondos_vision_tests
   tests/board_calibrator_test.cpp
-  tests/board_calibrator_comparison_test.cpp)
+  tests/board_calibrator_comparison_test.cpp
+  tests/edit_detector_test.cpp
+  tests/edit_detector_comparison_test.cpp)
 target_include_directories(ondos_vision_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(ondos_vision_tests PRIVATE ondos::vision opencv_imgproc opencv_imgcodecs)
 target_compile_definitions(ondos_vision_tests PRIVATE
   ONDOS_VISION_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden"
   ONDOS_VISION_CONFIG="${PROJECT_SOURCE_DIR}/vision/config/vision_config.json"
-  ONDOS_SYNTHETIC_PLATE_CONFIG="${PROJECT_SOURCE_DIR}/vision/tests/synthetic_plate_config.json")
+  ONDOS_SYNTHETIC_PLATE_CONFIG="${PROJECT_SOURCE_DIR}/vision/tests/synthetic_plate_config.json"
+  ONDOS_EXAMPLE_MAZE_FILE="${PROJECT_SOURCE_DIR}/shared/interfaces/examples/maze_file.json")
