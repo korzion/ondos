@@ -84,7 +84,7 @@ ctest --preset windows-release
 Run, from the repository root, with the broker running:
 
 ```
-build/windows-msvc/tilting-platform/cpp/Release/platform_bridge.exe --port COM5
+build/windows-msvc/bin/Release/platform_bridge.exe --port COM5
 ```
 
 - `--port` is required, because the serial port is not a variable of the bridge. It is read once at start; after a USB unplug the bridge reconnects to the same port.
@@ -97,7 +97,7 @@ build/windows-msvc/tilting-platform/cpp/Release/platform_bridge.exe --port COM5
 Run A-T3 and A-T4 against the C++ bridge (PowerShell, from `tilting-platform/`, broker running, `python tools/pretend_esp32.py --glove` in another terminal as in the test READMEs): `run_test.py` starts the Python bridge unless `ONDOS_BRIDGE_CMD` holds another command. It is split like a shell would, so put a path with spaces in quotes and write it with `/`, not `\`. The test adds `--port`, `--broker-host` and `--broker-port` itself. Give `--config` with a file of its own, so that the test does not read or write your `cpp/config/bridge_config.json`:
 
 ```
-$env:ONDOS_BRIDGE_CMD = '"C:/path/to/ondos/build/windows-msvc/tilting-platform/cpp/Release/platform_bridge.exe" --config "C:/path/to/test_config.json"'
+$env:ONDOS_BRIDGE_CMD = '"C:/path/to/ondos/build/windows-msvc/bin/Release/platform_bridge.exe" --config "C:/path/to/test_config.json"'
 python run_test.py A-T3
 python run_test.py A-T4
 Remove-Item Env:ONDOS_BRIDGE_CMD
