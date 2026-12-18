@@ -28,6 +28,7 @@ PLATE_SIZE_MM = (200.0, 200.0)
 FLOOR_LEVEL = 30
 WALL_LEVEL = 240
 HAND_LEVEL = 190  # skin: the hand of the demo video (median 185) and the hand_bgr of C-T8
+DIM_HAND_LEVEL = 150  # a hand in shade, still above the floor level
 HAND_SIZE_PX = (40, 30)  # about 2500 mm2 on this playfield, far above the 340 mm2 starting value
 NOISE_SIGMA = 2.0
 
@@ -49,9 +50,9 @@ def maze_frame(wall_offset_px: int = 0) -> np.ndarray:
     return frame
 
 
-def with_hand(frame: np.ndarray, left_px: int = 60, top_px: int = 40) -> np.ndarray:
+def with_hand(frame: np.ndarray, left_px: int = 60, top_px: int = 40, level: int = HAND_LEVEL) -> np.ndarray:
     result = frame.copy()
-    result[top_px:top_px + HAND_SIZE_PX[1], left_px:left_px + HAND_SIZE_PX[0]] = HAND_LEVEL
+    result[top_px:top_px + HAND_SIZE_PX[1], left_px:left_px + HAND_SIZE_PX[0]] = level
     return result
 
 
@@ -382,3 +383,21 @@ def test_no_rescan_is_due_for_an_edit_seen_before_a_valid_scan(detector, variabl
     detector.set_maze(EXAMPLE_MAZE)
     clock.now_s += variables.get("edit_clear_time_s") * 2
     assert feed(detector, maze_frame()).is_rescan_due is False
+
+
+def test_a_hand_in_shade_is_still_seen(detector):
+    """A later raise of the floor level must not lose a shaded hand."""
+    feed(detector, maze_frame())
+    assert feed(detector, with_hand(maze_frame(), level=DIM_HAND_LEVEL), times=5).state == STATE_HAND_PRESENT
+
+
+def test_an_edit_during_a_read_maze_scan_still_asks_for_a_rescan(detector, variables, clock):
+    """A hand during a manual scan is ignored by the flow; the pending edit triggers the rescan after it."""
+    feed(detector, maze_frame())
+    detector.set_maze(EXAMPLE_MAZE)
+    detector.mark_scanned()
+    feed(detector, with_hand(maze_frame()), times=5)
+    feed(detector, maze_frame(), times=HAND_EXIT_CHECKS + 1)
+    detector.set_maze(EXAMPLE_MAZE)
+    clock.now_s += variables.get("edit_clear_time_s") * 2
+    assert feed(detector, maze_frame()).is_rescan_due is True

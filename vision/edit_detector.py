@@ -110,14 +110,17 @@ class EditDetector:
     def set_maze(self, maze: MazeGrid | None) -> None:
         """The maze of the last valid scan: its exit marker and walls are ignored from now on.
 
-        A 'hand' and an edit seen before it are dropped: without the wall mask the walls of the printed plate look
-        like a hand, and the valid scan has just read the playfield. A real hand is seen again after
-        edit_enter_frames checks."""
+        On the first maze, a 'hand' and an edit seen before it are dropped: without the wall mask the walls of the
+        printed plate look like a hand, and the valid scan has just read the playfield. A real hand is seen again
+        after edit_enter_frames checks. Later mazes keep them: a hand during a read_maze scan is ignored by the
+        flow, so the pending edit is what asks for the rescan once the hand has gone."""
+        is_first_maze = self._maze is None
         self._maze = maze
         self._static_masks = {}
-        self._hand_checks = 0
-        self._is_hand = False
-        self._is_edit_pending = False
+        if is_first_maze:
+            self._hand_checks = 0
+            self._is_hand = False
+            self._is_edit_pending = False
 
     def update(self, frame: np.ndarray, markers_found: int,
                ball_xy_mm: tuple[float, float] | None = None) -> EditObservation:
