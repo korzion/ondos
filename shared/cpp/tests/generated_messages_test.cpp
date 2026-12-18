@@ -252,7 +252,8 @@ TEST(GeneratedMessages, ATargetCellOutsideItsRangeIsRejectedNotClamped) {
 
 // After a warning the checked fields are written back into the message. They were read from a temporary that was
 // already destroyed (#379; ASan finds it). No schema range of cs/command or cs/variables is clamped today, so the
-// warning is put into the log here.
+// warning is put into the log here. That works because the fields are written back whenever the log holds a warning,
+// also one from before this check.
 TEST(GeneratedMessages, FieldsAreWrittenBackIntactAfterAWarning) {
   Json message = example("cs/command");
   message["cmd"] = "set_target";
