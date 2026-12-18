@@ -115,7 +115,8 @@ TEST(ObservationBuilder, NonFiniteInputsAreRefused) {
   EXPECT_THROW(build(ball_at(kNaN, 0.0)), std::invalid_argument);
   EXPECT_THROW(build(kBall, tilt_of(kNaN, 0.0)), std::invalid_argument);
   EXPECT_THROW(build(kBall, kTilt, {{0.0, kInf}}), std::invalid_argument);
-  EXPECT_THROW(ObservationBuilder(kScales).build(kBall, kTilt, {kNaN, 0.0}, kTargets), std::invalid_argument);
+  EXPECT_THROW(static_cast<void>(ObservationBuilder(kScales).build(kBall, kTilt, {kNaN, 0.0}, kTargets)),
+               std::invalid_argument);
 }
 
 TEST(ObservationScales, ScalesMustBePositiveNumbers) {
@@ -161,15 +162,15 @@ TEST(NetworkInput, InputKeysMustBeTheSevenObservationKeysEachOnce) {
   const Observation observation = build();
   std::vector<std::string> unknown_key = kWeightFileInputKeys;
   unknown_key.back() = "x_mm";
-  EXPECT_THROW(network_input(observation, unknown_key), std::invalid_argument);
+  EXPECT_THROW(static_cast<void>(network_input(observation, unknown_key)), std::invalid_argument);
 
   std::vector<std::string> missing_key = kWeightFileInputKeys;
   missing_key.pop_back();
-  EXPECT_THROW(network_input(observation, missing_key), std::invalid_argument);
+  EXPECT_THROW(static_cast<void>(network_input(observation, missing_key)), std::invalid_argument);
 
   std::vector<std::string> repeated_key = kWeightFileInputKeys;
   repeated_key.back() = "vx_mm_s";
-  EXPECT_THROW(network_input(observation, repeated_key), std::invalid_argument);
+  EXPECT_THROW(static_cast<void>(network_input(observation, repeated_key)), std::invalid_argument);
 }
 
 }  // namespace
