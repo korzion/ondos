@@ -2,8 +2,9 @@
 //
 //   recorder [mqtt://host:port]      (default: the station broker of shared/interfaces/constants.json)
 //
-// It runs from the folder where `recordings/` belongs and, for the header, where git can name the commit. It keeps
-// recording when the Control Station app closes. A file it cannot write ends the program with exit code 1.
+// It runs from the folder where `recordings/` belongs; the commit for the header comes from the checkout the program
+// is in. It keeps recording when the Control Station app closes. A file it cannot write ends the program with
+// exit code 1.
 #include <chrono>
 #include <exception>
 #include <filesystem>
