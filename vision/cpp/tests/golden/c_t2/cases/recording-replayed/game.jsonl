@@ -1,0 +1,3 @@
+{"format_version": 1, "game_id": "g1", "maze_id": "maze-1", "mode": "auto", "start_time_s": 1000.0, "git_commit": null}
+{"t_recv_s": 5.0, "topic": "vision/ball", "msg": {"timestamp_s": 5.0, "seq": 0, "version": 1, "writer": "vision", "x_mm": 1.0, "y_mm": 2.0, "vx_mm_s": 0.0, "vy_mm_s": 0.0, "is_visible": true, "is_predicted": false, "is_on_exit": false, "frame_age_ms": 10.0, "meas_x_mm": 1.0, "meas_y_mm": 2.0}}
+{"t_recv_s": 5.2, "topic": "vision/ball", "msg": {"timestamp_s": 5.2, "seq": 1, "version": 1, "writer": "replay", "x_mm": 1.0, "y_mm": 2.0, "vx_mm_s": 0.0, "vy_mm_s": 0.0, "is_visible": true, "is_predicted": false, "is_on_exit": false, "frame_age_ms": 11.0, "meas_x_mm": 1.0, "meas_y_mm": 2.0}}
