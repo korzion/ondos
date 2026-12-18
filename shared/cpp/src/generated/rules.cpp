@@ -55,7 +55,7 @@ const std::vector<VariableRule>& variable_rules(std::string_view key) {
          "Exit marker colour: lowest hue (HSV)."},
         {"exit_h_max", VariableType::kInt, std::int64_t{90}, 0.0, 179.0, 1.0, true,
          "Exit marker colour: highest hue (HSV)."},
-        {"exit_s_min", VariableType::kInt, std::int64_t{80}, 0.0, 255.0, 1.0, true,
+        {"exit_s_min", VariableType::kInt, std::int64_t{30}, 0.0, 255.0, 1.0, true,
          "Exit marker colour: lowest saturation (HSV)."},
         {"exit_s_max", VariableType::kInt, std::int64_t{255}, 0.0, 255.0, 1.0, true,
          "Exit marker colour: highest saturation (HSV)."},

@@ -175,7 +175,7 @@ export const VARIABLE_RULES: Record<ConfigKey, readonly VariableRule[]> = {
     {
       "name": "exit_s_min",
       "type": "int",
-      "default": 80,
+      "default": 30,
       "min": 0,
       "max": 255,
       "step": 1,

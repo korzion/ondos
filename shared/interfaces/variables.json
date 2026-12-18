@@ -21,7 +21,7 @@
       {"name": "ball_v_max", "type": "int", "default": 255, "min": 0, "max": 255, "step": 1, "is_live": true, "description": "Ball colour: highest value (HSV)."},
       {"name": "exit_h_min", "type": "int", "default": 45, "min": 0, "max": 179, "step": 1, "is_live": true, "description": "Exit marker colour: lowest hue (HSV)."},
       {"name": "exit_h_max", "type": "int", "default": 90, "min": 0, "max": 179, "step": 1, "is_live": true, "description": "Exit marker colour: highest hue (HSV)."},
-      {"name": "exit_s_min", "type": "int", "default": 80, "min": 0, "max": 255, "step": 1, "is_live": true, "description": "Exit marker colour: lowest saturation (HSV)."},
+      {"name": "exit_s_min", "type": "int", "default": 30, "min": 0, "max": 255, "step": 1, "is_live": true, "description": "Exit marker colour: lowest saturation (HSV)."},
       {"name": "exit_s_max", "type": "int", "default": 255, "min": 0, "max": 255, "step": 1, "is_live": true, "description": "Exit marker colour: highest saturation (HSV)."},
       {"name": "exit_v_min", "type": "int", "default": 60, "min": 0, "max": 255, "step": 1, "is_live": true, "description": "Exit marker colour: lowest value (HSV)."},
       {"name": "exit_v_max", "type": "int", "default": 255, "min": 0, "max": 255, "step": 1, "is_live": true, "description": "Exit marker colour: highest value (HSV)."},
