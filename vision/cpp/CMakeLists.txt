@@ -1,13 +1,18 @@
 # vision/cpp: the C++ part of C · Vision (docs/porting/PORTING.md, section 13).
 #
-# ondos_vision: the parts of Vision, as they are ported: the ArUco dictionary of the configuration, BoardCalibrator,
-# and FrameGrabber with the clip files (#299). Public headers in include/ondos/vision/, included as
-# "ondos/vision/<name>.h". It links neither the real runtime nor the fakes: the program or test chooses
-# (shared/cpp/CMakeLists.txt).
+# ondos_vision: the parts of Vision, as they are ported: the configuration file, the control variables and their file,
+# the command rules (#300), the ArUco dictionary of the configuration, BoardCalibrator, and FrameGrabber with the clip
+# files (#299). Public headers in include/ondos/vision/, included as "ondos/vision/<name>.h". It links neither the real
+# runtime nor the fakes: the program or test chooses (shared/cpp/CMakeLists.txt).
 
 find_package(Threads REQUIRED)  # FrameGrabber's camera thread
 
 add_library(ondos_vision STATIC
+  src/config_file.cpp
+  src/vision_config.cpp
+  src/vision_variables.cpp
+  src/variables_file.cpp
+  src/command_rules.cpp
   src/aruco_dictionary.cpp
   src/board_calibrator.cpp
   src/camera_reader.cpp
@@ -89,6 +94,13 @@ target_compile_definitions(ondos_vision_test_helper_tests PRIVATE
 
 # Unit tests and the comparison tests of the Vision parts against the Python classes (tests/golden/<part>/README.md).
 ondos_add_gtest(ondos_vision_tests
+  tests/vision_config_test.cpp
+  tests/vision_config_comparison_test.cpp
+  tests/vision_variables_test.cpp
+  tests/vision_variables_comparison_test.cpp
+  tests/variables_file_test.cpp
+  tests/command_rules_test.cpp
+  tests/command_rules_comparison_test.cpp
   tests/board_calibrator_test.cpp
   tests/board_calibrator_comparison_test.cpp)
 target_include_directories(ondos_vision_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
