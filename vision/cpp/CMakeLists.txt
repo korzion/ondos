@@ -1,13 +1,15 @@
 # vision/cpp: the C++ part of C · Vision (docs/porting/PORTING.md, section 13).
 #
-# ondos_vision: the parts of Vision, as they are ported: the ArUco dictionary of the configuration, BoardCalibrator and
-# EditDetector.
+# ondos_vision: the parts of Vision, as they are ported: the ArUco dictionary of the configuration, BoardCalibrator,
+# EditDetector, EditStateFlow and EditMonitor.
 # Public headers in include/ondos/vision/, included as "ondos/vision/<name>.h".
 
 add_library(ondos_vision STATIC
   src/aruco_dictionary.cpp
   src/board_calibrator.cpp
-  src/edit_detector.cpp)
+  src/edit_detector.cpp
+  src/edit_monitor.cpp
+  src/edit_state_flow.cpp)
 add_library(ondos::vision ALIAS ondos_vision)
 target_include_directories(ondos_vision PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(ondos_vision PUBLIC ondos::shared opencv_core opencv_objdetect
@@ -58,7 +60,10 @@ ondos_add_gtest(ondos_vision_tests
   tests/board_calibrator_test.cpp
   tests/board_calibrator_comparison_test.cpp
   tests/edit_detector_test.cpp
-  tests/edit_detector_comparison_test.cpp)
+  tests/edit_detector_comparison_test.cpp
+  tests/edit_monitor_test.cpp
+  tests/edit_monitor_comparison_test.cpp
+  tests/edit_state_flow_test.cpp)
 target_include_directories(ondos_vision_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(ondos_vision_tests PRIVATE ondos::vision opencv_imgproc opencv_imgcodecs)
 target_compile_definitions(ondos_vision_tests PRIVATE

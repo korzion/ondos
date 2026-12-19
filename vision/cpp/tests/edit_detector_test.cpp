@@ -2,107 +2,20 @@
 // as vision/tests/test_edit_detector.py. The comparison test checks the same steps against the Python detector.
 #include <gtest/gtest.h>
 
-#include <cmath>
-#include <fstream>
 #include <opencv2/core.hpp>
 #include <opencv2/imgproc.hpp>
 #include <string>
 
+#include "edit_test_frames.h"
 #include "ondos/json.h"
 #include "ondos/maze_grid.h"
 #include "ondos/vision/edit_detector.h"
 
-namespace ondos::vision {
+namespace ondos::vision::test_frames {
 namespace {
 
 using msg::EditReason;
 using msg::EditState;
-
-constexpr int kWidthPx = 160;
-constexpr int kHeightPx = 120;
-const cv::Size2d kPlateSizeMm(200.0, 200.0);
-constexpr unsigned char kFloorLevel = 30;
-constexpr unsigned char kWallLevel = 240;
-constexpr unsigned char kHandLevel = 190;     // skin: the hand of the demo video (median 185)
-constexpr unsigned char kDimHandLevel = 150;  // a hand in shade, still above the floor level
-constexpr unsigned char kDarkGreyFloorLevel = 90;  // the printed plate's floor under side light
-const cv::Rect kHand(60, 40, 40, 30);  // about 2500 mm2 on this playfield, far above the 340 mm2 starting value
-constexpr double kNoiseSigma = 2.0;
-constexpr double kStartTimeS = 100.0;
-const BoardPoint kMarkerCentreMm{80.0, -80.0};
-constexpr double kMarkerSideMm = 18.0;
-constexpr double kMarkerBorderMm = 2.5;  // the white border of the printed marker
-
-// The C.7 defaults of shared/interfaces/variables.json.
-EditSettings default_settings() {
-  EditSettings settings;
-  settings.edit_detection_enabled = true;
-  settings.occluded_frames = 5;
-  settings.edit_min_area_mm2 = 340.0;
-  settings.edit_enter_frames = 2;
-  settings.edit_clear_time_s = 1.5;
-  settings.ball_diameter_mm = 12.7;
-  return settings;
-}
-
-// Black floor with a few white wall lines (2 px wide); wall_offset_px moves one of them.
-cv::Mat maze_frame(int wall_offset_px = 0) {
-  cv::Mat frame(kHeightPx, kWidthPx, CV_8UC1, cv::Scalar(kFloorLevel));
-  frame.colRange(20, 22).setTo(kWallLevel);
-  frame.rowRange(40, 42).setTo(kWallLevel);
-  frame(cv::Rect(30, 80 + wall_offset_px, 70, 2)).setTo(kWallLevel);
-  return frame;
-}
-
-cv::Mat with_hand(const cv::Mat& frame, unsigned char level = kHandLevel) {
-  cv::Mat result = frame.clone();
-  result(kHand).setTo(level);
-  return result;
-}
-
-// (column, row) of a board point in the rectified layout: column 0 = -x edge, row 0 = +y edge.
-cv::Point pixel_of(BoardPoint point_mm) {
-  return {static_cast<int>(std::nearbyint((point_mm.x_mm + kPlateSizeMm.width / 2) * kWidthPx / kPlateSizeMm.width)),
-          static_cast<int>(
-              std::nearbyint((kPlateSizeMm.height / 2 - point_mm.y_mm) * kHeightPx / kPlateSizeMm.height))};
-}
-
-cv::Mat with_blob(const cv::Mat& frame, BoardPoint centre_mm, int half_size_px) {
-  cv::Mat result = frame.clone();
-  const cv::Point centre = pixel_of(centre_mm);
-  result(cv::Rect(centre.x - half_size_px, centre.y - half_size_px, 2 * half_size_px, 2 * half_size_px))
-      .setTo(kHandLevel);
-  return result;
-}
-
-MarkerCornersMm marker_corners(BoardPoint centre_mm, double side_mm) {
-  const double half_mm = side_mm / 2;
-  return {BoardPoint{centre_mm.x_mm - half_mm, centre_mm.y_mm + half_mm},
-          BoardPoint{centre_mm.x_mm + half_mm, centre_mm.y_mm + half_mm},
-          BoardPoint{centre_mm.x_mm + half_mm, centre_mm.y_mm - half_mm},
-          BoardPoint{centre_mm.x_mm - half_mm, centre_mm.y_mm - half_mm}};
-}
-
-// The marker with its white border, shining like a hand.
-cv::Mat with_bright_marker(const cv::Mat& frame) {
-  cv::Mat result = frame.clone();
-  const double half_mm = kMarkerSideMm / 2 + kMarkerBorderMm;
-  const cv::Point top_left = pixel_of({kMarkerCentreMm.x_mm - half_mm, kMarkerCentreMm.y_mm + half_mm});
-  const cv::Point bottom_right = pixel_of({kMarkerCentreMm.x_mm + half_mm, kMarkerCentreMm.y_mm - half_mm});
-  result(cv::Rect(top_left, bottom_right)).setTo(kHandLevel);
-  return result;
-}
-
-Json example_maze_json() {
-  std::ifstream input(ONDOS_EXAMPLE_MAZE_FILE);
-  return Json::parse(input);
-}
-
-MazeGrid example_maze(const Json& changes = Json::object()) {
-  Json maze = example_maze_json();
-  maze.update(changes);
-  return MazeGrid::from_json(maze);
-}
 
 class EditDetectorTest : public ::testing::Test {
  protected:
@@ -378,4 +291,4 @@ TEST(EditDetectorMarkers, AShiningMarkerSquareIsIgnoredWhenTheMarkerCornersAreGi
 }
 
 }  // namespace
-}  // namespace ondos::vision
+}  // namespace ondos::vision::test_frames
