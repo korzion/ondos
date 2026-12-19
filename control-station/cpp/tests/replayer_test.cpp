@@ -1,0 +1,240 @@
+// The Replayer: times, pause, safe replay, invalid lines and the summary. Virtual time (ondos::shared_fakes).
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <cstddef>
+#include <fstream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <system_error>
+#include <vector>
+
+#include "ondos/clock.h"
+#include "replay/replayer.h"
+#include "replay_test_support.h"
+
+namespace ondos::control_station {
+namespace {
+
+using std::chrono::milliseconds;
+
+constexpr double kStartDelayS = 0.3;       // sys/online/replay = true comes this long before the first line
+constexpr double kTimeToleranceS = 0.002;  // timers have whole milliseconds
+constexpr double kClockToleranceS = 1e-5;
+
+double timestamp_s(const ReceivedMessage& received) { return received.message.at("timestamp_s").get<double>(); }
+
+class ReplayerTest : public ReplayTest {
+ protected:
+  Replayer& start(const std::vector<Json>& lines, double speed = 1.0) {
+    received_.clear();
+    finished_count_ = 0;
+    replayer_ = std::make_unique<Replayer>(loop_, BusOptions{}, write_recording(lines), speed);
+    replayer_->start([this] { ++finished_count_; });
+    return *replayer_;
+  }
+
+  std::unique_ptr<Replayer> replayer_;
+  int finished_count_ = 0;
+};
+
+TEST_F(ReplayerTest, TheGapsAreDividedByTheSpeedAndTimestampsFollowTheReplayClock) {
+  const std::vector<double> recorded_s = {0.0, 0.4, 1.0};
+  for (const double speed : {0.5, 1.0, 2.0}) {
+    SCOPED_TRACE(speed);
+    const double start_s = now_s() + kStartDelayS;
+    start({ball_line(recorded_s[0]), ball_line(recorded_s[1]), ball_line(recorded_s[2])}, speed);
+    run_for(milliseconds(5000));
+
+    const auto balls = received_on(topics::kVisionBall);
+    ASSERT_EQ(balls.size(), recorded_s.size());
+    for (std::size_t i = 0; i < balls.size(); ++i) {
+      const double expected_s = start_s + recorded_s[i] / speed;
+      EXPECT_NEAR(balls[i].t_recv_s, expected_s, kTimeToleranceS);
+      EXPECT_NEAR(timestamp_s(balls[i]), expected_s, kTimeToleranceS);
+    }
+  }
+}
+
+TEST_F(ReplayerTest, EveryMessageSaysReplayIsNotRetainedAndKeepsItsOtherFields) {
+  start({warning_line(0.0, 40.0),
+         line(0.1, topics::kVisionEditState,
+              Json{{"state", "clear"}, {"maze_id", "demo"}, {"game_id", nullptr}, {"reason", nullptr}})});
+  run_for(milliseconds(1000));
+
+  EXPECT_EQ(replayer_->sent_count(), 2U) << replayer_->summary();
+  for (const fakes::PublishedMessage& published : fakes::published()) {
+    if (published.message.is_object()) {
+      EXPECT_EQ(published.message.at("writer"), "replay");
+      EXPECT_EQ(published.message.at("seq"), 7);
+      EXPECT_FALSE(published.is_retained) << published.topic;
+    }
+  }
+  EXPECT_FALSE(fakes::retained(topics::kVisionEditState).has_value());  // a retained topic when it is live
+  const auto warnings = received_on(topics::kGameWarning);
+  ASSERT_EQ(warnings.size(), 1U);
+  EXPECT_EQ(warnings[0].message.at("intensity_pct"), 40.0);
+}
+
+TEST_F(ReplayerTest, SysOnlineReplayIsTrueOnlyWhileTheFilePlays) {
+  start({ball_line(0.0), ball_line(0.5)});
+  run_for(milliseconds(100));
+  EXPECT_EQ(replay_online_states(), (std::vector<bool>{true}));
+  EXPECT_TRUE(received_on(topics::kVisionBall).empty());
+  run_for(milliseconds(500));
+  EXPECT_EQ(replay_online_states(), (std::vector<bool>{true}));
+  EXPECT_FALSE(replayer_->is_finished());
+  run_for(milliseconds(1000));
+  EXPECT_EQ(replay_online_states(), (std::vector<bool>{true, false}));
+  EXPECT_TRUE(replayer_->is_finished());
+  EXPECT_EQ(finished_count_, 1);
+}
+
+TEST_F(ReplayerTest, ATopicIsSkippedWhileItsRealWriterIsOnline) {
+  Bus vision(loop_, "vision");
+  vision.connect();
+  start({ball_line(0.0), warning_line(0.1), ball_line(0.5), ball_line(1.0)});
+  loop_.call_after(milliseconds(1000), [&vision] { vision.close(); });  // after the second ball line
+  run_for(milliseconds(3000));
+  EXPECT_EQ(replayer_->sent_count(), 2U);  // the warning and the last ball
+  EXPECT_EQ(replayer_->skipped_count(), 2U);
+  EXPECT_EQ(received_on(topics::kVisionBall).size(), 1U);
+}
+
+TEST_F(ReplayerTest, WhilePausedNothingIsSentAndThePausedTimeShiftsTheTimestamps) {
+  const double start_s = now_s() + kStartDelayS;
+  Replayer& replayer = start({ball_line(0.0), ball_line(0.4), ball_line(0.6)});
+  run_for(milliseconds(500));  // 0.2 s into the recording
+  replayer.pause();
+  run_for(milliseconds(1000));
+  replayer.pause();  // a repeat changes nothing
+  run_for(milliseconds(1000));
+  EXPECT_EQ(received_on(topics::kVisionBall).size(), 1U);
+  replayer.resume();
+  replayer.resume();
+  run_for(milliseconds(1000));
+
+  const auto balls = received_on(topics::kVisionBall);
+  ASSERT_EQ(balls.size(), 3U);
+  EXPECT_NEAR(balls[1].t_recv_s, start_s + 0.4 + 2.0, kTimeToleranceS);
+  EXPECT_NEAR(timestamp_s(balls[1]), balls[1].t_recv_s, kTimeToleranceS);
+  EXPECT_NEAR(timestamp_s(balls[2]) - timestamp_s(balls[1]), 0.2, kClockToleranceS);
+}
+
+TEST_F(ReplayerTest, APauseBeforeTheFirstLineHoldsIt) {
+  Replayer& replayer = start({ball_line(0.0)});
+  replayer.pause();
+  run_for(milliseconds(1000));
+  EXPECT_TRUE(received_on(topics::kVisionBall).empty());
+  replayer.resume();
+  run_for(milliseconds(10));
+  const auto balls = received_on(topics::kVisionBall);
+  ASSERT_EQ(balls.size(), 1U);
+  EXPECT_NEAR(timestamp_s(balls[0]), balls[0].t_recv_s, kTimeToleranceS);
+}
+
+TEST_F(ReplayerTest, StopEndsTheReplayAtOnceAlsoWhileItStartsOrIsPaused) {
+  for (const bool is_started : {false, true}) {
+    for (const bool is_paused : {false, true}) {
+      SCOPED_TRACE(::testing::Message() << "started " << is_started << ", paused " << is_paused);
+      Replayer& replayer = start({ball_line(0.0), ball_line(1.0)});
+      run_for(milliseconds(is_started ? 500 : 1));
+      if (is_paused) {
+        replayer.pause();
+      }
+      replayer.stop();
+      replayer.stop();
+      run_for(milliseconds(3000));
+      EXPECT_EQ(received_on(topics::kVisionBall).size(), is_started ? 1U : 0U);
+      EXPECT_EQ(finished_count_, 1);
+      EXPECT_EQ(replay_online_states(), (std::vector<bool>{true, false}));
+    }
+  }
+}
+
+TEST_F(ReplayerTest, InvalidLinesAreSkippedCountedAndLoggedOncePerTopic) {
+  Json without_timestamp = ball_line(0.0);
+  without_timestamp["msg"].erase("timestamp_s");
+  Json retired = warning_line(0.1);
+  retired["topic"] = "vision/retired_topic";
+  ::testing::internal::CaptureStdout();
+  start({without_timestamp, retired, warning_line(0.2, 101.0), warning_line(0.3, 150.0), ball_line(0.4)});
+  run_for(milliseconds(2000));
+  const std::string log = ::testing::internal::GetCapturedStdout();
+
+  EXPECT_EQ(replayer_->sent_count(), 1U);
+  EXPECT_EQ(replayer_->invalid_count(), 4U);
+  const std::vector<InvalidLine>& first = replayer_->first_invalid_lines();
+  ASSERT_EQ(first.size(), 3U);
+  EXPECT_EQ(first[0].line_number, 2U);  // line 1 is the header
+  EXPECT_EQ(first[1].topic, "vision/retired_topic");
+  EXPECT_EQ(first[2].line_number, 4U);
+  EXPECT_NE(log.find("invalid message not replayed: line 4: game/warning: "), std::string::npos) << log;
+  EXPECT_EQ(log.find("line 5: "), std::string::npos) << log;
+  const std::string expected_start =
+      "replayed 1 messages, skipped 0 (real writer online), 4 invalid (line 2: vision/ball: ";
+  EXPECT_EQ(replayer_->summary().substr(0, expected_start.size()), expected_start);
+
+  // The replay clock starts from the first valid line, so the ball is fresh when it arrives.
+  const auto balls = received_on(topics::kVisionBall);
+  ASSERT_EQ(balls.size(), 1U);
+  EXPECT_NEAR(timestamp_s(balls[0]), balls[0].t_recv_s, kTimeToleranceS);
+}
+
+TEST_F(ReplayerTest, DamagedLinesAreSkippedAndTheRestIsPlayed) {
+  const std::filesystem::path file = folder_ / "damaged.jsonl";
+  std::ofstream(file, std::ios::binary) << header().dump() << "\n{\"t_recv_s\":\n"
+                                        << ball_line(0.0).dump() << "\nnot JSON\n"
+                                        << ball_line(0.2).dump() << "\n{\"t_recv";
+  ::testing::internal::CaptureStdout();
+  replayer_ = std::make_unique<Replayer>(loop_, BusOptions{}, file, 1.0);
+  replayer_->start([this] { ++finished_count_; });
+  run_for(milliseconds(2000));
+  const std::string log = ::testing::internal::GetCapturedStdout();
+
+  EXPECT_EQ(received_on(topics::kVisionBall).size(), 2U);
+  EXPECT_EQ(finished_count_, 1);
+  EXPECT_EQ(replayer_->invalid_count(), 3U);
+  ASSERT_EQ(replayer_->first_invalid_lines().size(), 1U);
+  EXPECT_EQ(replayer_->first_invalid_lines()[0].line_number, 2U);
+  EXPECT_NE(log.find("invalid message not replayed: line 2: "), std::string::npos) << log;
+}
+
+// Windows does not delete an open file.
+TEST_F(ReplayerTest, TheFileIsClosedWhenTheReplayEnds) {
+  const std::filesystem::path file = write_recording({ball_line(0.0), ball_line(5.0)});
+  Replayer replayer(loop_, BusOptions{}, file, 1.0);
+  replayer.start({});
+  run_for(milliseconds(500));
+  replayer.stop();
+  std::error_code error;
+  EXPECT_TRUE(std::filesystem::remove(file, error)) << error.message();
+}
+
+TEST_F(ReplayerTest, TheSummaryWithoutInvalidLinesDoesNotMentionThem) {
+  start({ball_line(0.0)});
+  run_for(milliseconds(1000));
+  EXPECT_EQ(replayer_->summary(), "replayed 1 messages, skipped 0 (real writer online)");
+}
+
+TEST_F(ReplayerTest, ARecordingWithoutALineToPlayEndsWithoutGoingOnline) {
+  start({game_state_line(0.0)});
+  run_for(milliseconds(1000));
+  EXPECT_FALSE(replayer_->has_lines());
+  EXPECT_TRUE(replayer_->is_finished());
+  EXPECT_EQ(finished_count_, 1);
+  EXPECT_TRUE(replay_online_states().empty());
+}
+
+TEST_F(ReplayerTest, AFileThatIsNotARecordingAndAnUnknownSpeedAreRefused) {
+  const std::filesystem::path recording = write_recording({ball_line(0.0)});
+  const std::filesystem::path no_header = folder_ / "no_header.jsonl";
+  std::ofstream(no_header) << ball_line(0.0).dump() << '\n';
+  EXPECT_THROW(Replayer(loop_, BusOptions{}, no_header, 1.0), std::runtime_error);
+  EXPECT_THROW(Replayer(loop_, BusOptions{}, folder_ / "missing.jsonl", 1.0), std::runtime_error);
+  EXPECT_THROW(Replayer(loop_, BusOptions{}, recording, 3.0), std::invalid_argument);
+}
+
+}  // namespace
+}  // namespace ondos::control_station

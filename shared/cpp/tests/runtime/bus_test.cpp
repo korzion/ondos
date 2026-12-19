@@ -116,6 +116,32 @@ TEST_F(RuntimeBus, ConnectSaysOnlineAndCloseSaysOffline) {
   EXPECT_TRUE(run_until(loop_, [&] { return online.back() == Json(false); }));
 }
 
+// The replay tool: one Bus waits for commands, a second one says "online" only while a file plays.
+TEST_F(RuntimeBus, ABusWithoutAnnouncementLeavesSysOnlineToTheOtherBusOfTheProgram) {
+  Bus station(loop_, "cs_app", options());
+  std::vector<Json> online;
+  station.subscribe(topics::sys_online("replay"), [&](const ReceivedMessage& m) { online.push_back(m.message); });
+  connect(station);
+  settle(station, "cs_app");
+  BusOptions silent = options();
+  silent.announce_online = false;
+  Bus commands(loop_, "replay", silent);
+  connect(commands);
+
+  Bus player(loop_, "replay", options());
+  connect(player);
+  player.close();
+  ASSERT_TRUE(run_until(loop_, [&] { return !online.empty() && online.back() == Json(false); }));
+  EXPECT_EQ(online, (std::vector<Json>{Json(true), Json(false)}));  // nothing from the first Bus before it
+  EXPECT_TRUE(commands.is_connected());                             // two connections of one program live together
+
+  commands.close();
+  Bus vision(loop_, "vision", options());  // its own message proves that an earlier one of commands had arrived
+  connect(vision);
+  settle(station, "vision");
+  EXPECT_EQ(online.size(), 2U);
+}
+
 TEST_F(RuntimeBus, PublishedMessagesArriveWithTheEnvelopeInTheLoopThread) {
   Bus game(loop_, "game_manager", options());
   Bus vision(loop_, "vision", options());

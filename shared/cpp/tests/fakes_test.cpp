@@ -209,6 +209,20 @@ TEST_F(Fakes, OnlineOnConnectAndOfflineOnCloseOrCrash) {
   EXPECT_EQ(fakes::retained("sys/online/game_manager"), Json(false));
 }
 
+TEST_F(Fakes, ABusWithoutAnnouncementNeverPublishesSysOnline) {
+  EventLoop loop;
+  BusOptions silent;
+  silent.announce_online = false;
+  Bus commands(loop, "replay", silent);
+  commands.connect();
+  EXPECT_TRUE(commands.is_connected());
+  commands.close();
+  EXPECT_FALSE(fakes::retained("sys/online/replay").has_value());
+  commands.connect();
+  fakes::crash(commands);  // no Last Will
+  EXPECT_FALSE(fakes::retained("sys/online/replay").has_value());
+}
+
 TEST_F(Fakes, BadMessagesAreDroppedAndCountedOnReceive) {
   EventLoop loop;
   BusOptions unchecked;

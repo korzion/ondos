@@ -2,6 +2,8 @@
 
 Playback tool (IF-09). Shared infrastructure, not a module: any module can call it.
 
+This is the Python version. The C++ version is the program `replay` in `control-station/cpp/replay/` (#326): the same modes and options, and without a mode it listens. The Python version stays until the test runners that import it are ported (#336).
+
 ## Fixture mode – feed a module under test (section 3)
 
 ```
