@@ -72,11 +72,14 @@ TEST_F(ProgramCommandTest, TheCppBridgeIsThePlatformBridgeWithTheSameHardwareSet
   EXPECT_EQ(command.working_folder, folder_.path() / "tilting-platform");
 }
 
-TEST_F(ProgramCommandTest, TheCppRecorderRunsWhereReplayReadsItsRecordings) {
+TEST_F(ProgramCommandTest, TheCppRecorderAndReplayUseTheSameRecordingsFolder) {
   const LauncherConfig config = config_with(RunMode::Cpp);
-  const Command command = program_command(setting_of(config, "recorder"), config, paths_).command;
-  EXPECT_EQ(command.executable, folder_.path() / "build/test/bin" / executable_file_name("recorder"));
-  EXPECT_EQ(command.working_folder, folder_.path() / "control-station");
+  for (const char* program : {"recorder", "replay"}) {
+    const Command command = program_command(setting_of(config, program), config, paths_).command;
+    EXPECT_EQ(command.executable, folder_.path() / "build/test/bin" / executable_file_name(program));
+    EXPECT_EQ(command.working_folder, folder_.path() / "control-station");
+    EXPECT_TRUE(command.arguments.empty());  // replay without arguments is the listen mode
+  }
 }
 
 TEST_F(ProgramCommandTest, CppGameManagerGetsNoArgumentsAndUsesTheStationBroker) {

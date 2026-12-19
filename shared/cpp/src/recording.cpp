@@ -6,6 +6,7 @@
 #include <initializer_list>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 #include "ondos/generated/messages.h"
 #include "ondos/topic_info.h"
@@ -52,23 +53,24 @@ Json parse_json_text(const Location& at, const std::string& text) {
   }
 }
 
-// Calls handle(location, json) for every line that is not blank.
-template <typename Handler>
-void for_each_json_line(const std::filesystem::path& file, Handler handle) {
+std::ifstream open_file(const std::filesystem::path& file) {
   std::ifstream input(file, std::ios::binary);  // binary: a line ends with \n or \r\n on every system
   if (!input) {
     throw std::runtime_error("cannot open " + file.u8string());
   }
+  return input;
+}
+
+// The next line that is not blank; no value at the end of the file. line_number is that of the last line read.
+std::optional<Json> read_json_line(const std::filesystem::path& file, std::ifstream& input, std::size_t& line_number) {
   std::string text;
-  std::size_t line_number = 0;
   while (std::getline(input, text)) {
     ++line_number;
-    if (is_blank(text)) {
-      continue;
+    if (!is_blank(text)) {
+      return parse_json_text({file, line_number}, text);
     }
-    const Location at{file, line_number};
-    handle(at, parse_json_text(at, text));
   }
+  return std::nullopt;
 }
 
 void expect_object(const Location& at, const Json& json) {
@@ -171,6 +173,7 @@ RecordingLine parse_recording_line(const Location& at, const Json& json) {
   line.t_recv_s = expect_number(at, json, kReceivedTimeKey);
   line.topic = expect_string(at, json, kTopicKey);
   line.message = expect_field(at, json, kMessageKey);
+  line.line_number = at.line_number;
   return line;
 }
 
@@ -193,26 +196,43 @@ FixtureLine parse_fixture_line(const Location& at, const Json& json) {
 
 }  // namespace
 
+RecordingReader::RecordingReader(std::filesystem::path path) : path_(std::move(path)), input_(open_file(path_)) {
+  const auto json = read_json_line(path_, input_, line_number_);
+  if (!json) {
+    throw std::runtime_error(path_.u8string() + ": empty recording file");
+  }
+  header_ = parse_header({path_, line_number_}, *json);
+}
+
+const RecordingHeader& RecordingReader::header() const { return header_; }
+
+std::optional<RecordingLine> RecordingReader::next() {
+  const auto json = read_json_line(path_, input_, line_number_);
+  if (!json) {
+    return std::nullopt;
+  }
+  return parse_recording_line({path_, line_number_}, *json);
+}
+
+std::size_t RecordingReader::line_number() const { return line_number_; }
+
 Recording read_recording(const std::filesystem::path& path) {
+  RecordingReader reader(path);
   Recording recording;
-  bool has_header = false;
-  for_each_json_line(path, [&](const Location& at, const Json& json) {
-    if (!has_header) {
-      recording.header = parse_header(at, json);
-      has_header = true;
-      return;
-    }
-    recording.lines.push_back(parse_recording_line(at, json));
-  });
-  if (!has_header) {
-    throw std::runtime_error(path.u8string() + ": empty recording file");
+  recording.header = reader.header();
+  while (auto line = reader.next()) {
+    recording.lines.push_back(std::move(*line));
   }
   return recording;
 }
 
 std::vector<FixtureLine> read_fixture(const std::filesystem::path& path) {
   std::vector<FixtureLine> lines;
-  for_each_json_line(path, [&](const Location& at, const Json& json) { lines.push_back(parse_fixture_line(at, json)); });
+  std::ifstream input = open_file(path);
+  std::size_t line_number = 0;
+  while (const auto json = read_json_line(path, input, line_number)) {
+    lines.push_back(parse_fixture_line({path, line_number}, *json));
+  }
   // Stable: lines with the same t_s are published in file order.
   std::stable_sort(lines.begin(), lines.end(), [](const FixtureLine& a, const FixtureLine& b) { return a.t_s < b.t_s; });
   return lines;

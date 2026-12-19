@@ -77,7 +77,7 @@ const std::vector<CppStart>& cpp_starts() {
       {"cs_app", "cs_app", "control-station"},
       // It writes recordings/ in its working folder, where replay reads them (control-station/recordings).
       {"recorder", "recorder", "control-station"},
-      {"replay", "replay", ""},
+      {"replay", "replay", "control-station"},
   };
   return starts;
 }
