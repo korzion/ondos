@@ -61,6 +61,26 @@ TEST_F(RecordingFiles, ReadsTheHeaderAndTheLines) {
   EXPECT_EQ(recording.lines[0].message["writer"], "vision");
 }
 
+TEST_F(RecordingFiles, TheLineNumberCountsTheHeaderAndBlankLines) {
+  const Recording recording = read_recording(
+      write_text("g.jsonl", std::string(kHeaderText) + "\n" + kBallLineText + "\n\n" + kBallLineText + "\n"));
+  ASSERT_EQ(recording.lines.size(), 2u);
+  EXPECT_EQ(recording.lines[0].line_number, 2u);
+  EXPECT_EQ(recording.lines[1].line_number, 4u);
+}
+
+TEST_F(RecordingFiles, TheReaderGoesOnAfterADamagedLine) {
+  RecordingReader reader(write_text(
+      "g.jsonl", std::string(kHeaderText) + "\n" + kBallLineText + "\n{\"t_recv_s\":\n\n" + kBallLineText + "\n{\"t_"));
+  EXPECT_EQ(reader.header().game_id, "20261204-120000");
+  EXPECT_EQ(reader.next()->line_number, 2u);
+  EXPECT_THROW(reader.next(), std::runtime_error);
+  EXPECT_EQ(reader.line_number(), 3u);
+  EXPECT_EQ(reader.next()->line_number, 5u);
+  EXPECT_THROW(reader.next(), std::runtime_error);  // the end of a file whose Recorder was killed
+  EXPECT_FALSE(reader.next().has_value());
+}
+
 TEST_F(RecordingFiles, AGitCommitStringIsKept) {
   const std::string header = R"({"type":"header","format_version":1,"game_id":"20261204-120000","maze_id":"demo",)"
                              R"("mode":"ai","start_time_s":1,"git_commit":"b06277004c48"})";

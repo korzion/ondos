@@ -187,7 +187,9 @@ class Broker {
 // Called from the loop thread, or from a test while the loop is not running: it reads the subscriptions.
 void go_online(const std::shared_ptr<Client>& client) {
   client->is_connected = true;
-  Broker::instance().route({topics::sys_online(client->program), true, {}, true});
+  if (client->options.announce_online) {
+    Broker::instance().route({topics::sys_online(client->program), true, {}, true});
+  }
   for (const auto& [topic, packet] : client->held_retained) {  // right after sys/online = true (bus.h)
     Broker::instance().route(packet);
   }
@@ -313,7 +315,7 @@ bool Bus::is_connected() const { return impl_->client->is_connected; }
 
 void Bus::close() {
   auto& client = *impl_->client;
-  if (client.is_connected) {
+  if (client.is_connected && client.options.announce_online) {
     Broker::instance().route({topics::sys_online(client.program), false, {}, true});
   }
   client.wants_connection = false;

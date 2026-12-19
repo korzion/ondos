@@ -59,7 +59,7 @@ Modes:
 
 | Mode | Started as |
 | --- | --- |
-| `cpp` | The program's executable in `cpp_folder` (`.exe` on Windows): `platform_bridge` from `tilting-platform/`, `game_manager` and `recorder` from `control-station/`; the programs not ported yet under their program id |
+| `cpp` | The program's executable in `cpp_folder` (`.exe` on Windows): `platform_bridge` from `tilting-platform/`, `game_manager`, `recorder` and `replay` from `control-station/`; the programs not ported yet under their program id |
 | `python` | As before the port: the Python programs with `.venv` Python (`-m bridge` from `tilting-platform/`, `-m vision`, `auto-controller/auto_controller_app.py`, `-m shared.tools.replay listen`); the TypeScript programs of the Control Station with Node.js from `control-station/` (GameManager and the Recorder through tsx, the app through Electron, which needs `npm run build`) |
 | `stub` | The Python script `stub_script` (relative to the repository), with `.venv` Python, from the repository root |
 | `off` | Not started |

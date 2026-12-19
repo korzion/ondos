@@ -1,0 +1,6 @@
+{"t_s": 0.2, "topic": "vision/ball", "msg": {"x_mm": 1.0, "y_mm": 2.0, "vx_mm_s": 0.0, "vy_mm_s": 0.0, "is_visible": true, "is_predicted": false, "is_on_exit": false, "frame_age_ms": 20.0, "meas_x_mm": 1.0, "meas_y_mm": 2.0, "writer": "replay"}}
+{"t_s": 0.0, "topic": "vision/ball", "msg": {"x_mm": 1.0, "y_mm": 2.0, "vx_mm_s": 0.0, "vy_mm_s": 0.0, "is_visible": true, "is_predicted": false, "is_on_exit": false, "frame_age_ms": 20.0, "meas_x_mm": 1.0, "meas_y_mm": 2.0}}
+{"t_s": 0.05, "topic": "game/state", "msg": {"state": "playing", "mode": "ai", "game_id": "20261204-140500", "maze_id": "demo", "elapsed_s": 1.0, "cell": null, "distance_to_exit_cells": null, "progress_pct": 0.0, "result": "none"}}
+{"t_s": 0.1, "topic": "vision/ball", "msg": {"x_mm": 1.0, "y_mm": 2.0, "vx_mm_s": 0.0, "vy_mm_s": 0.0, "is_visible": true, "is_predicted": false, "is_on_exit": false, "frame_age_ms": 20.0, "meas_x_mm": 1.0, "meas_y_mm": 2.0, "seq": 41}}
+{"t_s": 0.1, "topic": "vision/ball", "msg": {"x_mm": 7.0, "y_mm": 2.0, "vx_mm_s": 0.0, "vy_mm_s": 0.0, "is_visible": true, "is_predicted": false, "is_on_exit": false, "frame_age_ms": 20.0, "meas_x_mm": 1.0, "meas_y_mm": 2.0}}
+{"t_s": 0.3, "topic": "sys/online/vision", "msg": false}
