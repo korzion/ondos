@@ -178,3 +178,6 @@ endif()
 ondos_add_gtest(ondos_opencv_features_tests tests/opencv_features_test.cpp)
 target_link_libraries(ondos_opencv_features_tests PRIVATE
   opencv_core opencv_imgproc opencv_imgcodecs opencv_videoio opencv_calib3d opencv_objdetect)
+
+# The launcher (#279): starts the station broker and the programs. See launcher/README.md.
+add_subdirectory(launcher)

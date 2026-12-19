@@ -6,29 +6,25 @@
 #include <iomanip>
 #include <optional>
 #include <sstream>
+#include <stdexcept>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "log.h"
+#include "ondos/variable_rules.h"
 
 namespace ondos::bridge {
 namespace {
 
-enum class Kind { kNumber, kWholeNumber, kSwitch };
-
+// A variable of the bridge: its key and its rule from the shared rules (shared/interfaces/variables.json, fix 5).
 struct Definition {
   std::string_view key;
-  std::string_view name;
-  Kind kind;
-  double min;  // not used by a switch
-  double max;
-  double step;
-  double default_value;
-  std::string_view description;
+  VariableRule rule;
 };
 
-// Defaults and limits match the firmware (PlatformSettings in PlatformController.h); the descriptions are from the
-// design document, A.7 and B.7. The position of a variable is its index in Variables::values_.
+// The position of a variable is its index in Variables::values_: the platform variables, then the glove variables,
+// in the order of variables.json. settings() reads them by this index.
 enum Index : std::size_t {
   kMaxTiltDeg,
   kMaxTiltSpeedDegS,
@@ -39,20 +35,54 @@ enum Index : std::size_t {
   kFilterStrength,
 };
 
-static_assert(kFilterStrength + 1 == kVariableCount, "one definition per variable");
+static_assert(kFilterStrength + 1 == kVariableCount, "one index per variable");
 
-constexpr std::array<Definition, kVariableCount> kDefinitions = {{
-    {kPlatformKey, "max_tilt_deg", Kind::kNumber, 0.0, 15.0, 0.5, 12.0, "Maximum allowed platform tilt angle."},
-    {kPlatformKey, "max_tilt_speed_deg_s", Kind::kNumber, 20.0, 120.0, 5.0, 60.0, "Maximum platform tilt speed."},
-    {kPlatformKey, "glove_gain", Kind::kNumber, 0.0, 3.0, 0.1, 1.0,
-     "Controls the sensitivity of platform response to glove movements."},
-    {kPlatformKey, "glove_deadzone_deg", Kind::kNumber, 0.0, 10.0, 0.1, 1.5,
-     "Minimum glove angle required to generate platform movement."},
-    {kGloveKey, "is_vibration_enabled", Kind::kSwitch, 0.0, 0.0, 0.0, 1.0, "Toggles haptic feedback on/off."},
-    {kGloveKey, "vibration_intensity_pct", Kind::kWholeNumber, 0.0, 100.0, 1.0, 100.0,
-     "Master volume for vibration strength."},
-    {kGloveKey, "filter_strength", Kind::kNumber, 0.0, 1.0, 0.05, 1.0, "Smoothing factor for IMU noise."},
-}};
+// The names in the order of Index, the fields of the Settings packet (IF-02). If variables.json adds, removes or
+// moves a platform or glove variable, the bridge stops at start instead of filling the wrong field.
+constexpr std::array<std::string_view, kVariableCount> kSettingsNames = {
+    "max_tilt_deg",         "max_tilt_speed_deg_s",    "glove_gain",      "glove_deadzone_deg",
+    "is_vibration_enabled", "vibration_intensity_pct", "filter_strength",
+};
+
+// TODO: filter_strength default and range are not final; confirm with the glove team (B), see #28 and #391.
+
+double default_of(const VariableRule& rule) {
+  if (const auto* number = std::get_if<double>(&rule.default_value)) {
+    return *number;
+  }
+  if (const auto* whole = std::get_if<std::int64_t>(&rule.default_value)) {
+    return static_cast<double>(*whole);
+  }
+  if (const auto* is_on = std::get_if<bool>(&rule.default_value)) {
+    return *is_on ? 1.0 : 0.0;
+  }
+  throw std::logic_error("the bridge has no text variable: " + std::string(rule.name));
+}
+
+std::vector<Definition> read_definitions() {
+  std::vector<Definition> definitions;
+  for (const std::string_view key : {kPlatformKey, kGloveKey}) {
+    for (const VariableRule& rule : variable_rules(key)) {
+      definitions.push_back({key, rule});
+    }
+  }
+  if (definitions.size() != kVariableCount) {
+    throw std::logic_error("the shared rules have " + std::to_string(definitions.size()) +
+                           " platform and glove variables, the Settings packet has " + std::to_string(kVariableCount));
+  }
+  for (std::size_t i = 0; i < kVariableCount; ++i) {
+    if (definitions[i].rule.name != kSettingsNames[i] || definitions[i].rule.type == VariableType::kString) {
+      throw std::logic_error("the shared rules do not match the Settings packet at " + std::string(kSettingsNames[i]));
+    }
+  }
+  return definitions;
+}
+
+// Built once from the shared rules.
+const std::vector<Definition>& definitions() {
+  static const std::vector<Definition> all = read_definitions();
+  return all;
+}
 
 // 20 or 20.5, not 20.000000. A stream also prints a very large number, which a cast to an integer cannot.
 std::string format_number(double value) {
@@ -63,7 +93,7 @@ std::string format_number(double value) {
 
 // The text goes to the log and, with the others of the message, to the reply.
 void note(const Definition& definition, const std::string& text, std::vector<std::string>& notes) {
-  notes.push_back(std::string(definition.name) + ": " + text);
+  notes.push_back(std::string(definition.rule.name) + ": " + text);
   log_warning(notes.back());
 }
 
@@ -77,12 +107,13 @@ std::string joined(const std::vector<std::string>& notes) {
 
 // The Json of a value as the spec and the file show it.
 Json json_of(const Definition& definition, double value) {
-  switch (definition.kind) {
-    case Kind::kSwitch:
+  switch (definition.rule.type) {
+    case VariableType::kBool:
       return value != 0.0;
-    case Kind::kWholeNumber:
+    case VariableType::kInt:
       return static_cast<std::int64_t>(value);
-    case Kind::kNumber:
+    case VariableType::kFloat:
+    case VariableType::kString:  // refused by read_definitions()
       return value;
   }
   return value;
@@ -97,7 +128,7 @@ std::optional<double> read_switch(const Definition& definition, const Json& json
 }
 
 double clamp_to_range(const Definition& definition, double value, std::vector<std::string>& notes) {
-  const double clamped = std::clamp(value, definition.min, definition.max);
+  const double clamped = std::clamp(value, definition.rule.min, definition.rule.max);
   if (clamped != value) {
     note(definition, format_number(value) + " limited to " + format_number(clamped), notes);
   }
@@ -115,7 +146,7 @@ std::optional<double> read_number(const Definition& definition, const Json& json
     note(definition, "NaN and infinity are refused", notes);
     return std::nullopt;
   }
-  if (definition.kind == Kind::kWholeNumber && value != std::trunc(value)) {
+  if (definition.rule.type == VariableType::kInt && value != std::trunc(value)) {
     note(definition, "expected a whole number, refused", notes);
     return std::nullopt;
   }
@@ -123,7 +154,7 @@ std::optional<double> read_number(const Definition& definition, const Json& json
 }
 
 std::optional<double> read_value(const Definition& definition, const Json& json, std::vector<std::string>& notes) {
-  if (definition.kind == Kind::kSwitch) {
+  if (definition.rule.type == VariableType::kBool) {
     return read_switch(definition, json, notes);
   }
   return read_number(definition, json, notes);
@@ -131,24 +162,24 @@ std::optional<double> read_value(const Definition& definition, const Json& json,
 
 msg::VariableSpecEntry spec_entry(const Definition& definition, double value) {
   msg::VariableSpecEntry entry;
-  entry.name = std::string(definition.name);
+  entry.name = std::string(definition.rule.name);
   entry.value = json_of(definition, value);
-  entry.default_value = json_of(definition, definition.default_value);
-  if (definition.kind != Kind::kSwitch) {
-    entry.min = definition.min;
-    entry.max = definition.max;
-    entry.step = definition.step;
+  entry.default_value = json_of(definition, default_of(definition.rule));
+  if (definition.rule.has_range()) {
+    entry.min = definition.rule.min;
+    entry.max = definition.rule.max;
+    entry.step = definition.rule.step;
   }
-  entry.is_live = true;
-  entry.description = std::string(definition.description);
+  entry.is_live = definition.rule.is_live;
+  entry.description = std::string(definition.rule.description);
   return entry;
 }
 
 }  // namespace
 
 Variables::Variables() {
-  for (std::size_t i = 0; i < kDefinitions.size(); ++i) {
-    values_[i] = kDefinitions[i].default_value;
+  for (std::size_t i = 0; i < kVariableCount; ++i) {
+    values_[i] = default_of(definitions()[i].rule);
   }
 }
 
@@ -156,13 +187,14 @@ VariablesUpdate Variables::update(std::string_view key, const Json& changes) {
   VariablesUpdate update;
   std::vector<std::string> notes;
   bool is_variable_found = false;
-  for (std::size_t i = 0; i < kDefinitions.size(); ++i) {
-    const Definition& definition = kDefinitions[i];
-    if (definition.key != key || !changes.contains(std::string(definition.name))) {
+  for (std::size_t i = 0; i < kVariableCount; ++i) {
+    const Definition& definition = definitions()[i];
+    const std::string name(definition.rule.name);
+    if (definition.key != key || !changes.contains(name)) {
       continue;
     }
     is_variable_found = true;
-    const std::optional<double> value = read_value(definition, changes.at(std::string(definition.name)), notes);
+    const std::optional<double> value = read_value(definition, changes.at(name), notes);
     if (!value) {
       continue;
     }
@@ -181,9 +213,9 @@ VariablesUpdate Variables::update(std::string_view key, const Json& changes) {
 
 msg::VariablesSpec Variables::spec(std::string_view key) const {
   msg::VariablesSpec spec;
-  for (std::size_t i = 0; i < kDefinitions.size(); ++i) {
-    if (kDefinitions[i].key == key) {
-      spec.variables.push_back(spec_entry(kDefinitions[i], values_[i]));
+  for (std::size_t i = 0; i < kVariableCount; ++i) {
+    if (definitions()[i].key == key) {
+      spec.variables.push_back(spec_entry(definitions()[i], values_[i]));
     }
   }
   return spec;
@@ -203,9 +235,9 @@ serial::Settings Variables::settings() const {
 
 Json Variables::to_json() const {
   Json json = {{std::string(kPlatformKey), Json::object()}, {std::string(kGloveKey), Json::object()}};
-  for (std::size_t i = 0; i < kDefinitions.size(); ++i) {
-    const Definition& definition = kDefinitions[i];
-    json[std::string(definition.key)][std::string(definition.name)] = json_of(definition, values_[i]);
+  for (std::size_t i = 0; i < kVariableCount; ++i) {
+    const Definition& definition = definitions()[i];
+    json[std::string(definition.key)][std::string(definition.rule.name)] = json_of(definition, values_[i]);
   }
   return json;
 }

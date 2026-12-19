@@ -68,6 +68,11 @@ TEST(VariableRules, AnIntVariableIsRoundedAndHugeNumbersAreLimited) {
             R"({"exit_hold_frames":120})");
 }
 
+TEST(VariableRules, HalvesAreRoundedAwayFromZero) {
+  EXPECT_EQ(check_variable_changes("game", Json{{"exit_hold_frames", 6.5}}).values["exit_hold_frames"], 7);
+  EXPECT_EQ(check_variable_changes("vision", Json{{"exposure", -6.5}}).values["exposure"], -7);
+}
+
 TEST(VariableRules, AWrongTypeRejectsTheWholeMessage) {
   struct Case {
     std::string key;

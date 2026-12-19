@@ -1,0 +1,124 @@
+{
+ "cases": [
+  {
+   "name": "fixture",
+   "stdout": "C-T2 Delay (C-R2)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (synthetic recording)\n  1801 vision/ball samples in 60.0 s, 30.0 per s, frame_age_ms mean 21.1, 95th percentile 29.1, max 30.0\n  PASS  the recording holds live Vision output  (0 of 1801 vision/ball lines not written by vision)\n  PASS  the recording is at least 60 s long  (60.0 s)\n  PASS  every frame_age_ms below 40 ms  (0 of 1801 at or above it)\nC-T2: PASS  (4/4 checks)\n",
+   "exit_code": 0,
+   "stderr": false
+  },
+  {
+   "name": "synthetic-too-old",
+   "stdout": "C-T2 Delay (C-R2)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (synthetic recording)\n  1801 vision/ball samples in 60.0 s, 30.0 per s, frame_age_ms mean 28.6, 95th percentile 43.3, max 45.0\n  PASS  the recording holds live Vision output  (0 of 1801 vision/ball lines not written by vision)\n  PASS  the recording is at least 60 s long  (60.0 s)\n  FAIL  every frame_age_ms below 40 ms  (270 of 1801 at or above it, the oldest 45.0 ms)\nC-T2: FAIL  (3/4 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "broken-limit",
+   "stdout": "C-T2 Delay (C-R2)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (synthetic recording)\n  1801 vision/ball samples in 60.0 s, 30.0 per s, frame_age_ms mean 21.1, 95th percentile 29.1, max 30.0\n  PASS  the recording holds live Vision output  (0 of 1801 vision/ball lines not written by vision)\n  PASS  the recording is at least 60 s long  (60.0 s)\n  FAIL  every frame_age_ms below 25 ms  (509 of 1801 at or above it, the oldest 30.0 ms)\nC-T2: FAIL  (3/4 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "synthetic-short",
+   "stdout": "C-T2 Delay (C-R2)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (synthetic recording)\n  251 vision/ball samples in 10.0 s, 25.1 per s, frame_age_ms mean 20.6, 95th percentile 29.2, max 29.9\n  PASS  the recording holds live Vision output  (0 of 251 vision/ball lines not written by vision)\n  FAIL  the recording is at least 60 s long  (10.0 s)\n  PASS  every frame_age_ms below 40 ms  (0 of 251 at or above it)\nC-T2: FAIL  (3/4 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "synthetic-one-line",
+   "stdout": "C-T2 Delay (C-R2)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (synthetic recording)\n  1 vision/ball samples in 0.0 s, frame_age_ms mean 22.0, 95th percentile 22.0, max 22.0\n  PASS  the recording holds live Vision output  (0 of 1 vision/ball lines not written by vision)\n  PASS  the recording is at least 0 s long  (0.0 s)\n  PASS  every frame_age_ms below 40 ms  (0 of 1 at or above it)\nC-T2: PASS  (4/4 checks)\n",
+   "exit_code": 0,
+   "stderr": false
+  },
+  {
+   "name": "synthetic-largest-seed",
+   "stdout": "C-T2 Delay (C-R2)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (synthetic recording)\n  76 vision/ball samples in 2.5 s, 30.4 per s, frame_age_ms mean 20.6, 95th percentile 29.1, max 29.8\n  PASS  the recording holds live Vision output  (0 of 76 vision/ball lines not written by vision)\n  PASS  the recording is at least 2.5 s long  (2.5 s)\n  PASS  every frame_age_ms below 40 ms  (0 of 76 at or above it)\nC-T2: PASS  (4/4 checks)\n",
+   "exit_code": 0,
+   "stderr": false
+  },
+  {
+   "name": "recording",
+   "stdout": "C-T2 Delay (C-R2)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (game.jsonl)\n  5 vision/ball samples in 0.4 s, 12.5 per s, frame_age_ms mean 18.5, 95th percentile 40.0, max 40.0\n  PASS  the recording holds live Vision output  (0 of 5 vision/ball lines not written by vision)\n  FAIL  the recording is at least 0.4 s long  (0.4 s)\n  PASS  every frame_age_ms below 40 ms  (0 of 5 at or above it)\nC-T2: FAIL  (3/4 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "recording-too-old",
+   "stdout": "C-T2 Delay (C-R2)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (game.jsonl)\n  5 vision/ball samples in 0.4 s, 12.5 per s, frame_age_ms mean 18.5, 95th percentile 40.0, max 40.0\n  PASS  the recording holds live Vision output  (0 of 5 vision/ball lines not written by vision)\n  FAIL  the recording is at least 0.4 s long  (0.4 s)\n  FAIL  every frame_age_ms below 39.95 ms  (1 of 5 at or above it, the oldest 40.0 ms)\nC-T2: FAIL  (2/4 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "recording-replayed",
+   "stdout": "C-T2 Delay (C-R2)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (game.jsonl)\n  2 vision/ball samples in 0.2 s, 10.0 per s, frame_age_ms mean 10.5, 95th percentile 11.0, max 11.0\n  FAIL  the recording holds live Vision output  (1 of 2 vision/ball lines not written by vision)\n  PASS  the recording is at least 0.1 s long  (0.2 s)\n  PASS  every frame_age_ms below 40 ms  (0 of 2 at or above it)\nC-T2: FAIL  (3/4 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "recording-without-balls",
+   "stdout": "C-T2 Delay (C-R2)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (game.jsonl)\n  FAIL  the recording holds live Vision output  (0 of 0 vision/ball lines not written by vision)\n  FAIL  the recording is at least 60 s long  (0.0 s)\n  FAIL  every frame_age_ms below 40 ms  (0 of 0 at or above it)\nC-T2: FAIL  (1/4 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "both-null",
+   "stdout": "C-T2 Delay (C-R2)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: recording and synthetic are both null: there is nothing to check)\nC-T2: FAIL  (0/1 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "missing-min-duration",
+   "stdout": "C-T2 Delay (C-R2)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (missing field 'min_duration_s')\nC-T2: FAIL  (0/1 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "missing-synthetic",
+   "stdout": "C-T2 Delay (C-R2)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (missing field 'synthetic')\nC-T2: FAIL  (0/1 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "missing-seed",
+   "stdout": "C-T2 Delay (C-R2)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (missing field 'seed')\nC-T2: FAIL  (0/1 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "negative-seed",
+   "stdout": "C-T2 Delay (C-R2)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: seed must be a whole number of at least 0, got -1)\nC-T2: FAIL  (0/1 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "fraction-seed",
+   "stdout": "C-T2 Delay (C-R2)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: seed must be a whole number of at least 0, got 5.5)\nC-T2: FAIL  (0/1 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "slow-camera",
+   "stdout": "C-T2 Delay (C-R2)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: fps_hz must be a number of at least 1, got 0.5)\nC-T2: FAIL  (0/1 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "range-of-one",
+   "stdout": "C-T2 Delay (C-R2)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: frame_age_ms must be a list of 2 numbers, got [12])\nC-T2: FAIL  (0/1 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "limit-as-text",
+   "stdout": "C-T2 Delay (C-R2)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: max_frame_age_ms must be a number of at least 0, got '40')\nC-T2: FAIL  (0/1 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "negative-duration",
+   "stdout": "C-T2 Delay (C-R2)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: min_duration_s must be a number of at least 0, got -1)\nC-T2: FAIL  (0/1 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  }
+ ]
+}

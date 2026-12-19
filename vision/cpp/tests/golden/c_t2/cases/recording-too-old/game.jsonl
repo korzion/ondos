@@ -1,0 +1,9 @@
+{"format_version": 1, "game_id": "g1", "maze_id": "maze-1", "mode": "auto", "start_time_s": 1000.0, "git_commit": null}
+{"t_recv_s": 1000.0, "topic": "vision/ball", "msg": {"timestamp_s": 1000.0, "seq": 0, "version": 1, "writer": "vision", "x_mm": 1.0, "y_mm": 2.0, "vx_mm_s": 0.0, "vy_mm_s": 0.0, "is_visible": true, "is_predicted": false, "is_on_exit": false, "frame_age_ms": 12.5, "meas_x_mm": 1.0, "meas_y_mm": 2.0}}
+
+{"t_recv_s": 1000.05, "topic": "game/state", "msg": {"state": "playing"}}
+{"t_recv_s": 1000.033, "topic": "vision/ball", "msg": {"timestamp_s": 1000.033, "seq": 1, "version": 1, "writer": "vision", "x_mm": 1.0, "y_mm": 2.0, "vx_mm_s": 0.0, "vy_mm_s": 0.0, "is_visible": true, "is_predicted": false, "is_on_exit": false, "frame_age_ms": 18, "meas_x_mm": 1.0, "meas_y_mm": 2.0}}
+   
+{"t_recv_s": 1000.067, "topic": "vision/ball", "msg": {"timestamp_s": 1000.067, "seq": 2, "version": 1, "writer": "vision", "x_mm": 1.0, "y_mm": 2.0, "vx_mm_s": 0.0, "vy_mm_s": 0.0, "is_visible": true, "is_predicted": false, "is_on_exit": false, "frame_age_ms": 39.95, "meas_x_mm": 1.0, "meas_y_mm": 2.0}}
+{"t_recv_s": 1000.1, "topic": "vision/ball", "msg": {"timestamp_s": 1000.1, "seq": 3, "version": 1, "writer": "vision", "x_mm": 1.0, "y_mm": 2.0, "vx_mm_s": 0.0, "vy_mm_s": 0.0, "is_visible": true, "is_predicted": false, "is_on_exit": false, "frame_age_ms": 22.25, "meas_x_mm": 1.0, "meas_y_mm": 2.0}}
+{"t_recv_s": 1000.4, "topic": "vision/ball", "msg": {"timestamp_s": 1000.4, "seq": 4, "version": 1, "writer": "vision", "x_mm": 1.0, "y_mm": 2.0, "vx_mm_s": 0.0, "vy_mm_s": 0.0, "is_visible": true, "is_predicted": false, "is_on_exit": false, "frame_age_ms": 0, "meas_x_mm": 1.0, "meas_y_mm": 2.0}}
