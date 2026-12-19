@@ -42,7 +42,7 @@ class Replayer {
 
   // Opens the file and reads up to the first line that may be played. Throws std::runtime_error if it is not a
   // recording, std::invalid_argument for a speed that is not in IF-07.
-  Replayer(EventLoop& loop, BusOptions options, const std::filesystem::path& file, double speed);
+  Replayer(EventLoop& loop, const BusOptions& options, const std::filesystem::path& file, double speed);
   ~Replayer();
   Replayer(const Replayer&) = delete;
   Replayer& operator=(const Replayer&) = delete;
@@ -52,8 +52,8 @@ class Replayer {
   // False when the recording holds nothing that may be played.
   [[nodiscard]] bool has_lines() const;
 
-  // Goes online and plays. on_finished is called once, when the last line is played or stop() is called; this object
-  // must outlive the call.
+  // Goes online and plays. on_finished is called once: when the last line is played, when stop() is called, or when no
+  // broker answers in 5 s (then failure() says so). This object must outlive the call.
   void start(Finished on_finished);
 
   // While paused nothing is published, and the paused time is added to the timestamp_s shift.
@@ -62,6 +62,7 @@ class Replayer {
   void stop();
 
   [[nodiscard]] bool is_finished() const;
+  [[nodiscard]] const std::optional<std::string>& failure() const;  // why nothing was played; no value otherwise
   [[nodiscard]] std::size_t sent_count() const;
   [[nodiscard]] std::size_t skipped_count() const;  // the real writer was online
   [[nodiscard]] std::size_t invalid_count() const;
@@ -91,6 +92,9 @@ class Replayer {
   Finished on_finished_;
   std::map<std::string, bool> online_;  // sys/online/<program>, by topic
   std::optional<EventLoop::TimerId> timer_;
+  std::string broker_address_;  // host:port, for failure()
+  double connect_deadline_s_ = 0.0;
+  std::optional<std::string> failure_;
 
   bool has_begun_ = false;
   bool is_finished_ = false;

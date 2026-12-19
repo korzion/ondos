@@ -7,6 +7,7 @@
 #include <stdexcept>
 
 #include "ondos/clock.h"
+#include "ondos/generated/topics.h"
 
 namespace ondos {
 namespace {
@@ -85,7 +86,11 @@ Bus& FixturePlayer::bus_for(const std::string& writer) {
 
 void FixturePlayer::wait_for_connect(const std::string& writer) {
   if (now_s() > connect_deadline_s_) {
-    throw std::runtime_error("fixture publisher: no broker for writer " + writer);
+    // Empty host and port 0 mean the station broker (BusOptions).
+    const std::string host = options_.host.empty() ? std::string(constants::kBrokerHost) : options_.host;
+    const int port = options_.port == 0 ? constants::kBrokerTcpPort : options_.port;
+    throw std::runtime_error("fixture publisher: no broker at " + host + ":" + std::to_string(port) + " for writer " +
+                             writer);
   }
   loop_.call_after(kConnectPoll, [this] { publish_due(); });
 }

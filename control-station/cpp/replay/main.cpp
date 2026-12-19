@@ -32,12 +32,14 @@ void run_listen(EventLoop& loop, const ReplayOptions& options) {
   commands.close();
 }
 
-void run_replay(EventLoop& loop, const ReplayOptions& options) {
+// Returns the exit code.
+int run_replay(EventLoop& loop, const ReplayOptions& options) {
   ReplayCommands commands(loop, options.bus);
   // Posted: a recording without a line to play is finished before the loop runs.
   commands.play(options.file, options.speed, [&loop] { loop.post([&loop] { loop.stop(); }); });
   loop.run();
   commands.close();
+  return commands.failure() ? kExitError : 0;  // the reason is printed already
 }
 
 void run_fixture(EventLoop& loop, const ReplayOptions& options) {
@@ -45,20 +47,21 @@ void run_fixture(EventLoop& loop, const ReplayOptions& options) {
   std::cout << "sent " << player.play() << " messages" << std::endl;
 }
 
-void run(const ReplayOptions& options) {
+// Returns the exit code.
+int run(const ReplayOptions& options) {
   EventLoop loop;
   stop_on_signal(loop);
   switch (options.mode) {
     case ReplayMode::kListen:
       run_listen(loop, options);
-      return;
+      break;
     case ReplayMode::kReplay:
-      run_replay(loop, options);
-      return;
+      return run_replay(loop, options);
     case ReplayMode::kFixture:
       run_fixture(loop, options);
-      return;
+      break;
   }
+  return 0;
 }
 
 }  // namespace
@@ -74,8 +77,7 @@ int main(int argc, char** argv) {
     return kExitUsage;
   }
   try {
-    run(options);
-    return 0;
+    return run(options);
   } catch (const std::exception& error) {
     std::cerr << "replay: " << error.what() << std::endl;
     return kExitError;

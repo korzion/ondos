@@ -36,6 +36,17 @@ TEST(ReplayOptions, TheCommandLinesOfThePythonToolWork) {
   EXPECT_EQ(listen.recordings, "games");
 }
 
+TEST(ReplayOptions, AnOptionBeforeTheModeIsCheckedAgainstThatMode) {
+  const ReplayOptions replay = parse_replay_options({"--speed", "2", "replay", "g.jsonl"});
+  EXPECT_EQ(replay.mode, ReplayMode::kReplay);
+  EXPECT_EQ(replay.speed, 2.0);
+  EXPECT_EQ(parse_replay_options({"--recordings", "games", "listen"}).recordings, "games");
+  EXPECT_THROW(parse_replay_options({"--recordings", "games", "replay", "g.jsonl"}), std::invalid_argument);
+  EXPECT_THROW(parse_replay_options({"--speed", "2", "fixture", "g.jsonl"}), std::invalid_argument);
+  EXPECT_THROW(parse_replay_options({"--speed", "2", "listen"}), std::invalid_argument);
+  EXPECT_THROW(parse_replay_options({"--speed", "2"}), std::invalid_argument);  // without a mode it listens
+}
+
 TEST(ReplayOptions, AnythingElseIsAUsageError) {
   const std::vector<std::vector<std::string>> command_lines = {
       {"play"},

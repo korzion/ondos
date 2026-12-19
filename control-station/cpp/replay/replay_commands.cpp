@@ -48,6 +48,10 @@ void ReplayCommands::close() {
 
 bool ReplayCommands::is_playing() const { return replayer_ && !replayer_->is_finished(); }
 
+std::optional<std::string> ReplayCommands::failure() const {
+  return replayer_ ? replayer_->failure() : std::nullopt;
+}
+
 // The Bus has checked the message and dropped replayed and repeated ones.
 void ReplayCommands::connect() {
   bus_.subscribe<msg::CsCommand>([this](const Delivered<msg::CsCommand>& command) { on_command(command.message); });
@@ -108,7 +112,11 @@ ReplayCommands::Rejection ReplayCommands::control_replay(msg::Command cmd) {
 void ReplayCommands::start(std::unique_ptr<Replayer> replayer, Replayer::Finished on_finished) {
   replayer_ = std::move(replayer);
   replayer_->start([this, on_finished = std::move(on_finished)] {
-    std::cout << replayer_->summary() << std::endl;
+    if (const auto& failure = replayer_->failure()) {
+      std::cerr << "replay ended: " << *failure << std::endl;
+    } else {
+      std::cout << replayer_->summary() << std::endl;
+    }
     if (on_finished) {
       on_finished();
     }

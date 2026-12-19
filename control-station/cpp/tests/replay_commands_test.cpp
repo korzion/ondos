@@ -159,6 +159,27 @@ TEST_F(ReplayCommandsTest, InReplayModeTheFileOfTheCommandLinePlaysAndCanBeStopp
   EXPECT_TRUE(is_finished);
 }
 
+TEST_F(ReplayCommandsTest, WithoutABrokerTheReplayEndsWithTheReasonAndTheToolCanPlayAgain) {
+  const std::filesystem::path file = write_recording({ball_line(0.0)});
+  fakes::set_broker_up(false);
+  ReplayCommands commands(loop_, BusOptions{});
+  int finished_count = 0;
+  ::testing::internal::CaptureStderr();
+  commands.play(file, 1.0, [&finished_count] { ++finished_count; });
+  run_for(milliseconds(5100));
+  const std::string log = ::testing::internal::GetCapturedStderr();
+  EXPECT_NE(log.find("replay ended: no broker at "), std::string::npos) << log;
+  EXPECT_EQ(finished_count, 1);
+  EXPECT_FALSE(commands.is_playing());
+  EXPECT_TRUE(commands.failure().has_value());
+
+  fakes::set_broker_up(true);
+  commands.play(file, 1.0, {});
+  run_for(milliseconds(1000));
+  EXPECT_FALSE(commands.failure().has_value());
+  EXPECT_EQ(received_on(topics::kVisionBall).size(), 1U);
+}
+
 TEST_F(ReplayCommandsTest, CloseEndsARunningReplay) {
   write_recording({ball_line(0.0), ball_line(20.0)});
   listen();

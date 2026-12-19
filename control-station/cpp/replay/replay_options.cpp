@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <stdexcept>
+#include <utility>
 
 #include "program_support/program_support.h"
 #include "replay/replay_rules.h"
@@ -61,6 +62,7 @@ const char* const kReplayUsage =
 
 ReplayOptions parse_replay_options(const std::vector<std::string>& arguments) {
   ReplayOptions options;
+  std::vector<std::pair<std::string, std::string>> named_values;  // checked when the mode is known
   bool has_mode = false;
   for (std::size_t i = 0; i < arguments.size(); ++i) {
     const std::string& argument = arguments[i];
@@ -69,7 +71,7 @@ ReplayOptions parse_replay_options(const std::vector<std::string>& arguments) {
         throw std::invalid_argument("no value for " + argument);
       }
       ++i;
-      set_option(options, argument, arguments[i]);
+      named_values.emplace_back(argument, arguments[i]);
     } else if (!has_mode) {
       options.mode = parse_mode(argument);
       has_mode = true;
@@ -81,6 +83,9 @@ ReplayOptions parse_replay_options(const std::vector<std::string>& arguments) {
   }
   if (options.mode != ReplayMode::kListen && options.file.empty()) {
     throw std::invalid_argument("no file given");
+  }
+  for (const auto& [name, value] : named_values) {
+    set_option(options, name, value);
   }
   return options;
 }

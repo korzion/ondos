@@ -33,6 +33,9 @@ class ReplayCommands {
 
   [[nodiscard]] bool is_playing() const;
 
+  // Why the last replay could not be played (no broker answered); no value otherwise.
+  [[nodiscard]] std::optional<std::string> failure() const;
+
  private:
   // Why a command was refused; no value when it took effect.
   using Rejection = std::optional<std::string>;

@@ -18,6 +18,7 @@ namespace ondos::control_station {
 namespace {
 
 constexpr std::chrono::milliseconds kConnectPollPeriod{10};
+constexpr std::chrono::seconds kConnectTimeout{5};  // as the FixturePlayer and bus.py connect()
 // The retained sys/online states arrive in this time. The Control Station counts on it: its position bar starts this
 // long after sys/online/replay = true (REPLAY_TOOL_START_DELAY_MS in replayController.ts).
 constexpr std::chrono::milliseconds kStartDelay{300};
@@ -28,6 +29,12 @@ constexpr char kWriterField[] = "writer";
 
 std::chrono::milliseconds whole_ms(double seconds) {
   return std::chrono::milliseconds(static_cast<std::int64_t>(std::ceil(seconds * kMsPerS)));
+}
+
+// Empty host and port 0 mean the station broker (BusOptions).
+std::string address_of(const BusOptions& options) {
+  const std::string host = options.host.empty() ? std::string(constants::kBrokerHost) : options.host;
+  return host + ":" + std::to_string(options.port == 0 ? constants::kBrokerTcpPort : options.port);
 }
 
 // Why today's interface does not take the message; empty when it does. A number outside its range is invalid too:
@@ -43,8 +50,11 @@ std::string find_problem(const RecordingLine& line) {
 
 }  // namespace
 
-Replayer::Replayer(EventLoop& loop, BusOptions options, const std::filesystem::path& file, double speed)
-    : loop_(loop), bus_(loop, std::string(kReplayProgram), std::move(options)), speed_(speed) {
+Replayer::Replayer(EventLoop& loop, const BusOptions& options, const std::filesystem::path& file, double speed)
+    : loop_(loop),
+      bus_(loop, std::string(kReplayProgram), options),
+      speed_(speed),
+      broker_address_(address_of(options)) {
   if (!is_replay_speed(speed)) {
     throw std::invalid_argument("speed must be 0.5, 1 or 2 (IF-07)");
   }
@@ -84,12 +94,16 @@ void Replayer::start(Finished on_finished) {
       [this](const ReceivedMessage& received) { online_[received.topic] = received.message.get<bool>(); },
       ReplayMessages::Accept);
   bus_.connect();  // sys/online/replay = true before the first replayed message
+  connect_deadline_s_ = now_s() + static_cast<double>(kConnectTimeout.count());
   wait_for_connection();
 }
 
 void Replayer::wait_for_connection() {
   if (bus_.is_connected()) {
     timer_ = loop_.call_after(kStartDelay, [this] { begin(); });
+  } else if (now_s() > connect_deadline_s_) {
+    failure_ = "no broker at " + broker_address_ + " answered in " + std::to_string(kConnectTimeout.count()) + " s";
+    finish();
   } else {
     timer_ = loop_.call_after(kConnectPollPeriod, [this] { wait_for_connection(); });
   }
@@ -205,6 +219,7 @@ void Replayer::cancel_timer() {
 }
 
 bool Replayer::is_finished() const { return is_finished_; }
+const std::optional<std::string>& Replayer::failure() const { return failure_; }
 std::size_t Replayer::sent_count() const { return sent_count_; }
 std::size_t Replayer::skipped_count() const { return skipped_count_; }
 std::size_t Replayer::invalid_count() const { return invalid_count_; }

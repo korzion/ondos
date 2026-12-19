@@ -227,6 +227,38 @@ TEST_F(ReplayerTest, ARecordingWithoutALineToPlayEndsWithoutGoingOnline) {
   EXPECT_TRUE(replay_online_states().empty());
 }
 
+TEST_F(ReplayerTest, WithoutABrokerItEndsAfterFiveSecondsWithAReason) {
+  fakes::set_broker_up(false);
+  BusOptions options;
+  options.host = "127.0.0.1";
+  options.port = 1884;
+  Replayer replayer(loop_, options, write_recording({ball_line(0.0)}), 1.0);
+  replayer.start([this] { ++finished_count_; });
+  run_for(milliseconds(4900));
+  EXPECT_FALSE(replayer.is_finished());
+  EXPECT_FALSE(replayer.failure().has_value());
+  run_for(milliseconds(200));
+  EXPECT_TRUE(replayer.is_finished());
+  ASSERT_TRUE(replayer.failure().has_value());
+  EXPECT_NE(replayer.failure()->find("no broker at 127.0.0.1:1884"), std::string::npos) << *replayer.failure();
+
+  fakes::set_broker_up(true);  // a broker that comes later does not start it again
+  run_for(milliseconds(1000));
+  EXPECT_EQ(finished_count_, 1);
+  EXPECT_EQ(replayer.sent_count(), 0U);
+}
+
+TEST_F(ReplayerTest, ABrokerThatAnswersWithinFiveSecondsIsInTime) {
+  fakes::set_broker_up(false);
+  start({ball_line(0.0)});
+  run_for(milliseconds(4000));
+  fakes::set_broker_up(true);
+  run_for(milliseconds(1000));
+  EXPECT_EQ(replayer_->sent_count(), 1U);
+  EXPECT_FALSE(replayer_->failure().has_value());
+  EXPECT_EQ(finished_count_, 1);
+}
+
 TEST_F(ReplayerTest, AFileThatIsNotARecordingAndAnUnknownSpeedAreRefused) {
   const std::filesystem::path recording = write_recording({ball_line(0.0)});
   const std::filesystem::path no_header = folder_ / "no_header.jsonl";
