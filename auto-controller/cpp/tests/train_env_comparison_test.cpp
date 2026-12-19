@@ -26,12 +26,6 @@ namespace {
 constexpr std::size_t kGoldenGravityCount = 20;
 constexpr std::size_t kGoldenWallMazeCount = 8;
 constexpr std::size_t kGoldenActuatorCaseCount = 2;
-constexpr std::size_t kGoldenPlateWorldCaseCount = 3;
-constexpr std::size_t kGoldenEpisodeCount = 4;
-// Bullet's numbers depend on std::sin, std::cos and the compiler's floating-point code; gcc on Linux gives the same
-// numbers as PyBullet, other compilers may differ in the last bits (README.md, Tolerance).
-constexpr double kPhysicsToleranceMm = 1e-6;  // also mm/s and deg
-constexpr double kRewardTolerance = 1e-8;
 
 Json load_golden() {
   std::ifstream file(std::string(ONDOS_TRAIN_ENV_GOLDEN_DIR) + "/python_train_env_golden.json");
@@ -55,13 +49,6 @@ MazeGrid maze_from(const Json& reference) {
     return MazeGrid::load(mazes_dir() / reference.at("file").get<std::string>());
   }
   return MazeGrid::from_json(reference.at("json"));
-}
-
-std::optional<Cell> cell_from(const Json& value) {
-  if (value.is_null()) {
-    return std::nullopt;
-  }
-  return Cell{value.at("row").get<int>(), value.at("col").get<int>()};
 }
 
 // A config value as Python's to_dict gives it: a number or {nominal, random_min, random_max}.
@@ -136,6 +123,35 @@ TEST(TiltActuatorComparison, SameTiltAsPython) {
     }
     EXPECT_GT(advances, 0U);
   }
+}
+
+// The ball path is compared only where Bullet uses the same floating-point arithmetic as PyBullet. vcpkg builds
+// Bullet on MSVC with /fp:fast (Bullet's own default, USE_MSVC_FAST_FLOATINGPOINT), so there the solver rounds
+// differently and the path drifts away from PyBullet's after wall contacts (README.md, Tolerance). The Linux job
+// compares it; on MSVC these two tests are skipped and say why.
+#if defined(_MSC_VER)
+
+constexpr char kMsvcSkipReason[] =
+    "vcpkg builds Bullet on MSVC with /fp:fast, so the ball path is compared with PyBullet's on Linux only "
+    "(tests/golden/train_env/README.md, Tolerance)";
+
+TEST(PlateWorldComparison, SameBallPathAndWallContactsAsPyBullet) { GTEST_SKIP() << kMsvcSkipReason; }
+
+TEST(TrainEnvComparison, SameEpisodesAsPythonOnTheDeterministicPath) { GTEST_SKIP() << kMsvcSkipReason; }
+
+#else
+
+constexpr std::size_t kGoldenPlateWorldCaseCount = 3;
+constexpr std::size_t kGoldenEpisodeCount = 4;
+// gcc on Linux gives the same numbers as PyBullet; the tolerance allows for the last bits only (README.md, Tolerance).
+constexpr double kPhysicsToleranceMm = 1e-6;  // also mm/s and deg
+constexpr double kRewardTolerance = 1e-8;
+
+std::optional<Cell> cell_from(const Json& value) {
+  if (value.is_null()) {
+    return std::nullopt;
+  }
+  return Cell{value.at("row").get<int>(), value.at("col").get<int>()};
 }
 
 using ContactRow = std::tuple<bool, double, double, double, double>;
@@ -277,6 +293,8 @@ TEST(TrainEnvComparison, SameEpisodesAsPythonOnTheDeterministicPath) {
   EXPECT_TRUE(any_truncated);
   EXPECT_GT(wall_hit_count, 0U);
 }
+
+#endif  // defined(_MSC_VER)
 
 }  // namespace
 }  // namespace ondos::auto_controller
