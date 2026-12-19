@@ -11,7 +11,7 @@ python run_test.py C-T7
 python run_test.py C-T7 --input <folder with your own params.json, maze files and expected files>
 ```
 
-The C++ PathPlanner has the same test, with the same inputs and checks (`vision/cpp/run_test.cpp`):
+The C++ PathPlanner has the same test, with the same inputs and checks (`vision/cpp/run_test/c_t7.cpp`):
 
 ```
 build/<preset>/vision/cpp/run_test C-T7

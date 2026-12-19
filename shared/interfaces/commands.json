@@ -1,0 +1,21 @@
+{
+  "$comment": "Game states in which each cs/command is accepted (IF-07 command table, column Allowed in). \"any\" = every state. The replay commands do not depend on the game state. What a program does without a fresh game/state is its own rule (IF-05).",
+  "commands": {
+    "start": ["ready"],
+    "pause": ["playing"],
+    "resume": ["paused"],
+    "stop": ["playing", "paused"],
+    "new_game": ["finished"],
+    "set_mode": ["setup", "ready"],
+    "e_stop": "any",
+    "clear_e_stop": ["e_stop"],
+    "read_maze": ["setup", "ready", "paused"],
+    "calibrate_camera": ["setup", "ready"],
+    "set_target": ["setup", "ready"],
+    "calibrate_glove": ["setup", "ready", "paused"],
+    "replay": "any",
+    "replay_pause": "any",
+    "replay_resume": "any",
+    "replay_stop": "any"
+  }
+}

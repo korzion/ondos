@@ -1,7 +1,7 @@
 """Generate code from the interface sources in shared/interfaces/.
 
 Sources (edit these, never the generated files):
-  topics.json, variables.json, constants.json, schemas/*.schema.json, packets/*.json
+  topics.json, variables.json, commands.json, constants.json, schemas/*.schema.json, packets/*.json
 
 Generated:
   shared/topics.py                          topic names, enums, constants (Python)
@@ -11,6 +11,8 @@ Generated:
   shared/firmware/include/ondos_packets.h   IF-01 / IF-02 packet structs (C++)
   shared/cpp/include/ondos/generated/*.h    topic constants, enums, message structs and checks (C++, gen_cpp.py)
   shared/cpp/src/generated/*.cpp            their bodies
+  shared/rules.py, shared/rules.ts          variable ranges and defaults, commands allowed per state (gen_rules.py)
+  shared/firmware/include/ondos_rules.h     the same for the variables of the Settings packet (C++)
   shared/bus/station.acl                    Mosquitto ACL of the station broker: who may publish what (gen_acl.py)
 
 Usage:
@@ -49,7 +51,9 @@ def camel(name: str) -> str:
 
 # ------------------------------------------------------------------ sources
 topics = load("topics.json")["topics"]
-variables = load("variables.json")["keys"]
+variables = {key: {**info, "names": [v["name"] for v in info["variables"]]}
+             for key, info in load("variables.json")["keys"].items()}
+commands = load("commands.json")["commands"]
 constants = {k: v["value"] for k, v in load("constants.json")["constants"].items()}
 schemas = {p.name: json.loads(p.read_text(encoding="utf-8")) for p in sorted((HERE / "schemas").glob("*.schema.json"))}
 enums = {name: d["enum"] for name, d in schemas["common.schema.json"]["$defs"].items() if "enum" in d}
@@ -69,6 +73,7 @@ def check_sources() -> None:
     for key, v in variables.items():
         if v["owner"] not in enums["writer"]:
             errors.append(f"variables.json {key}: unknown owner {v['owner']}")
+    errors += gen_rules.check_rules(variables, commands, enums)
     for tname, table in codes.items():
         if table["enum"]:
             missing = set(enums[table["enum"]]) - set(table["codes"])
@@ -281,11 +286,12 @@ def gen_bundle() -> str:
     return json.dumps({"$comment": HEADER, "schemas": schemas}, indent=1, ensure_ascii=False) + "\n"
 
 
-sys.path.insert(0, str(HERE))  # gen_acl.py and gen_cpp.py sit next to this file
+sys.path.insert(0, str(HERE))  # gen_acl.py, gen_cpp.py and gen_rules.py sit next to this file
 import gen_acl  # noqa: E402
 import gen_cpp  # noqa: E402
+import gen_rules  # noqa: E402
 
-SOURCES = {"header": HEADER, "topics": topics, "variables": variables, "constants": constants,
+SOURCES = {"header": HEADER, "topics": topics, "variables": variables, "commands": commands, "constants": constants,
            "schemas": schemas, "enums": enums}
 
 OUTPUTS = {
@@ -296,6 +302,7 @@ OUTPUTS = {
     SHARED / "firmware" / "include" / "ondos_packets.h": gen_packets_h,
     **gen_cpp.outputs(SOURCES, SHARED.parent),
     **gen_acl.outputs(SOURCES, SHARED.parent),
+    **gen_rules.outputs(SOURCES, SHARED.parent),
 }
 
 
