@@ -1,0 +1,1952 @@
+{
+  "scenarios": [
+    {
+      "name": "ai_mode_follow_slew_and_timeout",
+      "is_glove_connected": false,
+      "steps": [
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.0
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 0.0,
+              "tilt_y_deg": 0.0,
+              "applied_tilt_x_deg": 0.0,
+              "applied_tilt_y_deg": 0.0,
+              "source": "none",
+              "mode": "glove",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": false,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {},
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.01,
+            "hex": "1e0201"
+          },
+          "out": {
+            "received": {
+              "HostState": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.01,
+            "hex": "1f0000a041000070c1"
+          },
+          "out": {
+            "received": {
+              "HostState": 1,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.02
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 1.2,
+              "tilt_y_deg": -1.2,
+              "applied_tilt_x_deg": 1.2,
+              "applied_tilt_y_deg": -1.2,
+              "source": "ai",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 1,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.04
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 2.4,
+              "tilt_y_deg": -2.4,
+              "applied_tilt_x_deg": 2.4,
+              "applied_tilt_y_deg": -2.4,
+              "source": "ai",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 1,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.06
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 3.5999999999999996,
+              "tilt_y_deg": -3.5999999999999996,
+              "applied_tilt_x_deg": 3.5999999999999996,
+              "applied_tilt_y_deg": -3.5999999999999996,
+              "source": "ai",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 1,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.08
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 4.8,
+              "tilt_y_deg": -4.8,
+              "applied_tilt_x_deg": 4.8,
+              "applied_tilt_y_deg": -4.8,
+              "source": "ai",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 1,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.1,
+            "hex": "1e0201"
+          },
+          "out": {
+            "received": {
+              "HostState": 2,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.1
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 6.0,
+              "tilt_y_deg": -6.0,
+              "applied_tilt_x_deg": 6.0,
+              "applied_tilt_y_deg": -6.0,
+              "source": "ai",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 2,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.12
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 7.199999999999999,
+              "tilt_y_deg": -7.199999999999999,
+              "applied_tilt_x_deg": 7.199999999999999,
+              "applied_tilt_y_deg": -7.199999999999999,
+              "source": "ai",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 2,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.14
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 8.4,
+              "tilt_y_deg": -8.4,
+              "applied_tilt_x_deg": 8.4,
+              "applied_tilt_y_deg": -8.4,
+              "source": "ai",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 2,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.16
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 9.6,
+              "tilt_y_deg": -9.6,
+              "applied_tilt_x_deg": 9.6,
+              "applied_tilt_y_deg": -9.6,
+              "source": "ai",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 2,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.18
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 10.799999999999999,
+              "tilt_y_deg": -10.799999999999999,
+              "applied_tilt_x_deg": 10.799999999999999,
+              "applied_tilt_y_deg": -10.799999999999999,
+              "source": "ai",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 2,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.2,
+            "hex": "1e0201"
+          },
+          "out": {
+            "received": {
+              "HostState": 3,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.2
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 12.0,
+              "tilt_y_deg": -12.0,
+              "applied_tilt_x_deg": 12.0,
+              "applied_tilt_y_deg": -12.0,
+              "source": "ai",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 3,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.22
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 10.8,
+              "tilt_y_deg": -10.8,
+              "applied_tilt_x_deg": 10.8,
+              "applied_tilt_y_deg": -10.8,
+              "source": "none",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 3,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.24
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 9.600000000000001,
+              "tilt_y_deg": -9.600000000000001,
+              "applied_tilt_x_deg": 9.600000000000001,
+              "applied_tilt_y_deg": -9.600000000000001,
+              "source": "none",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 3,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.26
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 8.4,
+              "tilt_y_deg": -8.4,
+              "applied_tilt_x_deg": 8.4,
+              "applied_tilt_y_deg": -8.4,
+              "source": "none",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 3,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.28
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 7.199999999999999,
+              "tilt_y_deg": -7.199999999999999,
+              "applied_tilt_x_deg": 7.199999999999999,
+              "applied_tilt_y_deg": -7.199999999999999,
+              "source": "none",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 3,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.3,
+            "hex": "1e0201"
+          },
+          "out": {
+            "received": {
+              "HostState": 4,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.3
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 6.000000000000002,
+              "tilt_y_deg": -6.000000000000002,
+              "applied_tilt_x_deg": 6.000000000000002,
+              "applied_tilt_y_deg": -6.000000000000002,
+              "source": "none",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 4,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.32
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 4.800000000000001,
+              "tilt_y_deg": -4.800000000000001,
+              "applied_tilt_x_deg": 4.800000000000001,
+              "applied_tilt_y_deg": -4.800000000000001,
+              "source": "none",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 4,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.34
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 3.5999999999999996,
+              "tilt_y_deg": -3.5999999999999996,
+              "applied_tilt_x_deg": 3.5999999999999996,
+              "applied_tilt_y_deg": -3.5999999999999996,
+              "source": "none",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 4,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.36
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 2.400000000000002,
+              "tilt_y_deg": -2.400000000000002,
+              "applied_tilt_x_deg": 2.400000000000002,
+              "applied_tilt_y_deg": -2.400000000000002,
+              "source": "none",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 4,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.38
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 1.200000000000001,
+              "tilt_y_deg": -1.200000000000001,
+              "applied_tilt_x_deg": 1.200000000000001,
+              "applied_tilt_y_deg": -1.200000000000001,
+              "source": "none",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 4,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.4,
+            "hex": "1e0201"
+          },
+          "out": {
+            "received": {
+              "HostState": 5,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.4
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 0.0,
+              "tilt_y_deg": 0.0,
+              "applied_tilt_x_deg": 0.0,
+              "applied_tilt_y_deg": 0.0,
+              "source": "none",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 5,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.42
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 0.0,
+              "tilt_y_deg": 0.0,
+              "applied_tilt_x_deg": 0.0,
+              "applied_tilt_y_deg": 0.0,
+              "source": "none",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 5,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.44
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 0.0,
+              "tilt_y_deg": 0.0,
+              "applied_tilt_x_deg": 0.0,
+              "applied_tilt_y_deg": 0.0,
+              "source": "none",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 5,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.46
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 0.0,
+              "tilt_y_deg": 0.0,
+              "applied_tilt_x_deg": 0.0,
+              "applied_tilt_y_deg": 0.0,
+              "source": "none",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 5,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "simple_mode_and_settings_limits",
+      "is_glove_connected": false,
+      "steps": [
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.0
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 0.0,
+              "tilt_y_deg": 0.0,
+              "applied_tilt_x_deg": 0.0,
+              "applied_tilt_y_deg": 0.0,
+              "source": "none",
+              "mode": "glove",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": false,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {},
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.01,
+            "hex": "210000c8410000a0400000803f0000c03f01640000803f"
+          },
+          "out": {
+            "received": {
+              "Settings": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.01,
+            "hex": "1e0202"
+          },
+          "out": {
+            "received": {
+              "Settings": 1,
+              "HostState": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.01,
+            "hex": "1f00009041000090c1"
+          },
+          "out": {
+            "received": {
+              "Settings": 1,
+              "HostState": 1,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.11
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 2.2,
+              "tilt_y_deg": -2.2,
+              "applied_tilt_x_deg": 2.2,
+              "applied_tilt_y_deg": -2.2,
+              "source": "simple",
+              "mode": "simple",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "Settings": 1,
+              "HostState": 1,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.12,
+            "hex": "21000040c000000000000080bf000000c001640000803f"
+          },
+          "out": {
+            "received": {
+              "Settings": 2,
+              "HostState": 1,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.12,
+            "hex": "210000c07f0000807f0000c07f0000c07f01640000803f"
+          },
+          "out": {
+            "received": {
+              "Settings": 3,
+              "HostState": 1,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.2
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 4.0,
+              "tilt_y_deg": -4.0,
+              "applied_tilt_x_deg": 4.0,
+              "applied_tilt_y_deg": -4.0,
+              "source": "simple",
+              "mode": "simple",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "Settings": 3,
+              "HostState": 1,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.2,
+            "hex": "21000070410000fa430000803f0000c03f01640000803f"
+          },
+          "out": {
+            "received": {
+              "Settings": 4,
+              "HostState": 1,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.2,
+            "hex": "1f00009041000090c1"
+          },
+          "out": {
+            "received": {
+              "Settings": 4,
+              "HostState": 1,
+              "TargetTilt": 2
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.3
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 15.0,
+              "tilt_y_deg": -15.0,
+              "applied_tilt_x_deg": 15.0,
+              "applied_tilt_y_deg": -15.0,
+              "source": "simple",
+              "mode": "simple",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "Settings": 4,
+              "HostState": 1,
+              "TargetTilt": 2
+            },
+            "rejected_targets": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "e_stop_and_safe_state_clears_target",
+      "is_glove_connected": false,
+      "steps": [
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.0
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 0.0,
+              "tilt_y_deg": 0.0,
+              "applied_tilt_x_deg": 0.0,
+              "applied_tilt_y_deg": 0.0,
+              "source": "none",
+              "mode": "glove",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": false,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {},
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.0,
+            "hex": "1e0201"
+          },
+          "out": {
+            "received": {
+              "HostState": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.0,
+            "hex": "1f000020410000a040"
+          },
+          "out": {
+            "received": {
+              "HostState": 1,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.1
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 6.0,
+              "tilt_y_deg": 5.0,
+              "applied_tilt_x_deg": 6.0,
+              "applied_tilt_y_deg": 5.0,
+              "source": "ai",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 1,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.11,
+            "hex": "2200"
+          },
+          "out": {
+            "received": {
+              "HostState": 1,
+              "TargetTilt": 1,
+              "Command": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.12
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 0.0,
+              "tilt_y_deg": 0.0,
+              "applied_tilt_x_deg": 0.0,
+              "applied_tilt_y_deg": 0.0,
+              "source": "none",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": true,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 1,
+              "TargetTilt": 1,
+              "Command": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.13,
+            "hex": "2201"
+          },
+          "out": {
+            "received": {
+              "HostState": 1,
+              "TargetTilt": 1,
+              "Command": 2
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.14
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 0.0,
+              "tilt_y_deg": 0.0,
+              "applied_tilt_x_deg": 0.0,
+              "applied_tilt_y_deg": 0.0,
+              "source": "none",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 1,
+              "TargetTilt": 1,
+              "Command": 2
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.15,
+            "hex": "1f000000c100008040"
+          },
+          "out": {
+            "received": {
+              "HostState": 1,
+              "TargetTilt": 2,
+              "Command": 2
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.2
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": -3.5999999999999996,
+              "tilt_y_deg": 3.5999999999999996,
+              "applied_tilt_x_deg": -3.5999999999999996,
+              "applied_tilt_y_deg": 3.5999999999999996,
+              "source": "ai",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 1,
+              "TargetTilt": 2,
+              "Command": 2
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.21,
+            "hex": "1e0301"
+          },
+          "out": {
+            "received": {
+              "HostState": 2,
+              "TargetTilt": 2,
+              "Command": 2
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.22
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": -2.4000000000000004,
+              "tilt_y_deg": 2.4000000000000004,
+              "applied_tilt_x_deg": -2.4000000000000004,
+              "applied_tilt_y_deg": 2.4000000000000004,
+              "source": "none",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 2,
+              "TargetTilt": 2,
+              "Command": 2
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.23,
+            "hex": "1e0201"
+          },
+          "out": {
+            "received": {
+              "HostState": 3,
+              "TargetTilt": 2,
+              "Command": 2
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.24
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": -1.200000000000001,
+              "tilt_y_deg": 1.200000000000001,
+              "applied_tilt_x_deg": -1.200000000000001,
+              "applied_tilt_y_deg": 1.200000000000001,
+              "source": "none",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 3,
+              "TargetTilt": 2,
+              "Command": 2
+            },
+            "rejected_targets": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "host_state_timeout_and_nan_target",
+      "is_glove_connected": false,
+      "steps": [
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.0
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 0.0,
+              "tilt_y_deg": 0.0,
+              "applied_tilt_x_deg": 0.0,
+              "applied_tilt_y_deg": 0.0,
+              "source": "none",
+              "mode": "glove",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": false,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {},
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.0,
+            "hex": "1e0201"
+          },
+          "out": {
+            "received": {
+              "HostState": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.0,
+            "hex": "1f0000c0400000c0c0"
+          },
+          "out": {
+            "received": {
+              "HostState": 1,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.1
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 6.0,
+              "tilt_y_deg": -6.0,
+              "applied_tilt_x_deg": 6.0,
+              "applied_tilt_y_deg": -6.0,
+              "source": "ai",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 1,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.15,
+            "hex": "1f0000c07f0000803f"
+          },
+          "out": {
+            "received": {
+              "HostState": 1,
+              "TargetTilt": 2
+            },
+            "rejected_targets": 1
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.16,
+            "hex": "1f0000803f0000807f"
+          },
+          "out": {
+            "received": {
+              "HostState": 1,
+              "TargetTilt": 3
+            },
+            "rejected_targets": 2
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.21
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 0.0,
+              "tilt_y_deg": 0.0,
+              "applied_tilt_x_deg": 0.0,
+              "applied_tilt_y_deg": 0.0,
+              "source": "none",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 1,
+              "TargetTilt": 3
+            },
+            "rejected_targets": 2
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.29
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 0.0,
+              "tilt_y_deg": 0.0,
+              "applied_tilt_x_deg": 0.0,
+              "applied_tilt_y_deg": 0.0,
+              "source": "none",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 1,
+              "TargetTilt": 3
+            },
+            "rejected_targets": 2
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.3
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 0.0,
+              "tilt_y_deg": 0.0,
+              "applied_tilt_x_deg": 0.0,
+              "applied_tilt_y_deg": 0.0,
+              "source": "none",
+              "mode": "glove",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": false,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 1,
+              "TargetTilt": 3
+            },
+            "rejected_targets": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "glove_mode_connected",
+      "is_glove_connected": true,
+      "steps": [
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.0
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 0.0,
+              "tilt_y_deg": 0.0,
+              "applied_tilt_x_deg": 0.0,
+              "applied_tilt_y_deg": 0.0,
+              "source": "none",
+              "mode": "glove",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": false,
+              "is_glove_connected": true,
+              "fault": "none"
+            },
+            "received": {},
+            "rejected_targets": 0,
+            "glove_data": {
+              "seq": 0,
+              "hand_tilt_x_deg": 6.0,
+              "hand_tilt_y_deg": 0.0,
+              "ax_m_s2": 0.0,
+              "ay_m_s2": 0.0,
+              "az_m_s2": 9.81,
+              "gx_deg_s": 0.0,
+              "gy_deg_s": 0.0,
+              "gz_deg_s": 0.0,
+              "is_calibrated": true,
+              "rssi_dbm": -55
+            },
+            "glove_status": {
+              "battery_pct": 87,
+              "firmware_version": 1
+            }
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.0,
+            "hex": "1e0200"
+          },
+          "out": {
+            "received": {
+              "HostState": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.05
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 3.0,
+              "tilt_y_deg": 0.0,
+              "applied_tilt_x_deg": 3.0,
+              "applied_tilt_y_deg": 0.0,
+              "source": "glove",
+              "mode": "glove",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": true,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 1
+            },
+            "rejected_targets": 0,
+            "glove_data": {
+              "seq": 1,
+              "hand_tilt_x_deg": 5.981504002398768,
+              "hand_tilt_y_deg": 0.4707545743670697,
+              "ax_m_s2": 0.0,
+              "ay_m_s2": 0.0,
+              "az_m_s2": 9.81,
+              "gx_deg_s": 0.0,
+              "gy_deg_s": 0.0,
+              "gz_deg_s": 0.0,
+              "is_calibrated": true,
+              "rssi_dbm": -55
+            },
+            "glove_status": {
+              "battery_pct": 87,
+              "firmware_version": 1
+            }
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.15
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 4.334219522386059,
+              "tilt_y_deg": 0.0,
+              "applied_tilt_x_deg": 4.334219522386059,
+              "applied_tilt_y_deg": 0.0,
+              "source": "glove",
+              "mode": "glove",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": true,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 1
+            },
+            "rejected_targets": 0,
+            "glove_data": {
+              "seq": 2,
+              "hand_tilt_x_deg": 5.834219522386059,
+              "hand_tilt_y_deg": 1.4006721831354323,
+              "ax_m_s2": 0.0,
+              "ay_m_s2": 0.0,
+              "az_m_s2": 9.81,
+              "gx_deg_s": 0.0,
+              "gy_deg_s": 0.0,
+              "gz_deg_s": 0.0,
+              "is_calibrated": true,
+              "rssi_dbm": -55
+            },
+            "glove_status": {
+              "battery_pct": 87,
+              "firmware_version": 1
+            }
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.2,
+            "hex": "1e0200"
+          },
+          "out": {
+            "received": {
+              "HostState": 2
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.2,
+            "hex": "210000404100007042000000400000004001640000803f"
+          },
+          "out": {
+            "received": {
+              "HostState": 2,
+              "Settings": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.25
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 7.08655439013544,
+              "tilt_y_deg": 0.5922011883810772,
+              "applied_tilt_x_deg": 7.08655439013544,
+              "applied_tilt_y_deg": 0.5922011883810772,
+              "source": "glove",
+              "mode": "glove",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": true,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 2,
+              "Settings": 1
+            },
+            "rejected_targets": 0,
+            "glove_data": {
+              "seq": 3,
+              "hand_tilt_x_deg": 5.54327719506772,
+              "hand_tilt_y_deg": 2.2961005941905386,
+              "ax_m_s2": 0.0,
+              "ay_m_s2": 0.0,
+              "az_m_s2": 9.81,
+              "gx_deg_s": 0.0,
+              "gy_deg_s": 0.0,
+              "gz_deg_s": 0.0,
+              "is_calibrated": true,
+              "rssi_dbm": -55
+            },
+            "glove_status": {
+              "battery_pct": 87,
+              "firmware_version": 1
+            }
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.35
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 6.231681972249108,
+              "tilt_y_deg": 2.2699827765913856,
+              "applied_tilt_x_deg": 6.231681972249108,
+              "applied_tilt_y_deg": 2.2699827765913856,
+              "source": "glove",
+              "mode": "glove",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": true,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 2,
+              "Settings": 1
+            },
+            "rejected_targets": 0,
+            "glove_data": {
+              "seq": 4,
+              "hand_tilt_x_deg": 5.115840986124554,
+              "hand_tilt_y_deg": 3.134991388295693,
+              "ax_m_s2": 0.0,
+              "ay_m_s2": 0.0,
+              "az_m_s2": 9.81,
+              "gx_deg_s": 0.0,
+              "gy_deg_s": 0.0,
+              "gz_deg_s": 0.0,
+              "is_calibrated": true,
+              "rssi_dbm": -55
+            },
+            "glove_status": {
+              "battery_pct": 87,
+              "firmware_version": 1
+            }
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.45,
+            "hex": "1e0200"
+          },
+          "out": {
+            "received": {
+              "HostState": 3,
+              "Settings": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.5
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 4.485281374238571,
+              "tilt_y_deg": 4.485281374238571,
+              "applied_tilt_x_deg": 4.485281374238571,
+              "applied_tilt_y_deg": 4.485281374238571,
+              "source": "glove",
+              "mode": "glove",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": true,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 3,
+              "Settings": 1
+            },
+            "rejected_targets": 0,
+            "glove_data": {
+              "seq": 5,
+              "hand_tilt_x_deg": 4.242640687119286,
+              "hand_tilt_y_deg": 4.242640687119286,
+              "ax_m_s2": 0.0,
+              "ay_m_s2": 0.0,
+              "az_m_s2": 9.81,
+              "gx_deg_s": 0.0,
+              "gy_deg_s": 0.0,
+              "gz_deg_s": 0.0,
+              "is_calibrated": true,
+              "rssi_dbm": -55
+            },
+            "glove_status": {
+              "battery_pct": 87,
+              "firmware_version": 1
+            }
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.6
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 3.0534230275096776,
+              "tilt_y_deg": 5.708203932499369,
+              "applied_tilt_x_deg": 3.0534230275096776,
+              "applied_tilt_y_deg": 5.708203932499369,
+              "source": "glove",
+              "mode": "glove",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": true,
+              "fault": "none"
+            },
+            "received": {
+              "HostState": 3,
+              "Settings": 1
+            },
+            "rejected_targets": 0,
+            "glove_data": {
+              "seq": 6,
+              "hand_tilt_x_deg": 3.526711513754839,
+              "hand_tilt_y_deg": 4.854101966249685,
+              "ax_m_s2": 0.0,
+              "ay_m_s2": 0.0,
+              "az_m_s2": 9.81,
+              "gx_deg_s": 0.0,
+              "gy_deg_s": 0.0,
+              "gz_deg_s": 0.0,
+              "is_calibrated": true,
+              "rssi_dbm": -55
+            },
+            "glove_status": {
+              "battery_pct": 87,
+              "firmware_version": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "large_dt_and_misc_payloads",
+      "is_glove_connected": false,
+      "steps": [
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.0
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 0.0,
+              "tilt_y_deg": 0.0,
+              "applied_tilt_x_deg": 0.0,
+              "applied_tilt_y_deg": 0.0,
+              "source": "none",
+              "mode": "glove",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": false,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {},
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.0,
+            "hex": ""
+          },
+          "out": {
+            "received": {},
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.0,
+            "hex": "ff0102"
+          },
+          "out": {
+            "received": {},
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.0,
+            "hex": "1e02"
+          },
+          "out": {
+            "received": {},
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.0,
+            "hex": "200032"
+          },
+          "out": {
+            "received": {
+              "Warning": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.0,
+            "hex": "2202"
+          },
+          "out": {
+            "received": {
+              "Warning": 1,
+              "Command": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 0.0,
+            "hex": "1e0200"
+          },
+          "out": {
+            "received": {
+              "Warning": 1,
+              "Command": 1,
+              "HostState": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 0.05
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 0.0,
+              "tilt_y_deg": 0.0,
+              "applied_tilt_x_deg": 0.0,
+              "applied_tilt_y_deg": 0.0,
+              "source": "none",
+              "mode": "glove",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "Warning": 1,
+              "Command": 1,
+              "HostState": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 1.0,
+            "hex": "1e0201"
+          },
+          "out": {
+            "received": {
+              "Warning": 1,
+              "Command": 1,
+              "HostState": 2
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "payload",
+            "now_s": 1.0,
+            "hex": "1f00002041000020c1"
+          },
+          "out": {
+            "received": {
+              "Warning": 1,
+              "Command": 1,
+              "HostState": 2,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        },
+        {
+          "in": {
+            "op": "step",
+            "now_s": 1.05
+          },
+          "out": {
+            "platform_state": {
+              "tilt_x_deg": 1.2,
+              "tilt_y_deg": -1.2,
+              "applied_tilt_x_deg": 1.2,
+              "applied_tilt_y_deg": -1.2,
+              "source": "ai",
+              "mode": "ai",
+              "mode_button_presses": 0,
+              "is_e_stop": false,
+              "is_laptop_connected": true,
+              "is_glove_connected": false,
+              "fault": "none"
+            },
+            "received": {
+              "Warning": 1,
+              "Command": 1,
+              "HostState": 2,
+              "TargetTilt": 1
+            },
+            "rejected_targets": 0
+          }
+        }
+      ]
+    }
+  ]
+}
