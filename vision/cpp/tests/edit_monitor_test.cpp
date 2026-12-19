@@ -94,6 +94,26 @@ TEST_F(EditMonitorTest, TheFirstStateIsPublishedAtStart) {
   EXPECT_FALSE(first.maze_id);
 }
 
+TEST_F(EditMonitorTest, StartingTwiceThrowsAndAStoppedMonitorCanStartAgain) {
+  monitor.start();
+  EXPECT_THROW(monitor.start(), std::logic_error);
+  monitor.stop();
+  EXPECT_NO_THROW(monitor.start());
+  monitor.stop();
+}
+
+TEST_F(EditMonitorTest, TheHandedOverPixelsAreCopiedSoTheCallerMayReuseItsImage) {
+  check(maze_frame(), 5);
+  const cv::Mat still = maze_frame();
+  for (int i = 0; i < settings.edit_enter_frames + 1; ++i) {
+    cv::Mat image = with_hand(maze_frame());
+    monitor.submit(image, kMarkerCount, std::nullopt, settings, now_s);
+    still.copyTo(image);  // the frame loop draws on or reuses its image before the thread checks it
+    monitor.process_pending();
+  }
+  EXPECT_TRUE(recorder.has(Values(EditState::kHandPresent, EditReason::kHand)));
+}
+
 TEST_F(EditMonitorTest, TheDetectorRunsAtEditRateHz) {
   constexpr double kEditRateHz = 5.0;
   const double period_s = 1.0 / kEditRateHz;

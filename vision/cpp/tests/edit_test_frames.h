@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <fstream>
+#include <gtest/gtest.h>
 #include <opencv2/core.hpp>
 
 #include "ondos/board_point.h"
@@ -11,6 +12,7 @@
 #include "ondos/maze_grid.h"
 #include "ondos/vision/board_calibrator.h"
 #include "ondos/vision/edit_detector.h"
+#include "ondos/vision/vision_variables.h"
 
 namespace ondos::vision::test_frames {
 
@@ -30,15 +32,15 @@ constexpr double kMarkerSideMm = 18.0;
 constexpr double kMarkerBorderMm = 2.5;  // the white border of the printed marker
 
 // The C.7 defaults of shared/interfaces/variables.json.
-inline EditSettings default_settings() {
-  EditSettings settings;
-  settings.edit_detection_enabled = true;
-  settings.occluded_frames = 5;
-  settings.edit_min_area_mm2 = 340.0;
-  settings.edit_enter_frames = 2;
-  settings.edit_clear_time_s = 1.5;
-  settings.ball_diameter_mm = 12.7;
-  return settings;
+inline EditSettings default_settings() { return edit_settings_from(VisionVariables()); }
+
+// Applies values ({name: value}, as in the golden data) to variables and returns the edit settings. The golden values
+// are in range, so nothing may be refused or limited.
+inline EditSettings apply_values(VisionVariables& variables, const Json& values) {
+  const VariablesUpdate update = variables.apply(values);
+  EXPECT_FALSE(update.is_rejected()) << update.rejection;
+  EXPECT_TRUE(update.limited.empty()) << values;
+  return edit_settings_from(variables);
 }
 
 // Black floor with a few white wall lines (2 px wide); wall_offset_px moves one of them.

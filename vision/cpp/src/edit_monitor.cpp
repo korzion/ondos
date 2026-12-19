@@ -3,6 +3,7 @@
 #include <chrono>
 #include <exception>
 #include <iostream>
+#include <stdexcept>
 #include <utility>
 
 namespace ondos::vision {
@@ -22,8 +23,10 @@ bool EditMonitor::is_frame_due(double now_s, double edit_rate_hz) const {
 void EditMonitor::submit(const cv::Mat& rectified, int markers_found, std::optional<BoardPoint> ball_mm,
                          const EditSettings& settings, double now_s) {
   last_submit_s_ = now_s;
-  // Without markers the detector does not look at the frame; an empty copy stands in for it.
-  cv::Mat frame = rectified.empty() ? cv::Mat::zeros(kEditFrameHeightPx, kEditFrameWidthPx, CV_8UC1) : rectified;
+  // Without markers the detector does not look at the frame; an empty copy stands in for it. clone(): the thread checks
+  // the pixels later, and the caller may reuse its buffer or draw the overlay on it.
+  cv::Mat frame =
+      rectified.empty() ? cv::Mat::zeros(kEditFrameHeightPx, kEditFrameWidthPx, CV_8UC1) : rectified.clone();
   {
     const std::lock_guard<std::mutex> lock(mutex_);
     pending_ = Pending{std::move(frame), markers_found, ball_mm, settings};
@@ -55,6 +58,9 @@ void EditMonitor::scan_failed(std::optional<msg::EditReason> reason) {
 }
 
 void EditMonitor::start() {
+  if (thread_.joinable()) {
+    throw std::logic_error("EditMonitor::start: the thread is already running");
+  }
   {
     const std::lock_guard<std::mutex> lock(mutex_);
     publish_if_due(flow_.tick());

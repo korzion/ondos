@@ -16,7 +16,9 @@
 
 #include "ondos/json.h"
 #include "ondos/maze_grid.h"
+#include "edit_test_frames.h"
 #include "ondos/vision/edit_monitor.h"
+#include "ondos/vision/vision_variables.h"
 
 namespace ondos::vision {
 namespace {
@@ -39,17 +41,6 @@ cv::Mat frame_named(const std::string& name) {
 }
 
 MazeGrid maze_named(const std::string& name) { return MazeGrid::load(golden_path("edit_detector/" + name + ".json")); }
-
-EditSettings settings_from(const Json& values) {
-  EditSettings settings;
-  settings.edit_detection_enabled = values.at("edit_detection_enabled");
-  settings.occluded_frames = values.at("occluded_frames");
-  settings.edit_min_area_mm2 = values.at("edit_min_area_mm2");
-  settings.edit_enter_frames = values.at("edit_enter_frames");
-  settings.edit_clear_time_s = values.at("edit_clear_time_s");
-  settings.ball_diameter_mm = values.at("ball_diameter_mm");
-  return settings;
-}
 
 std::optional<msg::EditReason> reason_from(const Json& text) {
   if (text.is_null()) {
@@ -74,8 +65,8 @@ void expect_same_published(const std::vector<msg::VisionEditState>& actual, cons
 
 TEST(EditMonitorComparison, SamePublishedStatesAndRequestsAsPythonStepByStep) {
   for (const auto& scenario : golden().at("scenarios")) {
-    Json settings_json = scenario.at("settings");
-    EditSettings settings = settings_from(settings_json);
+    VisionVariables variables;
+    EditSettings settings = test_frames::apply_values(variables, scenario.at("settings"));
     double now_s = kStartTimeS;
     std::vector<msg::VisionEditState> published;
     int scan_requests = 0;
@@ -116,8 +107,7 @@ TEST(EditMonitorComparison, SamePublishedStatesAndRequestsAsPythonStepByStep) {
       } else if (op == "failed") {
         monitor.scan_failed(reason_from(step.at("reason")));
       } else if (op == "variables") {
-        settings_json.update(step.at("values"));
-        settings = settings_from(settings_json);
+        settings = test_frames::apply_values(variables, step.at("values"));
       }
       expect_same_published({published.begin() + static_cast<std::ptrdiff_t>(before), published.end()},
                             step.at("published"), where);

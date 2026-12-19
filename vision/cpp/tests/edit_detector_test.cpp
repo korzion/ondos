@@ -10,6 +10,7 @@
 #include "ondos/json.h"
 #include "ondos/maze_grid.h"
 #include "ondos/vision/edit_detector.h"
+#include "ondos/vision/vision_variables.h"
 
 namespace ondos::vision::test_frames {
 namespace {
@@ -38,6 +39,24 @@ class EditDetectorTest : public ::testing::Test {
   double now_s = kStartTimeS;
   EditDetector detector{settings, kPlateSizeMm, [this] { return now_s; }};
 };
+
+TEST(EditSettingsFrom, EachSettingIsReadFromItsVariable) {
+  VisionVariables variables;
+  const VariablesUpdate update = variables.apply(Json{{"edit_detection_enabled", false},
+                                                       {"occluded_frames", 7},
+                                                       {"edit_min_area_mm2", 400.0},
+                                                       {"edit_enter_frames", 3},
+                                                       {"edit_clear_time_s", 2.5},
+                                                       {"ball_diameter_mm", 15.0}});
+  ASSERT_FALSE(update.is_rejected()) << update.rejection;
+  const EditSettings settings = edit_settings_from(variables);
+  EXPECT_FALSE(settings.edit_detection_enabled);
+  EXPECT_EQ(settings.occluded_frames, 7);
+  EXPECT_DOUBLE_EQ(settings.edit_min_area_mm2, 400.0);
+  EXPECT_EQ(settings.edit_enter_frames, 3);
+  EXPECT_DOUBLE_EQ(settings.edit_clear_time_s, 2.5);
+  EXPECT_DOUBLE_EQ(settings.ball_diameter_mm, 15.0);
+}
 
 TEST_F(EditDetectorTest, BeforeTheFirstFrameTheStateIsOccludedWithMarkersHidden) {
   const EditObservation observation = detector.observation();

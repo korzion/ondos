@@ -42,6 +42,7 @@ constexpr int kEditFrameHeightPx = 120;
 constexpr double kWakePeriodS = kEditStateRepeatS / 2;  // the thread looks at least this often: the 1 Hz repeat
 
 // What EditMonitor tells VisionNode. Called from the EditMonitor thread; VisionNode posts the work to its loop.
+// publish is called with the monitor's lock held and must not call EditMonitor.
 struct EditMonitorActions {
   std::function<void(const msg::VisionEditState&)> publish;  // state, maze_id and reason (game_id is VisionNode's)
   std::function<void()> request_scan;                         // an automatic rescan starts
@@ -53,6 +54,8 @@ struct EditMonitorActions {
 class EditMonitor {
  public:
   // marker_corners_mm: the marker squares EditDetector ignores (BoardCalibrator::marker_corners_mm()).
+  // clock is called from the monitor thread and from the callers of begin_manual_scan / scan_succeeded / scan_failed:
+  // it must be safe to call from both (now_s() is; a clock that reads the frame time needs an atomic).
   EditMonitor(const EditSettings& settings, cv::Size2d plate_size_mm, EditMonitorActions actions,
               EditDetector::Clock clock, std::vector<MarkerCornersMm> marker_corners_mm = {});
   ~EditMonitor();
@@ -62,8 +65,9 @@ class EditMonitor {
   // ---- the frame loop
   // True when a new copy is due: the detector runs at edit_rate_hz.
   [[nodiscard]] bool is_frame_due(double now_s, double edit_rate_hz) const;
-  // Hands over the rectified copy of this frame (empty without a pixel -> board mapping: markers_found = 0) with the
-  // variables of the detector as they are now.
+  // Hands over the rectified image of this frame (empty without a pixel -> board mapping: markers_found = 0) with the
+  // variables of the detector as they are now (edit_settings_from). The pixels are copied: the caller may reuse or
+  // draw on its image afterwards.
   void submit(const cv::Mat& rectified, int markers_found, std::optional<BoardPoint> ball_mm,
               const EditSettings& settings, double now_s);
   // The maze of the last valid scan.
@@ -75,7 +79,8 @@ class EditMonitor {
   void scan_failed(std::optional<msg::EditReason> reason);
 
   // ---- the thread
-  // Publishes the first state (retained, so a late reader has one) and starts the thread.
+  // Publishes the first state (retained, so a late reader has one) and starts the thread. Throws std::logic_error
+  // when the thread is already running.
   void start();
   // Ends the thread after its current round; also done by the destructor.
   void stop();
