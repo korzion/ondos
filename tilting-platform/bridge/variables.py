@@ -11,6 +11,7 @@ BRIDGE_KEYS = ("platform", "glove")
 # Rule of every bridge variable by name: type, default, min, max, step, is_live and description from
 # shared/interfaces/variables.json (fix 5, #280). The rules themselves, not a copy.
 VARIABLES_range = {name: rule for key in BRIDGE_KEYS for name, rule in VARIABLE_RULES[key].items()}
+# TODO: filter_strength default and range are not final; confirm with the glove team (B), see #28 and #391.
 
 # Type name in the shared rules -> Python type
 PYTHON_TYPES = {"float": float, "int": int, "bool": bool, "string": str}

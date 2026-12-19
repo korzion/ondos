@@ -37,12 +37,14 @@ enum Index : std::size_t {
 
 static_assert(kFilterStrength + 1 == kVariableCount, "one index per variable");
 
-// The names in the order of Index, the fields of the Settings packet (IF-01). If variables.json adds, removes or
+// The names in the order of Index, the fields of the Settings packet (IF-02). If variables.json adds, removes or
 // moves a platform or glove variable, the bridge stops at start instead of filling the wrong field.
 constexpr std::array<std::string_view, kVariableCount> kSettingsNames = {
     "max_tilt_deg",         "max_tilt_speed_deg_s",    "glove_gain",      "glove_deadzone_deg",
     "is_vibration_enabled", "vibration_intensity_pct", "filter_strength",
 };
+
+// TODO: filter_strength default and range are not final; confirm with the glove team (B), see #28 and #391.
 
 double default_of(const VariableRule& rule) {
   if (const auto* number = std::get_if<double>(&rule.default_value)) {
