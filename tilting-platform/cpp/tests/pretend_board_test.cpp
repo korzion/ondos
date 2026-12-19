@@ -23,6 +23,12 @@ namespace {
 using std::chrono::milliseconds;
 using std::chrono::steady_clock;
 
+// Copy packed packet fields by value before passing to EXPECT_* (which binds const T&).
+template <typename T>
+T val(T value) {
+  return value;
+}
+
 template <typename Condition>
 bool run_until(asio::io_context& io, Condition is_done, steady_clock::duration limit = std::chrono::seconds(3)) {
   const auto deadline = steady_clock::now() + limit;
@@ -102,8 +108,8 @@ TEST(PretendBoard, ServesFramedPacketsAndFollowsBridgeCommandsOverTcp) {
   ASSERT_TRUE(run_until(io, [&] {
     return !client.platform_states.empty() && !client.glove_data.empty() && !client.glove_status.empty();
   }));
-  EXPECT_EQ(client.glove_status.front().battery_pct, kGloveBatteryPct);
-  EXPECT_EQ(client.glove_status.front().firmware_version, kGloveFirmwareVersion);
+  EXPECT_EQ(val(client.glove_status.front().battery_pct), kGloveBatteryPct);
+  EXPECT_EQ(val(client.glove_status.front().firmware_version), kGloveFirmwareVersion);
 
   // Send HostState(Playing, Ai) and TargetTilt(5.0, -3.0), verify PlatformState reports source=Ai and tilts.
   serial::HostState host{};

@@ -13,6 +13,12 @@
 namespace ondos::pretend {
 namespace {
 
+// Copy packed packet fields by value before passing to EXPECT_* (which binds const T&).
+template <typename T>
+T val(T value) {
+  return value;
+}
+
 template <typename Packet>
 std::vector<std::uint8_t> to_payload(const Packet& packet) {
   std::vector<std::uint8_t> bytes(sizeof(Packet));
@@ -57,17 +63,17 @@ TEST(PretendPlatform, StartsLevelAndDisconnectedWithFirmwareDefaults) {
   platform.step(0.0);
   const serial::PlatformState state = platform.platform_state(0.0);
 
-  EXPECT_FLOAT_EQ(state.tilt_x_deg, 0.0F);
-  EXPECT_FLOAT_EQ(state.tilt_y_deg, 0.0F);
-  EXPECT_FLOAT_EQ(state.applied_tilt_x_deg, 0.0F);
-  EXPECT_FLOAT_EQ(state.applied_tilt_y_deg, 0.0F);
-  EXPECT_EQ(state.source, static_cast<std::uint8_t>(ondos::PlatformSource::None));
-  EXPECT_EQ(state.mode, static_cast<std::uint8_t>(ondos::Mode::Glove));
-  EXPECT_EQ(state.mode_button_presses, 0U);
-  EXPECT_EQ(state.is_e_stop, 0U);
-  EXPECT_EQ(state.is_laptop_connected, 0U);
-  EXPECT_EQ(state.is_glove_connected, 0U);
-  EXPECT_EQ(state.fault, static_cast<std::uint8_t>(ondos::Fault::None));
+  EXPECT_FLOAT_EQ(val(state.tilt_x_deg), 0.0F);
+  EXPECT_FLOAT_EQ(val(state.tilt_y_deg), 0.0F);
+  EXPECT_FLOAT_EQ(val(state.applied_tilt_x_deg), 0.0F);
+  EXPECT_FLOAT_EQ(val(state.applied_tilt_y_deg), 0.0F);
+  EXPECT_EQ(val(state.source), static_cast<std::uint8_t>(ondos::PlatformSource::None));
+  EXPECT_EQ(val(state.mode), static_cast<std::uint8_t>(ondos::Mode::Glove));
+  EXPECT_EQ(val(state.mode_button_presses), 0U);
+  EXPECT_EQ(val(state.is_e_stop), 0U);
+  EXPECT_EQ(val(state.is_laptop_connected), 0U);
+  EXPECT_EQ(val(state.is_glove_connected), 0U);
+  EXPECT_EQ(val(state.fault), static_cast<std::uint8_t>(ondos::Fault::None));
 }
 
 TEST(PretendPlatform, FollowsTargetInAiModeWithSlewAndClamp) {
@@ -104,7 +110,7 @@ TEST(PretendPlatform, CommandTimeoutAndHostStateTimeoutReturnToNone) {
 
   // At 0.30 s (>= HOST_STATE_TIMEOUT_S): laptop disconnected and mode falls back to glove.
   EXPECT_FALSE(platform.is_laptop_connected(0.30));
-  EXPECT_EQ(platform.platform_state(0.30).mode, static_cast<std::uint8_t>(ondos::Mode::Glove));
+  EXPECT_EQ(val(platform.platform_state(0.30).mode), static_cast<std::uint8_t>(ondos::Mode::Glove));
 }
 
 TEST(PretendPlatform, EStopLevelsImmediatelyAndClearsStoredTarget) {
@@ -191,16 +197,16 @@ TEST(PretendPlatform, GloveModeDeadzoneGainAndPackets) {
   EXPECT_GT(connected.applied().x_deg, 0.0);
 
   const serial::GloveDataFwd data = connected.glove_data(42, 0.0);
-  EXPECT_EQ(data.seq, 42U);
-  EXPECT_FLOAT_EQ(data.hand_tilt_x_deg, static_cast<float>(kHandCircleDeg));
-  EXPECT_NEAR(data.hand_tilt_y_deg, 0.0F, 1e-5F);
-  EXPECT_FLOAT_EQ(data.az_m_s2, kGravityAzMs2);
-  EXPECT_EQ(data.is_calibrated, 1U);
-  EXPECT_EQ(data.rssi_dbm, kGloveRssiDbm);
+  EXPECT_EQ(val(data.seq), 42U);
+  EXPECT_FLOAT_EQ(val(data.hand_tilt_x_deg), static_cast<float>(kHandCircleDeg));
+  EXPECT_NEAR(val(data.hand_tilt_y_deg), 0.0F, 1e-5F);
+  EXPECT_FLOAT_EQ(val(data.az_m_s2), kGravityAzMs2);
+  EXPECT_EQ(val(data.is_calibrated), 1U);
+  EXPECT_EQ(val(data.rssi_dbm), kGloveRssiDbm);
 
   const serial::GloveStatusFwd status = PretendPlatform::glove_status();
-  EXPECT_EQ(status.battery_pct, kGloveBatteryPct);
-  EXPECT_EQ(status.firmware_version, kGloveFirmwareVersion);
+  EXPECT_EQ(val(status.battery_pct), kGloveBatteryPct);
+  EXPECT_EQ(val(status.firmware_version), kGloveFirmwareVersion);
 }
 
 TEST(PretendPlatform, LargeDtClampedAndInvalidPayloadsDropped) {

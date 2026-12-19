@@ -18,6 +18,12 @@ namespace {
 
 constexpr std::size_t kGoldenScenarioCount = 6;
 
+// Copy packed packet fields by value before passing to EXPECT_* (which binds const T&).
+template <typename T>
+T val(T value) {
+  return value;
+}
+
 Json load_golden() {
   std::ifstream file(ONDOS_PRETEND_ESP32_GOLDEN_FILE);
   if (!file) {
@@ -82,38 +88,38 @@ TEST(PretendEsp32Comparison, MatchesPythonGoldenAcrossAllScenarios) {
         const serial::PlatformState got_state = platform.platform_state(now_s);
         const Json& exp_state = expected.at("platform_state");
 
-        EXPECT_FLOAT_EQ(got_state.tilt_x_deg, exp_state.at("tilt_x_deg").get<float>());
-        EXPECT_FLOAT_EQ(got_state.tilt_y_deg, exp_state.at("tilt_y_deg").get<float>());
-        EXPECT_FLOAT_EQ(got_state.applied_tilt_x_deg, exp_state.at("applied_tilt_x_deg").get<float>());
-        EXPECT_FLOAT_EQ(got_state.applied_tilt_y_deg, exp_state.at("applied_tilt_y_deg").get<float>());
-        EXPECT_EQ(got_state.source, source_code_of(exp_state.at("source").get<std::string>()));
-        EXPECT_EQ(got_state.mode, mode_code_of(exp_state.at("mode").get<std::string>()));
-        EXPECT_EQ(got_state.mode_button_presses, exp_state.at("mode_button_presses").get<std::uint32_t>());
-        EXPECT_EQ(got_state.is_e_stop != 0, exp_state.at("is_e_stop").get<bool>());
-        EXPECT_EQ(got_state.is_laptop_connected != 0, exp_state.at("is_laptop_connected").get<bool>());
-        EXPECT_EQ(got_state.is_glove_connected != 0, exp_state.at("is_glove_connected").get<bool>());
-        EXPECT_EQ(got_state.fault, fault_code_of(exp_state.at("fault").get<std::string>()));
+        EXPECT_FLOAT_EQ(val(got_state.tilt_x_deg), exp_state.at("tilt_x_deg").get<float>());
+        EXPECT_FLOAT_EQ(val(got_state.tilt_y_deg), exp_state.at("tilt_y_deg").get<float>());
+        EXPECT_FLOAT_EQ(val(got_state.applied_tilt_x_deg), exp_state.at("applied_tilt_x_deg").get<float>());
+        EXPECT_FLOAT_EQ(val(got_state.applied_tilt_y_deg), exp_state.at("applied_tilt_y_deg").get<float>());
+        EXPECT_EQ(val(got_state.source), source_code_of(exp_state.at("source").get<std::string>()));
+        EXPECT_EQ(val(got_state.mode), mode_code_of(exp_state.at("mode").get<std::string>()));
+        EXPECT_EQ(val(got_state.mode_button_presses), exp_state.at("mode_button_presses").get<std::uint32_t>());
+        EXPECT_EQ(val(got_state.is_e_stop) != 0, exp_state.at("is_e_stop").get<bool>());
+        EXPECT_EQ(val(got_state.is_laptop_connected) != 0, exp_state.at("is_laptop_connected").get<bool>());
+        EXPECT_EQ(val(got_state.is_glove_connected) != 0, exp_state.at("is_glove_connected").get<bool>());
+        EXPECT_EQ(val(got_state.fault), fault_code_of(exp_state.at("fault").get<std::string>()));
 
         if (is_glove) {
           const serial::GloveDataFwd got_glove = platform.glove_data(seq, now_s);
           ++seq;
           const Json& exp_glove = expected.at("glove_data");
-          EXPECT_EQ(got_glove.seq, exp_glove.at("seq").get<std::uint16_t>());
-          EXPECT_FLOAT_EQ(got_glove.hand_tilt_x_deg, exp_glove.at("hand_tilt_x_deg").get<float>());
-          EXPECT_FLOAT_EQ(got_glove.hand_tilt_y_deg, exp_glove.at("hand_tilt_y_deg").get<float>());
-          EXPECT_FLOAT_EQ(got_glove.ax_m_s2, exp_glove.at("ax_m_s2").get<float>());
-          EXPECT_FLOAT_EQ(got_glove.ay_m_s2, exp_glove.at("ay_m_s2").get<float>());
-          EXPECT_FLOAT_EQ(got_glove.az_m_s2, exp_glove.at("az_m_s2").get<float>());
-          EXPECT_FLOAT_EQ(got_glove.gx_deg_s, exp_glove.at("gx_deg_s").get<float>());
-          EXPECT_FLOAT_EQ(got_glove.gy_deg_s, exp_glove.at("gy_deg_s").get<float>());
-          EXPECT_FLOAT_EQ(got_glove.gz_deg_s, exp_glove.at("gz_deg_s").get<float>());
-          EXPECT_EQ(got_glove.is_calibrated != 0, exp_glove.at("is_calibrated").get<bool>());
-          EXPECT_EQ(got_glove.rssi_dbm, exp_glove.at("rssi_dbm").get<std::int8_t>());
+          EXPECT_EQ(val(got_glove.seq), exp_glove.at("seq").get<std::uint16_t>());
+          EXPECT_FLOAT_EQ(val(got_glove.hand_tilt_x_deg), exp_glove.at("hand_tilt_x_deg").get<float>());
+          EXPECT_FLOAT_EQ(val(got_glove.hand_tilt_y_deg), exp_glove.at("hand_tilt_y_deg").get<float>());
+          EXPECT_FLOAT_EQ(val(got_glove.ax_m_s2), exp_glove.at("ax_m_s2").get<float>());
+          EXPECT_FLOAT_EQ(val(got_glove.ay_m_s2), exp_glove.at("ay_m_s2").get<float>());
+          EXPECT_FLOAT_EQ(val(got_glove.az_m_s2), exp_glove.at("az_m_s2").get<float>());
+          EXPECT_FLOAT_EQ(val(got_glove.gx_deg_s), exp_glove.at("gx_deg_s").get<float>());
+          EXPECT_FLOAT_EQ(val(got_glove.gy_deg_s), exp_glove.at("gy_deg_s").get<float>());
+          EXPECT_FLOAT_EQ(val(got_glove.gz_deg_s), exp_glove.at("gz_deg_s").get<float>());
+          EXPECT_EQ(val(got_glove.is_calibrated) != 0, exp_glove.at("is_calibrated").get<bool>());
+          EXPECT_EQ(val(got_glove.rssi_dbm), exp_glove.at("rssi_dbm").get<std::int8_t>());
 
           const serial::GloveStatusFwd got_status = PretendPlatform::glove_status();
           const Json& exp_status = expected.at("glove_status");
-          EXPECT_EQ(got_status.battery_pct, exp_status.at("battery_pct").get<std::uint8_t>());
-          EXPECT_EQ(got_status.firmware_version, exp_status.at("firmware_version").get<std::uint16_t>());
+          EXPECT_EQ(val(got_status.battery_pct), exp_status.at("battery_pct").get<std::uint8_t>());
+          EXPECT_EQ(val(got_status.firmware_version), exp_status.at("firmware_version").get<std::uint16_t>());
         }
       } else {
         FAIL() << "unknown op: " << op;
