@@ -7,7 +7,6 @@ import ast
 import copy
 import json
 import re
-import runpy
 import sys
 from pathlib import Path
 
@@ -98,13 +97,6 @@ def test_a_wrong_command_rule_stops_the_generator(change):
 
 def numbers(rule: dict) -> tuple:
     return tuple(rule[field] for field in NUMBERS)
-
-
-def test_the_bridge_has_the_same_rules():
-    table = runpy.run_path(str(ROOT / "tilting-platform/bridge/variables.py"))["VARIABLES_range"]
-    shared = {**rules.VARIABLE_RULES["platform"], **rules.VARIABLE_RULES["glove"]}
-    assert {n: (v["type"].__name__, v["is_live"], numbers(v)) for n, v in table.items()} \
-        == {n: (r["type"], r["is_live"], numbers(r)) for n, r in shared.items()}
 
 
 def test_vision_has_the_same_rules():

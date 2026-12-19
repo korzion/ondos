@@ -1,5 +1,6 @@
 // The control variables of A.7 (platform) and B.7 (glove), which the bridge keeps for the Control Station (IF-07):
-// type, range and default of each, the checks of the IF-07 Checks rule, the spec and the Settings packet.
+// their values, the checks of the IF-07 Checks rule, the spec and the Settings packet. Type, range, default and
+// description of each come from the shared rules (ondos/variable_rules.h, shared/interfaces/variables.json).
 #pragma once
 
 #include <array>
