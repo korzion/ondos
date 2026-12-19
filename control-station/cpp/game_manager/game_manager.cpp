@@ -9,7 +9,9 @@
 
 #include "game_manager/game_id.h"
 #include "game_manager/warning_rules.h"
+#include "ondos/command_rules.h"
 #include "ondos/generated/topics.h"
+#include "ondos/variable_rules.h"
 
 namespace ondos::control_station {
 namespace {
@@ -195,29 +197,34 @@ void GameManager::on_online(std::string_view program, bool is_online) {
 
 // E.6 says GameManager publishes game/variables_spec, so it also reads cs/variables/game, clamps the values and
 // reports them back (IF-07).
-// IF-07 (#367): the owner of the key answers done or rejected, with cmd = null. A value of the wrong type rejects the
-// whole message; a value outside its limits is clamped and named in the reason of done.
+// IF-07 (#367): the owner of the key answers done or rejected, with cmd = null. The checks are the shared rules
+// (#266): a value of the wrong type rejects the whole message; a value outside its limits is clamped and named in the
+// reason of done.
 void GameManager::on_variables(const Json& message) {
   const std::optional<std::string> request_id = request_id_of(message);
-  if (const std::optional<std::string> invalid = find_invalid_variable(message)) {
-    log_line("variables refused: " + *invalid);
-    send_reply(request_id, std::nullopt, msg::ReplyResult::kRejected, invalid);
+  const VariableChanges changes = check_variable_changes("game", message);
+  if (changes.is_rejected()) {
+    log_line("variables refused: " + changes.rejection);
+    send_reply(request_id, std::nullopt, msg::ReplyResult::kRejected, changes.rejection);
     return;
   }
-  const std::vector<std::string> limited = describe_limited_values(message);
   // IF-07 checks: a clamped value is logged as a warning, also when no request_id asks for a reply.
-  if (!limited.empty()) {
-    log_line("warning: " + *join_reasons(limited));
+  if (!changes.limited.empty()) {
+    log_line("warning: " + *join_reasons(changes.limited));
   }
-  variables_ = apply_variable_changes(variables_, message);
+  variables_ = apply_variable_changes(variables_, changes.values);
   publish_variables_spec();
-  send_reply(request_id, std::nullopt, msg::ReplyResult::kDone, join_reasons(limited));
+  send_reply(request_id, std::nullopt, msg::ReplyResult::kDone, join_reasons(changes.limited));
 }
 
 // ------------------------------------------------------------------ commands
 
 GameManager::Rejection GameManager::run_command(const msg::CsCommand& command, double command_time_s,
                                                 double now_s) {
+  // The states of IF-07 come from the shared rules (#266). read_maze is not checked here: Vision answers it.
+  if (is_game_manager_command(command.cmd) && !is_command_allowed(command.cmd, state_)) {
+    return not_allowed();
+  }
   switch (command.cmd) {
     case msg::Command::kStart:
       return handle_start(now_s);
@@ -245,9 +252,6 @@ GameManager::Rejection GameManager::run_command(const msg::CsCommand& command, d
 }
 
 GameManager::Rejection GameManager::handle_start(double now_s) {
-  if (state_ != msg::State::kReady) {
-    return not_allowed();
-  }
   const std::string blockers = start_blockers(now_s);
   if (!blockers.empty()) {
     return blockers;
@@ -257,17 +261,11 @@ GameManager::Rejection GameManager::handle_start(double now_s) {
 }
 
 GameManager::Rejection GameManager::handle_pause(double now_s) {
-  if (state_ != msg::State::kPlaying) {
-    return not_allowed();
-  }
   pause(now_s, "operator pause");
   return std::nullopt;
 }
 
 GameManager::Rejection GameManager::handle_resume(double now_s) {
-  if (state_ != msg::State::kPaused) {
-    return not_allowed();
-  }
   const std::string blockers = resume_blockers(now_s);
   if (!blockers.empty()) {
     return blockers;
@@ -277,25 +275,16 @@ GameManager::Rejection GameManager::handle_resume(double now_s) {
 }
 
 GameManager::Rejection GameManager::handle_stop(double now_s) {
-  if (!is_game_running()) {
-    return not_allowed();
-  }
   finish(now_s, msg::Result::kStopped);
   return std::nullopt;
 }
 
 GameManager::Rejection GameManager::handle_new_game(double now_s) {
-  if (state_ != msg::State::kFinished) {
-    return not_allowed();
-  }
   enter_ready(now_s);
   return std::nullopt;
 }
 
 GameManager::Rejection GameManager::handle_set_mode(std::optional<msg::Mode> mode, double now_s) {
-  if (!can_change_mode()) {
-    return not_allowed();
-  }
   if (!mode) {
     return std::string("no mode given");
   }
@@ -315,9 +304,6 @@ GameManager::Rejection GameManager::handle_e_stop(double now_s) {
 
 GameManager::Rejection GameManager::handle_clear_e_stop(const std::optional<std::string>& request_id,
                                                        double command_time_s, double now_s) {
-  if (state_ != msg::State::kEStop) {
-    return not_allowed();
-  }
   // Only one request waits; the older one gets its last reply, so the app does not wait for it.
   if (clear_e_stop_) {
     end_clear_e_stop(msg::ReplyResult::kFailed, std::string(kReplacedReason));
@@ -663,7 +649,8 @@ bool GameManager::is_game_running() const {
   return state_ == msg::State::kPlaying || state_ == msg::State::kPaused;
 }
 
-bool GameManager::can_change_mode() const { return state_ == msg::State::kSetup || state_ == msg::State::kReady; }
+// The mode button works where set_mode is allowed (D5).
+bool GameManager::can_change_mode() const { return is_command_allowed(msg::Command::kSetMode, state_); }
 
 // ------------------------------------------------------------------ finish, progress, mode button
 
