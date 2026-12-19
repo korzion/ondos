@@ -4,7 +4,6 @@
 #include <atomic>
 #include <filesystem>
 #include <fstream>
-#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -15,6 +14,7 @@
 #include "ondos/generated/messages.h"
 #include "ondos/generated/topics.h"
 #include "ondos/json.h"
+#include "ondos/message.h"
 
 namespace ondos::auto_controller::testing {
 namespace {
@@ -25,6 +25,80 @@ struct Published {
   std::string topic;
   Json fields;
 };
+
+template <typename Message>
+Delivered<Message> wrap_delivered(Message message, double ts, std::uint64_t seq = 1) {
+  Delivered<Message> out;
+  out.envelope.timestamp_s = ts;
+  out.envelope.seq = seq;
+  out.envelope.version = 1;
+  out.t_recv_s = ts;
+  out.message = std::move(message);
+  return out;
+}
+
+msg::VariablesSpec make_platform_spec(double max_tilt_deg) {
+  msg::VariableSpecEntry entry;
+  entry.name = "max_tilt_deg";
+  entry.value = max_tilt_deg;
+  entry.default_value = max_tilt_deg;
+  msg::VariablesSpec spec;
+  spec.variables.push_back(std::move(entry));
+  return spec;
+}
+
+msg::GameState make_game_state(msg::State state, msg::Mode mode, std::string game_id,
+                               std::string maze_id) {
+  msg::GameState msg;
+  msg.state = state;
+  msg.mode = mode;
+  msg.game_id = std::move(game_id);
+  msg.maze_id = std::move(maze_id);
+  return msg;
+}
+
+msg::PlatformState make_platform_state(bool is_e_stop = false, msg::Fault fault = msg::Fault::kNone) {
+  msg::PlatformState msg;
+  msg.is_e_stop = is_e_stop;
+  msg.fault = fault;
+  return msg;
+}
+
+msg::VisionMaze make_maze(std::string maze_id, std::optional<Cell> target_cell = std::nullopt) {
+  msg::VisionMaze msg;
+  msg.maze_id = std::move(maze_id);
+  msg.target_cell = target_cell;
+  return msg;
+}
+
+msg::PlanDistanceMap make_distance_map(std::string maze_id,
+                                       std::optional<Cell> target_cell = std::nullopt) {
+  msg::PlanDistanceMap msg;
+  msg.maze_id = std::move(maze_id);
+  msg.target_cell = target_cell;
+  return msg;
+}
+
+msg::VisionBall make_ball(double x_mm, double y_mm, bool is_visible = true) {
+  msg::VisionBall msg;
+  msg.x_mm = x_mm;
+  msg.y_mm = y_mm;
+  msg.is_visible = is_visible;
+  return msg;
+}
+
+msg::PlanRoute make_route(std::int64_t ball_seq, std::string maze_id,
+                          std::optional<Cell> target_cell = std::nullopt,
+                          msg::RouteStatus status = msg::RouteStatus::kValid,
+                          std::vector<BoardPoint> points = {{20.0, 5.0}, {35.0, 5.0}}) {
+  msg::PlanRoute msg;
+  msg.ball_seq = ball_seq;
+  msg.maze_id = std::move(maze_id);
+  msg.target_cell = target_cell;
+  msg.status = status;
+  msg.target_points_mm = std::move(points);
+  return msg;
+}
 
 class AppHarness {
  public:
@@ -61,51 +135,21 @@ class AppHarness {
     return std::nullopt;
   }
 
-  void feed_valid_setup(std::string_view mode = "ai", std::string_view maze_id = "maze-1",
+  void feed_valid_setup(msg::Mode mode = msg::Mode::kAi, std::string maze_id = "maze-1",
                         std::optional<Cell> target_cell = std::nullopt) {
-    Json cell_json = nullptr;
-    if (target_cell.has_value()) {
-      cell_json = Json{{"row", target_cell->row}, {"col", target_cell->col}};
-    }
-    app->on_platform_variables_spec(
-        Json{{"timestamp_s", now_s},
-             {"variables", Json::array({Json{{"name", "max_tilt_deg"}, {"value", 10.0}}})}});
-    app->on_maze(Json{{"timestamp_s", now_s}, {"maze_id", maze_id}, {"target_cell", cell_json}});
-    app->on_distance_map(
-        Json{{"timestamp_s", now_s}, {"maze_id", maze_id}, {"target_cell", cell_json}});
-    app->on_game_state(Json{{"timestamp_s", now_s},
-                             {"state", "playing"},
-                             {"mode", mode},
-                             {"game_id", "g-1"},
-                             {"maze_id", maze_id}});
-    app->on_platform_state(Json{{"timestamp_s", now_s},
-                                 {"is_e_stop", false},
-                                 {"fault", "none"},
-                                 {"tilt_x_deg", 0.0},
-                                 {"tilt_y_deg", 0.0}});
-    app->on_vision_online(Json(true));
+    app->on_platform_variables_spec(make_platform_spec(10.0));
+    app->on_maze(wrap_delivered(make_maze(maze_id, target_cell), now_s));
+    app->on_distance_map(wrap_delivered(make_distance_map(maze_id, target_cell), now_s));
+    app->on_game_state(
+        wrap_delivered(make_game_state(msg::State::kPlaying, mode, "g-1", maze_id), now_s));
+    app->on_platform_state(wrap_delivered(make_platform_state(), now_s));
+    app->on_vision_online(true);
   }
 
-  void send_pair(std::int64_t seq, std::string_view maze_id = "maze-1",
+  void send_pair(std::int64_t seq, std::string maze_id = "maze-1",
                  std::optional<Cell> target_cell = std::nullopt, bool route_first = false) {
-    Json cell_json = nullptr;
-    if (target_cell.has_value()) {
-      cell_json = Json{{"row", target_cell->row}, {"col", target_cell->col}};
-    }
-    const Json ball = Json{{"timestamp_s", now_s},
-                           {"seq", seq},
-                           {"is_visible", true},
-                           {"x_mm", 5.0},
-                           {"y_mm", 5.0},
-                           {"vx_mm_s", 0.0},
-                           {"vy_mm_s", 0.0}};
-    const Json route = Json{
-        {"timestamp_s", now_s},
-        {"maze_id", maze_id},
-        {"target_cell", cell_json},
-        {"ball_seq", seq},
-        {"status", "valid"},
-        {"target_points_mm", Json::array({Json::array({20.0, 5.0}), Json::array({35.0, 5.0})})}};
+    const auto ball = wrap_delivered(make_ball(5.0, 5.0), now_s, static_cast<std::uint64_t>(seq));
+    const auto route = wrap_delivered(make_route(seq, std::move(maze_id), target_cell), now_s);
     if (route_first) {
       app->on_route(route);
       app->on_ball(ball);
@@ -120,11 +164,13 @@ class AppHarness {
   std::unique_ptr<AutoControllerApp> app;
 };
 
-fs::path make_temp_config_path() {
+fs::path make_temp_dir(std::string_view suffix) {
   static std::atomic<int> counter{0};
-  const fs::path dir = fs::temp_directory_path() / "ondos_auto_controller_app_test";
+  const fs::path dir = fs::temp_directory_path() /
+                       ("ondos_auto_controller_app_test_" + std::string(suffix) + "_" +
+                        std::to_string(counter.fetch_add(1)));
   fs::create_directories(dir);
-  return dir / ("config_" + std::to_string(counter.fetch_add(1)) + ".json");
+  return dir;
 }
 
 TEST(AutoControllerAppTest, PublishesInitialVariablesSpecsFromRulesAndModels) {
@@ -157,36 +203,35 @@ TEST(AutoControllerAppTest, RejectsInvalidAndStaleInputsWithExpectedAiStatus) {
   EXPECT_EQ(h.app->tick().status, msg::AiStatus::kStaleGame);
 
   h.app->on_game_state(
-      Json{{"timestamp_s", h.now_s}, {"state", "ready"}, {"mode", "ai"}, {"game_id", "g"}, {"maze_id", "m1"}});
+      wrap_delivered(make_game_state(msg::State::kReady, msg::Mode::kAi, "g", "m1"), h.now_s));
   EXPECT_EQ(h.app->tick().status, msg::AiStatus::kIdle);
 
   h.app->on_game_state(
-      Json{{"timestamp_s", h.now_s}, {"state", "playing"}, {"mode", "glove"}, {"game_id", "g"}, {"maze_id", "m1"}});
+      wrap_delivered(make_game_state(msg::State::kPlaying, msg::Mode::kGlove, "g", "m1"), h.now_s));
   EXPECT_EQ(h.app->tick().status, msg::AiStatus::kIdle);
 
-  h.feed_valid_setup("simple", "m1");
+  h.feed_valid_setup(msg::Mode::kSimple, "m1");
   h.app->on_game_state(
-      Json{{"timestamp_s", h.now_s}, {"state", "playing"}, {"mode", "ai"}, {"game_id", "g-1"}, {"maze_id", "m1"}});
+      wrap_delivered(make_game_state(msg::State::kPlaying, msg::Mode::kAi, "g-1", "m1"), h.now_s));
   h.send_pair(1, "m1");
   EXPECT_TRUE(h.events_on(topics::kAiTargetTilt).empty());
   const auto status_no_model = h.last_on(topics::kAiStatus);
   ASSERT_TRUE(status_no_model.has_value());
   EXPECT_EQ(status_no_model->fields.at("status").get<std::string>(), "no_model");
 
-  h.app->on_platform_state(Json{{"timestamp_s", h.now_s}, {"is_e_stop", true}, {"fault", "none"}});
+  h.app->on_platform_state(wrap_delivered(make_platform_state(/*is_e_stop=*/true), h.now_s));
   EXPECT_EQ(h.app->tick().status, msg::AiStatus::kEStop);
 
   h.app->on_platform_state(
-      Json{{"timestamp_s", h.now_s}, {"is_e_stop", false}, {"fault", "motor"}});
+      wrap_delivered(make_platform_state(/*is_e_stop=*/false, msg::Fault::kMotor), h.now_s));
   EXPECT_EQ(h.app->tick().status, msg::AiStatus::kFault);
 
   h.now_s += 0.15;
   h.app->on_game_state(
-      Json{{"timestamp_s", h.now_s}, {"state", "playing"}, {"mode", "simple"}, {"game_id", "g-1"}, {"maze_id", "m1"}});
+      wrap_delivered(make_game_state(msg::State::kPlaying, msg::Mode::kSimple, "g-1", "m1"), h.now_s));
   EXPECT_EQ(h.app->tick().status, msg::AiStatus::kStalePlatform);
 
-  h.app->on_platform_state(
-      Json{{"timestamp_s", h.now_s}, {"is_e_stop", false}, {"fault", "none"}});
+  h.app->on_platform_state(wrap_delivered(make_platform_state(), h.now_s));
   EXPECT_EQ(h.app->tick().status, msg::AiStatus::kBallLost);
 }
 
@@ -194,18 +239,16 @@ TEST(AutoControllerAppTest, EnforcesTargetCellAndMazeMatching) {
   AutoControllerApp::Options opts;
   opts.load_default_model = false;
   AppHarness h(std::move(opts));
-  h.feed_valid_setup("simple", "maze-cell", Cell{1, 2});
+  h.feed_valid_setup(msg::Mode::kSimple, "maze-cell", Cell{1, 2});
 
   // Mismatched distance_map target_cell triggers no_maze.
-  h.app->on_distance_map(Json{{"timestamp_s", h.now_s}, {"maze_id", "maze-cell"}, {"target_cell", nullptr}});
+  h.app->on_distance_map(wrap_delivered(make_distance_map("maze-cell", std::nullopt), h.now_s));
   h.send_pair(1, "maze-cell", Cell{1, 2});
   EXPECT_TRUE(h.events_on(topics::kControlTargetTilt).empty());
   EXPECT_EQ(h.last_on(topics::kAiStatus)->fields.at("status").get<std::string>(), "no_maze");
 
   // Matching distance_map but mismatched plan/route target_cell triggers no_path.
-  h.app->on_distance_map(Json{{"timestamp_s", h.now_s},
-                              {"maze_id", "maze-cell"},
-                              {"target_cell", Json{{"row", 1}, {"col", 2}}}});
+  h.app->on_distance_map(wrap_delivered(make_distance_map("maze-cell", Cell{1, 2}), h.now_s));
   h.send_pair(2, "maze-cell", Cell{0, 0});
   EXPECT_TRUE(h.events_on(topics::kControlTargetTilt).empty());
   EXPECT_EQ(h.last_on(topics::kAiStatus)->fields.at("status").get<std::string>(), "no_path");
@@ -220,35 +263,23 @@ TEST(AutoControllerAppTest, KeepsActiveDuringTransitGraceAndDeduplicatesPairs) {
   AutoControllerApp::Options opts;
   opts.load_default_model = false;
   AppHarness h(std::move(opts));
-  h.feed_valid_setup("simple", "maze-1");
+  h.feed_valid_setup(msg::Mode::kSimple, "maze-1");
 
   h.send_pair(1, "maze-1", std::nullopt, /*route_first=*/true);
   EXPECT_EQ(h.events_on(topics::kControlTargetTilt).size(), 1U);
 
   // Duplicate delivery of same ball_seq does not double-publish.
-  h.app->on_ball(Json{{"timestamp_s", h.now_s},
-                       {"seq", 1},
-                       {"is_visible", true},
-                       {"x_mm", 5.0},
-                       {"y_mm", 5.0},
-                       {"vx_mm_s", 0.0},
-                       {"vy_mm_s", 0.0}});
+  h.app->on_ball(wrap_delivered(make_ball(5.0, 5.0), h.now_s, /*seq=*/1));
   EXPECT_EQ(h.events_on(topics::kControlTargetTilt).size(), 1U);
 
   // Next ball arrives 3 ms before its plan/route: tick() must still report active.
   h.now_s += 0.003;
-  h.app->on_ball(Json{{"timestamp_s", h.now_s},
-                       {"seq", 2},
-                       {"is_visible", true},
-                       {"x_mm", 6.0},
-                       {"y_mm", 5.0},
-                       {"vx_mm_s", 1.0},
-                       {"vy_mm_s", 0.0}});
+  h.app->on_ball(wrap_delivered(make_ball(6.0, 5.0), h.now_s, /*seq=*/2));
   const msg::AiStatusMessage msg_status = h.app->tick();
   EXPECT_EQ(msg_status.status, msg::AiStatus::kActive);
 }
 
-TEST(AutoControllerAppTest, ValidatesVariablesRepliesAndDefersModelSwitch) {
+TEST(AutoControllerAppTest, ValidatesVariablesRejectsUnknownModelAndDefersSwitch) {
   AutoControllerApp::Options opts;
   opts.load_default_model = true;
   AppHarness h(std::move(opts));
@@ -256,8 +287,7 @@ TEST(AutoControllerAppTest, ValidatesVariablesRepliesAndDefersModelSwitch) {
   ASSERT_TRUE(initial_model.has_value());
 
   // Clamped PID change replies kDone with limitation note.
-  h.app->on_pid_variables(
-      Json{{"request_id", "req-pid-1"}, {"pid_kp_deg_per_mm", 99.0}});
+  h.app->on_pid_variables(Json{{"request_id", "req-pid-1"}, {"pid_kp_deg_per_mm", 99.0}});
   const auto pid_reply = h.last_on(topics::sys_reply("auto_controller"));
   ASSERT_TRUE(pid_reply.has_value());
   EXPECT_EQ(pid_reply->fields.at("request_id").get<std::string>(), "req-pid-1");
@@ -266,37 +296,71 @@ TEST(AutoControllerAppTest, ValidatesVariablesRepliesAndDefersModelSwitch) {
   EXPECT_DOUBLE_EQ(h.app->pid_settings().at("pid_kp_deg_per_mm").get<double>(), 2.0);
 
   // Wrong variable type replies kRejected.
-  h.app->on_pid_variables(
-      Json{{"request_id", "req-pid-bad"}, {"pid_kp_deg_per_mm", "invalid"}});
+  h.app->on_pid_variables(Json{{"request_id", "req-pid-bad"}, {"pid_kp_deg_per_mm", "invalid"}});
   const auto bad_reply = h.last_on(topics::sys_reply("auto_controller"));
   ASSERT_TRUE(bad_reply.has_value());
   EXPECT_EQ(bad_reply->fields.at("request_id").get<std::string>(), "req-pid-bad");
   EXPECT_EQ(bad_reply->fields.at("result").get<std::string>(), "rejected");
 
-  // Unknown model version fails cleanly.
-  h.app->on_ai_variables(
-      Json{{"request_id", "req-model-missing"}, {"model_version", "ppo-19990101-9"}});
-  const auto missing_reply = h.last_on(topics::sys_reply("auto_controller"));
-  ASSERT_TRUE(missing_reply.has_value());
-  EXPECT_EQ(missing_reply->fields.at("result").get<std::string>(), "failed");
+  // Unknown model_version replies kRejected without applying numeric fields in the same message.
+  const double prev_tilt_scale = h.app->ai_settings().at("tilt_scale_pct").get<double>();
+  h.app->on_ai_variables(Json{{"request_id", "req-model-unknown-idle"},
+                               {"model_version", "ppo-19990101-9"},
+                               {"tilt_scale_pct", 55.0}});
+  const auto unknown_idle = h.last_on(topics::sys_reply("auto_controller"));
+  ASSERT_TRUE(unknown_idle.has_value());
+  EXPECT_EQ(unknown_idle->fields.at("result").get<std::string>(), "rejected");
   EXPECT_EQ(h.app->model_version(), initial_model);
+  EXPECT_DOUBLE_EQ(h.app->ai_settings().at("tilt_scale_pct").get<double>(), prev_tilt_scale);
+
+  // Unknown model_version during play is also kRejected and leaves state untouched.
+  h.feed_valid_setup(msg::Mode::kAi, "maze-1");
+  h.app->on_ai_variables(Json{{"request_id", "req-model-unknown-play"},
+                               {"model_version", "ppo-19990101-9"},
+                               {"tilt_scale_pct", 45.0}});
+  const auto unknown_play = h.last_on(topics::sys_reply("auto_controller"));
+  ASSERT_TRUE(unknown_play.has_value());
+  EXPECT_EQ(unknown_play->fields.at("result").get<std::string>(), "rejected");
+  EXPECT_DOUBLE_EQ(h.app->ai_settings().at("tilt_scale_pct").get<double>(), prev_tilt_scale);
 
   // Requesting a valid model mid-game defers switch until setup/ready.
-  h.feed_valid_setup("ai", "maze-1");
   const std::string alt_model = "bc-20261201-1";
-  h.app->on_ai_variables(
-      Json{{"request_id", "req-model-switch"}, {"model_version", alt_model}});
+  h.app->on_ai_variables(Json{{"request_id", "req-model-switch"}, {"model_version", alt_model}});
   EXPECT_EQ(h.app->model_version(), initial_model);
 
   h.now_s += 0.01;
   h.app->on_game_state(
-      Json{{"timestamp_s", h.now_s}, {"state", "ready"}, {"mode", "ai"}, {"game_id", "g-2"}, {"maze_id", "maze-1"}});
+      wrap_delivered(make_game_state(msg::State::kReady, msg::Mode::kAi, "g-2", "maze-1"), h.now_s));
   EXPECT_EQ(h.app->model_version(), std::optional<std::string>(alt_model));
 }
 
+TEST(AutoControllerAppTest, CorruptListedModelRepliesFailedWithoutMutatingNumericSettings) {
+  const fs::path tmp_models = make_temp_dir("corrupt_models");
+  {
+    std::ofstream(tmp_models / "ppo-20261201-1.json") << "{not valid json";
+    std::ofstream(tmp_models / "ppo-20261201-1.weights.json") << "{}";
+  }
+
+  AutoControllerApp::Options opts;
+  opts.models_dir = tmp_models;
+  opts.load_default_model = false;
+  AppHarness h(std::move(opts));
+
+  h.app->on_ai_variables(Json{{"request_id", "req-corrupt"},
+                               {"model_version", "ppo-20261201-1"},
+                               {"tilt_scale_pct", 40.0}});
+  const auto reply = h.last_on(topics::sys_reply("auto_controller"));
+  ASSERT_TRUE(reply.has_value());
+  EXPECT_EQ(reply->fields.at("result").get<std::string>(), "failed");
+  EXPECT_FALSE(h.app->model_version().has_value());
+  EXPECT_DOUBLE_EQ(h.app->ai_settings().at("tilt_scale_pct").get<double>(), 100.0);
+
+  fs::remove_all(tmp_models);
+}
+
 TEST(AutoControllerAppTest, PersistsAndRestoresConfigAcrossRestarts) {
-  const fs::path cfg_path = make_temp_config_path();
-  fs::remove(cfg_path);
+  const fs::path tmp_dir = make_temp_dir("persist");
+  const fs::path cfg_path = tmp_dir / "config.json";
 
   {
     AutoControllerApp::Options opts;
@@ -304,8 +368,9 @@ TEST(AutoControllerAppTest, PersistsAndRestoresConfigAcrossRestarts) {
     opts.load_default_model = true;
     AppHarness h(std::move(opts));
     h.app->on_pid_variables(Json{{"pid_kp_deg_per_mm", 0.35}});
-    h.app->on_ai_variables(
-        Json{{"model_version", "bc-20261201-1"}, {"tilt_scale_pct", 60.0}, {"action_smoothing_pct", 25.0}});
+    h.app->on_ai_variables(Json{{"model_version", "bc-20261201-1"},
+                                {"tilt_scale_pct", 60.0},
+                                {"action_smoothing_pct", 25.0}});
     EXPECT_TRUE(fs::exists(cfg_path));
   }
 
@@ -320,35 +385,18 @@ TEST(AutoControllerAppTest, PersistsAndRestoresConfigAcrossRestarts) {
     EXPECT_EQ(restored.app->model_version(), std::optional<std::string>("bc-20261201-1"));
   }
 
-  fs::remove(cfg_path);
+  fs::remove_all(tmp_dir);
 }
 
-TEST(AutoControllerAppTest, IgnoresReplayMessagesAndRecoversFromFaultyBall) {
+TEST(AutoControllerAppTest, HandlesEmptyRouteGracefullyWithoutCommand) {
   AutoControllerApp::Options opts;
   opts.load_default_model = true;
   AppHarness h(std::move(opts));
-  h.feed_valid_setup("ai", "maze-1");
+  h.feed_valid_setup(msg::Mode::kAi, "maze-1");
 
-  h.app->on_game_state(Json{{"writer", "replay"},
-                             {"timestamp_s", h.now_s},
-                             {"state", "e_stop"},
-                             {"mode", "glove"}});
-  EXPECT_EQ(h.events_on(topics::kAiStatus).size(), 0U);
-
-  // Empty/non-finite route points trigger no_path safely without publishing a command.
-  h.app->on_ball(Json{{"timestamp_s", h.now_s},
-                       {"seq", 10},
-                       {"is_visible", true},
-                       {"x_mm", 1.0},
-                       {"y_mm", 2.0},
-                       {"vx_mm_s", 0.0},
-                       {"vy_mm_s", 0.0}});
-  h.app->on_route(Json{{"timestamp_s", h.now_s},
-                        {"maze_id", "maze-1"},
-                        {"target_cell", nullptr},
-                        {"ball_seq", 10},
-                        {"status", "valid"},
-                        {"target_points_mm", Json::array()}});
+  h.app->on_ball(wrap_delivered(make_ball(1.0, 2.0), h.now_s, /*seq=*/10));
+  h.app->on_route(wrap_delivered(make_route(10, "maze-1", std::nullopt, msg::RouteStatus::kValid, {}),
+                                 h.now_s));
   EXPECT_TRUE(h.events_on(topics::kAiTargetTilt).empty());
   EXPECT_EQ(h.last_on(topics::kAiStatus)->fields.at("status").get<std::string>(), "no_path");
 }

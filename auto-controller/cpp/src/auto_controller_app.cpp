@@ -4,9 +4,7 @@
 #include <cmath>
 #include <fstream>
 #include <iostream>
-#include <optional>
 #include <stdexcept>
-#include <string>
 #include <utility>
 
 #include "ondos/auto_controller/action_scaling.h"
@@ -22,69 +20,6 @@ constexpr std::string_view kNoModelChoice = "none";
 constexpr std::string_view kAiKey = "ai";
 constexpr std::string_view kPidKey = "pid";
 
-bool is_finite_number(const Json& value) {
-  return value.is_number() && !value.is_boolean() && std::isfinite(value.get<double>());
-}
-
-std::optional<std::string> get_string(const Json& obj, std::string_view key) {
-  auto it = obj.find(std::string(key));
-  if (it == obj.end() || !it->is_string()) {
-    return std::nullopt;
-  }
-  return it->get<std::string>();
-}
-
-std::optional<double> get_finite_double(const Json& obj, std::string_view key) {
-  auto it = obj.find(std::string(key));
-  if (it == obj.end() || !is_finite_number(*it)) {
-    return std::nullopt;
-  }
-  return it->get<double>();
-}
-
-std::optional<bool> get_bool(const Json& obj, std::string_view key) {
-  auto it = obj.find(std::string(key));
-  if (it == obj.end() || !it->is_boolean()) {
-    return std::nullopt;
-  }
-  return it->get<bool>();
-}
-
-std::optional<std::int64_t> get_int64(const Json& obj, std::string_view key) {
-  auto it = obj.find(std::string(key));
-  if (it == obj.end() || it->is_boolean()) {
-    return std::nullopt;
-  }
-  if (it->is_number_integer()) {
-    return it->get<std::int64_t>();
-  }
-  if (it->is_number_float()) {
-    const double v = it->get<double>();
-    if (std::isfinite(v) && std::trunc(v) == v) {
-      return static_cast<std::int64_t>(v);
-    }
-  }
-  return std::nullopt;
-}
-
-bool parse_optional_cell(const Json& obj, std::string_view key, std::optional<Cell>& out) {
-  auto it = obj.find(std::string(key));
-  if (it == obj.end() || it->is_null()) {
-    out = std::nullopt;
-    return true;
-  }
-  if (!it->is_object()) {
-    return false;
-  }
-  const auto row = get_int64(*it, "row");
-  const auto col = get_int64(*it, "col");
-  if (!row.has_value() || !col.has_value()) {
-    return false;
-  }
-  out = Cell{static_cast<int>(*row), static_cast<int>(*col)};
-  return true;
-}
-
 std::optional<std::string> join_limited(const std::vector<std::string>& limited) {
   if (limited.empty()) {
     return std::nullopt;
@@ -99,9 +34,12 @@ std::optional<std::string> join_limited(const std::vector<std::string>& limited)
   return out;
 }
 
-bool is_replay(const Json& msg) {
-  const auto writer = get_string(msg, "writer");
-  return writer.has_value() && *writer == msg::to_string(msg::Writer::kReplay);
+std::optional<std::string> optional_request_id(const Json& msg) {
+  const auto it = msg.find("request_id");
+  if (it == msg.end() || !it->is_string()) {
+    return std::nullopt;
+  }
+  return it->get<std::string>();
 }
 
 bool is_timestamp_fresh(double timestamp_s, double at_s, double max_age_ms) {
@@ -127,44 +65,6 @@ msg::ActiveController active_controller_for_mode(msg::Mode mode) {
   return msg::ActiveController::kNone;
 }
 
-std::optional<double> extract_max_tilt_deg(const Json& spec_msg) {
-  auto it = spec_msg.find("variables");
-  if (it == spec_msg.end() || !it->is_array()) {
-    return std::nullopt;
-  }
-  for (const Json& item : *it) {
-    if (!item.is_object()) {
-      continue;
-    }
-    const auto name = get_string(item, "name");
-    if (!name.has_value() || *name != kMaxTiltVarName) {
-      continue;
-    }
-    const auto value = get_finite_double(item, "value");
-    if (value.has_value() && *value >= 0.0) {
-      return value;
-    }
-  }
-  return std::nullopt;
-}
-
-std::optional<std::vector<BoardPoint>> parse_target_points(const Json& msg) {
-  auto it = msg.find("target_points_mm");
-  if (it == msg.end() || !it->is_array()) {
-    return std::vector<BoardPoint>{};
-  }
-  std::vector<BoardPoint> points;
-  points.reserve(it->size());
-  for (const Json& entry : *it) {
-    if (!entry.is_array() || entry.size() != 2 || !is_finite_number(entry[0]) ||
-        !is_finite_number(entry[1])) {
-      return std::nullopt;
-    }
-    points.push_back(BoardPoint{entry[0].get<double>(), entry[1].get<double>()});
-  }
-  return points;
-}
-
 }  // namespace
 
 AutoControllerApp::AutoControllerApp(PublishFn publish, ClockFn clock, Options options)
@@ -185,9 +85,9 @@ AutoControllerApp::AutoControllerApp(PublishFn publish, ClockFn clock, Options o
       }
     }
   } else if (options_.load_default_model) {
-    const auto configured_version = get_string(ai_values_, "model_version");
-    if (configured_version.has_value() && *configured_version != kNoModelChoice) {
-      if (!load_ai_model(*configured_version)) {
+    const std::string configured_version = ai_values_.at("model_version").get<std::string>();
+    if (configured_version != kNoModelChoice) {
+      if (!load_ai_model(configured_version)) {
         ai_values_["model_version"] = std::string(kNoModelChoice);
       }
     } else {
@@ -208,58 +108,14 @@ void AutoControllerApp::start() {
   publish_pid_variables_spec();
 }
 
-void AutoControllerApp::on_message(std::string_view topic, const Json& msg) {
-  if (topic == topics::kVisionBall) {
-    on_ball(msg);
-  } else if (topic == topics::kVisionMaze) {
-    on_maze(msg);
-  } else if (topic == topics::kPlanDistanceMap) {
-    on_distance_map(msg);
-  } else if (topic == topics::kPlanRoute) {
-    on_route(msg);
-  } else if (topic == topics::kPlatformState) {
-    on_platform_state(msg);
-  } else if (topic == topics::kGameState) {
-    on_game_state(msg);
-  } else if (topic == topics::variables_spec("platform")) {
-    on_platform_variables_spec(msg);
-  } else if (topic == topics::cs_variables(kAiKey)) {
-    on_ai_variables(msg);
-  } else if (topic == topics::cs_variables(kPidKey)) {
-    on_pid_variables(msg);
-  } else if (topic == topics::sys_online("vision")) {
-    on_vision_online(msg);
-  }
-}
-
-void AutoControllerApp::on_game_state(const Json& msg) {
-  if (!msg.is_object() || is_replay(msg)) {
-    return;
-  }
-  const auto ts = get_finite_double(msg, "timestamp_s");
-  const auto state_str = get_string(msg, "state");
-  const auto mode_str = get_string(msg, "mode");
-  if (!state_str.has_value() || !mode_str.has_value()) {
-    return;
-  }
-  msg::GameState parsed;
-  if (!msg::from_string(*state_str, parsed.state) || !msg::from_string(*mode_str, parsed.mode)) {
-    return;
-  }
-  parsed.game_id = get_string(msg, "game_id");
-  parsed.maze_id = get_string(msg, "maze_id");
-
+void AutoControllerApp::on_game_state(const Delivered<msg::GameState>& msg) {
   const bool changed_game =
       game_state_.has_value() &&
-      (game_state_->game_id != parsed.game_id || game_state_->mode != parsed.mode ||
-       game_state_->maze_id != parsed.maze_id);
+      (game_state_->game_id != msg.message.game_id || game_state_->mode != msg.message.mode ||
+       game_state_->maze_id != msg.message.maze_id);
 
-  game_state_ = std::move(parsed);
-  if (ts.has_value()) {
-    game_freshness_.mark(*ts);
-  } else {
-    game_freshness_.forget();
-  }
+  game_state_ = msg.message;
+  game_freshness_.mark(msg.envelope.timestamp_s);
 
   if (game_state_->state != msg::State::kPlaying || changed_game) {
     reset_controllers();
@@ -281,21 +137,10 @@ void AutoControllerApp::on_game_state(const Json& msg) {
   }
 }
 
-void AutoControllerApp::on_maze(const Json& msg) {
-  if (!msg.is_object() || is_replay(msg)) {
-    return;
-  }
-  const auto maze_id = get_string(msg, "maze_id");
-  if (!maze_id.has_value()) {
-    return;
-  }
-  std::optional<Cell> target_cell;
-  if (!parse_optional_cell(msg, "target_cell", target_cell)) {
-    return;
-  }
-
-  const bool changed = !maze_.has_value() || maze_->maze_id != *maze_id || maze_->target_cell != target_cell;
-  maze_ = CachedMaze{*maze_id, target_cell};
+void AutoControllerApp::on_maze(const Delivered<msg::VisionMaze>& msg) {
+  const bool changed = !maze_.has_value() || maze_->maze_id != msg.message.maze_id ||
+                       maze_->target_cell != msg.message.target_cell;
+  maze_ = msg.message;
   if (changed) {
     routes_by_ball_seq_.clear();
     latest_route_.reset();
@@ -306,149 +151,59 @@ void AutoControllerApp::on_maze(const Json& msg) {
   }
 }
 
-void AutoControllerApp::on_distance_map(const Json& msg) {
-  if (!msg.is_object() || is_replay(msg)) {
-    return;
-  }
-  const auto maze_id = get_string(msg, "maze_id");
-  if (!maze_id.has_value()) {
-    return;
-  }
-  std::optional<Cell> target_cell;
-  if (!parse_optional_cell(msg, "target_cell", target_cell)) {
-    return;
-  }
-  distance_map_ = CachedDistanceMap{*maze_id, target_cell};
+void AutoControllerApp::on_distance_map(const Delivered<msg::PlanDistanceMap>& msg) {
+  distance_map_ = msg.message;
 }
 
-void AutoControllerApp::on_platform_state(const Json& msg) {
-  if (!msg.is_object() || is_replay(msg)) {
-    return;
-  }
-  const auto ts = get_finite_double(msg, "timestamp_s");
-  const auto fault_str = get_string(msg, "fault");
-  const auto is_e_stop = get_bool(msg, "is_e_stop");
-  if (!fault_str.has_value() || !is_e_stop.has_value()) {
-    return;
-  }
-  msg::PlatformState parsed;
-  if (!msg::from_string(*fault_str, parsed.fault)) {
-    return;
-  }
-  parsed.is_e_stop = *is_e_stop;
-  if (const auto tilt_x = get_finite_double(msg, "tilt_x_deg")) {
-    parsed.tilt_x_deg = *tilt_x;
-  }
-  if (const auto tilt_y = get_finite_double(msg, "tilt_y_deg")) {
-    parsed.tilt_y_deg = *tilt_y;
-  }
-
-  platform_state_ = parsed;
-  if (ts.has_value()) {
-    platform_freshness_.mark(*ts);
-  } else {
-    platform_freshness_.forget();
-  }
+void AutoControllerApp::on_platform_state(const Delivered<msg::PlatformState>& msg) {
+  platform_state_ = msg.message;
+  platform_freshness_.mark(msg.envelope.timestamp_s);
   if (platform_state_->is_e_stop || platform_state_->fault != msg::Fault::kNone) {
     reset_controllers();
   }
 }
 
-void AutoControllerApp::on_platform_variables_spec(const Json& msg) {
-  if (!msg.is_object() || is_replay(msg)) {
-    return;
-  }
-  if (const auto max_tilt = extract_max_tilt_deg(msg)) {
-    max_tilt_deg_ = *max_tilt;
+void AutoControllerApp::on_platform_variables_spec(const msg::VariablesSpec& spec) {
+  for (const msg::VariableSpecEntry& item : spec.variables) {
+    if (item.name == kMaxTiltVarName && item.value.is_number() && !item.value.is_boolean()) {
+      const double value = item.value.get<double>();
+      if (std::isfinite(value) && value >= 0.0) {
+        max_tilt_deg_ = value;
+      }
+      return;
+    }
   }
 }
 
-void AutoControllerApp::on_vision_online(const Json& msg) {
-  if (!msg.is_boolean()) {
-    return;
-  }
-  const bool online = msg.get<bool>();
-  vision_online_ = online;
-  if (!online) {
+void AutoControllerApp::on_vision_online(bool is_online) {
+  vision_online_ = is_online;
+  if (!is_online) {
     reset_controllers();
   }
 }
 
-void AutoControllerApp::on_ball(const Json& msg) {
-  if (!msg.is_object() || is_replay(msg)) {
-    return;
-  }
-  const auto seq = get_int64(msg, "seq");
-  const auto ts = get_finite_double(msg, "timestamp_s");
-  const auto is_visible = get_bool(msg, "is_visible");
-  const auto x_mm = get_finite_double(msg, "x_mm");
-  const auto y_mm = get_finite_double(msg, "y_mm");
-  const auto vx = get_finite_double(msg, "vx_mm_s");
-  const auto vy = get_finite_double(msg, "vy_mm_s");
-  if (!seq.has_value() || !ts.has_value() || !is_visible.has_value() || !x_mm.has_value() ||
-      !y_mm.has_value() || !vx.has_value() || !vy.has_value()) {
-    return;
-  }
-
-  CachedBall entry;
-  entry.seq = *seq;
-  entry.timestamp_s = *ts;
-  entry.msg.x_mm = *x_mm;
-  entry.msg.y_mm = *y_mm;
-  entry.msg.vx_mm_s = *vx;
-  entry.msg.vy_mm_s = *vy;
-  entry.msg.is_visible = *is_visible;
-
-  latest_ball_ = entry;
-  cache_ball(balls_by_seq_, entry);
-  if (!entry.msg.is_visible) {
+void AutoControllerApp::on_ball(const Delivered<msg::VisionBall>& msg) {
+  const auto seq = static_cast<std::int64_t>(msg.envelope.seq);
+  latest_ball_ = msg;
+  cache_ball(balls_by_seq_, msg);
+  if (!msg.message.is_visible) {
     reset_controllers();
     return;
   }
-  try_publish_for_seq(entry.seq, clock_());
+  try_publish_for_seq(seq, clock_());
 }
 
-void AutoControllerApp::on_route(const Json& msg) {
-  if (!msg.is_object() || is_replay(msg)) {
-    return;
-  }
-  const auto ball_seq = get_int64(msg, "ball_seq");
-  const auto ts = get_finite_double(msg, "timestamp_s");
-  const auto status_str = get_string(msg, "status");
-  const auto points = parse_target_points(msg);
-  if (!ball_seq.has_value() || !ts.has_value() || !status_str.has_value() || !points.has_value()) {
-    return;
-  }
-  msg::RouteStatus status{};
-  if (!msg::from_string(*status_str, status)) {
-    return;
-  }
-  std::optional<Cell> target_cell;
-  if (!parse_optional_cell(msg, "target_cell", target_cell)) {
-    return;
-  }
-
-  CachedRoute entry;
-  entry.ball_seq = *ball_seq;
-  entry.timestamp_s = *ts;
-  entry.msg.ball_seq = *ball_seq;
-  entry.msg.status = status;
-  entry.msg.target_cell = target_cell;
-  entry.msg.target_points_mm = *points;
-  if (const auto maze_id = get_string(msg, "maze_id")) {
-    entry.msg.maze_id = *maze_id;
-  }
-
-  latest_route_ = entry;
-  cache_route(routes_by_ball_seq_, entry);
-  try_publish_for_seq(entry.ball_seq, clock_());
+void AutoControllerApp::on_route(const Delivered<msg::PlanRoute>& msg) {
+  latest_route_ = msg;
+  cache_route(routes_by_ball_seq_, msg);
+  try_publish_for_seq(msg.message.ball_seq, clock_());
 }
 
 void AutoControllerApp::on_ai_variables(const Json& msg) {
-  if (!msg.is_object() || is_replay(msg)) {
+  if (!msg.is_object()) {
     return;
   }
-  const auto request_id = get_string(msg, "request_id");
+  const std::optional<std::string> request_id = optional_request_id(msg);
   const ondos::VariableChanges changes = ondos::check_variable_changes(kAiKey, msg);
   if (changes.is_rejected()) {
     publish_reply(request_id, msg::ReplyResult::kRejected, changes.rejection);
@@ -456,63 +211,50 @@ void AutoControllerApp::on_ai_variables(const Json& msg) {
   }
 
   std::optional<std::string> requested_model;
-  bool numeric_changed = false;
-  for (const auto& [name, value] : changes.values.items()) {
-    if (name == "model_version") {
-      if (value.is_string()) {
-        requested_model = value.get<std::string>();
+  if (const auto model_it = changes.values.find("model_version");
+      model_it != changes.values.end() && model_it->is_string()) {
+    requested_model = model_it->get<std::string>();
+    if (*requested_model != kNoModelChoice) {
+      const std::vector<std::string> versions = list_model_versions(options_.models_dir);
+      if (std::find(versions.begin(), versions.end(), *requested_model) == versions.end()) {
+        publish_reply(request_id, msg::ReplyResult::kRejected,
+                      "unknown model_version: " + *requested_model);
+        return;
       }
-      continue;
     }
-    ai_values_[name] = value;
-    numeric_changed = true;
-  }
-
-  bool model_changed = false;
-  if (requested_model.has_value()) {
     if (is_between_games()) {
-      pending_model_version_.reset();
       std::string load_error;
       if (!apply_model_version(*requested_model, &load_error)) {
-        if (numeric_changed) {
-          save_persisted_config();
-          publish_ai_variables_spec();
-        }
         publish_reply(request_id, msg::ReplyResult::kFailed, load_error);
         return;
       }
-      model_changed = true;
+      pending_model_version_.reset();
     } else {
-      if (*requested_model != kNoModelChoice) {
-        const auto versions = list_model_versions(options_.models_dir);
-        if (std::find(versions.begin(), versions.end(), *requested_model) == versions.end()) {
-          if (numeric_changed) {
-            save_persisted_config();
-            publish_ai_variables_spec();
-          }
-          publish_reply(request_id, msg::ReplyResult::kFailed,
-                        "model_version not found: " + *requested_model);
-          return;
-        }
-      }
       pending_model_version_ = *requested_model;
-      model_changed = true;
     }
   }
 
-  if (numeric_changed || model_changed) {
+  bool changed = requested_model.has_value();
+  for (const auto& [name, value] : changes.values.items()) {
+    if (name == "model_version") {
+      continue;
+    }
+    ai_values_[name] = value;
+    changed = true;
+  }
+
+  if (changed) {
     save_persisted_config();
     publish_ai_variables_spec();
   }
-  const auto limited_reason = join_limited(changes.limited);
-  publish_reply(request_id, msg::ReplyResult::kDone, limited_reason);
+  publish_reply(request_id, msg::ReplyResult::kDone, join_limited(changes.limited));
 }
 
 void AutoControllerApp::on_pid_variables(const Json& msg) {
-  if (!msg.is_object() || is_replay(msg)) {
+  if (!msg.is_object()) {
     return;
   }
-  const auto request_id = get_string(msg, "request_id");
+  const std::optional<std::string> request_id = optional_request_id(msg);
   const ondos::VariableChanges changes = ondos::check_variable_changes(kPidKey, msg);
   if (changes.is_rejected()) {
     publish_reply(request_id, msg::ReplyResult::kRejected, changes.rejection);
@@ -529,8 +271,7 @@ void AutoControllerApp::on_pid_variables(const Json& msg) {
     save_persisted_config();
     publish_pid_variables_spec();
   }
-  const auto limited_reason = join_limited(changes.limited);
-  publish_reply(request_id, msg::ReplyResult::kDone, limited_reason);
+  publish_reply(request_id, msg::ReplyResult::kDone, join_limited(changes.limited));
 }
 
 msg::AiStatusMessage AutoControllerApp::tick(std::optional<double> at_s) {
@@ -542,9 +283,11 @@ msg::AiStatusMessage AutoControllerApp::tick(std::optional<double> at_s) {
   return publish_status(decision.status, decision.active_controller, decision.route_points);
 }
 
-void AutoControllerApp::cache_ball(std::deque<CachedBall>& queue, const CachedBall& entry) {
-  const auto it = std::find_if(queue.begin(), queue.end(),
-                               [&](const CachedBall& item) { return item.seq == entry.seq; });
+void AutoControllerApp::cache_ball(std::deque<Delivered<msg::VisionBall>>& queue,
+                                   const Delivered<msg::VisionBall>& entry) {
+  const auto it = std::find_if(queue.begin(), queue.end(), [&](const Delivered<msg::VisionBall>& item) {
+    return item.envelope.seq == entry.envelope.seq;
+  });
   if (it != queue.end()) {
     queue.erase(it);
   }
@@ -554,9 +297,11 @@ void AutoControllerApp::cache_ball(std::deque<CachedBall>& queue, const CachedBa
   }
 }
 
-void AutoControllerApp::cache_route(std::deque<CachedRoute>& queue, const CachedRoute& entry) {
-  const auto it = std::find_if(queue.begin(), queue.end(),
-                               [&](const CachedRoute& item) { return item.ball_seq == entry.ball_seq; });
+void AutoControllerApp::cache_route(std::deque<Delivered<msg::PlanRoute>>& queue,
+                                    const Delivered<msg::PlanRoute>& entry) {
+  const auto it = std::find_if(queue.begin(), queue.end(), [&](const Delivered<msg::PlanRoute>& item) {
+    return item.message.ball_seq == entry.message.ball_seq;
+  });
   if (it != queue.end()) {
     queue.erase(it);
   }
@@ -566,17 +311,19 @@ void AutoControllerApp::cache_route(std::deque<CachedRoute>& queue, const Cached
   }
 }
 
-const AutoControllerApp::CachedBall* AutoControllerApp::find_ball(const std::deque<CachedBall>& queue,
-                                                                  std::int64_t seq) {
-  const auto it = std::find_if(queue.rbegin(), queue.rend(),
-                               [seq](const CachedBall& item) { return item.seq == seq; });
+const Delivered<msg::VisionBall>* AutoControllerApp::find_ball(
+    const std::deque<Delivered<msg::VisionBall>>& queue, std::int64_t seq) {
+  const auto it = std::find_if(queue.rbegin(), queue.rend(), [seq](const Delivered<msg::VisionBall>& item) {
+    return static_cast<std::int64_t>(item.envelope.seq) == seq;
+  });
   return it != queue.rend() ? &(*it) : nullptr;
 }
 
-const AutoControllerApp::CachedRoute* AutoControllerApp::find_route(
-    const std::deque<CachedRoute>& queue, std::int64_t ball_seq) {
-  const auto it = std::find_if(queue.rbegin(), queue.rend(),
-                               [ball_seq](const CachedRoute& item) { return item.ball_seq == ball_seq; });
+const Delivered<msg::PlanRoute>* AutoControllerApp::find_route(
+    const std::deque<Delivered<msg::PlanRoute>>& queue, std::int64_t ball_seq) {
+  const auto it = std::find_if(queue.rbegin(), queue.rend(), [ball_seq](const Delivered<msg::PlanRoute>& item) {
+    return item.message.ball_seq == ball_seq;
+  });
   return it != queue.rend() ? &(*it) : nullptr;
 }
 
@@ -662,18 +409,14 @@ void AutoControllerApp::save_persisted_config() const {
 bool AutoControllerApp::load_ai_model(const std::optional<std::string>& version,
                                       std::string* error_out) {
   try {
-    AIController candidate = ai_controller_.has_value() ? *ai_controller_ : AIController(options_.models_dir);
+    AIController candidate =
+        ai_controller_.has_value() ? *ai_controller_ : AIController(options_.models_dir);
     candidate.load(version);
     ai_controller_ = std::move(candidate);
     if (const auto loaded_version = ai_controller_->model_version(); loaded_version.has_value()) {
       ai_values_["model_version"] = *loaded_version;
     }
     return true;
-  } catch (const ModelLoadError& exc) {
-    if (error_out != nullptr) {
-      *error_out = exc.what();
-    }
-    return false;
   } catch (const std::exception& exc) {
     if (error_out != nullptr) {
       *error_out = exc.what();
@@ -702,7 +445,7 @@ void AutoControllerApp::publish_ai_variables_spec() {
   }
   msg::VariablesSpec spec = ondos::build_variables_spec(kAiKey, ai_values_);
   std::vector<std::string> versions = list_model_versions(options_.models_dir);
-  const std::string current = get_string(ai_values_, "model_version").value_or(std::string(kNoModelChoice));
+  const std::string current = ai_values_.at("model_version").get<std::string>();
   if (current != kNoModelChoice &&
       std::find(versions.begin(), versions.end(), current) == versions.end()) {
     versions.push_back(current);
@@ -734,18 +477,16 @@ void AutoControllerApp::publish_pid_variables_spec() {
   publish_(topics::variables_spec(kPidKey), ondos::message_fields(spec));
 }
 
-void AutoControllerApp::publish_reply(std::optional<std::string_view> request_id,
+void AutoControllerApp::publish_reply(const std::optional<std::string>& request_id,
                                       msg::ReplyResult result,
-                                      std::optional<std::string_view> reason) {
+                                      const std::optional<std::string>& reason) {
   if (!publish_ || !request_id.has_value()) {
     return;
   }
   msg::SysReply reply;
-  reply.request_id = std::string(*request_id);
+  reply.request_id = *request_id;
   reply.result = result;
-  if (reason.has_value()) {
-    reply.reason = std::string(*reason);
-  }
+  reply.reason = reason;
   publish_(topics::sys_reply(kProgramName), ondos::message_fields(reply));
 }
 
@@ -807,10 +548,10 @@ std::optional<msg::AiStatus> AutoControllerApp::check_game_and_platform(
 }
 
 std::optional<msg::AiStatus> AutoControllerApp::check_vision_and_maps(
-    double at_s, const CachedBall* ball) const {
+    double at_s, const Delivered<msg::VisionBall>* ball) const {
   const double max_age_ms = static_cast<double>(constants::kControllerInputMaxAgeMs);
   if ((vision_online_.has_value() && !*vision_online_) || ball == nullptr ||
-      !is_timestamp_fresh(ball->timestamp_s, at_s, max_age_ms) || !ball->msg.is_visible) {
+      !is_timestamp_fresh(ball->envelope.timestamp_s, at_s, max_age_ms) || !ball->message.is_visible) {
     return msg::AiStatus::kBallLost;
   }
   if (!game_state_.has_value() || !game_state_->maze_id.has_value() || !maze_.has_value() ||
@@ -823,14 +564,16 @@ std::optional<msg::AiStatus> AutoControllerApp::check_vision_and_maps(
 }
 
 std::optional<msg::AiStatus> AutoControllerApp::check_route_and_model(
-    double at_s, msg::ActiveController active_ctrl, const CachedBall& ball,
-    const CachedRoute* route) const {
+    double at_s, msg::ActiveController active_ctrl, const Delivered<msg::VisionBall>& ball,
+    const Delivered<msg::PlanRoute>* route) const {
   const double max_age_ms = static_cast<double>(constants::kControllerInputMaxAgeMs);
   const auto& active_maze_id = game_state_->maze_id;
-  if (route == nullptr || !is_timestamp_fresh(route->timestamp_s, at_s, max_age_ms) ||
-      !active_maze_id.has_value() || route->msg.maze_id != *active_maze_id ||
-      route->msg.target_cell != maze_->target_cell || route->msg.ball_seq != ball.seq ||
-      route->msg.status != msg::RouteStatus::kValid || route->msg.target_points_mm.empty()) {
+  if (route == nullptr || !is_timestamp_fresh(route->envelope.timestamp_s, at_s, max_age_ms) ||
+      !active_maze_id.has_value() || route->message.maze_id != *active_maze_id ||
+      route->message.target_cell != maze_->target_cell ||
+      route->message.ball_seq != static_cast<std::int64_t>(ball.envelope.seq) ||
+      route->message.status != msg::RouteStatus::kValid ||
+      route->message.target_points_mm.empty()) {
     return msg::AiStatus::kNoPath;
   }
   if (active_ctrl == msg::ActiveController::kAi &&
@@ -840,9 +583,11 @@ std::optional<msg::AiStatus> AutoControllerApp::check_route_and_model(
   return std::nullopt;
 }
 
-void AutoControllerApp::resolve_tick_route_pair(const CachedBall& latest_ball, CachedBall& out_ball,
-                                                std::optional<CachedRoute>& out_route) const {
-  if (const CachedRoute* matched = find_route(routes_by_ball_seq_, latest_ball.seq)) {
+void AutoControllerApp::resolve_tick_route_pair(
+    const Delivered<msg::VisionBall>& latest_ball, Delivered<msg::VisionBall>& out_ball,
+    std::optional<Delivered<msg::PlanRoute>>& out_route) const {
+  if (const auto* matched =
+          find_route(routes_by_ball_seq_, static_cast<std::int64_t>(latest_ball.envelope.seq))) {
     out_ball = latest_ball;
     out_route = *matched;
     return;
@@ -857,7 +602,8 @@ void AutoControllerApp::resolve_tick_route_pair(const CachedBall& latest_ball, C
 }
 
 AutoControllerApp::StatusDecision AutoControllerApp::evaluate_pair_status(
-    double at_s, const CachedBall& ball, const CachedRoute& route) const {
+    double at_s, const Delivered<msg::VisionBall>& ball,
+    const Delivered<msg::PlanRoute>& route) const {
   StatusDecision decision;
   if (const auto err = check_game_and_platform(at_s, decision.active_controller)) {
     decision.status = *err;
@@ -872,7 +618,7 @@ AutoControllerApp::StatusDecision AutoControllerApp::evaluate_pair_status(
     return decision;
   }
   decision.status = msg::AiStatus::kActive;
-  decision.route_points = route.msg.target_points_mm;
+  decision.route_points = route.message.target_points_mm;
   return decision;
 }
 
@@ -882,17 +628,18 @@ AutoControllerApp::StatusDecision AutoControllerApp::evaluate_tick_status(double
     decision.status = *err;
     return decision;
   }
-  const CachedBall* latest_ptr = latest_ball_.has_value() ? &(*latest_ball_) : nullptr;
+  const Delivered<msg::VisionBall>* latest_ptr = latest_ball_.has_value() ? &(*latest_ball_) : nullptr;
   if (const auto err = check_vision_and_maps(at_s, latest_ptr)) {
     decision.status = *err;
     return decision;
   }
 
-  CachedBall pair_ball;
-  std::optional<CachedRoute> pair_route;
+  Delivered<msg::VisionBall> pair_ball;
+  std::optional<Delivered<msg::PlanRoute>> pair_route;
   resolve_tick_route_pair(*latest_ball_, pair_ball, pair_route);
-  const CachedRoute* route_ptr = pair_route.has_value() ? &(*pair_route) : nullptr;
-  if (const auto err = check_route_and_model(at_s, decision.active_controller, pair_ball, route_ptr)) {
+  const Delivered<msg::PlanRoute>* route_ptr = pair_route.has_value() ? &(*pair_route) : nullptr;
+  if (const auto err =
+          check_route_and_model(at_s, decision.active_controller, pair_ball, route_ptr)) {
     decision.status = *err;
     return decision;
   }
@@ -901,7 +648,7 @@ AutoControllerApp::StatusDecision AutoControllerApp::evaluate_tick_status(double
     return decision;
   }
   decision.status = msg::AiStatus::kActive;
-  decision.route_points = pair_route->msg.target_points_mm;
+  decision.route_points = pair_route->message.target_points_mm;
   return decision;
 }
 
@@ -909,14 +656,13 @@ void AutoControllerApp::try_publish_for_seq(std::int64_t ball_seq, double at_s) 
   if (last_answered_ball_seq_.has_value() && *last_answered_ball_seq_ == ball_seq) {
     return;
   }
-  const CachedBall* ball = find_ball(balls_by_seq_, ball_seq);
-  const CachedRoute* route = find_route(routes_by_ball_seq_, ball_seq);
+  const Delivered<msg::VisionBall>* ball = find_ball(balls_by_seq_, ball_seq);
+  const Delivered<msg::PlanRoute>* route = find_route(routes_by_ball_seq_, ball_seq);
   if (ball == nullptr || route == nullptr) {
     return;
   }
-  // Copy before reset/erase can invalidate queue pointers.
-  const CachedBall matched_ball = *ball;
-  const CachedRoute matched_route = *route;
+  const Delivered<msg::VisionBall> matched_ball = *ball;
+  const Delivered<msg::PlanRoute> matched_route = *route;
   last_matched_ball_ = matched_ball;
   last_matched_route_ = matched_route;
 
@@ -930,8 +676,9 @@ void AutoControllerApp::try_publish_for_seq(std::int64_t ball_seq, double at_s) 
                         decision.route_points);
 }
 
-void AutoControllerApp::run_and_publish_cycle(std::int64_t ball_seq, const CachedBall& ball,
-                                              const CachedRoute& route,
+void AutoControllerApp::run_and_publish_cycle(std::int64_t ball_seq,
+                                              const Delivered<msg::VisionBall>& ball,
+                                              const Delivered<msg::PlanRoute>& route,
                                               msg::ActiveController active_controller,
                                               const std::vector<BoardPoint>& route_points) {
   const std::string& maze_id = *game_state_->maze_id;
@@ -956,18 +703,19 @@ void AutoControllerApp::run_and_publish_cycle(std::int64_t ball_seq, const Cache
   }
 }
 
-void AutoControllerApp::publish_ai_command(const CachedBall& ball, const CachedRoute& route,
+void AutoControllerApp::publish_ai_command(const Delivered<msg::VisionBall>& ball,
+                                           const Delivered<msg::PlanRoute>& route,
                                            const msg::PlatformState& platform,
                                            const std::string& maze_id, double max_tilt_deg) {
   const Observation obs = ai_controller_->observation_builder().build(
-      ball.msg, platform, previous_action_, route.msg.target_points_mm);
+      ball.message, platform, previous_action_, route.message.target_points_mm);
   const NormalizedAction raw_action = ai_controller_->act(obs);
   const double tilt_scale_pct = ai_values_.at("tilt_scale_pct").get<double>();
   const double action_smoothing_pct = ai_values_.at("action_smoothing_pct").get<double>();
 
   const TargetTiltDeg scaled = to_target_tilt_deg(raw_action, max_tilt_deg, tilt_scale_pct);
-  const TargetTiltDeg shaped = ai_shaper_.shape(
-      scaled, OutputLimits{max_tilt_deg, action_smoothing_pct});
+  const TargetTiltDeg shaped =
+      ai_shaper_.shape(scaled, OutputLimits{max_tilt_deg, action_smoothing_pct});
   if (!std::isfinite(shaped.target_tilt_x_deg) || !std::isfinite(shaped.target_tilt_y_deg)) {
     throw std::invalid_argument("non-finite shaped AI tilt");
   }
@@ -978,30 +726,33 @@ void AutoControllerApp::publish_ai_command(const CachedBall& ball, const CachedR
     cmd.target_tilt_x_deg = shaped.target_tilt_x_deg;
     cmd.target_tilt_y_deg = shaped.target_tilt_y_deg;
     cmd.model_version = ai_controller_->model_version().value_or("");
-    cmd.ball_seq = ball.seq;
+    cmd.ball_seq = static_cast<std::int64_t>(ball.envelope.seq);
     cmd.maze_id = maze_id;
     publish_(topics::kAiTargetTilt, ondos::message_fields(cmd));
   }
 }
 
-void AutoControllerApp::publish_pid_command(const CachedBall& ball, const CachedRoute& route,
+void AutoControllerApp::publish_pid_command(const Delivered<msg::VisionBall>& ball,
+                                            const Delivered<msg::PlanRoute>& route,
                                             const std::string& maze_id, double max_tilt_deg) {
   const std::optional<double> dt_s =
-      previous_ball_ts_.has_value() ? std::optional<double>(ball.timestamp_s - *previous_ball_ts_)
-                                    : std::nullopt;
+      previous_ball_ts_.has_value()
+          ? std::optional<double>(ball.envelope.timestamp_s - *previous_ball_ts_)
+          : std::nullopt;
   pid_.set_max_tilt_deg(max_tilt_deg);
-  const TargetTiltDeg raw_tilt = pid_.compute(ball.msg, route.msg.target_points_mm.front(), dt_s);
+  const TargetTiltDeg raw_tilt =
+      pid_.compute(ball.message, route.message.target_points_mm.front(), dt_s);
   const TargetTiltDeg shaped = pid_shaper_.shape(raw_tilt, OutputLimits{max_tilt_deg, std::nullopt});
   if (!std::isfinite(shaped.target_tilt_x_deg) || !std::isfinite(shaped.target_tilt_y_deg)) {
     throw std::invalid_argument("non-finite shaped PID tilt");
   }
-  previous_ball_ts_ = ball.timestamp_s;
+  previous_ball_ts_ = ball.envelope.timestamp_s;
 
   if (publish_) {
     msg::ControlTargetTilt cmd;
     cmd.target_tilt_x_deg = shaped.target_tilt_x_deg;
     cmd.target_tilt_y_deg = shaped.target_tilt_y_deg;
-    cmd.ball_seq = ball.seq;
+    cmd.ball_seq = static_cast<std::int64_t>(ball.envelope.seq);
     cmd.maze_id = maze_id;
     publish_(topics::kControlTargetTilt, ondos::message_fields(cmd));
   }

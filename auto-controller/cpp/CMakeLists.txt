@@ -65,10 +65,14 @@ target_compile_definitions(ondos_auto_controller_tests PRIVATE
 # run_test <TEST-ID>; the inputs are in auto-controller/fixtures/<TEST-ID>/.
 ondos_add_run_test(auto_controller_run_test
   MODULE_DIR "${PROJECT_SOURCE_DIR}/auto-controller"
-  SOURCES run_test.cpp
+  SOURCES
+    run_test.cpp
+    run_test/d_t3.cpp
   BUS
   TESTS D-T5 D-T6)
-target_include_directories(auto_controller_run_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
+target_include_directories(auto_controller_run_test PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}"
+  "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(auto_controller_run_test PRIVATE ondos::auto_controller)
 target_compile_definitions(auto_controller_run_test PRIVATE
   ONDOS_MODELS_DIR="${PROJECT_SOURCE_DIR}/auto-controller/ai/models")

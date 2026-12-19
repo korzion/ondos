@@ -10,18 +10,17 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
 #include "ondos/auto_controller/ai_controller.h"
 #include "ondos/auto_controller/output_shaper.h"
 #include "ondos/auto_controller/pid_controller.h"
 #include "ondos/auto_controller/target_tilt.h"
-#include "ondos/cell.h"
 #include "ondos/freshness.h"
 #include "ondos/generated/messages.h"
 #include "ondos/generated/topics.h"
 #include "ondos/json.h"
+#include "ondos/message.h"
 
 namespace ondos::auto_controller {
 
@@ -48,17 +47,14 @@ class AutoControllerApp {
   // Publishes initial ai/variables_spec and pid/variables_spec.
   void start();
 
-  // Generic dispatcher for subscribed bus topics (vision/*, plan/*, platform/*, game/state, cs/variables/*).
-  void on_message(std::string_view topic, const Json& msg);
-
-  void on_game_state(const Json& msg);
-  void on_maze(const Json& msg);
-  void on_distance_map(const Json& msg);
-  void on_platform_state(const Json& msg);
-  void on_platform_variables_spec(const Json& msg);
-  void on_vision_online(const Json& msg);
-  void on_ball(const Json& msg);
-  void on_route(const Json& msg);
+  void on_game_state(const Delivered<msg::GameState>& msg);
+  void on_maze(const Delivered<msg::VisionMaze>& msg);
+  void on_distance_map(const Delivered<msg::PlanDistanceMap>& msg);
+  void on_platform_state(const Delivered<msg::PlatformState>& msg);
+  void on_platform_variables_spec(const msg::VariablesSpec& spec);
+  void on_vision_online(bool is_online);
+  void on_ball(const Delivered<msg::VisionBall>& msg);
+  void on_route(const Delivered<msg::PlanRoute>& msg);
   void on_ai_variables(const Json& msg);
   void on_pid_variables(const Json& msg);
 
@@ -71,38 +67,20 @@ class AutoControllerApp {
   [[nodiscard]] std::optional<std::string> model_version() const;
 
  private:
-  struct CachedBall {
-    std::int64_t seq = 0;
-    double timestamp_s = 0.0;
-    msg::VisionBall msg;
-  };
-
-  struct CachedRoute {
-    std::int64_t ball_seq = 0;
-    double timestamp_s = 0.0;
-    msg::PlanRoute msg;
-  };
-
-  struct CachedMaze {
-    std::string maze_id;
-    std::optional<Cell> target_cell;
-  };
-
-  struct CachedDistanceMap {
-    std::string maze_id;
-    std::optional<Cell> target_cell;
-  };
-
   struct StatusDecision {
     msg::AiStatus status = msg::AiStatus::kIdle;
     msg::ActiveController active_controller = msg::ActiveController::kNone;
     std::vector<BoardPoint> route_points;
   };
 
-  static void cache_ball(std::deque<CachedBall>& queue, const CachedBall& entry);
-  static void cache_route(std::deque<CachedRoute>& queue, const CachedRoute& entry);
-  static const CachedBall* find_ball(const std::deque<CachedBall>& queue, std::int64_t seq);
-  static const CachedRoute* find_route(const std::deque<CachedRoute>& queue, std::int64_t ball_seq);
+  static void cache_ball(std::deque<Delivered<msg::VisionBall>>& queue,
+                         const Delivered<msg::VisionBall>& entry);
+  static void cache_route(std::deque<Delivered<msg::PlanRoute>>& queue,
+                          const Delivered<msg::PlanRoute>& entry);
+  static const Delivered<msg::VisionBall>* find_ball(
+      const std::deque<Delivered<msg::VisionBall>>& queue, std::int64_t seq);
+  static const Delivered<msg::PlanRoute>* find_route(
+      const std::deque<Delivered<msg::PlanRoute>>& queue, std::int64_t ball_seq);
 
   [[nodiscard]] bool is_between_games() const;
   void reset_controllers();
@@ -114,33 +92,38 @@ class AutoControllerApp {
 
   void publish_ai_variables_spec();
   void publish_pid_variables_spec();
-  void publish_reply(std::optional<std::string_view> request_id, msg::ReplyResult result,
-                     std::optional<std::string_view> reason = std::nullopt);
+  void publish_reply(const std::optional<std::string>& request_id, msg::ReplyResult result,
+                     const std::optional<std::string>& reason = std::nullopt);
   msg::AiStatusMessage publish_status(msg::AiStatus status, msg::ActiveController active_controller,
                                       const std::vector<BoardPoint>& route_points);
   void publish_status_if_changed(msg::AiStatus status, msg::ActiveController active_controller,
                                  const std::vector<BoardPoint>& route_points);
 
-  std::optional<msg::AiStatus> check_game_and_platform(double at_s, msg::ActiveController& active_ctrl) const;
-  std::optional<msg::AiStatus> check_vision_and_maps(double at_s, const CachedBall* ball) const;
-  std::optional<msg::AiStatus> check_route_and_model(double at_s, msg::ActiveController active_ctrl,
-                                                     const CachedBall& ball,
-                                                     const CachedRoute* route) const;
-  void resolve_tick_route_pair(const CachedBall& latest_ball, CachedBall& out_ball,
-                               std::optional<CachedRoute>& out_route) const;
-  StatusDecision evaluate_pair_status(double at_s, const CachedBall& ball,
-                                      const CachedRoute& route) const;
+  std::optional<msg::AiStatus> check_game_and_platform(double at_s,
+                                                       msg::ActiveController& active_ctrl) const;
+  std::optional<msg::AiStatus> check_vision_and_maps(
+      double at_s, const Delivered<msg::VisionBall>* ball) const;
+  std::optional<msg::AiStatus> check_route_and_model(
+      double at_s, msg::ActiveController active_ctrl, const Delivered<msg::VisionBall>& ball,
+      const Delivered<msg::PlanRoute>* route) const;
+  void resolve_tick_route_pair(const Delivered<msg::VisionBall>& latest_ball,
+                               Delivered<msg::VisionBall>& out_ball,
+                               std::optional<Delivered<msg::PlanRoute>>& out_route) const;
+  StatusDecision evaluate_pair_status(double at_s, const Delivered<msg::VisionBall>& ball,
+                                      const Delivered<msg::PlanRoute>& route) const;
   StatusDecision evaluate_tick_status(double at_s) const;
 
   void try_publish_for_seq(std::int64_t ball_seq, double at_s);
-  void run_and_publish_cycle(std::int64_t ball_seq, const CachedBall& ball, const CachedRoute& route,
+  void run_and_publish_cycle(std::int64_t ball_seq, const Delivered<msg::VisionBall>& ball,
+                             const Delivered<msg::PlanRoute>& route,
                              msg::ActiveController active_controller,
                              const std::vector<BoardPoint>& route_points);
-  void publish_ai_command(const CachedBall& ball, const CachedRoute& route,
-                          const msg::PlatformState& platform, const std::string& maze_id,
-                          double max_tilt_deg);
-  void publish_pid_command(const CachedBall& ball, const CachedRoute& route,
-                           const std::string& maze_id, double max_tilt_deg);
+  void publish_ai_command(const Delivered<msg::VisionBall>& ball,
+                          const Delivered<msg::PlanRoute>& route, const msg::PlatformState& platform,
+                          const std::string& maze_id, double max_tilt_deg);
+  void publish_pid_command(const Delivered<msg::VisionBall>& ball,
+                           const Delivered<msg::PlanRoute>& route, const std::string& maze_id,
+                           double max_tilt_deg);
 
   PublishFn publish_;
   ClockFn clock_;
@@ -160,17 +143,17 @@ class AutoControllerApp {
   std::optional<msg::PlatformState> platform_state_;
   Freshness platform_freshness_{static_cast<double>(constants::kControllerInputMaxAgeMs)};
 
-  std::optional<CachedMaze> maze_;
-  std::optional<CachedDistanceMap> distance_map_;
+  std::optional<msg::VisionMaze> maze_;
+  std::optional<msg::PlanDistanceMap> distance_map_;
   std::optional<bool> vision_online_;
   std::optional<double> max_tilt_deg_;
 
-  std::deque<CachedBall> balls_by_seq_;
-  std::deque<CachedRoute> routes_by_ball_seq_;
-  std::optional<CachedBall> latest_ball_;
-  std::optional<CachedRoute> latest_route_;
-  std::optional<CachedBall> last_matched_ball_;
-  std::optional<CachedRoute> last_matched_route_;
+  std::deque<Delivered<msg::VisionBall>> balls_by_seq_;
+  std::deque<Delivered<msg::PlanRoute>> routes_by_ball_seq_;
+  std::optional<Delivered<msg::VisionBall>> latest_ball_;
+  std::optional<Delivered<msg::PlanRoute>> latest_route_;
+  std::optional<Delivered<msg::VisionBall>> last_matched_ball_;
+  std::optional<Delivered<msg::PlanRoute>> last_matched_route_;
 
   TargetTiltDeg previous_action_{};
   std::optional<double> previous_ball_ts_;

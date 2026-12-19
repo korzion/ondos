@@ -10,6 +10,7 @@
 #include <string_view>
 
 #include "ondos/auto_controller/auto_controller_app.h"
+#include "ondos/auto_controller/bus_wiring.h"
 #include "ondos/bus.h"
 #include "ondos/clock.h"
 #include "ondos/event_loop.h"
@@ -136,25 +137,7 @@ int main(int argc, char** argv) {
         []() { return ondos::now_s(); },
         std::move(app_options));
 
-    auto subscribe_topic = [&](std::string_view topic) {
-      bus.subscribe(
-          std::string(topic),
-          [&app, name = std::string(topic)](const ondos::ReceivedMessage& received) {
-            app.on_message(name, received.message);
-          },
-          ondos::ReplayMessages::Ignore);
-    };
-
-    subscribe_topic(ondos::topics::kVisionBall);
-    subscribe_topic(ondos::topics::kVisionMaze);
-    subscribe_topic(ondos::topics::kPlanDistanceMap);
-    subscribe_topic(ondos::topics::kPlanRoute);
-    subscribe_topic(ondos::topics::kPlatformState);
-    subscribe_topic(ondos::topics::kGameState);
-    subscribe_topic(ondos::topics::variables_spec("platform"));
-    subscribe_topic(ondos::topics::cs_variables("ai"));
-    subscribe_topic(ondos::topics::cs_variables("pid"));
-    subscribe_topic(ondos::topics::sys_online("vision"));
+    ondos::auto_controller::subscribe_inputs(bus, app);
 
     bus.connect();
     app.start();
