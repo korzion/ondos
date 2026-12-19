@@ -96,6 +96,7 @@ ondos_add_gtest(ondos_shared_tests
   tests/axis_kalman_test.cpp
   tests/ball_filter_comparison_test.cpp
   tests/ball_filter_test.cpp
+  tests/bus_rules_test.cpp
   tests/maze_comparison_test.cpp
   tests/maze_grid_test.cpp
   tests/planning_test.cpp
@@ -108,6 +109,7 @@ ondos_add_gtest(ondos_shared_tests
   tests/recording_test.cpp
   tests/recording_comparison_test.cpp)
 target_link_libraries(ondos_shared_tests PRIVATE ondos::shared ondos::shared_fakes)
+target_include_directories(ondos_shared_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")  # bus_rules.h
 target_compile_definitions(ondos_shared_tests PRIVATE
   ONDOS_INTERFACES_DIR="${PROJECT_SOURCE_DIR}/shared/interfaces"
   ONDOS_REPO_DIR="${PROJECT_SOURCE_DIR}"

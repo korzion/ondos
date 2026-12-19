@@ -6,13 +6,19 @@
 // - writer = replay dropped unless subscribe(..., { acceptReplay: true })
 // - sys/online/<program>: true on connect, false via MQTT Last Will
 // - username = program, no password: the station broker (station.conf) lets only a topic's writer publish it
+// - MQTT 5 with a subscription identifier per pattern (#357): the broker sends one copy of a message per matching
+//   pattern (or one copy with several identifiers), and a copy reaches only the callbacks of its own patterns, so a
+//   message that matches two patterns (vision/image and vision/#) reaches each callback once, also a JPEG, which has
+//   no envelope for the repeat check; the repeat check is per subscription
+// - a retained message reaches only the subscriptions that had no message of its topic since their (re)subscribe:
+//   MQTT sends the retained messages of a pattern again when a second callback subscribes to it (as the C++ Bus)
 //
 //   const bus = new Bus("game_manager");
 //   bus.subscribe(VISION_BALL, (topic, msg, tRecv) => { ... });
 //   await bus.connect();
 //   bus.publish(GAME_STATE, { state: "setup", ... });
 
-import mqtt, { type MqttClient } from "mqtt";
+import mqtt, { type IClientSubscribeOptions, type IPublishPacket, type ISubscriptionMap, type MqttClient } from "mqtt";
 import Ajv2020, { type ValidateFunction } from "ajv/dist/2020.js";
 import bundle from "../interfaces/schemas.bundle.json";
 import {
@@ -102,6 +108,14 @@ interface Sub {
   pattern: string;
   cb: Callback;
   acceptReplay: boolean;
+  topicsSeen: Set<string>; // delivered since the (re)subscribe; their retained message is old
+}
+
+/** The subscription identifiers of a copy, sorted, or null when it has none (a broker without MQTT 5). */
+function subscriptionIds(packet: IPublishPacket): number[] | null {
+  const ids = packet.properties?.subscriptionIdentifier;
+  if (ids === undefined) return null;
+  return (Array.isArray(ids) ? [...ids] : [ids]).sort((a, b) => a - b);
 }
 
 export class Bus {
@@ -112,7 +126,9 @@ export class Bus {
   private client: MqttClient | null = null;
   private seq = new Map<string, number>();
   private subs: Sub[] = [];
-  private seen = new Map<string, string[]>();
+  private subIds = new Map<string, number>(); // MQTT 5 subscription identifier of each pattern at the broker
+  private nextSubId = 1;
+  private seen = new Map<string, string[]>(); // per subscription identifier and topic
 
   constructor(program: Writer, url = `mqtt://${BROKER_HOST}:${BROKER_TCP_PORT}`, opts: { validate?: boolean } = {}) {
     if (!(WRITER_VALUES as readonly string[]).includes(program)) throw new Error(`unknown program ${program}`);
@@ -126,6 +142,8 @@ export class Bus {
       const client = mqtt.connect(this.url, {
         clientId: `ondos-${this.program}-${Math.random().toString(16).slice(2, 10)}`,
         username: this.program, // open brokers accept it; the station broker's ACL needs it
+        protocolVersion: 5, // subscription identifiers (#357)
+        clean: true, // a new session on every connect, as the MQTT 3.1.1 clean session before
         keepalive: 10,
         reconnectPeriod: 1000,
         will: { topic: sysOnline(this.program), payload: "false", qos: 1, retain: true },
@@ -139,11 +157,14 @@ export class Bus {
       }, timeoutMs);
       client.on("connect", () => {
         client.publish(sysOnline(this.program), "true", { qos: 1, retain: true });
-        for (const s of this.subs) client.subscribe(s.pattern, { qos: 1 });
+        for (const s of this.subs) s.topicsSeen.clear(); // every subscription takes the retained messages again
+        for (const [pattern, id] of this.subIds) this.subscribeAtBroker(pattern, id);
         clearTimeout(timer);
         resolve();
       });
-      client.on("message", (topic, payload, packet) => this.onMessage(topic, payload, packet.retain));
+      client.on("message", (topic, payload, packet) =>
+        this.onMessage(topic, payload, packet.retain, subscriptionIds(packet)),
+      );
     });
   }
 
@@ -192,8 +213,23 @@ export class Bus {
 
   /** callback(topic, msg, tRecvS). pattern may use MQTT wildcards. */
   subscribe(pattern: string, cb: Callback, opts: { acceptReplay?: boolean } = {}): void {
-    this.subs.push({ pattern, cb, acceptReplay: opts.acceptReplay ?? false });
-    this.client?.subscribe(pattern, { qos: 1 });
+    this.subs.push({ pattern, cb, acceptReplay: opts.acceptReplay ?? false, topicsSeen: new Set() });
+    let id = this.subIds.get(pattern);
+    if (id === undefined) {
+      id = this.nextSubId++;
+      this.subIds.set(pattern, id);
+    }
+    // Also for a pattern that is subscribed already: the new callback gets the retained messages.
+    this.subscribeAtBroker(pattern, id);
+  }
+
+  private subscribeAtBroker(pattern: string, id: number): void {
+    const options: IClientSubscribeOptions = { qos: 1, properties: { subscriptionIdentifier: id } };
+    // resubscribe: mqtt.js sends no SUBSCRIBE for a pattern it has subscribed already, so a second callback on it
+    // would never get the retained messages (bus.py and the C++ Bus send it).
+    const topics = { [pattern]: options } as ISubscriptionMap;
+    topics.resubscribe = true;
+    this.client?.subscribe(topics, options);
   }
 
   /**
@@ -204,7 +240,10 @@ export class Bus {
     const before = this.subs.length;
     this.subs = this.subs.filter((s) => !(s.pattern === pattern && (cb === undefined || s.cb === cb)));
     const removed = before - this.subs.length;
-    if (removed > 0 && !this.subs.some((s) => s.pattern === pattern)) this.client?.unsubscribe(pattern);
+    if (removed > 0 && !this.subs.some((s) => s.pattern === pattern)) {
+      this.subIds.delete(pattern); // a copy still on its way for it is dropped
+      this.client?.unsubscribe(pattern);
+    }
     return removed;
   }
 
@@ -215,13 +254,14 @@ export class Bus {
 
   /** Subscribe again to every pattern, so retained messages are delivered again (Recorder, IF-09). */
   resubscribe(): void {
-    for (const s of this.subs) {
-      this.client?.unsubscribe(s.pattern);
-      this.client?.subscribe(s.pattern, { qos: 1 });
+    for (const s of this.subs) s.topicsSeen.clear();
+    for (const [pattern, id] of this.subIds) {
+      this.client?.unsubscribe(pattern);
+      this.subscribeAtBroker(pattern, id);
     }
   }
 
-  private onMessage(topic: string, payload: Uint8Array, retained: boolean): void {
+  private onMessage(topic: string, payload: Uint8Array, retained: boolean, ids: number[] | null): void {
     const tRecv = nowS();
     if (payload.length === 0) return; // a cleared retained topic
     let msg: Payload;
@@ -236,25 +276,48 @@ export class Bus {
     }
     const isObj = typeof msg === "object" && !(msg instanceof Uint8Array);
     const isReplay = isObj && (msg as Message).writer === "replay";
-    if (isObj && !retained && this.isRepeat(topic, msg as Message)) return;
+    const patternById = new Map([...this.subIds].map(([pattern, id]) => [id, pattern] as const));
+    if (ids !== null) {
+      // A broker may send one copy per subscription or one copy with several identifiers (MQTT 5).
+      ids = ids.filter((id) => patternById.has(id));
+      if (ids.length === 0) return; // a copy for a pattern that was unsubscribed meanwhile
+    }
+    // Repeated QoS 1 deliveries are dropped per subscription: the copy for a second subscription is not a repeat.
+    // Retained deliveries are never repeats; the subscriptions below decide who takes them.
+    if (isObj && !retained) {
+      const m = msg as Message;
+      const fresh = (ids ?? [null]).filter((id) => !this.isRepeat(id, topic, m));
+      if (fresh.length === 0) return;
+      if (ids !== null) ids = fresh as number[];
+    }
+    // null: no identifier (a broker without MQTT 5): every pattern that matches, as with MQTT 3.1.1
+    const patterns = ids !== null ? new Set(ids.map((id) => patternById.get(id)!)) : null;
+    const targets: Callback[] = [];
     for (const s of this.subs) {
       if (isReplay && !s.acceptReplay) continue;
-      if (!topicMatches(s.pattern, topic)) continue;
+      if (patterns !== null ? !patterns.has(s.pattern) : !topicMatches(s.pattern, topic)) continue;
+      const isNewTopic = !s.topicsSeen.has(topic);
+      s.topicsSeen.add(topic);
+      if (retained && !isNewTopic) continue; // this subscription has a message of the topic: the retained one is old
+      targets.push(s.cb);
+    }
+    for (const cb of targets) {
       try {
-        s.cb(topic, msg, tRecv);
+        cb(topic, msg, tRecv);
       } catch (e) {
         console.error(`ondos bus: callback for ${topic} failed`, e);
       }
     }
   }
 
-  private isRepeat(topic: string, m: Message): boolean {
+  private isRepeat(id: number | null, topic: string, m: Message): boolean {
+    const slot = `${id ?? "-"}|${topic}`;
     const key = `${m.writer}|${m.seq}|${m.timestamp_s}`;
-    const seen = this.seen.get(topic) ?? [];
+    const seen = this.seen.get(slot) ?? [];
     if (seen.includes(key)) return true;
     seen.push(key);
     if (seen.length > 32) seen.shift();
-    this.seen.set(topic, seen);
+    this.seen.set(slot, seen);
     return false;
   }
 }
