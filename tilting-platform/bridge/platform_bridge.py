@@ -12,7 +12,7 @@ from shared.protocol.framing import frame, FrameReader
 from shared.bus import Bus, now_s, age_s
 from shared import topics
 from .mqtt_handler import MQTTHandler
-from .variables import VARIABLES_range, fits_type, SERIAL_BAUD, SERIAL_READ_TIMEOUT_S, SERIAL_WRITE_TIMEOUT_S
+from .variables import VARIABLES_range, PYTHON_TYPES, fits_type, SERIAL_BAUD, SERIAL_READ_TIMEOUT_S, SERIAL_WRITE_TIMEOUT_S
 
 log = logging.getLogger("ondos.bridge")
 
@@ -161,7 +161,7 @@ class PlatformBridge:
         if not fits_type(value, range_info["type"]):
             return None
 
-        if range_info["type"] in (int, float):
+        if range_info["type"] in ("int", "float"):
             # only floats can be NaN or infinite; isfinite() on a very large int would raise OverflowError
             if isinstance(value, float) and not isfinite(value):
                 return None
@@ -171,7 +171,7 @@ class PlatformBridge:
                 value = range_info["max"]
 
         try:
-            return range_info["type"](value)  # Convert to the correct type (e.g., float to int if needed)
+            return PYTHON_TYPES[range_info["type"]](value)  # Convert to the correct type (e.g., float to int if needed)
         except (OverflowError, ValueError):
             return None  # e.g. an int too large for a float when the variable has no max
 

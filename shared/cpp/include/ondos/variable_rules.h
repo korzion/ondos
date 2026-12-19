@@ -46,7 +46,8 @@ struct VariableChanges {
 };
 
 // The variables in a cs/variables/<key> message. The Bus has already checked the envelope and the names. An int
-// variable takes any number and rounds it. A variable with choices is only checked for its type here.
+// variable takes any number and rounds halves away from zero (6.5 -> 7, -6.5 -> -7; Python's round() gives 6 and -6).
+// A variable with choices is only checked for its type here.
 VariableChanges check_variable_changes(std::string_view key, const Json& message);
 
 // Payload of <key>/variables_spec; a variable that is missing in `values` is reported with its default. The owner
