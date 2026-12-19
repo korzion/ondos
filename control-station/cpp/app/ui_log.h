@@ -1,7 +1,7 @@
 // UI log of the app (tests E-T2, E-T3, E-T4 and E-T16), on when ONDOS_UI_LOG names a file. The lines are those of
-// the TypeScript app (control-station/src/common/uiLog.ts), with two changes for the one-page app (#327):
-// - the game buttons are logged as panel "game_panel" (was "start_tab");
-// - the layout line lists "panels" (was "tabs"); each panel reports its own controls.
+// the TypeScript app (control-station/src/common/uiLog.ts), with one change for the one-page app (#327): the layout
+// line lists "panels" (was "tabs"); each panel reports its own controls. The game buttons keep their panel name
+// "start_tab", because E-T2 reads it (run_test.py UI_LOG_PANELS); PORTING section 9 keeps the lines tests read.
 // VariablesPanel (#329) adds the variable_built, variable_value and variable_removed lines here.
 //
 // t_s is now_s() (clock.h), the laptop clock of IF-03.

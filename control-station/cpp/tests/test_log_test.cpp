@@ -56,7 +56,7 @@ TEST_F(TestLogTest, ButtonsAreLoggedOnlyWhenTheyChange) {
   ASSERT_EQ(lines.size(), 3U);
   EXPECT_EQ(lines[1], (Json{{"t_s", fakes::kStartTimeS},
                             {"kind", "buttons"},
-                            {"panel", "game_panel"},
+                            {"panel", "start_tab"},
                             {"enabled", {"start", "set_mode"}}}));
   EXPECT_EQ(lines[2].at("panel"), "top_bar");
 }

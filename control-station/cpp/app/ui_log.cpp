@@ -10,7 +10,7 @@ namespace {
 std::string_view panel_name(ButtonPanel panel) {
   switch (panel) {
     case ButtonPanel::kGamePanel:
-      return "game_panel";
+      return "start_tab";  // the TypeScript app's name, which E-T2 reads
     case ButtonPanel::kTopBar:
       return "top_bar";
   }

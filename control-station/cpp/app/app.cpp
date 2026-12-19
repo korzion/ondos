@@ -1,7 +1,7 @@
 #include "app/app.h"
 
 #include <imgui.h>
-#include <imgui_internal.h>  // DockBuilder and BeginViewportSideBar
+#include <imgui_internal.h>  // DockBuilder, BeginViewportSideBar and BringWindowToDisplayFront
 
 #include <chrono>
 #include <optional>
@@ -109,7 +109,12 @@ void App::draw_frame() {
   draw_top_bar();
   draw_dockspace();
   draw_panels();
+  top_bar_.draw_e_stop();  // after the panels and the menus
   report_open_changes(panels_);
+  // EndFrame brings the window that was clicked to the front. The E-stop goes in front of it after that, so it is the
+  // front window in this frame's picture and for the next frame's mouse: no panel, menu or list can cover it (E-R2).
+  ImGui::EndFrame();
+  ImGui::BringWindowToDisplayFront(ImGui::FindWindowByName(kEStopWindow));
 }
 
 void App::show_bus_status() {

@@ -8,6 +8,7 @@
 #include <ctime>
 #include <utility>
 
+#include "app/replayed.h"
 #include "ondos/clock.h"
 #include "ondos/command_rules.h"
 #include "ondos/generated/topics.h"
@@ -45,7 +46,6 @@ constexpr char kLogChildId[] = "##log";
 
 // Every bus message carries these (IF-03); the log leaves them out.
 constexpr std::array<std::string_view, 4> kEnvelopeFields{"timestamp_s", "seq", "version", "writer"};
-constexpr std::string_view kReplayWriter = "replay";
 
 const char* button_label(Command cmd) {
   switch (cmd) {
@@ -143,11 +143,6 @@ std::string format_log_summary(std::string_view topic, const Json& msg) {
 double message_time_s(const Json& msg) {
   const auto timestamp = msg.find("timestamp_s");
   return timestamp != msg.end() && timestamp->is_number() ? timestamp->get<double>() : now_s();
-}
-
-bool is_replayed(const Json& msg) {
-  const auto writer = msg.find("writer");
-  return writer != msg.end() && writer->is_string() && writer->get<std::string>() == kReplayWriter;
 }
 
 }  // namespace

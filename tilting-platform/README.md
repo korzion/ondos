@@ -73,7 +73,7 @@ python -m unittest discover tilting-platform/tests -v
 
 The same bridge in C++ (#290), in `cpp/`: one event loop, no threads of its own and no locks. The Python bridge above stays the one that runs on the station until the switch described in [PORTING.md](../docs/porting/PORTING.md). Only one of the two can have the serial port, so never start both. The warning about powered servos counts for this one too.
 
-Build and test (Windows, from the repository root; needs CMake, Visual Studio 2022 and `VCPKG_ROOT`; on Linux use the preset `linux-gcc-debug` in all three):
+Build and test (Windows, from the repository root; needs CMake, Visual Studio 2022 and `VCPKG_ROOT`; on Linux use the preset `linux-gcc-debug` in all three, after installing the system packages listed in [the Control Station README](../control-station/README.md#build-and-test-the-c-part)):
 
 ```
 cmake --preset windows-msvc

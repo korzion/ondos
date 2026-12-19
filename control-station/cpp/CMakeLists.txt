@@ -111,6 +111,7 @@ target_link_libraries(cs_app PRIVATE
 ondos_target_settings(cs_app)
 
 ondos_add_gtest(ondos_cs_app_tests
+  tests/app_frame_test.cpp
   tests/closable_panel_test.cpp
   tests/game_panel_test.cpp
   tests/reply_tracker_test.cpp

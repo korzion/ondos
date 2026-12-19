@@ -7,6 +7,7 @@
 #include <optional>
 #include <utility>
 
+#include "app/replayed.h"
 #include "ondos/generated/messages.h"
 #include "ondos/generated/topics.h"
 
@@ -15,7 +16,6 @@ namespace {
 
 // Every maze plate carries 4 ArUco markers on its corners (section 5.5).
 constexpr int kPlateMarkerCount = 4;
-constexpr std::string_view kReplayWriter = "replay";
 constexpr char kReplayMark[] = " (replay)";
 
 // A missing source is shown in red, so it stands out.
@@ -77,11 +77,6 @@ std::optional<std::string> format_status(std::string_view topic, const Json& msg
     return format_as<msg::AiStatusMessage>(msg, format_ai_status);
   }
   return format_as<msg::VisionEditState>(msg, format_edit_state);
-}
-
-bool is_replayed(const Json& msg) {
-  const auto writer = msg.find("writer");
-  return writer != msg.end() && writer->is_string() && writer->get<std::string>() == kReplayWriter;
 }
 
 // The text of a missing line; ai/status has none, its line is hidden instead.

@@ -37,7 +37,8 @@ class App {
   // E.5 "On start": logs the layout (E-T16), shows the bus status, starts the timers and connects the bus.
   void start();
 
-  // One frame of the page, between ImGui::NewFrame() and ImGui::Render().
+  // One frame of the page, after ImGui::NewFrame(). It ends the frame itself (ImGui::EndFrame()) to put the E-stop
+  // in front; ImGui::Render() comes next.
   void draw_frame();
 
  private:
