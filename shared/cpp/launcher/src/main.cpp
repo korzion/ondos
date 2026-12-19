@@ -1,5 +1,6 @@
 // The launcher (#279, IF-03 "Launcher"): starts the station broker and the programs, writes each program's output
-// to its own log file in logs/, and stops everything cleanly on Ctrl+C or when the broker exits. Start it from the
+// to its own log file in logs/, restarts the bridge or Vision when serial_port or camera_index is saved in the
+// configuration file (#401), and stops everything cleanly on Ctrl+C or when the broker exits. Start it from the
 // repository root:
 //   launcher [--config <file>]
 // The configuration format is in shared/cpp/launcher/README.md.
@@ -10,7 +11,9 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
+#include "config_watcher.h"
 #include "launcher_config.h"
 #include "launcher_log.h"
 #include "program_command.h"
@@ -72,6 +75,8 @@ void print_problems(const std::vector<std::string>& problems) {
 }
 
 int run_station(const std::filesystem::path& config_file, const std::filesystem::path& repository) {
+  // Before the file is read, so that a save from now on is noticed.
+  ondos::launcher::ConfigWatcher watcher(config_file);
   const ondos::launcher::LauncherConfig config = ondos::launcher::load_config(config_file);
   const ondos::launcher::StationPaths paths = ondos::launcher::find_station_paths(repository);
   const std::vector<std::string> problems = ondos::launcher::start_problems(config, paths);
@@ -82,7 +87,8 @@ int run_station(const std::filesystem::path& config_file, const std::filesystem:
   const std::filesystem::path log_folder = repository / kLogFolder;
   std::filesystem::create_directories(log_folder);
   install_stop_handlers();
-  ondos::launcher::Station station(config, paths, log_folder, [] { return g_is_stop_requested != 0; });
+  ondos::launcher::Station station(config, ondos::launcher::station_setup(paths), std::move(watcher), log_folder,
+                                   [] { return g_is_stop_requested != 0; });
   const bool is_ok = station.start() && station.run();
   station.stop();
   return is_ok ? EXIT_SUCCESS : EXIT_FAILURE;

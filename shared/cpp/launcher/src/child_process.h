@@ -18,10 +18,14 @@
 
 namespace ondos::launcher {
 
+// Whether a program's log file is emptied when the program starts, or kept and written on (a restart).
+enum class LogStart { Empty, Append };
+
 class ChildProcess {
  public:
-  // Starts the command; the log file is created or emptied. Throws std::runtime_error if it cannot start.
-  ChildProcess(const Command& command, const std::filesystem::path& log_file);
+  // Starts the command; the log file is created, and emptied unless log_start says Append. Throws
+  // std::runtime_error if it cannot start.
+  ChildProcess(const Command& command, const std::filesystem::path& log_file, LogStart log_start = LogStart::Empty);
   // Kills the program and every process it started that still runs.
   ~ChildProcess();
   ChildProcess(const ChildProcess&) = delete;

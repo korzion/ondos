@@ -82,6 +82,14 @@ exist, and lists each problem with what to do.
   `sys/online/<program>` (its Last Will has set it to false). If the launcher is not connected to the broker at that
   moment, they are cleared once it is connected again.
 - If the broker exits, the launcher stops the station and exits with an error: nothing works without the broker.
+- While the station runs, saving the configuration file with a new `serial_port` or `camera_index` restarts the
+  program that gets it (#401): the bridge for `serial_port`, Vision for `camera_index`, in `cpp` or `python` mode (a
+  `stub` gets neither). The launcher reads the file once it has been left alone for 0.5 s, then stops that program
+  as at Ctrl+C, clears its retained topics with the same exceptions as on exit, starts it again and waits for its
+  `sys/online`. A program that had exited is started again too, for example a bridge that exited because the port
+  was wrong. Its log file is kept: the new output follows the line `[launcher] restarted with the saved settings`.
+  Every other key (a mode, `cpp_folder`) takes effect at the next start of the station, which the launcher says. A
+  file with problems is reported and changes nothing.
 - Ctrl+C (or SIGTERM, or closing the terminal on Linux): stops the programs in reverse order, then the broker. Each
   program gets SIGTERM on Linux or CTRL_BREAK on Windows; whatever of it still runs after 5 s is killed. A program
   counts as stopped only when the processes it started have ended too. Nothing is cleared: the station broker keeps
@@ -94,4 +102,7 @@ exist, and lists each problem with what to do.
 
 `ondos_launcher_tests` (under `ctest`): the configuration checks, the commands of each mode, the retained topics of
 each program and the ones cleared on exit, starting, logging, stopping and killing real processes and the processes
-they start, and the launcher's broker client against a broker of its own (skipped without the mosquitto program).
+they start, noticing a saved configuration file and which programs it restarts, the launcher's broker client against
+a broker of its own, and the whole station with a broker of its own and stand-in programs (`tests/fake_program.cpp`):
+a program that exits, a broker that exits, and saved settings (the broker tests are skipped without the mosquitto
+program).

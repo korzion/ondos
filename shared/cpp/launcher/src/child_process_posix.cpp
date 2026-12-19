@@ -100,12 +100,13 @@ struct ChildProcess::Impl {
   std::optional<int> exit_code;
 };
 
-ChildProcess::ChildProcess(const Command& command, const std::filesystem::path& log_file)
+ChildProcess::ChildProcess(const Command& command, const std::filesystem::path& log_file, LogStart log_start)
     : impl_(std::make_unique<Impl>()) {
   if (!std::filesystem::is_regular_file(command.executable)) {
     throw std::runtime_error("cannot start " + command.executable.string() + ": no such file");
   }
-  const UniqueFd log = open_file(log_file, O_WRONLY | O_CREAT | O_TRUNC);
+  const UniqueFd log =
+      open_file(log_file, O_WRONLY | O_CREAT | (log_start == LogStart::Append ? O_APPEND : O_TRUNC));
   const UniqueFd no_input = open_file("/dev/null", O_RDONLY);
   const ExecArguments exec(command);
   const pid_t process_id = fork();
