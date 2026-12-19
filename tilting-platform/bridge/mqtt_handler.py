@@ -52,7 +52,7 @@ class MQTTHandler:
                 "min": VARIABLES_range[field]["min"],
                 "max": VARIABLES_range[field]["max"],
                 "step": VARIABLES_range[field]["step"],
-                "choices": VARIABLES_range[field]["choices"],
+                "choices": None,  # no platform or glove variable has choices
                 "is_live": VARIABLES_range[field]["is_live"],
                 "description": VARIABLES_range[field]["description"],
             }
