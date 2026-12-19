@@ -1,0 +1,2 @@
+# The root .gitignore keeps videos out of git; this small clip written by the Python ClipWriter is golden data (README.md).
+!video.avi
