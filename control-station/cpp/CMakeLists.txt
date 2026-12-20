@@ -102,6 +102,8 @@ add_library(ondos_cs_app STATIC
   app/closable_panel.cpp
   app/command_sender.cpp
   app/game_panel.cpp
+  app/maze_scene.cpp
+  app/maze_view.cpp
   app/reply_tracker.cpp
   app/status_panel.cpp
   app/test_log.cpp
@@ -121,11 +123,17 @@ ondos_add_gtest(ondos_cs_app_tests
   tests/app_frame_test.cpp
   tests/closable_panel_test.cpp
   tests/game_panel_test.cpp
+  tests/maze_scene_test.cpp
+  tests/maze_view_comparison_test.cpp
+  tests/maze_view_test.cpp
+  tests/redraw_timer_test.cpp
   tests/reply_tracker_test.cpp
   tests/status_panel_test.cpp
   tests/test_log_test.cpp
   tests/top_bar_test.cpp)
 target_link_libraries(ondos_cs_app_tests PRIVATE ondos::cs_app ondos::shared_fakes)
+target_compile_definitions(ondos_cs_app_tests PRIVATE
+  ONDOS_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden")
 
 # ondos_replay: the replay and listen modes of the playback tool (#326). It links ondos::shared only. The replay
 # program links ondos::shared_runtime, the tests ondos::shared_fakes. The fixture mode is ondos::fixture_player.

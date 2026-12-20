@@ -1,6 +1,6 @@
 // The whole page drawn without a window (review of #405, E-R2): a click on the E-stop sends e_stop once, also when a
-// floating panel lies over it or a menu or list is open. ImGui runs headless here, as its null backend does: a fixed
-// display size, and textures marked as made. The mouse is moved and pressed as the operator's would be.
+// floating panel lies over it or a menu or list is open, and a click on a cell of the maze sends set_target (#328).
+// ImGui runs headless (headless_imgui.h). The mouse is moved and pressed as the operator's would be.
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>  // FindWindowByName, the open popups and docking requests
@@ -11,14 +11,14 @@
 #include "app/app.h"
 #include "app/top_bar.h"
 #include "cs_app_test_support.h"
+#include "headless_imgui.h"
+#include "open_room.h"
 
 namespace ondos::control_station {
 namespace {
 
 using std::chrono::milliseconds;
 
-constexpr ImVec2 kDisplaySize{1280.0F, 800.0F};
-constexpr float kFrameTimeS = 1.0F / 60.0F;
 // Longer than the app's bus status check (250 ms), so the E-stop is enabled.
 constexpr milliseconds kBusSettle{300};
 constexpr milliseconds kSettle{10};
@@ -33,37 +33,9 @@ constexpr ImVec2 kInsidePanel{200.0F, 150.0F};  // a point of the panel away fro
 constexpr char kListId[] = "##list_elsewhere";
 constexpr ImVec2 kListPlace{1000.0F, 600.0F};  // far from the E-stop
 
-// An ImGui context for one test, set up as the null backend of Dear ImGui sets it.
-class HeadlessImGui {
- public:
-  HeadlessImGui() {
-    ImGui::CreateContext();
-    ImGuiIO& io = ImGui::GetIO();
-    io.IniFilename = nullptr;
-    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset;
-  }
-  ~HeadlessImGui() { ImGui::DestroyContext(); }
-  HeadlessImGui(const HeadlessImGui&) = delete;
-  HeadlessImGui& operator=(const HeadlessImGui&) = delete;
-  HeadlessImGui(HeadlessImGui&&) = delete;
-  HeadlessImGui& operator=(HeadlessImGui&&) = delete;
-};
-
-// The font textures ImGui asked for are "made", as a renderer would make them.
-void make_textures(const ImDrawData* draw_data) {
-  if (draw_data->Textures == nullptr) {
-    return;
-  }
-  for (ImTextureData* texture : *draw_data->Textures) {
-    if (texture->Status == ImTextureStatus_WantDestroy) {
-      texture->SetTexID(ImTextureID_Invalid);
-      texture->SetStatus(ImTextureStatus_Destroyed);
-    } else if (texture->Status != ImTextureStatus_OK) {
-      texture->SetStatus(ImTextureStatus_OK);
-    }
-  }
-}
+constexpr char kMazeWindow[] = "Maze";
+// From the centre of the 3 x 3 maze to the middle of a corner cell, as a part of the height of the panel.
+constexpr float kCornerCellOffset = 0.25F;
 
 ImGuiWindow* window_named(const char* name) {
   ImGuiWindow* window = ImGui::FindWindowByName(name);
@@ -90,24 +62,25 @@ class AppFrameTest : public ::testing::Test {
   }
 
   void draw_frame() {
-    ImGuiIO& io = ImGui::GetIO();
-    io.DisplaySize = kDisplaySize;
-    io.DeltaTime = kFrameTimeS;
-    ImGui::NewFrame();
-    if (draw_before_app_) {
-      draw_before_app_();
-    }
-    app_.draw_frame();
-    ImGui::Render();
-    make_textures(ImGui::GetDrawData());
+    imgui_.draw_frame([this] {
+      if (draw_before_app_) {
+        draw_before_app_();
+      }
+      app_.draw_frame();
+    });
   }
 
   // Moves the mouse there, presses and releases the left button, one frame each, and lets the bus deliver.
-  void click(ImVec2 point) {
+  void click(ImVec2 point) { drag(point, point); }
+
+  // Presses the left button at one point and releases it at another.
+  void drag(ImVec2 from, ImVec2 to) {
     ImGuiIO& io = ImGui::GetIO();
-    io.AddMousePosEvent(point.x, point.y);
+    io.AddMousePosEvent(from.x, from.y);
     draw_frame();
     io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    draw_frame();
+    io.AddMousePosEvent(to.x, to.y);
     draw_frame();
     io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
     draw_frame();
@@ -186,6 +159,66 @@ TEST_F(AppFrameTest, TheFirstClickReachesTheEStopWhileAListIsOpenElsewhere) {
   click(e_stop_center());
   EXPECT_EQ(e_stop_commands(), 1);
   EXPECT_EQ(open_popup_count(), 0);
+}
+
+// The maze of open_room.h on the page in the state ready.
+class MazeClickTest : public AppFrameTest {
+ protected:
+  MazeClickTest() {
+    vision_.connect();
+    game_manager_.connect();
+    run_for(loop_, kSettle);
+    vision_.publish(open_room::maze());
+    publish_state(msg::State::kReady);
+    draw_frame();
+  }
+
+  void publish_state(msg::State state) {
+    msg::GameState message;
+    message.state = state;
+    game_manager_.publish(message);
+    run_for(loop_, kSettle);
+  }
+
+  static ImVec2 maze_center() { return center_of(*window_named(kMazeWindow)); }
+
+  // The far left corner cell (2, 0): north is up.
+  static ImVec2 far_left_cell() {
+    const float offset = window_named(kMazeWindow)->Size.y * kCornerCellOffset;
+    return {maze_center().x - offset, maze_center().y - offset};
+  }
+
+  static std::vector<Json> selected_cells() {
+    std::vector<Json> cells;
+    for (const fakes::PublishedMessage& published : fakes::published()) {
+      if (published.topic == topics::kCsCommand && published.message.at("cmd") == "set_target") {
+        cells.push_back(published.message.at("target_cell"));
+      }
+    }
+    return cells;
+  }
+
+  Bus vision_{loop_, "vision"};
+  Bus game_manager_{loop_, "game_manager"};
+};
+
+TEST_F(MazeClickTest, AClickOnACellSelectsItOnce) {
+  click(maze_center());
+  EXPECT_EQ(selected_cells(), (std::vector<Json>{{{"row", 1}, {"col", 1}}}));
+  click(far_left_cell());
+  EXPECT_EQ(selected_cells().back(), (Json{{"row", 2}, {"col", 0}}));
+  EXPECT_EQ(selected_cells().size(), 2U);
+}
+
+TEST_F(MazeClickTest, PressingOnOneCellAndReleasingOnAnotherSelectsNothing) {
+  drag(maze_center(), far_left_cell());
+  EXPECT_TRUE(selected_cells().empty());
+}
+
+TEST_F(MazeClickTest, AClickWhilePlayingSelectsNothing) {
+  publish_state(msg::State::kPlaying);
+  click(maze_center());
+  EXPECT_TRUE(selected_cells().empty());
 }
 
 }  // namespace
