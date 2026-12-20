@@ -26,11 +26,11 @@ The single source for the port. Read it at the start of every task: find your mo
 
 ## 1. Goal and final state
 
-- **Final:** the integrated system with a live demo, an installation guide and a user manual. Final day: **28 or 30 December (open)**. Our deadline: **Sun 27 December**, with the full system running integrated and every document finished.
+- **Final:** the integrated system with a live demo, an installation guide and a user manual. Final day: **28 or 30 December**; each group chooses, our choice is open. Our deadline: **Sun 27 December**, with the full system running integrated and every document finished.
 - **Language share:** at least **85% C/C++** on the GitHub language bar of the repository; our target is **90%**. Every file that stays in another language has a written reason (section 14).
 - **Improvement:** the old state (tag `v0.3-module-demo`, commit `5a5d75c`) is compared with the final state using the same measurements (section 15).
 - **Target selection:** the maze target is selectable from the computer (section 8).
-- **Extra task:** one more task from the instructor is expected (open). Keep 3–4 days of buffer before 27 December.
+- **Extra task:** none given so far (20 Dec), and the instructor does not always give one. If one comes, we do it on the last weekend (26–27 December).
 - **Final repository:**
   - Every runtime program is C++; the firmware stays C++ (PlatformIO).
   - The only Python left is the learning step of training (section 7) and, if not rewritten in time, `gen.py` and the dashboard, each with a written reason.
@@ -48,7 +48,7 @@ Starting point, measured on `1c4a927`: Python 77.5%, TypeScript 11.5%, C++ 8.9% 
 | Wed 23 Dec | All modules switched to C++; final measurements taken |
 | 24–27 Dec | Documents, presentation, rehearsal on the demo laptop (Windows); buffer for the extra task |
 | Sun 27 Dec | Everything finished |
-| 28 or 30 Dec | Final (open) |
+| 28 or 30 Dec | Final (our choice of day is open) |
 
 | Phase | Dates | What |
 | --- | --- | --- |
@@ -154,7 +154,7 @@ Compilers: MSVC 2022 on Windows, the gcc of Ubuntu 24.04 on Linux.
 - With a selected target the maze scan does not need the physical exit marker. Without a selection, today's exit marker behaviour stays. When no exit marker is found, `exit_cell`, `exit_x_mm` and `exit_y_mm` give the selected target (its cell and the cell centre) and `exit_radius_mm` stays as it is (#268).
 - Owners: schema and UI E (Arif); Vision side C (Talha).
 - If `paused` is allowed later: the start distance for progress is reset, and Resume waits for the new route, as after a maze change.
-- **Physical target (open):** we ask the instructor whether a physical target change is needed. Meanwhile one fixed target is used. A thin sticker is tried on the new platform: with the plate's small tilt a slow ball may not climb even a thin edge, so check that the ball rolls onto it; if not, the default target is printed on the plate.
+- **Physical target:** it stays in one place; the target changes only in the Control Station (decided 20 Dec, #271). A thin sticker is tried on the new platform: with the plate's small tilt a slow ball may not climb even a thin edge, so check that the ball rolls onto it; if not, the default target is printed on the plate.
 
 ## 9. Control Station UI
 
@@ -276,8 +276,7 @@ Each module updates its README (build, run, test) in its switch PR. An A3 poster
 
 ## 17. Open items
 
-- Final day (28 or 30 December) and the instructor's extra task.
-- Physical target: whether a physical change is needed.
+- Final day: we choose 28 or 30 December.
 - `max_tilt_deg` after the re-test on the new platform.
 - Training option: B, or fallback A; decided Sun 20 Dec.
 - Event loop and libmosquitto integration on Windows, to verify in the first days.
