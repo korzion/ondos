@@ -34,6 +34,7 @@ constexpr char kListId[] = "##list_elsewhere";
 constexpr ImVec2 kListPlace{1000.0F, 600.0F};  // far from the E-stop
 
 constexpr char kMazeWindow[] = "Maze";
+constexpr char kPlotsWindow[] = "Plots";
 // From the centre of the 3 x 3 maze to the middle of a corner cell, as a part of the height of the panel.
 constexpr float kCornerCellOffset = 0.25F;
 
@@ -159,6 +160,14 @@ TEST_F(AppFrameTest, TheFirstClickReachesTheEStopWhileAListIsOpenElsewhere) {
   click(e_stop_center());
   EXPECT_EQ(e_stop_commands(), 1);
   EXPECT_EQ(open_popup_count(), 0);
+}
+
+TEST_F(AppFrameTest, PlotsIsATabNextToTheMazeThatIsShownFirst) {
+  const ImGuiWindow* maze = window_named(kMazeWindow);
+  const ImGuiWindow* plots = window_named(kPlotsWindow);
+  EXPECT_EQ(plots->DockId, maze->DockId);
+  EXPECT_TRUE(maze->DockTabIsVisible);
+  EXPECT_FALSE(plots->DockTabIsVisible);
 }
 
 // The maze of open_room.h on the page in the state ready.
