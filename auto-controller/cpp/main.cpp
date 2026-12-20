@@ -23,8 +23,11 @@ constexpr int kExitFailure = 1;
 constexpr int kExitBadOptions = 2;
 constexpr int kMinTcpPort = 1;
 constexpr int kMaxTcpPort = 65535;
-constexpr auto kStatusPeriod = std::chrono::milliseconds(100);
 constexpr auto kStopPollPeriod = std::chrono::milliseconds(50);
+
+#ifndef ONDOS_AUTO_CONTROLLER_DEFAULT_CONFIG
+#define ONDOS_AUTO_CONTROLLER_DEFAULT_CONFIG "auto-controller/cpp/config/auto_controller_config.json"
+#endif
 
 volatile std::sig_atomic_t g_stop_requested = 0;
 
@@ -39,12 +42,15 @@ struct CliOptions {
 #else
       "auto-controller/ai/models";
 #endif
-  std::optional<std::filesystem::path> config_path;
+  std::optional<std::filesystem::path> config_path =
+      std::filesystem::path(ONDOS_AUTO_CONTROLLER_DEFAULT_CONFIG);
   bool help = false;
 };
 
 void print_usage(std::ostream& out) {
-  out << "Usage: auto_controller [--host HOST] [--port PORT] [--models-dir DIR] [--config FILE]\n";
+  out << "Usage: auto_controller [--host HOST] [--port PORT] [--models-dir DIR] [--config FILE]\n"
+      << "  --config FILE  variable config file (default: " ONDOS_AUTO_CONTROLLER_DEFAULT_CONFIG
+      << "; pass \"\" to disable)\n";
 }
 
 bool parse_port(std::string_view text, int& out_port) {
@@ -89,7 +95,11 @@ bool parse_args(int argc, char** argv, CliOptions& options, std::string& error_o
       options.models_dir = std::filesystem::path(value);
     } else if (arg == "--config") {
       if (!require_value(arg, value)) return false;
-      options.config_path = std::filesystem::path(value);
+      if (value.empty()) {
+        options.config_path.reset();
+      } else {
+        options.config_path = std::filesystem::path(value);
+      }
     } else {
       error_out = "unknown option: " + std::string(arg);
       return false;
@@ -143,7 +153,8 @@ int main(int argc, char** argv) {
     app.start();
     app.tick();
 
-    loop.call_every(kStatusPeriod, [&app]() { app.tick(); });
+    loop.call_every(ondos::auto_controller::AutoControllerApp::kStatusPeriod,
+                    [&app]() { app.tick(); });
     loop.call_every(kStopPollPeriod, [&loop]() {
       if (g_stop_requested != 0) {
         loop.stop();

@@ -46,6 +46,35 @@ bool is_timestamp_fresh(double timestamp_s, double at_s, double max_age_ms) {
   return (at_s - timestamp_s) * kMsPerS <= max_age_ms;
 }
 
+template <typename Item, typename SeqFn>
+void cache_by_seq(std::deque<Item>& queue, const Item& entry, SeqFn seq_of) {
+  const std::int64_t target_seq = seq_of(entry);
+  const auto it = std::find_if(queue.begin(), queue.end(),
+                               [&](const Item& item) { return seq_of(item) == target_seq; });
+  if (it != queue.end()) {
+    queue.erase(it);
+  }
+  queue.push_back(entry);
+  while (queue.size() > AutoControllerApp::kMaxCachedSamples) {
+    queue.pop_front();
+  }
+}
+
+template <typename Item, typename SeqFn>
+const Item* find_by_seq(const std::deque<Item>& queue, std::int64_t target_seq, SeqFn seq_of) {
+  const auto it = std::find_if(queue.rbegin(), queue.rend(),
+                               [&](const Item& item) { return seq_of(item) == target_seq; });
+  return it != queue.rend() ? &(*it) : nullptr;
+}
+
+std::int64_t ball_seq_of(const Delivered<msg::VisionBall>& ball) {
+  return static_cast<std::int64_t>(ball.envelope.seq);
+}
+
+std::int64_t route_seq_of(const Delivered<msg::PlanRoute>& route) {
+  return route.message.ball_seq;
+}
+
 PidGains pid_gains_from_json(const Json& values) {
   PidGains gains;
   gains.pid_kp_deg_per_mm = values.at("pid_kp_deg_per_mm").get<double>();
@@ -69,7 +98,7 @@ msg::ActiveController active_controller_for_mode(msg::Mode mode) {
 
 AutoControllerApp::AutoControllerApp(PublishFn publish, ClockFn clock, Options options)
     : publish_(std::move(publish)),
-      clock_(std::move(clock)),
+      clock_(clock ? std::move(clock) : ClockFn([]() { return 0.0; })),
       options_(std::move(options)),
       ai_values_(ondos::default_variables(kAiKey)),
       pid_values_(ondos::default_variables(kPidKey)),
@@ -87,7 +116,10 @@ AutoControllerApp::AutoControllerApp(PublishFn publish, ClockFn clock, Options o
   } else if (options_.load_default_model) {
     const std::string configured_version = ai_values_.at("model_version").get<std::string>();
     if (configured_version != kNoModelChoice) {
-      if (!load_ai_model(configured_version)) {
+      std::string load_error;
+      if (!load_ai_model(configured_version, &load_error)) {
+        std::cerr << "auto_controller: saved model_version '" << configured_version
+                  << "' could not be loaded (" << load_error << "); resetting to none\n";
         ai_values_["model_version"] = std::string(kNoModelChoice);
       }
     } else {
@@ -183,9 +215,9 @@ void AutoControllerApp::on_vision_online(bool is_online) {
 }
 
 void AutoControllerApp::on_ball(const Delivered<msg::VisionBall>& msg) {
-  const auto seq = static_cast<std::int64_t>(msg.envelope.seq);
+  const auto seq = ball_seq_of(msg);
   latest_ball_ = msg;
-  cache_ball(balls_by_seq_, msg);
+  cache_by_seq(balls_by_seq_, msg, ball_seq_of);
   if (!msg.message.is_visible) {
     reset_controllers();
     return;
@@ -195,7 +227,7 @@ void AutoControllerApp::on_ball(const Delivered<msg::VisionBall>& msg) {
 
 void AutoControllerApp::on_route(const Delivered<msg::PlanRoute>& msg) {
   latest_route_ = msg;
-  cache_route(routes_by_ball_seq_, msg);
+  cache_by_seq(routes_by_ball_seq_, msg, route_seq_of);
   try_publish_for_seq(msg.message.ball_seq, clock_());
 }
 
@@ -211,6 +243,7 @@ void AutoControllerApp::on_ai_variables(const Json& msg) {
   }
 
   std::optional<std::string> requested_model;
+  bool model_deferred = false;
   if (const auto model_it = changes.values.find("model_version");
       model_it != changes.values.end() && model_it->is_string()) {
     requested_model = model_it->get<std::string>();
@@ -231,6 +264,7 @@ void AutoControllerApp::on_ai_variables(const Json& msg) {
       pending_model_version_.reset();
     } else {
       pending_model_version_ = *requested_model;
+      model_deferred = true;
     }
   }
 
@@ -247,7 +281,11 @@ void AutoControllerApp::on_ai_variables(const Json& msg) {
     save_persisted_config();
     publish_ai_variables_spec();
   }
-  publish_reply(request_id, msg::ReplyResult::kDone, join_limited(changes.limited));
+  std::vector<std::string> notes = changes.limited;
+  if (model_deferred) {
+    notes.emplace_back("model_version applied at the next game");
+  }
+  publish_reply(request_id, msg::ReplyResult::kDone, join_limited(notes));
 }
 
 void AutoControllerApp::on_pid_variables(const Json& msg) {
@@ -283,50 +321,6 @@ msg::AiStatusMessage AutoControllerApp::tick(std::optional<double> at_s) {
   return publish_status(decision.status, decision.active_controller, decision.route_points);
 }
 
-void AutoControllerApp::cache_ball(std::deque<Delivered<msg::VisionBall>>& queue,
-                                   const Delivered<msg::VisionBall>& entry) {
-  const auto it = std::find_if(queue.begin(), queue.end(), [&](const Delivered<msg::VisionBall>& item) {
-    return item.envelope.seq == entry.envelope.seq;
-  });
-  if (it != queue.end()) {
-    queue.erase(it);
-  }
-  queue.push_back(entry);
-  while (queue.size() > kMaxCachedSamples) {
-    queue.pop_front();
-  }
-}
-
-void AutoControllerApp::cache_route(std::deque<Delivered<msg::PlanRoute>>& queue,
-                                    const Delivered<msg::PlanRoute>& entry) {
-  const auto it = std::find_if(queue.begin(), queue.end(), [&](const Delivered<msg::PlanRoute>& item) {
-    return item.message.ball_seq == entry.message.ball_seq;
-  });
-  if (it != queue.end()) {
-    queue.erase(it);
-  }
-  queue.push_back(entry);
-  while (queue.size() > kMaxCachedSamples) {
-    queue.pop_front();
-  }
-}
-
-const Delivered<msg::VisionBall>* AutoControllerApp::find_ball(
-    const std::deque<Delivered<msg::VisionBall>>& queue, std::int64_t seq) {
-  const auto it = std::find_if(queue.rbegin(), queue.rend(), [seq](const Delivered<msg::VisionBall>& item) {
-    return static_cast<std::int64_t>(item.envelope.seq) == seq;
-  });
-  return it != queue.rend() ? &(*it) : nullptr;
-}
-
-const Delivered<msg::PlanRoute>* AutoControllerApp::find_route(
-    const std::deque<Delivered<msg::PlanRoute>>& queue, std::int64_t ball_seq) {
-  const auto it = std::find_if(queue.rbegin(), queue.rend(), [ball_seq](const Delivered<msg::PlanRoute>& item) {
-    return item.message.ball_seq == ball_seq;
-  });
-  return it != queue.rend() ? &(*it) : nullptr;
-}
-
 bool AutoControllerApp::is_between_games() const {
   return !game_state_.has_value() || game_state_->state == msg::State::kSetup ||
          game_state_->state == msg::State::kReady;
@@ -344,12 +338,18 @@ void AutoControllerApp::load_persisted_config() {
   if (!options_.config_path.has_value()) {
     return;
   }
+  std::error_code ec;
+  if (!std::filesystem::exists(*options_.config_path, ec)) {
+    return;
+  }
   std::ifstream input(*options_.config_path);
   if (!input.is_open()) {
+    std::cerr << "auto_controller: failed to open config file: " << *options_.config_path << '\n';
     return;
   }
   const Json doc = Json::parse(input, nullptr, /*allow_exceptions=*/false);
   if (!doc.is_object()) {
+    std::cerr << "auto_controller: ignoring invalid config file: " << *options_.config_path << '\n';
     return;
   }
 
@@ -586,8 +586,7 @@ std::optional<msg::AiStatus> AutoControllerApp::check_route_and_model(
 void AutoControllerApp::resolve_tick_route_pair(
     const Delivered<msg::VisionBall>& latest_ball, Delivered<msg::VisionBall>& out_ball,
     std::optional<Delivered<msg::PlanRoute>>& out_route) const {
-  if (const auto* matched =
-          find_route(routes_by_ball_seq_, static_cast<std::int64_t>(latest_ball.envelope.seq))) {
+  if (const auto* matched = find_by_seq(routes_by_ball_seq_, ball_seq_of(latest_ball), route_seq_of)) {
     out_ball = latest_ball;
     out_route = *matched;
     return;
@@ -656,8 +655,8 @@ void AutoControllerApp::try_publish_for_seq(std::int64_t ball_seq, double at_s) 
   if (last_answered_ball_seq_.has_value() && *last_answered_ball_seq_ == ball_seq) {
     return;
   }
-  const Delivered<msg::VisionBall>* ball = find_ball(balls_by_seq_, ball_seq);
-  const Delivered<msg::PlanRoute>* route = find_route(routes_by_ball_seq_, ball_seq);
+  const Delivered<msg::VisionBall>* ball = find_by_seq(balls_by_seq_, ball_seq, ball_seq_of);
+  const Delivered<msg::PlanRoute>* route = find_by_seq(routes_by_ball_seq_, ball_seq, route_seq_of);
   if (ball == nullptr || route == nullptr) {
     return;
   }

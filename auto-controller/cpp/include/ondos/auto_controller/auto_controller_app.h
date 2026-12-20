@@ -3,6 +3,7 @@
 // target tilts, ai/status, variables_spec, and sys/reply/auto_controller.
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <deque>
 #include <filesystem>
@@ -33,8 +34,7 @@ struct AutoControllerAppOptions {
 
 class AutoControllerApp {
  public:
-  static constexpr double kStatusRateHz = 10.0;
-  static constexpr double kStatusPeriodS = 1.0 / kStatusRateHz;
+  static constexpr std::chrono::milliseconds kStatusPeriod{100};
   static constexpr std::size_t kMaxCachedSamples = 64;
   static constexpr double kInitialMaxTiltFallbackDeg = 10.0;
 
@@ -72,15 +72,6 @@ class AutoControllerApp {
     msg::ActiveController active_controller = msg::ActiveController::kNone;
     std::vector<BoardPoint> route_points;
   };
-
-  static void cache_ball(std::deque<Delivered<msg::VisionBall>>& queue,
-                         const Delivered<msg::VisionBall>& entry);
-  static void cache_route(std::deque<Delivered<msg::PlanRoute>>& queue,
-                          const Delivered<msg::PlanRoute>& entry);
-  static const Delivered<msg::VisionBall>* find_ball(
-      const std::deque<Delivered<msg::VisionBall>>& queue, std::int64_t seq);
-  static const Delivered<msg::PlanRoute>* find_route(
-      const std::deque<Delivered<msg::PlanRoute>>& queue, std::int64_t ball_seq);
 
   [[nodiscard]] bool is_between_games() const;
   void reset_controllers();

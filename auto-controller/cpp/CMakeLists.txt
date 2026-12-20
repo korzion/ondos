@@ -29,12 +29,15 @@ add_library(ondos_auto_controller_header_check OBJECT ${ONDOS_AUTO_CONTROLLER_HE
 target_link_libraries(ondos_auto_controller_header_check PRIVATE ondos::auto_controller)
 ondos_target_settings(ondos_auto_controller_header_check)
 
+set(ONDOS_AUTO_CONTROLLER_DEFAULT_CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/config/auto_controller_config.json")
+
 add_executable(auto_controller main.cpp)
 target_link_libraries(auto_controller PRIVATE
   ondos::auto_controller
   ondos::shared_runtime)
 target_compile_definitions(auto_controller PRIVATE
-  ONDOS_MODELS_DIR="${PROJECT_SOURCE_DIR}/auto-controller/ai/models")
+  ONDOS_MODELS_DIR="${PROJECT_SOURCE_DIR}/auto-controller/ai/models"
+  ONDOS_AUTO_CONTROLLER_DEFAULT_CONFIG="${ONDOS_AUTO_CONTROLLER_DEFAULT_CONFIG}")
 ondos_target_settings(auto_controller)
 
 # Unit tests and the comparison tests with the Python classes (tests/golden/<part>/README.md).

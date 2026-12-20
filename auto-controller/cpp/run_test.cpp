@@ -591,21 +591,35 @@ void d_t6(TestContext& t) {
   check_d_t6_expected(t, rows, all_rows, loaded, seen_mazes);
 }
 
-// TODO(shared): expose host() and port() on ondos::TestContext so run_test does not re-parse them.
-void parse_broker_args(int argc, char** argv, std::string& host, int& port) {
-  for (int i = 1; i + 1 < argc; ++i) {
+// Remove once ondos::TestContext exposes host() and port().
+bool parse_broker_args(int argc, char** argv, std::string& host, int& port, std::string& error_out) {
+  constexpr int kMinTcpPort = 1;
+  constexpr int kMaxTcpPort = 65535;
+  for (int i = 1; i < argc; ++i) {
     const std::string_view arg(argv[i]);
     if (arg == "--host") {
+      if (i + 1 >= argc) {
+        error_out = "--host requires a value";
+        return false;
+      }
       host = argv[++i];
     } else if (arg == "--port") {
+      if (i + 1 >= argc) {
+        error_out = "--port requires a value";
+        return false;
+      }
       const std::string_view raw(argv[++i]);
       int parsed = 0;
       const auto res = std::from_chars(raw.data(), raw.data() + raw.size(), parsed);
-      if (res.ec == std::errc{} && res.ptr == raw.data() + raw.size() && parsed > 0) {
-        port = parsed;
+      if (res.ec != std::errc{} || res.ptr != raw.data() + raw.size() || parsed < kMinTcpPort ||
+          parsed > kMaxTcpPort) {
+        error_out = "invalid --port value: " + std::string(raw);
+        return false;
       }
+      port = parsed;
     }
   }
+  return true;
 }
 
 }  // namespace
@@ -613,7 +627,11 @@ void parse_broker_args(int argc, char** argv, std::string& host, int& port) {
 int main(int argc, char** argv) {
   std::string host(ondos::constants::kBrokerHost);
   int port = ondos::constants::kBrokerTcpPort;
-  parse_broker_args(argc, argv, host, port);
+  std::string arg_error;
+  if (!parse_broker_args(argc, argv, host, port, arg_error)) {
+    std::fprintf(stderr, "run_test: %s\n", arg_error.c_str());
+    return ondos::kExitNotImplemented;
+  }
 
   ondos::TestSuite suite(ONDOS_MODULE_DIR);
   suite.add("D-T3", "Decision time", "D-R3",

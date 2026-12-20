@@ -279,6 +279,38 @@ void publish_d_t3_setup(Bus& vision_bus, Bus& game_bus, Bus& bridge_bus, const M
   publish_d_t3_platform_state(bridge_bus, mode);
 }
 
+constexpr std::chrono::milliseconds kConnectTimeout{5000};
+constexpr std::chrono::milliseconds kClearConnectTimeout{3000};
+constexpr std::chrono::milliseconds kPollPeriod{5};
+
+bool run_until(EventLoop& loop, const std::function<bool()>& done,
+               std::chrono::milliseconds limit) {
+  if (done()) {
+    return true;
+  }
+  bool is_done = false;
+  const auto poll = loop.call_every(kPollPeriod, [&] {
+    if (done()) {
+      is_done = true;
+      loop.stop();
+    }
+  });
+  const auto timeout = loop.call_after(limit, [&] { loop.stop(); });
+  loop.run();
+  loop.cancel(poll);
+  loop.cancel(timeout);
+  return is_done;
+}
+
+// Wait until the broker has processed every earlier packet on this connection (as bus_test.cpp).
+void settle(EventLoop& loop, Bus& bus, const std::string& program) {
+  bool is_seen = false;
+  const auto id = bus.subscribe(topics::sys_online(program),
+                                [&](const ReceivedMessage&) { is_seen = true; });
+  run_until(loop, [&] { return is_seen; }, kClearConnectTimeout);
+  bus.unsubscribe(id);
+}
+
 void clear_d_t3_retained(const std::string& host, int port) {
   EventLoop loop;
   BusOptions opts;
@@ -286,6 +318,10 @@ void clear_d_t3_retained(const std::string& host, int port) {
   opts.port = port;
   Bus bus(loop, "auto_controller", opts);
   bus.connect();
+  if (!run_until(loop, [&] { return bus.is_connected(); }, kClearConnectTimeout)) {
+    bus.close();
+    return;
+  }
   const std::vector<std::string> retained = {
       std::string(topics::kGameState),
       std::string(topics::kVisionMaze),
@@ -301,6 +337,7 @@ void clear_d_t3_retained(const std::string& host, int port) {
   for (const std::string& topic : retained) {
     bus.clear_retained(topic);
   }
+  settle(loop, bus, "auto_controller");
   bus.close();
 }
 
@@ -372,6 +409,21 @@ DT3Samples run_d_t3_mode(const std::string& host, int port, const std::string& m
   game_bus.connect();
   bridge_bus.connect();
 
+  const bool all_connected = run_until(
+      loop,
+      [&] {
+        return app_bus.is_connected() && vision_bus.is_connected() && game_bus.is_connected() &&
+               bridge_bus.is_connected();
+      },
+      kConnectTimeout);
+  if (!all_connected) {
+    bridge_bus.close();
+    game_bus.close();
+    vision_bus.close();
+    app_bus.close();
+    throw std::runtime_error("timed out waiting for D-T3 MQTT buses to connect");
+  }
+
   const msg::Mode mode_enum = mode_enum_for_name(mode);
   app.start();
   publish_d_t3_setup(vision_bus, game_bus, bridge_bus, maze, steps, mode_enum, params.max_tilt_deg);
@@ -433,7 +485,7 @@ DT3Samples run_d_t3_mode(const std::string& host, int port, const std::string& m
       std::chrono::duration_cast<std::chrono::milliseconds>(
           std::chrono::duration<double>(kDT3SettleS)),
       send_next_sample);
-  loop.call_every(std::chrono::milliseconds(100), [&app]() { app.tick(); });
+  loop.call_every(AutoControllerApp::kStatusPeriod, [&app]() { app.tick(); });
 
   loop.run();
 

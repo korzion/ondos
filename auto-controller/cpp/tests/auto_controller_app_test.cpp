@@ -2,8 +2,10 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -323,10 +325,16 @@ TEST(AutoControllerAppTest, ValidatesVariablesRejectsUnknownModelAndDefersSwitch
   EXPECT_EQ(unknown_play->fields.at("result").get<std::string>(), "rejected");
   EXPECT_DOUBLE_EQ(h.app->ai_settings().at("tilt_scale_pct").get<double>(), prev_tilt_scale);
 
-  // Requesting a valid model mid-game defers switch until setup/ready.
+  // Requesting a valid model mid-game defers switch until setup/ready and notes it in reply reason.
   const std::string alt_model = "bc-20261201-1";
   h.app->on_ai_variables(Json{{"request_id", "req-model-switch"}, {"model_version", alt_model}});
   EXPECT_EQ(h.app->model_version(), initial_model);
+  const auto deferred_reply = h.last_on(topics::sys_reply("auto_controller"));
+  ASSERT_TRUE(deferred_reply.has_value());
+  EXPECT_EQ(deferred_reply->fields.at("result").get<std::string>(), "done");
+  ASSERT_TRUE(deferred_reply->fields.contains("reason"));
+  EXPECT_NE(deferred_reply->fields.at("reason").get<std::string>().find("applied at the next game"),
+            std::string::npos);
 
   h.now_s += 0.01;
   h.app->on_game_state(
@@ -399,6 +407,153 @@ TEST(AutoControllerAppTest, HandlesEmptyRouteGracefullyWithoutCommand) {
                                  h.now_s));
   EXPECT_TRUE(h.events_on(topics::kAiTargetTilt).empty());
   EXPECT_EQ(h.last_on(topics::kAiStatus)->fields.at("status").get<std::string>(), "no_path");
+}
+
+TEST(AutoControllerAppTest, DefaultConstructedAppTickDoesNotThrow) {
+  AutoControllerApp app;
+  EXPECT_NO_THROW({
+    const msg::AiStatusMessage status = app.tick();
+    EXPECT_EQ(status.status, msg::AiStatus::kStaleGame);
+  });
+}
+
+TEST(AutoControllerAppTest, ControllerFaultReportsFaultAndRecoversOnNextValidSeq) {
+  AutoControllerApp::Options opts;
+  opts.load_default_model = false;
+  AppHarness h(std::move(opts));
+  h.feed_valid_setup(msg::Mode::kSimple, "maze-1");
+
+  // Non-finite ball triggers PID exception -> fault with zero command.
+  const auto bad_ball = wrap_delivered(
+      make_ball(std::numeric_limits<double>::quiet_NaN(), 5.0), h.now_s, /*seq=*/1);
+  h.app->on_ball(bad_ball);
+  h.app->on_route(wrap_delivered(make_route(1, "maze-1"), h.now_s));
+  EXPECT_TRUE(h.events_on(topics::kControlTargetTilt).empty());
+  EXPECT_EQ(h.last_on(topics::kAiStatus)->fields.at("status").get<std::string>(), "fault");
+
+  // Next valid ball replaces latest_ball_, but tick() stays fault until a cycle succeeds.
+  h.now_s += 0.01;
+  h.app->on_ball(wrap_delivered(make_ball(5.0, 5.0), h.now_s, /*seq=*/2));
+  EXPECT_EQ(h.app->tick().status, msg::AiStatus::kFault);
+
+  h.app->on_route(wrap_delivered(make_route(2, "maze-1"), h.now_s));
+  EXPECT_EQ(h.events_on(topics::kControlTargetTilt).size(), 1U);
+  EXPECT_EQ(h.last_on(topics::kAiStatus)->fields.at("status").get<std::string>(), "active");
+}
+
+TEST(AutoControllerAppTest, VisionOfflineResetsControllersAndReportsBallLost) {
+  AutoControllerApp::Options opts;
+  opts.load_default_model = false;
+  AppHarness h(std::move(opts));
+  h.feed_valid_setup(msg::Mode::kSimple, "maze-1");
+
+  // Two steps build up a non-zero PID integral (dt = 0.05 s, error_x = 15 mm).
+  h.send_pair(1, "maze-1");
+  h.now_s += 0.05;
+  h.send_pair(2, "maze-1");
+  const auto before_offline = h.events_on(topics::kControlTargetTilt);
+  ASSERT_EQ(before_offline.size(), 2U);
+  const double baseline_x = before_offline[0].fields.at("target_tilt_x_deg").get<double>();
+  const double with_integral_x = before_offline[1].fields.at("target_tilt_x_deg").get<double>();
+  EXPECT_GT(with_integral_x, baseline_x);
+
+  h.app->on_vision_online(false);
+  EXPECT_EQ(h.app->tick().status, msg::AiStatus::kBallLost);
+
+  // Coming back online starts from a reset integral (matches first P-only sample).
+  h.app->on_vision_online(true);
+  h.now_s += 0.05;
+  h.send_pair(3, "maze-1");
+  const auto after_online = h.events_on(topics::kControlTargetTilt);
+  ASSERT_EQ(after_online.size(), 3U);
+  EXPECT_DOUBLE_EQ(after_online[2].fields.at("target_tilt_x_deg").get<double>(), baseline_x);
+}
+
+TEST(AutoControllerAppTest, TargetCellChangeInOnMazeResetsRouteCacheAndControllers) {
+  AutoControllerApp::Options opts;
+  opts.load_default_model = false;
+  AppHarness h(std::move(opts));
+  h.feed_valid_setup(msg::Mode::kSimple, "maze-1", Cell{0, 1});
+
+  h.send_pair(1, "maze-1", Cell{0, 1});
+  h.now_s += 0.05;
+  h.send_pair(2, "maze-1", Cell{0, 1});
+  const auto before = h.events_on(topics::kControlTargetTilt);
+  ASSERT_EQ(before.size(), 2U);
+  const double baseline_x = before[0].fields.at("target_tilt_x_deg").get<double>();
+  EXPECT_GT(before[1].fields.at("target_tilt_x_deg").get<double>(), baseline_x);
+
+  // Same maze_id, changed target_cell must reset cached route state and PID integral.
+  h.now_s += 0.02;
+  h.app->on_maze(wrap_delivered(make_maze("maze-1", Cell{1, 1}), h.now_s));
+  EXPECT_EQ(h.app->tick().status, msg::AiStatus::kNoMaze);
+
+  h.app->on_distance_map(wrap_delivered(make_distance_map("maze-1", Cell{1, 1}), h.now_s));
+  h.send_pair(3, "maze-1", Cell{1, 1});
+  const auto after = h.events_on(topics::kControlTargetTilt);
+  ASSERT_EQ(after.size(), 3U);
+  EXPECT_DOUBLE_EQ(after[2].fields.at("target_tilt_x_deg").get<double>(), baseline_x);
+}
+
+TEST(AutoControllerAppTest, PauseResetsPidIntegralAndAiPreviousAction) {
+  // PID integral reset on pause.
+  {
+    AutoControllerApp::Options opts;
+    opts.load_default_model = false;
+    AppHarness h(std::move(opts));
+    h.feed_valid_setup(msg::Mode::kSimple, "maze-1");
+
+    h.send_pair(1, "maze-1");
+    h.now_s += 0.05;
+    h.send_pair(2, "maze-1");
+    const auto before_pause = h.events_on(topics::kControlTargetTilt);
+    ASSERT_EQ(before_pause.size(), 2U);
+    const double baseline_x = before_pause[0].fields.at("target_tilt_x_deg").get<double>();
+    EXPECT_GT(before_pause[1].fields.at("target_tilt_x_deg").get<double>(), baseline_x);
+
+    h.app->on_game_state(
+        wrap_delivered(make_game_state(msg::State::kPaused, msg::Mode::kSimple, "g-1", "maze-1"),
+                       h.now_s));
+    EXPECT_EQ(h.app->tick().status, msg::AiStatus::kIdle);
+
+    h.now_s += 0.05;
+    h.app->on_game_state(
+        wrap_delivered(make_game_state(msg::State::kPlaying, msg::Mode::kSimple, "g-1", "maze-1"),
+                       h.now_s));
+    h.send_pair(3, "maze-1");
+    const auto after_pause = h.events_on(topics::kControlTargetTilt);
+    ASSERT_EQ(after_pause.size(), 3U);
+    EXPECT_DOUBLE_EQ(after_pause[2].fields.at("target_tilt_x_deg").get<double>(), baseline_x);
+  }
+
+  // AI previous_action and OutputShaper reset on pause (with high smoothing, identical input after
+  // pause must match the very first unsmoothed output).
+  {
+    AutoControllerApp::Options opts;
+    opts.load_default_model = true;
+    AppHarness h(std::move(opts));
+    h.feed_valid_setup(msg::Mode::kAi, "maze-1");
+    h.app->on_ai_variables(Json{{"action_smoothing_pct", 80.0}});
+
+    h.send_pair(1, "maze-1");
+    const auto first = h.events_on(topics::kAiTargetTilt);
+    ASSERT_EQ(first.size(), 1U);
+    const double first_x = first[0].fields.at("target_tilt_x_deg").get<double>();
+    const double first_y = first[0].fields.at("target_tilt_y_deg").get<double>();
+
+    h.app->on_game_state(
+        wrap_delivered(make_game_state(msg::State::kPaused, msg::Mode::kAi, "g-1", "maze-1"),
+                       h.now_s));
+    h.now_s += 0.05;
+    h.app->on_game_state(
+        wrap_delivered(make_game_state(msg::State::kPlaying, msg::Mode::kAi, "g-1", "maze-1"),
+                       h.now_s));
+    h.send_pair(2, "maze-1");
+    const auto resumed = h.events_on(topics::kAiTargetTilt);
+    ASSERT_EQ(resumed.size(), 2U);
+    EXPECT_DOUBLE_EQ(resumed[1].fields.at("target_tilt_x_deg").get<double>(), first_x);
+    EXPECT_DOUBLE_EQ(resumed[1].fields.at("target_tilt_y_deg").get<double>(), first_y);
+  }
 }
 
 }  // namespace
