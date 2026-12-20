@@ -21,10 +21,55 @@ bool is_measured(const BallState& state) {
   return state.is_visible && !state.is_predicted && state.meas_x_mm.has_value() && state.meas_y_mm.has_value();
 }
 
+// x * y as an exact sum hi + lo (an error-free product: fma gives the rounding error of x * y).
+struct ExactProduct {
+  double hi;
+  double lo;
+};
+
+ExactProduct exact_product(double x, double y) {
+  const double hi = x * y;
+  return {hi, std::fma(x, y, -hi)};
+}
+
+// The length of (x, y), computed as Python's math.hypot computes it (CPython vector_norm): scaled squares summed
+// without rounding errors, a square root and one correction step. std::hypot of the C library rounds differently on
+// MSVC, so a ball exactly on the marker edge could be on the exit on one platform and not on the other; with these
+// plain double operations and fma the result is the same everywhere and the same as Python's.
+double python_hypot(double x, double y) {
+  x = std::fabs(x);
+  y = std::fabs(y);
+  const double max = std::max(x, y);
+  if (max == 0.0) {
+    return 0.0;
+  }
+  int max_exponent = 0;
+  std::frexp(max, &max_exponent);
+  const double scale = std::ldexp(1.0, -max_exponent);  // the ball and the marker are far from the subnormal numbers
+  double sum = 1.0;
+  double low_terms = 0.0;
+  double sum_errors = 0.0;
+  for (const double value : {x * scale, y * scale}) {  // scaling by a power of 2 loses nothing
+    const ExactProduct square = exact_product(value, value);
+    const double new_sum = sum + square.hi;  // sum >= 1 > square.hi, so (sum - new_sum) + square.hi is exact
+    sum_errors += (sum - new_sum) + square.hi;
+    sum = new_sum;
+    low_terms += square.lo;
+  }
+  double length = std::sqrt(sum - 1.0 + (low_terms + sum_errors));
+  const ExactProduct square = exact_product(-length, length);
+  const double new_sum = sum + square.hi;
+  sum_errors += (sum - new_sum) + square.hi;
+  low_terms += square.lo;
+  const double rest = new_sum - 1.0 + (low_terms + sum_errors);
+  length += rest / (2.0 * length);  // differential correction
+  return length / scale;
+}
+
 // IF-04: the measured ball centre is inside the exit marker.
 bool is_on_exit(const BallState& state, const MazeGrid& maze) {
   const BoardPoint exit_mm = maze.exit_mm();
-  const double distance_mm = std::hypot(*state.meas_x_mm - exit_mm.x_mm, *state.meas_y_mm - exit_mm.y_mm);
+  const double distance_mm = python_hypot(*state.meas_x_mm - exit_mm.x_mm, *state.meas_y_mm - exit_mm.y_mm);
   return distance_mm <= maze.exit_radius_mm();
 }
 
