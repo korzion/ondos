@@ -185,7 +185,7 @@ Compilers: MSVC 2022 on Windows, the gcc of Ubuntu 24.04 on Linux.
 
 ## 11. CI
 
-- One GitHub Actions workflow for the C++ side, on every PR to `main` and every push to `main`.
+- One GitHub Actions workflow for the C++ side, on every PR and every push to `main`.
 - Linux (gcc): Debug with ASan and UBSan. Windows (MSVC): Release.
 - Warnings are errors in our code, not in vcpkg dependencies. vcpkg binary caching; with the cache a run stays under 15 minutes. A run that has to build the packages (after `vcpkg.json` changes) builds OpenCV too and may take up to the job limit of 60 minutes.
 - `ctest`: all C++ unit tests and the requirement tests that need no hardware. Bus tests on Linux with a Mosquitto service. Hardware tests are skipped explicitly ("needs hardware"), never counted as passed. Logs are uploaded as artifacts on failure.
