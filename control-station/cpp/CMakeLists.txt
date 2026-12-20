@@ -1,22 +1,27 @@
 # control-station/cpp: the C++ part of E · Control Station (docs/porting/PORTING.md, section 13).
-# ondos_control_station_fixtures: the stand-ins for other modules that the E tests use (PretendPlatform).
+# ondos_control_station_fixtures: the stand-ins for other modules that the E tests use (PretendPlatform, GameWorld).
 # It links ondos::shared only. The program that uses it links ondos::shared_runtime, and the tests link
 # ondos::shared_fakes, never both: they define the same functions.
 
 add_library(ondos_control_station_fixtures STATIC
-  fixtures/pretend_platform.cpp)
+  fixtures/game_world.cpp
+  fixtures/pretend_platform.cpp
+  fixtures/timer_period.cpp)
 add_library(ondos::control_station_fixtures ALIAS ondos_control_station_fixtures)
 target_include_directories(ondos_control_station_fixtures PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(ondos_control_station_fixtures PUBLIC ondos::shared)
 ondos_target_settings(ondos_control_station_fixtures)
 
 ondos_add_gtest(ondos_control_station_tests
+  tests/game_world_test.cpp
+  tests/game_world_comparison_test.cpp
   tests/pretend_platform_test.cpp
   tests/pretend_platform_comparison_test.cpp)
 target_link_libraries(ondos_control_station_tests PRIVATE
   ondos::control_station_fixtures ondos::shared_fakes)
 target_compile_definitions(ondos_control_station_tests PRIVATE
-  ONDOS_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden")
+  ONDOS_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden"
+  ONDOS_INTERFACES_DIR="${PROJECT_SOURCE_DIR}/shared/interfaces")
 
 # ondos_program_support: what the background programs of E share in main() (broker address, stop on a signal). It
 # links ondos::shared only; the program links ondos::shared_runtime, the tests ondos::shared_fakes.
@@ -83,11 +88,12 @@ target_link_libraries(ondos_game_manager_tests PRIVATE ondos::game_manager)
 target_compile_definitions(ondos_game_manager_tests PRIVATE
   ONDOS_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden")
 
-# ondos_cs_app: the Control Station app's page and panels (#327). It links ondos::shared and Dear ImGui only. The
-# cs_app program adds the window (GLFW, OpenGL 3.3) and ondos::shared_runtime; the tests use ondos::shared_fakes and
+# ondos_cs_app: the Control Station app's page and panels (#327). It links ondos::shared, Dear ImGui and ImPlot only.
+# The cs_app program adds the window (GLFW, OpenGL 3.3) and ondos::shared_runtime; the tests use ondos::shared_fakes and
 # never open a window. cs_app is a console program on Windows too (no WIN32), so the launcher's CTRL_BREAK reaches it.
 
 find_package(imgui CONFIG REQUIRED)
+find_package(implot CONFIG REQUIRED)
 find_package(glfw3 CONFIG REQUIRED)
 find_package(OpenGL REQUIRED)
 
@@ -96,7 +102,12 @@ add_library(ondos_cs_app STATIC
   app/camera_panel.cpp
   app/closable_panel.cpp
   app/command_sender.cpp
+  app/draw_log.cpp
   app/game_panel.cpp
+  app/maze_scene.cpp
+  app/maze_view.cpp
+  app/plot.cpp
+  app/plots_panel.cpp
   app/reply_tracker.cpp
   app/status_panel.cpp
   app/test_log.cpp
@@ -106,7 +117,7 @@ add_library(ondos_cs_app STATIC
   app/widgets.cpp)
 add_library(ondos::cs_app ALIAS ondos_cs_app)
 target_include_directories(ondos_cs_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(ondos_cs_app PUBLIC ondos::shared imgui::imgui)
+target_link_libraries(ondos_cs_app PUBLIC ondos::shared imgui::imgui implot::implot)
 ondos_target_settings(ondos_cs_app)
 
 add_executable(cs_app app/main.cpp app/app_window.cpp)
@@ -120,11 +131,20 @@ ondos_add_gtest(ondos_cs_app_tests
   tests/app_frame_test.cpp
   tests/closable_panel_test.cpp
   tests/game_panel_test.cpp
+  tests/maze_scene_test.cpp
+  tests/maze_view_comparison_test.cpp
+  tests/maze_view_test.cpp
+  tests/plot_test.cpp
+  tests/plots_panel_comparison_test.cpp
+  tests/plots_panel_test.cpp
+  tests/redraw_timer_test.cpp
   tests/reply_tracker_test.cpp
   tests/status_panel_test.cpp
   tests/test_log_test.cpp
   tests/top_bar_test.cpp)
 target_link_libraries(ondos_cs_app_tests PRIVATE ondos::cs_app ondos::shared_fakes)
+target_compile_definitions(ondos_cs_app_tests PRIVATE
+  ONDOS_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden")
 
 # ondos_replay: the replay and listen modes of the playback tool (#326). It links ondos::shared only. The replay
 # program links ondos::shared_runtime, the tests ondos::shared_fakes. The fixture mode is ondos::fixture_player.

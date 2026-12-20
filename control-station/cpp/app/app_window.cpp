@@ -4,6 +4,7 @@
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>
+#include <implot.h>
 
 #include <iostream>
 #include <stdexcept>
@@ -62,6 +63,10 @@ AppWindow::GlfwLibrary::~GlfwLibrary() { glfwTerminate(); }
 AppWindow::ImGuiSession::ImGuiSession(GLFWwindow* window) {
   IMGUI_CHECKVERSION();
   ImGui::CreateContext();
+  ImPlot::CreateContext();
+  ImPlot::GetStyle().UseLocalTime = true;  // the time axes show the clock of the laptop
+  ImPlot::GetStyle().Use24HourClock = true;
+  ImPlot::GetStyle().UseISO8601 = true;  // 2026-12-20, not 12/20/26
   ImGuiIO& io = ImGui::GetIO();
   io.IniFilename = nullptr;  // the default layout at every start, no layout file (#327)
   io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
@@ -70,6 +75,7 @@ AppWindow::ImGuiSession::ImGuiSession(GLFWwindow* window) {
   ImGui_ImplGlfw_InitForOpenGL(window, true);
   if (!ImGui_ImplOpenGL3_Init(kGlslVersion)) {
     ImGui_ImplGlfw_Shutdown();
+    ImPlot::DestroyContext();
     ImGui::DestroyContext();
     throw std::runtime_error("cannot start the ImGui OpenGL 3 backend");
   }
@@ -78,6 +84,7 @@ AppWindow::ImGuiSession::ImGuiSession(GLFWwindow* window) {
 AppWindow::ImGuiSession::~ImGuiSession() {
   ImGui_ImplOpenGL3_Shutdown();
   ImGui_ImplGlfw_Shutdown();
+  ImPlot::DestroyContext();
   ImGui::DestroyContext();
 }
 

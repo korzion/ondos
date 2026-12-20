@@ -6,6 +6,7 @@
 #include <chrono>
 #include <optional>
 
+#include "app/draw_log.h"
 #include "app/test_log.h"
 #include "app/theme.h"
 #include "app/widgets.h"
@@ -15,6 +16,8 @@ namespace {
 
 constexpr char kGamePanelTitle[] = "Game";
 constexpr char kStatusPanelTitle[] = "Status";
+constexpr char kMazeViewTitle[] = "Maze";
+constexpr char kPlotsPanelTitle[] = "Plots";
 constexpr char kCameraPanelTitle[] = "Camera";
 
 constexpr char kViewMenu[] = "View";
@@ -38,15 +41,17 @@ constexpr int kMenuBarStyleVars = 2;  // window and frame border
 
 // Default layout of the design on #327, three columns, with the prototype's sizes. Left: MazeView over
 // ReplayController (#328, #331). Middle: Game over Status. Right: Plots, Variables and Camera over Twin and
-// TopicHealth (#328, #329, #332, #330). ImGui gives the room of an empty slot to its neighbour, except for one slot,
-// the dockspace's central node, which stays as empty page: DockBuilderSplitNode leaves that role with the part that
-// is not split off, here the lower right slot. So while only Game and Status exist, they keep their width, the left
-// column gives its room to them, and the page on the right shows where the later panels go.
+// TopicHealth (#328, #329, #332, #330); Plots is shown first.
+// The dockspace has one central node: the slot that takes every change of the window's size, and the only one that
+// stays as empty page when no panel is in it (ImGui gives the room of any other empty slot to its neighbour).
+// DockBuilderSplitNode leaves that role with the part that is not split off, so the splits below cut the other slots
+// off the Plots slot. A smaller window then makes the plots smaller, never the Game buttons; and until
+// ReplayController, Twin and TopicHealth exist, MazeView takes the whole left column and Plots the whole right one.
 constexpr float kLeftColumnRatio = 0.36F;     // of the whole width
 constexpr float kMiddleColumnRatio = 0.492F;  // of what is right of the left column
 constexpr float kMazeRowRatio = 0.74F;
 constexpr float kGameRowRatio = 0.72F;
-constexpr float kPlotsRowRatio = 0.46F;
+constexpr float kTwinRowRatio = 1.0F - 0.46F;
 
 // The bus reports its connection only when asked, so the top bar asks on a timer (as the TypeScript app did).
 constexpr std::chrono::milliseconds kBusStatusCheckPeriod{250};
@@ -69,11 +74,13 @@ void build_default_layout(ImGuiID dockspace_id, ImVec2 size) {
   ImGuiID game_slot = 0;
   ImGuiID status_slot = 0;
   ImGui::DockBuilderSplitNode(middle_column, ImGuiDir_Up, kGameRowRatio, &game_slot, &status_slot);
-  ImGuiID plots_slot = 0;
   ImGuiID twin_slot = 0;
-  ImGui::DockBuilderSplitNode(right_column, ImGuiDir_Up, kPlotsRowRatio, &plots_slot, &twin_slot);
+  ImGuiID plots_slot = 0;
+  ImGui::DockBuilderSplitNode(right_column, ImGuiDir_Down, kTwinRowRatio, &twin_slot, &plots_slot);
   ImGui::DockBuilderDockWindow(kGamePanelTitle, game_slot);
   ImGui::DockBuilderDockWindow(kStatusPanelTitle, status_slot);
+  ImGui::DockBuilderDockWindow(kMazeViewTitle, maze_slot);
+  ImGui::DockBuilderDockWindow(kPlotsPanelTitle, plots_slot);
   ImGui::DockBuilderDockWindow(kCameraPanelTitle, plots_slot);
   ImGui::DockBuilderFinish(dockspace_id);
 }
@@ -124,6 +131,8 @@ App::App(EventLoop& loop, Bus& bus)
       top_bar_(loop, bus, sender_, ui_log_),
       status_panel_(bus),
       game_panel_(bus, sender_, ui_log_),
+      maze_view_(bus, sender_, ui_log_),
+      plots_panel_(bus, DrawLog(TestLog::from_environment(kDrawLogEnvironment))),
       camera_panel_(bus) {
   ClosablePanel game;
   game.title = kGamePanelTitle;
@@ -141,6 +150,18 @@ App::App(EventLoop& loop, Bus& bus)
   status.draw = [this] { status_panel_.draw(); };
   status.controls = no_controls;
   panels_.push_back(std::move(status));
+
+  ClosablePanel maze;
+  maze.title = kMazeViewTitle;
+  maze.draw = [this] { maze_view_.draw(); };
+  maze.controls = no_controls;
+  panels_.push_back(std::move(maze));
+
+  ClosablePanel plots;
+  plots.title = kPlotsPanelTitle;
+  plots.draw = [this] { plots_panel_.draw(); };
+  plots.controls = no_controls;
+  panels_.push_back(std::move(plots));
 
   // PORTING.md section 9: closed by default, subscribed to vision/image only while open.
   ClosablePanel camera;

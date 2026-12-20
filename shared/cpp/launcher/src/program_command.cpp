@@ -186,6 +186,12 @@ ProgramCommand program_command(const ProgramSetting& setting, const LauncherConf
   throw std::invalid_argument("no command for " + setting.program + " in mode " + std::string(mode_name(setting.mode)));
 }
 
+CommandOf program_commands(const StationPaths& paths) {
+  return [paths](const ProgramSetting& setting, const LauncherConfig& config) {
+    return program_command(setting, config, paths).command;
+  };
+}
+
 ProgramCommand broker_command(const StationPaths& paths) {
   return {Command{paths.mosquitto, {"-c", std::string(kStationBrokerConfig)}, paths.repository},
           {{paths.mosquitto, std::string(kFixMosquitto)},

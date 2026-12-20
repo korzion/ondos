@@ -36,6 +36,9 @@ inline constexpr ImVec4 kRedHovered = rgb(0xC81B11);
 inline constexpr ImVec4 kRedActive = rgb(0xA8140C);
 inline constexpr ImVec4 kFault = rgb(0xC4170D);           // a missing source or a fault: its text and icon
 inline constexpr ImVec4 kGreen = rgb(0x12813A);           // the OK icon
+inline constexpr ImVec4 kExit = rgb(0x9BE5B4);            // the maze's exit and the chosen target
+inline constexpr ImVec4 kRoute = rgb(0xF03DB8);           // the planned route in the maze
+inline constexpr ImVec4 kAmber = rgb(0xB85F00);           // the second line of a plot (the first is blue)
 
 inline constexpr float kLine = 3.0F;        // panel and card borders
 inline constexpr float kButtonLine = 2.0F;  // button, list and progress bar borders
@@ -47,6 +50,7 @@ inline constexpr float kBodySize = 18.0F;     // Archivo SemiBold: all ordinary 
 inline constexpr float kHeadingSize = 20.0F;  // Archivo Black: "Log", the progress in the Game panel
 inline constexpr float kButtonSize = 16.0F;   // Archivo Black
 inline constexpr float kLogSize = 20.0F;      // JetBrains Mono
+inline constexpr float kPlotTextSize = 16.0F; // JetBrains Mono: a plot's title, axes and legend
 inline constexpr float kClockSize = 70.0F;    // Archivo Black: the game time
 inline constexpr float kStateSize = 30.0F;    // Archivo Black: the state, the percentage, a warning
 inline constexpr float kEStopSize = 50.0F;    // Archivo Black
@@ -64,7 +68,7 @@ struct Fonts {
 void load_fonts(const std::filesystem::path& font_dir);
 const Fonts& fonts();
 
-// The ImGui colours and sizes of the design.
+// The ImGui and ImPlot colours and sizes of the design. Needs the ImPlot context.
 void apply_style();
 
 // A font and size for one scope.

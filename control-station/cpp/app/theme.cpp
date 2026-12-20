@@ -1,5 +1,7 @@
 #include "app/theme.h"
 
+#include <implot.h>
+
 #include <iostream>
 #include <string>
 
@@ -99,6 +101,19 @@ void set_sizes(ImGuiStyle& style) {
   style.WindowMenuButtonPosition = ImGuiDir_None;
 }
 
+// As the prototype's plots: white plot area, grey axis text and grid, a thin dark border.
+void set_plot_style(const ImGuiStyle& imgui_style) {
+  ImPlotStyle& style = ImPlot::GetStyle();
+  style.PlotPadding = ImVec2(18.0F, 9.0F);
+  style.LabelPadding = ImVec2(5.0F, 4.0F);
+  style.PlotBorderSize = 1.0F;
+  style.PlotMinSize = ImVec2(80.0F, 50.0F);
+  style.Colors[ImPlotCol_FrameBg] = ImVec4(0.0F, 0.0F, 0.0F, 0.0F);
+  style.Colors[ImPlotCol_PlotBg] = kWhite;
+  style.Colors[ImPlotCol_AxisText] = imgui_style.Colors[ImGuiCol_TextDisabled];
+  style.Colors[ImPlotCol_AxisGrid] = imgui_style.Colors[ImGuiCol_TableBorderLight];
+}
+
 }  // namespace
 
 void load_fonts(const std::filesystem::path& font_dir) {
@@ -114,6 +129,7 @@ void apply_style() {
   ImGuiStyle& style = ImGui::GetStyle();
   set_colors(style);
   set_sizes(style);
+  set_plot_style(style);
 }
 
 }  // namespace ondos::control_station::theme
