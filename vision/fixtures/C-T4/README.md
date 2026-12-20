@@ -11,6 +11,13 @@ python run_test.py C-T4
 python run_test.py C-T4 --input <folder with your own params.json, maze file, clips and placements files>
 ```
 
+The C++ version (`vision/cpp/run_test/c_t4.cpp`) has the same direct checks, with the same inputs and output. It does not play the clips yet: until Vision runs as C++ (#309) it prints `clips: not played here yet` and only `run_test.py` plays them.
+
+```
+build/<preset>/vision/cpp/run_test C-T4
+build/<preset>/vision/cpp/run_test C-T4 --input <folder with your own params.json and maze file>
+```
+
 ## Inputs
 
 `params.json`

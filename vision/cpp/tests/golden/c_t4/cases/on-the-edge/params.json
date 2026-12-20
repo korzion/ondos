@@ -1,0 +1,13 @@
+{
+ "maze_file": "maze.json",
+ "distances_mm": [
+  7.4,
+  7.5,
+  7.6
+ ],
+ "outside_mm": 0.1,
+ "directions": 16,
+ "roll_step_mm": 0.7,
+ "read_maze_after_frames": 10,
+ "min_seen_fraction": 0.8
+}

@@ -2,7 +2,8 @@
 #
 # ondos_vision: the parts of Vision, as they are ported: the configuration file, the control variables and their file,
 # the command rules (#300), the ArUco dictionary of the configuration, BoardCalibrator, FrameGrabber with the clip
-# files (#299), BallState and PathPlanner (#303), and EditDetector, EditStateFlow and EditMonitor (#305).
+# files (#299), BallState and PathPlanner (#303), EventDetector (#304), and EditDetector, EditStateFlow and
+# EditMonitor (#305).
 # Public headers in include/ondos/vision/, included as "ondos/vision/<name>.h". It links neither the real runtime nor
 # the fakes: the program or test chooses (shared/cpp/CMakeLists.txt).
 
@@ -22,6 +23,7 @@ add_library(ondos_vision STATIC
   src/frame_grabber.cpp
   src/usb_camera.cpp
   src/path_planner.cpp
+  src/event_detector.cpp
   src/edit_detector.cpp
   src/edit_monitor.cpp
   src/edit_state_flow.cpp)
@@ -69,6 +71,8 @@ target_sources(ondos_vision_test_helpers PRIVATE tests/c_t6_simulation.cpp)
 add_library(ondos_vision_requirement_tests STATIC
   run_test/test_inputs.cpp
   run_test/c_t2.cpp
+  run_test/c_t4.cpp
+  run_test/c_t6.cpp
   run_test/c_t7.cpp)
 target_include_directories(ondos_vision_requirement_tests PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/run_test")
 target_link_libraries(ondos_vision_requirement_tests PUBLIC ondos::vision_test_helpers ondos::testing)
@@ -79,11 +83,12 @@ ondos_target_settings(ondos_vision_requirement_tests)
 ondos_add_run_test(vision_run_test
   MODULE_DIR "${PROJECT_SOURCE_DIR}/vision"
   SOURCES run_test.cpp
-  TESTS C-T2 C-T7)
+  TESTS C-T2 C-T4 C-T6 C-T7)
 target_link_libraries(vision_run_test PRIVATE ondos_vision_requirement_tests)
 
 ondos_add_gtest(ondos_vision_requirement_test_tests
-  run_test/c_t2_comparison_test.cpp)
+  run_test/c_t2_comparison_test.cpp
+  run_test/c_t4_c_t6_comparison_test.cpp)
 target_link_libraries(ondos_vision_requirement_test_tests PRIVATE ondos_vision_requirement_tests)
 target_compile_definitions(ondos_vision_requirement_test_tests PRIVATE
   ONDOS_VISION_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden"
@@ -117,13 +122,17 @@ ondos_add_gtest(ondos_vision_tests
   tests/board_calibrator_comparison_test.cpp
   tests/path_planner_test.cpp
   tests/path_planner_comparison_test.cpp
+  tests/event_detector_test.cpp
+  tests/event_detector_comparison_test.cpp
   tests/edit_detector_test.cpp
   tests/edit_detector_comparison_test.cpp
   tests/edit_monitor_test.cpp
   tests/edit_monitor_comparison_test.cpp
   tests/edit_state_flow_test.cpp)
 target_include_directories(ondos_vision_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
-target_link_libraries(ondos_vision_tests PRIVATE ondos::vision opencv_imgproc opencv_imgcodecs)
+# EventDetector's tests use the maze layouts and Python's random numbers of the test helpers.
+target_link_libraries(ondos_vision_tests PRIVATE ondos::vision ondos::vision_test_helpers opencv_imgproc
+  opencv_imgcodecs)
 target_compile_definitions(ondos_vision_tests PRIVATE
   ONDOS_VISION_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden"
   ONDOS_VISION_CONFIG="${PROJECT_SOURCE_DIR}/vision/config/vision_config.json"
