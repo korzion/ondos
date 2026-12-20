@@ -32,6 +32,9 @@ class CommandSender {
 
   [[nodiscard]] const ReplyTracker& tracker() const;
 
+  // A command and the answer to it, as a panel shows them. request_id is what send_command() returned.
+  [[nodiscard]] std::string command_status(msg::Command cmd, const std::optional<std::string>& request_id) const;
+
  private:
   std::string next_request_id();
 

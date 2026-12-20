@@ -237,15 +237,7 @@ std::vector<std::string> GamePanel::controls() const {
 const std::vector<Command>& GamePanel::enabled_commands() const { return enabled_; }
 
 std::string GamePanel::last_command_status() const {
-  if (!last_command_) {
-    return {};
-  }
-  const std::string cmd(msg::to_string(*last_command_));
-  if (!last_request_id_) {
-    return cmd + ": not sent, bus not connected";
-  }
-  const TrackedRequest* request = sender_.tracker().find(*last_request_id_);
-  return request == nullptr ? std::string() : cmd + ": " + describe(*request);
+  return last_command_ ? sender_.command_status(*last_command_, last_request_id_) : std::string();
 }
 
 const std::deque<std::string>& GamePanel::log_lines() const { return log_lines_; }

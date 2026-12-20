@@ -208,6 +208,31 @@ TEST(GameManager, LeavesTheAnswersOfOtherProgramsToThem) {
   EXPECT_TRUE(h.messages_on(topics::sys_reply(kGameManagerProgram)).empty());
 }
 
+// Every GameManager command in a state where IF-07 does not allow it: rejected, and the state stays (#398 review).
+TEST(GameManager, RefusesEachCommandInAStateThatDoesNotAllowIt) {
+  const std::vector<Command> refused_in_setup = {Command::kStart,   Command::kPause,   Command::kResume,
+                                                 Command::kStop,    Command::kNewGame, Command::kClearEStop};
+  const std::vector<Command> refused_in_playing = {Command::kStart, Command::kResume, Command::kNewGame,
+                                                   Command::kSetMode, Command::kClearEStop};
+  for (Command cmd : refused_in_setup) {
+    GameManagerHarness h;
+    h.command(cmd, "r1", msg::Mode::kAi);
+    h.tick();  // game/state comes with the first tick
+    EXPECT_EQ(h.last_reply().at("result"), "rejected") << msg::to_string(cmd);
+    EXPECT_EQ(h.last_reply().at("reason"), "not allowed in setup") << msg::to_string(cmd);
+    EXPECT_EQ(h.state(), "setup") << msg::to_string(cmd);
+  }
+  for (Command cmd : refused_in_playing) {
+    GameManagerHarness h;
+    h.start_playing();
+    h.command(cmd, "r1", msg::Mode::kAi);
+    h.tick();
+    EXPECT_EQ(h.last_reply().at("result"), "rejected") << msg::to_string(cmd);
+    EXPECT_EQ(h.last_reply().at("reason"), "not allowed in playing") << msg::to_string(cmd);
+    EXPECT_EQ(h.state(), "playing") << msg::to_string(cmd);
+  }
+}
+
 TEST(GameManager, RefusesSetModeWithoutAMode) {
   GameManagerHarness h;
   h.command(Command::kSetMode, "r1");
@@ -225,6 +250,7 @@ TEST(GameManager, PausesAndResumesOnCommand) {
   h.send_live_inputs();
   h.command(Command::kResume, "r2");
   EXPECT_EQ(h.state(), "playing");
+  EXPECT_EQ(h.last_reply().at("result"), "done");
 }
 
 TEST(GameManager, RefusesResumeWithAHandInThePlayfield) {
@@ -371,6 +397,7 @@ TEST(GameManager, StopsAndStartsANewGameWithANewGameId) {
   EXPECT_EQ(h.state(), "ready");
   EXPECT_EQ(h.last_state().at("result"), "none");
   EXPECT_NE(h.last_state().at("game_id"), first_id);
+  EXPECT_EQ(h.last_reply().at("result"), "done");
 }
 
 TEST(GameManager, RefusesStopOutsideAGame) {

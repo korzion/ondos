@@ -23,6 +23,7 @@
 #include "ondos/test_suite.h"
 #include "ondos/topic_info.h"
 #include "pid_test_inputs.h"
+#include "run_test/d_t3.h"
 
 namespace {
 
@@ -590,10 +591,51 @@ void d_t6(TestContext& t) {
   check_d_t6_expected(t, rows, all_rows, loaded, seen_mazes);
 }
 
+// Remove once ondos::TestContext exposes host() and port().
+bool parse_broker_args(int argc, char** argv, std::string& host, int& port, std::string& error_out) {
+  constexpr int kMinTcpPort = 1;
+  constexpr int kMaxTcpPort = 65535;
+  for (int i = 1; i < argc; ++i) {
+    const std::string_view arg(argv[i]);
+    if (arg == "--host") {
+      if (i + 1 >= argc) {
+        error_out = "--host requires a value";
+        return false;
+      }
+      host = argv[++i];
+    } else if (arg == "--port") {
+      if (i + 1 >= argc) {
+        error_out = "--port requires a value";
+        return false;
+      }
+      const std::string_view raw(argv[++i]);
+      int parsed = 0;
+      const auto res = std::from_chars(raw.data(), raw.data() + raw.size(), parsed);
+      if (res.ec != std::errc{} || res.ptr != raw.data() + raw.size() || parsed < kMinTcpPort ||
+          parsed > kMaxTcpPort) {
+        error_out = "invalid --port value: " + std::string(raw);
+        return false;
+      }
+      port = parsed;
+    }
+  }
+  return true;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
+  std::string host(ondos::constants::kBrokerHost);
+  int port = ondos::constants::kBrokerTcpPort;
+  std::string arg_error;
+  if (!parse_broker_args(argc, argv, host, port, arg_error)) {
+    std::fprintf(stderr, "run_test: %s\n", arg_error.c_str());
+    return ondos::kExitNotImplemented;
+  }
+
   ondos::TestSuite suite(ONDOS_MODULE_DIR);
+  suite.add("D-T3", "Decision time", "D-R3",
+            [host, port](TestContext& t) { ondos::auto_controller::test_runner::run_d_t3(t, host, port); });
   suite.add("D-T5", "PID output", "D-R5", d_t5);
   suite.add("D-T6", "Training rows", "D-R6", d_t6);
   return suite.main(argc, argv);

@@ -1,0 +1,999 @@
+{
+  "model_version": "ppo-20261201-2",
+  "initial_emitted": [
+    {
+      "topic": "ai/variables_spec",
+      "fields": {
+        "variables": [
+          {
+            "name": "model_version",
+            "value": "ppo-20261201-2",
+            "default": "ppo-20261201-2",
+            "min": null,
+            "max": null,
+            "choices": [
+              "bc-20261201-1",
+              "ppo-20261201-2"
+            ],
+            "is_live": false,
+            "description": "Trained AI model version (takes effect next game)."
+          },
+          {
+            "name": "action_smoothing_pct",
+            "value": 0.0,
+            "default": 0.0,
+            "min": 0.0,
+            "max": 100.0,
+            "step": 5.0,
+            "choices": null,
+            "is_live": true,
+            "description": "AI output smoothing percentage."
+          },
+          {
+            "name": "tilt_scale_pct",
+            "value": 100.0,
+            "default": 100.0,
+            "min": 10.0,
+            "max": 100.0,
+            "step": 5.0,
+            "choices": null,
+            "is_live": true,
+            "description": "AI output scale percentage."
+          }
+        ]
+      }
+    },
+    {
+      "topic": "pid/variables_spec",
+      "fields": {
+        "variables": [
+          {
+            "name": "pid_kp_deg_per_mm",
+            "value": 0.05,
+            "default": 0.05,
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.01,
+            "choices": null,
+            "is_live": true,
+            "description": "Proportional gain (deg/mm)."
+          },
+          {
+            "name": "pid_ki_deg_per_mm_per_s",
+            "value": 0.05,
+            "default": 0.05,
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.01,
+            "choices": null,
+            "is_live": true,
+            "description": "Integral gain (deg/(mm*s))."
+          },
+          {
+            "name": "pid_kd_deg_per_mm_s",
+            "value": 0.02,
+            "default": 0.02,
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01,
+            "choices": null,
+            "is_live": true,
+            "description": "Velocity damping gain (deg per mm/s)."
+          },
+          {
+            "name": "pid_integral_limit_deg",
+            "value": 2.0,
+            "default": 2.0,
+            "min": 0.0,
+            "max": 15.0,
+            "step": 0.5,
+            "choices": null,
+            "is_live": true,
+            "description": "Maximum integral tilt contribution (deg)."
+          }
+        ]
+      }
+    }
+  ],
+  "steps": [
+    {
+      "name": "initial_tick_stale",
+      "kind": "tick",
+      "at_s": 100.0,
+      "topic": null,
+      "msg": null,
+      "emitted": [
+        {
+          "topic": "ai/status",
+          "fields": {
+            "active_controller": "none",
+            "status": "stale_game",
+            "policy": null,
+            "model_version": null,
+            "target_points_mm": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "platform_spec",
+      "kind": "msg",
+      "at_s": 100.0,
+      "topic": "platform/variables_spec",
+      "msg": {
+        "timestamp_s": 100.0,
+        "seq": 0,
+        "version": 1,
+        "writer": "bridge",
+        "variables": [
+          {
+            "name": "max_tilt_deg",
+            "value": 8.0,
+            "default": 10.0,
+            "min": 0.0,
+            "max": 15.0,
+            "step": 0.5,
+            "choices": null,
+            "is_live": true,
+            "description": "Maximum allowed platform tilt angle."
+          }
+        ]
+      },
+      "emitted": []
+    },
+    {
+      "name": "vision_maze",
+      "kind": "msg",
+      "at_s": 100.0,
+      "topic": "vision/maze",
+      "msg": {
+        "timestamp_s": 100.0,
+        "seq": 0,
+        "version": 1,
+        "writer": "vision",
+        "maze_id": "m-gold",
+        "cell_size_mm": 30.0,
+        "rows": 2,
+        "cols": 2,
+        "origin_x_mm": -30.0,
+        "origin_y_mm": -30.0,
+        "walls": [
+          [
+            12,
+            6
+          ],
+          [
+            9,
+            3
+          ]
+        ],
+        "wall_thickness_mm": 3.0,
+        "wall_height_mm": 12.0,
+        "start_cell": {
+          "row": 0,
+          "col": 0
+        },
+        "exit_cell": {
+          "row": 1,
+          "col": 1
+        },
+        "exit_x_mm": 15.0,
+        "exit_y_mm": 15.0,
+        "exit_radius_mm": 6.0,
+        "target_cell": null,
+        "ball_diameter_mm": 14.0,
+        "source": "file_checked"
+      },
+      "emitted": []
+    },
+    {
+      "name": "plan_distance_map",
+      "kind": "msg",
+      "at_s": 100.0,
+      "topic": "plan/distance_map",
+      "msg": {
+        "timestamp_s": 100.0,
+        "seq": 0,
+        "version": 1,
+        "writer": "vision",
+        "maze_id": "m-gold",
+        "rows": 2,
+        "cols": 2,
+        "target_cell": null,
+        "steps": [
+          [
+            2,
+            1
+          ],
+          [
+            1,
+            0
+          ]
+        ]
+      },
+      "emitted": []
+    },
+    {
+      "name": "game_simple_playing",
+      "kind": "msg",
+      "at_s": 100.0,
+      "topic": "game/state",
+      "msg": {
+        "timestamp_s": 100.0,
+        "seq": 0,
+        "version": 1,
+        "writer": "game_manager",
+        "state": "playing",
+        "mode": "simple",
+        "game_id": "20261204-140500",
+        "maze_id": "m-gold",
+        "elapsed_s": 0.0,
+        "cell": null,
+        "distance_to_exit_cells": null,
+        "progress_pct": 0.0,
+        "result": "none"
+      },
+      "emitted": []
+    },
+    {
+      "name": "platform_healthy_0",
+      "kind": "msg",
+      "at_s": 100.0,
+      "topic": "platform/state",
+      "msg": {
+        "timestamp_s": 100.0,
+        "seq": 0,
+        "version": 1,
+        "writer": "bridge",
+        "tilt_x_deg": 0.2,
+        "tilt_y_deg": -0.1,
+        "applied_tilt_x_deg": 0.0,
+        "applied_tilt_y_deg": 0.0,
+        "source": "simple",
+        "mode": "simple",
+        "mode_button_presses": 0,
+        "is_e_stop": false,
+        "is_laptop_connected": true,
+        "is_glove_connected": false,
+        "fault": "none"
+      },
+      "emitted": []
+    },
+    {
+      "name": "pid_ball_1",
+      "kind": "msg",
+      "at_s": 100.01,
+      "topic": "vision/ball",
+      "msg": {
+        "timestamp_s": 100.01,
+        "seq": 1,
+        "version": 1,
+        "writer": "vision",
+        "x_mm": 10.0,
+        "y_mm": -5.0,
+        "vx_mm_s": 2.0,
+        "vy_mm_s": -1.0,
+        "is_visible": true,
+        "is_predicted": false,
+        "is_on_exit": false,
+        "frame_age_ms": 15.0,
+        "meas_x_mm": null,
+        "meas_y_mm": null
+      },
+      "emitted": []
+    },
+    {
+      "name": "pid_route_1",
+      "kind": "msg",
+      "at_s": 100.012,
+      "topic": "plan/route",
+      "msg": {
+        "timestamp_s": 100.012,
+        "seq": 0,
+        "version": 1,
+        "writer": "vision",
+        "maze_id": "m-gold",
+        "target_cell": null,
+        "ball_seq": 1,
+        "status": "valid",
+        "ball_cell": {
+          "row": 0,
+          "col": 0
+        },
+        "target_points_mm": [
+          [
+            25.0,
+            5.0
+          ],
+          [
+            45.0,
+            5.0
+          ],
+          [
+            45.0,
+            25.0
+          ]
+        ],
+        "distance_to_exit_cells": 2
+      },
+      "emitted": [
+        {
+          "topic": "control/target_tilt",
+          "fields": {
+            "target_tilt_x_deg": 0.71,
+            "target_tilt_y_deg": 0.52,
+            "ball_seq": 1,
+            "maze_id": "m-gold"
+          }
+        },
+        {
+          "topic": "ai/status",
+          "fields": {
+            "active_controller": "pid",
+            "status": "active",
+            "policy": null,
+            "model_version": null,
+            "target_points_mm": [
+              [
+                25.0,
+                5.0
+              ],
+              [
+                45.0,
+                5.0
+              ],
+              [
+                45.0,
+                25.0
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "pid_route_2",
+      "kind": "msg",
+      "at_s": 100.04,
+      "topic": "plan/route",
+      "msg": {
+        "timestamp_s": 100.04,
+        "seq": 1,
+        "version": 1,
+        "writer": "vision",
+        "maze_id": "m-gold",
+        "target_cell": null,
+        "ball_seq": 2,
+        "status": "valid",
+        "ball_cell": {
+          "row": 0,
+          "col": 0
+        },
+        "target_points_mm": [
+          [
+            25.0,
+            5.0
+          ],
+          [
+            45.0,
+            5.0
+          ]
+        ],
+        "distance_to_exit_cells": 2
+      },
+      "emitted": []
+    },
+    {
+      "name": "pid_ball_2",
+      "kind": "msg",
+      "at_s": 100.042,
+      "topic": "vision/ball",
+      "msg": {
+        "timestamp_s": 100.042,
+        "seq": 2,
+        "version": 1,
+        "writer": "vision",
+        "x_mm": 12.0,
+        "y_mm": -2.0,
+        "vx_mm_s": 20.0,
+        "vy_mm_s": 15.0,
+        "is_visible": true,
+        "is_predicted": false,
+        "is_on_exit": false,
+        "frame_age_ms": 15.0,
+        "meas_x_mm": null,
+        "meas_y_mm": null
+      },
+      "emitted": [
+        {
+          "topic": "control/target_tilt",
+          "fields": {
+            "target_tilt_x_deg": 0.2707999999999977,
+            "target_tilt_y_deg": 0.06119999999999881,
+            "ball_seq": 2,
+            "maze_id": "m-gold"
+          }
+        }
+      ]
+    },
+    {
+      "name": "pid_var_update",
+      "kind": "msg",
+      "at_s": 100.05,
+      "topic": "cs/variables/pid",
+      "msg": {
+        "timestamp_s": 100.05,
+        "seq": 0,
+        "version": 1,
+        "writer": "cs_app",
+        "pid_kp_deg_per_mm": 0.12
+      },
+      "emitted": [
+        {
+          "topic": "pid/variables_spec",
+          "fields": {
+            "variables": [
+              {
+                "name": "pid_kp_deg_per_mm",
+                "value": 0.12,
+                "default": 0.05,
+                "min": 0.0,
+                "max": 2.0,
+                "step": 0.01,
+                "choices": null,
+                "is_live": true,
+                "description": "Proportional gain (deg/mm)."
+              },
+              {
+                "name": "pid_ki_deg_per_mm_per_s",
+                "value": 0.05,
+                "default": 0.05,
+                "min": 0.0,
+                "max": 2.0,
+                "step": 0.01,
+                "choices": null,
+                "is_live": true,
+                "description": "Integral gain (deg/(mm*s))."
+              },
+              {
+                "name": "pid_kd_deg_per_mm_s",
+                "value": 0.02,
+                "default": 0.02,
+                "min": 0.0,
+                "max": 1.0,
+                "step": 0.01,
+                "choices": null,
+                "is_live": true,
+                "description": "Velocity damping gain (deg per mm/s)."
+              },
+              {
+                "name": "pid_integral_limit_deg",
+                "value": 2.0,
+                "default": 2.0,
+                "min": 0.0,
+                "max": 15.0,
+                "step": 0.5,
+                "choices": null,
+                "is_live": true,
+                "description": "Maximum integral tilt contribution (deg)."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "platform_healthy_1",
+      "kind": "msg",
+      "at_s": 100.07,
+      "topic": "platform/state",
+      "msg": {
+        "timestamp_s": 100.07,
+        "seq": 1,
+        "version": 1,
+        "writer": "bridge",
+        "tilt_x_deg": 0.5,
+        "tilt_y_deg": 0.25,
+        "applied_tilt_x_deg": 0.0,
+        "applied_tilt_y_deg": 0.0,
+        "source": "simple",
+        "mode": "simple",
+        "mode_button_presses": 0,
+        "is_e_stop": false,
+        "is_laptop_connected": true,
+        "is_glove_connected": false,
+        "fault": "none"
+      },
+      "emitted": []
+    },
+    {
+      "name": "pid_ball_3",
+      "kind": "msg",
+      "at_s": 100.075,
+      "topic": "vision/ball",
+      "msg": {
+        "timestamp_s": 100.075,
+        "seq": 3,
+        "version": 1,
+        "writer": "vision",
+        "x_mm": 15.0,
+        "y_mm": 0.0,
+        "vx_mm_s": 10.0,
+        "vy_mm_s": 5.0,
+        "is_visible": true,
+        "is_predicted": false,
+        "is_on_exit": false,
+        "frame_age_ms": 15.0,
+        "meas_x_mm": null,
+        "meas_y_mm": null
+      },
+      "emitted": []
+    },
+    {
+      "name": "pid_route_3",
+      "kind": "msg",
+      "at_s": 100.077,
+      "topic": "plan/route",
+      "msg": {
+        "timestamp_s": 100.077,
+        "seq": 2,
+        "version": 1,
+        "writer": "vision",
+        "maze_id": "m-gold",
+        "target_cell": null,
+        "ball_seq": 3,
+        "status": "valid",
+        "ball_cell": {
+          "row": 0,
+          "col": 0
+        },
+        "target_points_mm": [
+          [
+            30.0,
+            10.0
+          ]
+        ],
+        "distance_to_exit_cells": 2
+      },
+      "emitted": [
+        {
+          "topic": "control/target_tilt",
+          "fields": {
+            "target_tilt_x_deg": 1.6455499999999985,
+            "target_tilt_y_deg": 1.1276999999999993,
+            "ball_seq": 3,
+            "maze_id": "m-gold"
+          }
+        }
+      ]
+    },
+    {
+      "name": "pid_tick_active",
+      "kind": "tick",
+      "at_s": 100.08,
+      "topic": null,
+      "msg": null,
+      "emitted": [
+        {
+          "topic": "ai/status",
+          "fields": {
+            "active_controller": "pid",
+            "status": "active",
+            "policy": null,
+            "model_version": null,
+            "target_points_mm": [
+              [
+                30.0,
+                10.0
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "game_ai_playing",
+      "kind": "msg",
+      "at_s": 100.1,
+      "topic": "game/state",
+      "msg": {
+        "timestamp_s": 100.1,
+        "seq": 1,
+        "version": 1,
+        "writer": "game_manager",
+        "state": "playing",
+        "mode": "ai",
+        "game_id": "20261204-140500",
+        "maze_id": "m-gold",
+        "elapsed_s": 0.0,
+        "cell": null,
+        "distance_to_exit_cells": null,
+        "progress_pct": 0.0,
+        "result": "none"
+      },
+      "emitted": []
+    },
+    {
+      "name": "platform_healthy_2",
+      "kind": "msg",
+      "at_s": 100.11,
+      "topic": "platform/state",
+      "msg": {
+        "timestamp_s": 100.11,
+        "seq": 2,
+        "version": 1,
+        "writer": "bridge",
+        "tilt_x_deg": -0.4,
+        "tilt_y_deg": 0.6,
+        "applied_tilt_x_deg": 0.0,
+        "applied_tilt_y_deg": 0.0,
+        "source": "ai",
+        "mode": "ai",
+        "mode_button_presses": 0,
+        "is_e_stop": false,
+        "is_laptop_connected": true,
+        "is_glove_connected": false,
+        "fault": "none"
+      },
+      "emitted": []
+    },
+    {
+      "name": "ai_ball_4",
+      "kind": "msg",
+      "at_s": 100.115,
+      "topic": "vision/ball",
+      "msg": {
+        "timestamp_s": 100.115,
+        "seq": 4,
+        "version": 1,
+        "writer": "vision",
+        "x_mm": 0.0,
+        "y_mm": 0.0,
+        "vx_mm_s": 5.0,
+        "vy_mm_s": -3.0,
+        "is_visible": true,
+        "is_predicted": false,
+        "is_on_exit": false,
+        "frame_age_ms": 15.0,
+        "meas_x_mm": null,
+        "meas_y_mm": null
+      },
+      "emitted": []
+    },
+    {
+      "name": "ai_route_4",
+      "kind": "msg",
+      "at_s": 100.118,
+      "topic": "plan/route",
+      "msg": {
+        "timestamp_s": 100.118,
+        "seq": 3,
+        "version": 1,
+        "writer": "vision",
+        "maze_id": "m-gold",
+        "target_cell": null,
+        "ball_seq": 4,
+        "status": "valid",
+        "ball_cell": {
+          "row": 0,
+          "col": 0
+        },
+        "target_points_mm": [
+          [
+            15.0,
+            0.0
+          ],
+          [
+            30.0,
+            0.0
+          ],
+          [
+            30.0,
+            15.0
+          ]
+        ],
+        "distance_to_exit_cells": 2
+      },
+      "emitted": [
+        {
+          "topic": "ai/target_tilt",
+          "fields": {
+            "target_tilt_x_deg": 6.99156379699707,
+            "target_tilt_y_deg": -0.23675644397735596,
+            "model_version": "ppo-20261201-2",
+            "ball_seq": 4,
+            "maze_id": "m-gold"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ai_ball_5",
+      "kind": "msg",
+      "at_s": 100.14,
+      "topic": "vision/ball",
+      "msg": {
+        "timestamp_s": 100.14,
+        "seq": 5,
+        "version": 1,
+        "writer": "vision",
+        "x_mm": 3.0,
+        "y_mm": 1.0,
+        "vx_mm_s": 8.0,
+        "vy_mm_s": 2.0,
+        "is_visible": true,
+        "is_predicted": false,
+        "is_on_exit": false,
+        "frame_age_ms": 15.0,
+        "meas_x_mm": null,
+        "meas_y_mm": null
+      },
+      "emitted": []
+    },
+    {
+      "name": "tick_during_transit_grace",
+      "kind": "tick",
+      "at_s": 100.141,
+      "topic": null,
+      "msg": null,
+      "emitted": [
+        {
+          "topic": "ai/status",
+          "fields": {
+            "active_controller": "ai",
+            "status": "active",
+            "policy": "rl",
+            "model_version": "ppo-20261201-2",
+            "target_points_mm": [
+              [
+                15.0,
+                0.0
+              ],
+              [
+                30.0,
+                0.0
+              ],
+              [
+                30.0,
+                15.0
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "ai_var_update",
+      "kind": "msg",
+      "at_s": 100.142,
+      "topic": "cs/variables/ai",
+      "msg": {
+        "timestamp_s": 100.142,
+        "seq": 0,
+        "version": 1,
+        "writer": "cs_app",
+        "action_smoothing_pct": 50.0,
+        "tilt_scale_pct": 75.0
+      },
+      "emitted": [
+        {
+          "topic": "ai/variables_spec",
+          "fields": {
+            "variables": [
+              {
+                "name": "model_version",
+                "value": "ppo-20261201-2",
+                "default": "ppo-20261201-2",
+                "min": null,
+                "max": null,
+                "choices": [
+                  "bc-20261201-1",
+                  "ppo-20261201-2"
+                ],
+                "is_live": false,
+                "description": "Trained AI model version (takes effect next game)."
+              },
+              {
+                "name": "action_smoothing_pct",
+                "value": 50.0,
+                "default": 0.0,
+                "min": 0.0,
+                "max": 100.0,
+                "step": 5.0,
+                "choices": null,
+                "is_live": true,
+                "description": "AI output smoothing percentage."
+              },
+              {
+                "name": "tilt_scale_pct",
+                "value": 75.0,
+                "default": 100.0,
+                "min": 10.0,
+                "max": 100.0,
+                "step": 5.0,
+                "choices": null,
+                "is_live": true,
+                "description": "AI output scale percentage."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "ai_route_5",
+      "kind": "msg",
+      "at_s": 100.143,
+      "topic": "plan/route",
+      "msg": {
+        "timestamp_s": 100.143,
+        "seq": 4,
+        "version": 1,
+        "writer": "vision",
+        "maze_id": "m-gold",
+        "target_cell": null,
+        "ball_seq": 5,
+        "status": "valid",
+        "ball_cell": {
+          "row": 0,
+          "col": 0
+        },
+        "target_points_mm": [
+          [
+            18.0,
+            2.0
+          ],
+          [
+            30.0,
+            2.0
+          ]
+        ],
+        "distance_to_exit_cells": 2
+      },
+      "emitted": [
+        {
+          "topic": "ai/target_tilt",
+          "fields": {
+            "target_tilt_x_deg": 6.495781898498535,
+            "target_tilt_y_deg": 0.26589488983154297,
+            "model_version": "ppo-20261201-2",
+            "ball_seq": 5,
+            "maze_id": "m-gold"
+          }
+        }
+      ]
+    },
+    {
+      "name": "platform_estop",
+      "kind": "msg",
+      "at_s": 100.16,
+      "topic": "platform/state",
+      "msg": {
+        "timestamp_s": 100.16,
+        "seq": 3,
+        "version": 1,
+        "writer": "bridge",
+        "tilt_x_deg": 0.0,
+        "tilt_y_deg": 0.0,
+        "applied_tilt_x_deg": 0.0,
+        "applied_tilt_y_deg": 0.0,
+        "source": "ai",
+        "mode": "ai",
+        "mode_button_presses": 0,
+        "is_e_stop": true,
+        "is_laptop_connected": true,
+        "is_glove_connected": false,
+        "fault": "none"
+      },
+      "emitted": []
+    },
+    {
+      "name": "tick_estop",
+      "kind": "tick",
+      "at_s": 100.165,
+      "topic": null,
+      "msg": null,
+      "emitted": [
+        {
+          "topic": "ai/status",
+          "fields": {
+            "active_controller": "ai",
+            "status": "e_stop",
+            "policy": "rl",
+            "model_version": "ppo-20261201-2",
+            "target_points_mm": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "platform_clear",
+      "kind": "msg",
+      "at_s": 100.17,
+      "topic": "platform/state",
+      "msg": {
+        "timestamp_s": 100.17,
+        "seq": 4,
+        "version": 1,
+        "writer": "bridge",
+        "tilt_x_deg": 0.0,
+        "tilt_y_deg": 0.0,
+        "applied_tilt_x_deg": 0.0,
+        "applied_tilt_y_deg": 0.0,
+        "source": "ai",
+        "mode": "ai",
+        "mode_button_presses": 0,
+        "is_e_stop": false,
+        "is_laptop_connected": true,
+        "is_glove_connected": false,
+        "fault": "none"
+      },
+      "emitted": []
+    },
+    {
+      "name": "game_refresh",
+      "kind": "msg",
+      "at_s": 100.25,
+      "topic": "game/state",
+      "msg": {
+        "timestamp_s": 100.25,
+        "seq": 2,
+        "version": 1,
+        "writer": "game_manager",
+        "state": "playing",
+        "mode": "ai",
+        "game_id": "20261204-140500",
+        "maze_id": "m-gold",
+        "elapsed_s": 0.0,
+        "cell": null,
+        "distance_to_exit_cells": null,
+        "progress_pct": 0.0,
+        "result": "none"
+      },
+      "emitted": []
+    },
+    {
+      "name": "platform_refresh",
+      "kind": "msg",
+      "at_s": 100.25,
+      "topic": "platform/state",
+      "msg": {
+        "timestamp_s": 100.25,
+        "seq": 5,
+        "version": 1,
+        "writer": "bridge",
+        "tilt_x_deg": 0.0,
+        "tilt_y_deg": 0.0,
+        "applied_tilt_x_deg": 0.0,
+        "applied_tilt_y_deg": 0.0,
+        "source": "ai",
+        "mode": "ai",
+        "mode_button_presses": 0,
+        "is_e_stop": false,
+        "is_laptop_connected": true,
+        "is_glove_connected": false,
+        "fault": "none"
+      },
+      "emitted": []
+    },
+    {
+      "name": "tick_ball_lost_after_110ms",
+      "kind": "tick",
+      "at_s": 100.26,
+      "topic": null,
+      "msg": null,
+      "emitted": [
+        {
+          "topic": "ai/status",
+          "fields": {
+            "active_controller": "ai",
+            "status": "ball_lost",
+            "policy": "rl",
+            "model_version": "ppo-20261201-2",
+            "target_points_mm": []
+          }
+        }
+      ]
+    }
+  ]
+}
