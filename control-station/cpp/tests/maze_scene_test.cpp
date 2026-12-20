@@ -52,6 +52,15 @@ TEST(MazeScene, ThePathEndsInTheCentreOfASelectedTarget) {
   expect_point(scene->path[2], kTargetCentre);
 }
 
+// As in planning.cpp: the exit cell as target sends the ball to the marker, not to the centre (40, -40) of the cell.
+TEST(MazeScene, TheExitCellAsTargetIsTheExitMarker) {
+  const auto scene = build_maze_scene(fresh_inputs(open_room::kExitCell), kNowS);
+  ASSERT_TRUE(scene);
+  expect_point(scene->target, {open_room::kExitXMm, open_room::kExitYMm});
+  ASSERT_EQ(scene->path.size(), 5U);
+  expect_point(scene->path.back(), {open_room::kExitXMm, open_room::kExitYMm});
+}
+
 TEST(MazeScene, ARouteToTheOldTargetIsNotDrawn) {
   MazeInputs inputs = fresh_inputs(kTarget);
   inputs.route = open_room::route(open_room::kStartCell);

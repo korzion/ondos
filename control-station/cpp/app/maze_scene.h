@@ -54,7 +54,7 @@ struct SceneBall {
 struct MazeScene {
   MazeGrid maze;
   std::optional<Cell> target_cell;
-  BoardPoint target;              // the exit marker, or the centre of the target cell
+  BoardPoint target;              // the exit marker (also for the exit cell), or the centre of the target cell
   std::vector<WallLine> walls;    // hit walls last, so they are drawn on top
   std::vector<BoardPoint> path;   // from the ball to the target; empty while there is none to show
   bool has_no_path = false;       // Vision says that no path leads to the target

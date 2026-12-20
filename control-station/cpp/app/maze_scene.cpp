@@ -166,7 +166,9 @@ std::optional<MazeScene> build_maze_scene(const MazeInputs& inputs, double now_s
     return std::nullopt;
   }
   const MazeGrid& maze = *inputs.maze;
-  const BoardPoint target = inputs.target_cell ? maze.cell_centre_mm(*inputs.target_cell) : maze.exit_mm();
+  // The rule of planning.cpp: the exit cell as target is the exit marker, where Vision sends the ball.
+  const bool is_exit_target = !inputs.target_cell || *inputs.target_cell == maze.exit_cell();
+  const BoardPoint target = is_exit_target ? maze.exit_mm() : maze.cell_centre_mm(*inputs.target_cell);
   const std::optional<SceneBall> ball = scene_ball(inputs, now_s);
   const msg::PlanRoute* route = current_route(inputs, now_s);
   const bool has_no_path = route != nullptr && route->status == msg::RouteStatus::kNoPath;
