@@ -273,6 +273,7 @@ def test_status_shows_the_calibrator_values():
         is_calibrated, markers_found, reprojection_error_mm = True, 4, 0.4
         camera_height_mm = None
         plate_size_mm = (200.0, 200.0)
+        marker_corners_mm = ()
 
         def update(self, frame):
             return True
@@ -649,6 +650,7 @@ class CountingCalibrator:
 
     is_calibrated, markers_found, reprojection_error_mm, camera_height_mm = True, 4, 0.3, None
     plate_size_mm = (200.0, 200.0)
+    marker_corners_mm = ()
 
     def __init__(self, failures: int = 0) -> None:
         self.calibrate_calls = 0

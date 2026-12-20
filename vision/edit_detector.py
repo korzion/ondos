@@ -16,6 +16,11 @@ ASSUMPTIONS (the design document is frozen; see #50):
 - A hand is a large bright blob; the black floor and thin white walls are not. A black glove is not seen.
 - set_maze(maze) builds a static mask (exit marker and walls) from a MazeGrid; the ball comes to update() as
   ball_xy_mm (optional, an addition to the C.5 signature). The masked areas are ignored.
+- The ArUco marker squares (marker_corners_mm, an addition to the C.5 constructor) are always ignored, with and
+  without a maze: on the printed plate they sit in the corner cells, and their white border shines like a hand
+  under side light. A hand over a marker still gives 'occluded' through the marker count.
+- set_maze() (after a valid scan) drops the hand and the pending edit seen before it: before the first maze the
+  walls are not masked and look like a hand, so that stale hand would follow read_maze with hand_present.
 - The ball size comes from the maze after set_maze() and from the ball_diameter_mm variable before it.
 - MAX_TILT_DEG is a named starting value in this file (Vision does not subscribe to platform/variables_spec);
   it widens the wall mask by the shift of a wall top when the plate is tilted. Moving it to the Vision
@@ -24,7 +29,7 @@ ASSUMPTIONS (the design document is frozen; see #50):
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import cv2
@@ -52,7 +57,11 @@ HALF = 0.5
 
 # STARTING VALUES, to be tuned on recorded play (C-T9) with the real camera and the black plate.
 MOTION_LEVEL = 25  # grey-level change between two checks that counts as movement
-FLOOR_MAX_LEVEL = 80  # brighter than the black floor: skin, a white sleeve, paper (a black glove is not seen)
+# Brighter than the floor: skin, a white sleeve, paper (a black glove is not seen). The printed plate's floor is dark
+# grey, up to about 90 under side light (demo video, 2026-12-04), and a hand is about 150-200.
+FLOOR_MAX_LEVEL = 130
+# The white border around the printed 18 mm marker (2.5 mm, 23 mm in all) and a little blur.
+MARKER_MASK_MARGIN_MM = 3.0
 STILL_MAX_AREA_MM2 = 20.0  # less moving area than this counts as still
 HAND_EXIT_CHECKS = 2  # checks in a row without a hand before hand_present ends
 MAX_TILT_DEG = 10.0  # plate tilt limit (platform max_tilt_deg; A.7 example and the 10 deg wedge of C-T1), only widens the wall mask
@@ -74,10 +83,13 @@ class EditDetector:
     """Detects a large bright object (a hand) in the playfield and decides when it is still again."""
 
     def __init__(self, variables: VisionVariables, plate_size_mm: tuple[float, float],
-                 clock: Callable[[], float] = now_s) -> None:
-        """plate_size_mm: the plate that BoardCalibrator.rectify() returns (BoardCalibrator.plate_size_mm)."""
+                 clock: Callable[[], float] = now_s, marker_corners_mm: Sequence[np.ndarray] = ()) -> None:
+        """plate_size_mm: the plate that BoardCalibrator.rectify() returns (BoardCalibrator.plate_size_mm).
+
+        marker_corners_mm: the marker squares to ignore (BoardCalibrator.marker_corners_mm)."""
         self._variables = variables
         self._plate_size_mm = plate_size_mm
+        self._marker_corners_mm = tuple(marker_corners_mm)
         self._maze: MazeGrid | None = None
         self._static_masks: dict[tuple[int, int], np.ndarray] = {}
         self._clock = clock
@@ -96,9 +108,19 @@ class EditDetector:
         return self._observation()
 
     def set_maze(self, maze: MazeGrid | None) -> None:
-        """The maze of the last valid scan: its exit marker and walls are ignored from now on."""
+        """The maze of the last valid scan: its exit marker and walls are ignored from now on.
+
+        On the first maze, a 'hand' and an edit seen before it are dropped: without the wall mask the walls of the
+        printed plate look like a hand, and the valid scan has just read the playfield. A real hand is seen again
+        after edit_enter_frames checks. Later mazes keep them: a hand during a read_maze scan is ignored by the
+        flow, so the pending edit is what asks for the rescan once the hand has gone."""
+        is_first_maze = self._maze is None
         self._maze = maze
         self._static_masks = {}
+        if is_first_maze:
+            self._hand_checks = 0
+            self._is_hand = False
+            self._is_edit_pending = False
 
     def update(self, frame: np.ndarray, markers_found: int,
                ball_xy_mm: tuple[float, float] | None = None) -> EditObservation:
@@ -177,7 +199,7 @@ class EditDetector:
         return (self._plate_size_mm[0] / width_px) * (self._plate_size_mm[1] / height_px)
 
     def _ignored_mask(self, shape: tuple[int, int], ball_xy_mm: tuple[float, float] | None) -> np.ndarray:
-        """Pixels to ignore: the static mask of the maze (exit, walls) and a circle around the ball."""
+        """Pixels to ignore: the static mask (markers, exit, walls) and a circle around the ball."""
         mask = self._static_mask(shape).copy()
         if ball_xy_mm is not None:
             diameter_mm = self._maze.ball_diameter_mm if self._maze else self._variables.get("ball_diameter_mm")
@@ -187,6 +209,8 @@ class EditDetector:
     def _static_mask(self, shape: tuple[int, int]) -> np.ndarray:
         if shape not in self._static_masks:
             mask = np.zeros(shape, np.uint8)
+            for corners_mm in self._marker_corners_mm:
+                self._fill_marker(mask, corners_mm)
             if self._maze is not None:
                 self._draw_walls(mask, self._maze)
                 self._fill_circle(mask, (self._maze.exit_x_mm, self._maze.exit_y_mm), self._maze.exit_radius_mm)
@@ -206,6 +230,14 @@ class EditDetector:
                         end = self._to_pixel(mask.shape, (maze.origin_x_mm + (col + x1) * maze.cell_size_mm,
                                                           maze.origin_y_mm + (row + y1) * maze.cell_size_mm))
                         cv2.line(mask, start, end, 1, thickness_px)
+
+    def _fill_marker(self, mask: np.ndarray, corners_mm: np.ndarray) -> None:
+        """The marker square with its white border; the markers are printed upright, so the square is axis-aligned."""
+        low_x_mm, low_y_mm = corners_mm.min(axis=0) - MARKER_MASK_MARGIN_MM
+        high_x_mm, high_y_mm = corners_mm.max(axis=0) + MARKER_MASK_MARGIN_MM
+        top_left = self._to_pixel(mask.shape, (low_x_mm, high_y_mm))
+        bottom_right = self._to_pixel(mask.shape, (high_x_mm, low_y_mm))
+        cv2.rectangle(mask, top_left, bottom_right, 1, -1)
 
     def _fill_circle(self, mask: np.ndarray, centre_mm: tuple[float, float], radius_mm: float) -> None:
         scale_x, scale_y = mask.shape[1] / self._plate_size_mm[0], mask.shape[0] / self._plate_size_mm[1]

@@ -19,17 +19,20 @@ jobs:
   linux:
     name: linux (gcc, Debug, ASan + UBSan)
     runs-on: ubuntu-24.04
-    # Limit from PORTING section 11; a run without the vcpkg cache took about 4 minutes.
-    timeout-minutes: 15
+    # PORTING section 11: with the vcpkg cache a run stays under 15 minutes. Without it vcpkg also builds OpenCV;
+    # see the pull request that added OpenCV for the measured times.
+    timeout-minutes: 60
     env:
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite
     steps:
       - uses: actions/checkout@v4
 
-      - name: Ninja and Mosquitto (bus tests use the broker on 127.0.0.1:1883)
+      # GLFW (Control Station app, #327) is built by vcpkg and needs the X11 and OpenGL headers of the system. Its
+      # vcpkg X11 chain still builds pthread-stubs from source, which needs autotools.
+      - name: Ninja, Mosquitto (bus tests use the broker on 127.0.0.1:1883), and the X11 and OpenGL headers and autotools for GLFW
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build mosquitto
+          sudo apt-get install -y ninja-build mosquitto libxinerama-dev libxcursor-dev xorg-dev libglu1-mesa-dev pkg-config autoconf autoconf-archive automake libtool
           echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
 
       # The cache is saved right after Configure, where vcpkg builds the packages, and also when Configure failed or
@@ -98,7 +101,8 @@ jobs:
   windows:
     name: windows (MSVC, Release)
     runs-on: windows-2022
-    timeout-minutes: 15
+    # As on Linux: 15 minutes with the vcpkg cache, longer while vcpkg builds OpenCV.
+    timeout-minutes: 60
     env:
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}\.vcpkg-cache,readwrite
     defaults:

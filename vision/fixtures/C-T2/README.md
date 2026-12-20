@@ -11,6 +11,13 @@ python run_test.py C-T2
 python run_test.py C-T2 --input <folder with your own params.json and recording>
 ```
 
+The C++ version has the same test, with the same inputs, checks and output (`vision/cpp/run_test/c_t2.cpp`); its synthetic recording uses Python's random numbers, so it has the same samples:
+
+```
+build/<preset>/vision/cpp/run_test C-T2
+build/<preset>/vision/cpp/run_test C-T2 --input <folder with your own params.json and recording>
+```
+
 ## Inputs
 
 `params.json`

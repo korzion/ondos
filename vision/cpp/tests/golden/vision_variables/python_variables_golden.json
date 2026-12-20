@@ -1,0 +1,1352 @@
+{
+ "first_spec": {
+  "variables": [
+   {
+    "name": "ball_h_min",
+    "value": 165,
+    "default": 165,
+    "min": 0,
+    "max": 179,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Ball colour: lowest hue (HSV). Above ball_h_max, the range wraps through 179 to 0 (red)."
+   },
+   {
+    "name": "ball_h_max",
+    "value": 10,
+    "default": 10,
+    "min": 0,
+    "max": 179,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Ball colour: highest hue (HSV). Below ball_h_min, the range wraps through 179 to 0 (red)."
+   },
+   {
+    "name": "ball_s_min",
+    "value": 120,
+    "default": 120,
+    "min": 0,
+    "max": 255,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Ball colour: lowest saturation (HSV)."
+   },
+   {
+    "name": "ball_s_max",
+    "value": 255,
+    "default": 255,
+    "min": 0,
+    "max": 255,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Ball colour: highest saturation (HSV)."
+   },
+   {
+    "name": "ball_v_min",
+    "value": 50,
+    "default": 50,
+    "min": 0,
+    "max": 255,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Ball colour: lowest value (HSV)."
+   },
+   {
+    "name": "ball_v_max",
+    "value": 255,
+    "default": 255,
+    "min": 0,
+    "max": 255,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Ball colour: highest value (HSV)."
+   },
+   {
+    "name": "exit_h_min",
+    "value": 45,
+    "default": 45,
+    "min": 0,
+    "max": 179,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Exit marker colour: lowest hue (HSV)."
+   },
+   {
+    "name": "exit_h_max",
+    "value": 90,
+    "default": 90,
+    "min": 0,
+    "max": 179,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Exit marker colour: highest hue (HSV)."
+   },
+   {
+    "name": "exit_s_min",
+    "value": 30,
+    "default": 30,
+    "min": 0,
+    "max": 255,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Exit marker colour: lowest saturation (HSV)."
+   },
+   {
+    "name": "exit_s_max",
+    "value": 255,
+    "default": 255,
+    "min": 0,
+    "max": 255,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Exit marker colour: highest saturation (HSV)."
+   },
+   {
+    "name": "exit_v_min",
+    "value": 60,
+    "default": 60,
+    "min": 0,
+    "max": 255,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Exit marker colour: lowest value (HSV)."
+   },
+   {
+    "name": "exit_v_max",
+    "value": 255,
+    "default": 255,
+    "min": 0,
+    "max": 255,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Exit marker colour: highest value (HSV)."
+   },
+   {
+    "name": "ball_diameter_mm",
+    "value": 12.7,
+    "default": 12.7,
+    "min": 5.0,
+    "max": 40.0,
+    "step": 0.1,
+    "choices": null,
+    "is_live": false,
+    "description": "Ball size used for detection and the parallax correction; used from the next read_maze."
+   },
+   {
+    "name": "exposure",
+    "value": -6,
+    "default": -6,
+    "min": -13,
+    "max": 10000,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Locked camera exposure (raw OpenCV value, depends on the camera backend)."
+   },
+   {
+    "name": "gain",
+    "value": 0,
+    "default": 0,
+    "min": 0,
+    "max": 255,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Locked camera gain (raw OpenCV value)."
+   },
+   {
+    "name": "lost_timeout_ms",
+    "value": 200,
+    "default": 200,
+    "min": 50,
+    "max": 1000,
+    "step": 10,
+    "choices": null,
+    "is_live": true,
+    "description": "Time without a ball detection before is_visible = false."
+   },
+   {
+    "name": "wall_hit_margin_mm",
+    "value": 2.0,
+    "default": 2.0,
+    "min": 0.0,
+    "max": 10.0,
+    "step": 0.5,
+    "choices": null,
+    "is_live": true,
+    "description": "Extra distance allowed when deciding a wall hit."
+   },
+   {
+    "name": "filter_noise",
+    "value": 1.0,
+    "default": 1.0,
+    "min": 0.1,
+    "max": 10.0,
+    "step": 0.1,
+    "choices": null,
+    "is_live": true,
+    "description": "Smoothing of the ball filter: lower = smoother, higher = faster reaction."
+   },
+   {
+    "name": "image_rate_hz",
+    "value": 10,
+    "default": 10,
+    "min": 0,
+    "max": 15,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Rate of vision/image; 0 = off."
+   },
+   {
+    "name": "edit_clear_time_s",
+    "value": 1.5,
+    "default": 1.5,
+    "min": 0.5,
+    "max": 5.0,
+    "step": 0.1,
+    "choices": null,
+    "is_live": true,
+    "description": "Stillness needed in the playfield before the automatic rescan starts."
+   },
+   {
+    "name": "edit_detection_enabled",
+    "value": true,
+    "default": true,
+    "min": null,
+    "max": null,
+    "step": null,
+    "choices": null,
+    "is_live": true,
+    "description": "Hand detection on or off; off = change the maze with Pause, Read maze and Resume."
+   },
+   {
+    "name": "edit_min_area_mm2",
+    "value": 340.0,
+    "default": 340.0,
+    "min": 50.0,
+    "max": 5000.0,
+    "step": 10.0,
+    "choices": null,
+    "is_live": true,
+    "description": "Smallest changed area that counts as a hand (about 3 x ball area)."
+   },
+   {
+    "name": "edit_enter_frames",
+    "value": 2,
+    "default": 2,
+    "min": 1,
+    "max": 10,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Detector checks in a row before hand_present."
+   },
+   {
+    "name": "occluded_frames",
+    "value": 5,
+    "default": 5,
+    "min": 1,
+    "max": 30,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Frames in a row with fewer than 4 markers before occluded."
+   },
+   {
+    "name": "edit_rate_hz",
+    "value": 10,
+    "default": 10,
+    "min": 1,
+    "max": 30,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "How often the hand detector runs."
+   },
+   {
+    "name": "wall_hit_min_speed_mm_s",
+    "value": 30.0,
+    "default": 30.0,
+    "min": 0.0,
+    "max": 500.0,
+    "step": 5.0,
+    "choices": null,
+    "is_live": true,
+    "description": "Slowest contact speed that counts as a wall hit."
+   }
+  ]
+ },
+ "steps": [
+  {
+   "changes": {
+    "lost_timeout_ms": 300
+   },
+   "changed": [
+    "lost_timeout_ms"
+   ],
+   "values": {
+    "ball_h_min": 165,
+    "ball_h_max": 10,
+    "ball_s_min": 120,
+    "ball_s_max": 255,
+    "ball_v_min": 50,
+    "ball_v_max": 255,
+    "exit_h_min": 45,
+    "exit_h_max": 90,
+    "exit_s_min": 30,
+    "exit_s_max": 255,
+    "exit_v_min": 60,
+    "exit_v_max": 255,
+    "ball_diameter_mm": 12.7,
+    "exposure": -6,
+    "gain": 0,
+    "lost_timeout_ms": 300,
+    "wall_hit_margin_mm": 2.0,
+    "filter_noise": 1.0,
+    "image_rate_hz": 10,
+    "edit_clear_time_s": 1.5,
+    "edit_detection_enabled": true,
+    "edit_min_area_mm2": 340.0,
+    "edit_enter_frames": 2,
+    "occluded_frames": 5,
+    "edit_rate_hz": 10,
+    "wall_hit_min_speed_mm_s": 30.0
+   }
+  },
+  {
+   "changes": {
+    "lost_timeout_ms": 1000000
+   },
+   "changed": [
+    "lost_timeout_ms"
+   ],
+   "values": {
+    "ball_h_min": 165,
+    "ball_h_max": 10,
+    "ball_s_min": 120,
+    "ball_s_max": 255,
+    "ball_v_min": 50,
+    "ball_v_max": 255,
+    "exit_h_min": 45,
+    "exit_h_max": 90,
+    "exit_s_min": 30,
+    "exit_s_max": 255,
+    "exit_v_min": 60,
+    "exit_v_max": 255,
+    "ball_diameter_mm": 12.7,
+    "exposure": -6,
+    "gain": 0,
+    "lost_timeout_ms": 1000,
+    "wall_hit_margin_mm": 2.0,
+    "filter_noise": 1.0,
+    "image_rate_hz": 10,
+    "edit_clear_time_s": 1.5,
+    "edit_detection_enabled": true,
+    "edit_min_area_mm2": 340.0,
+    "edit_enter_frames": 2,
+    "occluded_frames": 5,
+    "edit_rate_hz": 10,
+    "wall_hit_min_speed_mm_s": 30.0
+   }
+  },
+  {
+   "changes": {
+    "lost_timeout_ms": -50
+   },
+   "changed": [
+    "lost_timeout_ms"
+   ],
+   "values": {
+    "ball_h_min": 165,
+    "ball_h_max": 10,
+    "ball_s_min": 120,
+    "ball_s_max": 255,
+    "ball_v_min": 50,
+    "ball_v_max": 255,
+    "exit_h_min": 45,
+    "exit_h_max": 90,
+    "exit_s_min": 30,
+    "exit_s_max": 255,
+    "exit_v_min": 60,
+    "exit_v_max": 255,
+    "ball_diameter_mm": 12.7,
+    "exposure": -6,
+    "gain": 0,
+    "lost_timeout_ms": 50,
+    "wall_hit_margin_mm": 2.0,
+    "filter_noise": 1.0,
+    "image_rate_hz": 10,
+    "edit_clear_time_s": 1.5,
+    "edit_detection_enabled": true,
+    "edit_min_area_mm2": 340.0,
+    "edit_enter_frames": 2,
+    "occluded_frames": 5,
+    "edit_rate_hz": 10,
+    "wall_hit_min_speed_mm_s": 30.0
+   }
+  },
+  {
+   "changes": {
+    "ball_h_min": 170,
+    "ball_h_max": 8,
+    "ball_s_min": 100
+   },
+   "changed": [
+    "ball_h_max",
+    "ball_h_min",
+    "ball_s_min"
+   ],
+   "values": {
+    "ball_h_min": 170,
+    "ball_h_max": 8,
+    "ball_s_min": 100,
+    "ball_s_max": 255,
+    "ball_v_min": 50,
+    "ball_v_max": 255,
+    "exit_h_min": 45,
+    "exit_h_max": 90,
+    "exit_s_min": 30,
+    "exit_s_max": 255,
+    "exit_v_min": 60,
+    "exit_v_max": 255,
+    "ball_diameter_mm": 12.7,
+    "exposure": -6,
+    "gain": 0,
+    "lost_timeout_ms": 50,
+    "wall_hit_margin_mm": 2.0,
+    "filter_noise": 1.0,
+    "image_rate_hz": 10,
+    "edit_clear_time_s": 1.5,
+    "edit_detection_enabled": true,
+    "edit_min_area_mm2": 340.0,
+    "edit_enter_frames": 2,
+    "occluded_frames": 5,
+    "edit_rate_hz": 10,
+    "wall_hit_min_speed_mm_s": 30.0
+   }
+  },
+  {
+   "changes": {
+    "ball_h_min": 170
+   },
+   "changed": [],
+   "values": {
+    "ball_h_min": 170,
+    "ball_h_max": 8,
+    "ball_s_min": 100,
+    "ball_s_max": 255,
+    "ball_v_min": 50,
+    "ball_v_max": 255,
+    "exit_h_min": 45,
+    "exit_h_max": 90,
+    "exit_s_min": 30,
+    "exit_s_max": 255,
+    "exit_v_min": 60,
+    "exit_v_max": 255,
+    "ball_diameter_mm": 12.7,
+    "exposure": -6,
+    "gain": 0,
+    "lost_timeout_ms": 50,
+    "wall_hit_margin_mm": 2.0,
+    "filter_noise": 1.0,
+    "image_rate_hz": 10,
+    "edit_clear_time_s": 1.5,
+    "edit_detection_enabled": true,
+    "edit_min_area_mm2": 340.0,
+    "edit_enter_frames": 2,
+    "occluded_frames": 5,
+    "edit_rate_hz": 10,
+    "wall_hit_min_speed_mm_s": 30.0
+   }
+  },
+  {
+   "changes": {
+    "edit_enter_frames": 3.4
+   },
+   "changed": [
+    "edit_enter_frames"
+   ],
+   "values": {
+    "ball_h_min": 170,
+    "ball_h_max": 8,
+    "ball_s_min": 100,
+    "ball_s_max": 255,
+    "ball_v_min": 50,
+    "ball_v_max": 255,
+    "exit_h_min": 45,
+    "exit_h_max": 90,
+    "exit_s_min": 30,
+    "exit_s_max": 255,
+    "exit_v_min": 60,
+    "exit_v_max": 255,
+    "ball_diameter_mm": 12.7,
+    "exposure": -6,
+    "gain": 0,
+    "lost_timeout_ms": 50,
+    "wall_hit_margin_mm": 2.0,
+    "filter_noise": 1.0,
+    "image_rate_hz": 10,
+    "edit_clear_time_s": 1.5,
+    "edit_detection_enabled": true,
+    "edit_min_area_mm2": 340.0,
+    "edit_enter_frames": 3,
+    "occluded_frames": 5,
+    "edit_rate_hz": 10,
+    "wall_hit_min_speed_mm_s": 30.0
+   }
+  },
+  {
+   "changes": {
+    "edit_enter_frames": 3.6
+   },
+   "changed": [
+    "edit_enter_frames"
+   ],
+   "values": {
+    "ball_h_min": 170,
+    "ball_h_max": 8,
+    "ball_s_min": 100,
+    "ball_s_max": 255,
+    "ball_v_min": 50,
+    "ball_v_max": 255,
+    "exit_h_min": 45,
+    "exit_h_max": 90,
+    "exit_s_min": 30,
+    "exit_s_max": 255,
+    "exit_v_min": 60,
+    "exit_v_max": 255,
+    "ball_diameter_mm": 12.7,
+    "exposure": -6,
+    "gain": 0,
+    "lost_timeout_ms": 50,
+    "wall_hit_margin_mm": 2.0,
+    "filter_noise": 1.0,
+    "image_rate_hz": 10,
+    "edit_clear_time_s": 1.5,
+    "edit_detection_enabled": true,
+    "edit_min_area_mm2": 340.0,
+    "edit_enter_frames": 4,
+    "occluded_frames": 5,
+    "edit_rate_hz": 10,
+    "wall_hit_min_speed_mm_s": 30.0
+   }
+  },
+  {
+   "changes": {
+    "occluded_frames": -0.7
+   },
+   "changed": [
+    "occluded_frames"
+   ],
+   "values": {
+    "ball_h_min": 170,
+    "ball_h_max": 8,
+    "ball_s_min": 100,
+    "ball_s_max": 255,
+    "ball_v_min": 50,
+    "ball_v_max": 255,
+    "exit_h_min": 45,
+    "exit_h_max": 90,
+    "exit_s_min": 30,
+    "exit_s_max": 255,
+    "exit_v_min": 60,
+    "exit_v_max": 255,
+    "ball_diameter_mm": 12.7,
+    "exposure": -6,
+    "gain": 0,
+    "lost_timeout_ms": 50,
+    "wall_hit_margin_mm": 2.0,
+    "filter_noise": 1.0,
+    "image_rate_hz": 10,
+    "edit_clear_time_s": 1.5,
+    "edit_detection_enabled": true,
+    "edit_min_area_mm2": 340.0,
+    "edit_enter_frames": 4,
+    "occluded_frames": 1,
+    "edit_rate_hz": 10,
+    "wall_hit_min_speed_mm_s": 30.0
+   }
+  },
+  {
+   "changes": {
+    "edit_clear_time_s": 2
+   },
+   "changed": [
+    "edit_clear_time_s"
+   ],
+   "values": {
+    "ball_h_min": 170,
+    "ball_h_max": 8,
+    "ball_s_min": 100,
+    "ball_s_max": 255,
+    "ball_v_min": 50,
+    "ball_v_max": 255,
+    "exit_h_min": 45,
+    "exit_h_max": 90,
+    "exit_s_min": 30,
+    "exit_s_max": 255,
+    "exit_v_min": 60,
+    "exit_v_max": 255,
+    "ball_diameter_mm": 12.7,
+    "exposure": -6,
+    "gain": 0,
+    "lost_timeout_ms": 50,
+    "wall_hit_margin_mm": 2.0,
+    "filter_noise": 1.0,
+    "image_rate_hz": 10,
+    "edit_clear_time_s": 2.0,
+    "edit_detection_enabled": true,
+    "edit_min_area_mm2": 340.0,
+    "edit_enter_frames": 4,
+    "occluded_frames": 1,
+    "edit_rate_hz": 10,
+    "wall_hit_min_speed_mm_s": 30.0
+   }
+  },
+  {
+   "changes": {
+    "edit_clear_time_s": 2.25,
+    "edit_min_area_mm2": 1000000000.0
+   },
+   "changed": [
+    "edit_clear_time_s",
+    "edit_min_area_mm2"
+   ],
+   "values": {
+    "ball_h_min": 170,
+    "ball_h_max": 8,
+    "ball_s_min": 100,
+    "ball_s_max": 255,
+    "ball_v_min": 50,
+    "ball_v_max": 255,
+    "exit_h_min": 45,
+    "exit_h_max": 90,
+    "exit_s_min": 30,
+    "exit_s_max": 255,
+    "exit_v_min": 60,
+    "exit_v_max": 255,
+    "ball_diameter_mm": 12.7,
+    "exposure": -6,
+    "gain": 0,
+    "lost_timeout_ms": 50,
+    "wall_hit_margin_mm": 2.0,
+    "filter_noise": 1.0,
+    "image_rate_hz": 10,
+    "edit_clear_time_s": 2.25,
+    "edit_detection_enabled": true,
+    "edit_min_area_mm2": 5000.0,
+    "edit_enter_frames": 4,
+    "occluded_frames": 1,
+    "edit_rate_hz": 10,
+    "wall_hit_min_speed_mm_s": 30.0
+   }
+  },
+  {
+   "changes": {
+    "ball_diameter_mm": 0
+   },
+   "changed": [
+    "ball_diameter_mm"
+   ],
+   "values": {
+    "ball_h_min": 170,
+    "ball_h_max": 8,
+    "ball_s_min": 100,
+    "ball_s_max": 255,
+    "ball_v_min": 50,
+    "ball_v_max": 255,
+    "exit_h_min": 45,
+    "exit_h_max": 90,
+    "exit_s_min": 30,
+    "exit_s_max": 255,
+    "exit_v_min": 60,
+    "exit_v_max": 255,
+    "ball_diameter_mm": 5.0,
+    "exposure": -6,
+    "gain": 0,
+    "lost_timeout_ms": 50,
+    "wall_hit_margin_mm": 2.0,
+    "filter_noise": 1.0,
+    "image_rate_hz": 10,
+    "edit_clear_time_s": 2.25,
+    "edit_detection_enabled": true,
+    "edit_min_area_mm2": 5000.0,
+    "edit_enter_frames": 4,
+    "occluded_frames": 1,
+    "edit_rate_hz": 10,
+    "wall_hit_min_speed_mm_s": 30.0
+   }
+  },
+  {
+   "changes": {
+    "ball_diameter_mm": 41.3
+   },
+   "changed": [
+    "ball_diameter_mm"
+   ],
+   "values": {
+    "ball_h_min": 170,
+    "ball_h_max": 8,
+    "ball_s_min": 100,
+    "ball_s_max": 255,
+    "ball_v_min": 50,
+    "ball_v_max": 255,
+    "exit_h_min": 45,
+    "exit_h_max": 90,
+    "exit_s_min": 30,
+    "exit_s_max": 255,
+    "exit_v_min": 60,
+    "exit_v_max": 255,
+    "ball_diameter_mm": 40.0,
+    "exposure": -6,
+    "gain": 0,
+    "lost_timeout_ms": 50,
+    "wall_hit_margin_mm": 2.0,
+    "filter_noise": 1.0,
+    "image_rate_hz": 10,
+    "edit_clear_time_s": 2.25,
+    "edit_detection_enabled": true,
+    "edit_min_area_mm2": 5000.0,
+    "edit_enter_frames": 4,
+    "occluded_frames": 1,
+    "edit_rate_hz": 10,
+    "wall_hit_min_speed_mm_s": 30.0
+   }
+  },
+  {
+   "changes": {
+    "edit_detection_enabled": false
+   },
+   "changed": [
+    "edit_detection_enabled"
+   ],
+   "values": {
+    "ball_h_min": 170,
+    "ball_h_max": 8,
+    "ball_s_min": 100,
+    "ball_s_max": 255,
+    "ball_v_min": 50,
+    "ball_v_max": 255,
+    "exit_h_min": 45,
+    "exit_h_max": 90,
+    "exit_s_min": 30,
+    "exit_s_max": 255,
+    "exit_v_min": 60,
+    "exit_v_max": 255,
+    "ball_diameter_mm": 40.0,
+    "exposure": -6,
+    "gain": 0,
+    "lost_timeout_ms": 50,
+    "wall_hit_margin_mm": 2.0,
+    "filter_noise": 1.0,
+    "image_rate_hz": 10,
+    "edit_clear_time_s": 2.25,
+    "edit_detection_enabled": false,
+    "edit_min_area_mm2": 5000.0,
+    "edit_enter_frames": 4,
+    "occluded_frames": 1,
+    "edit_rate_hz": 10,
+    "wall_hit_min_speed_mm_s": 30.0
+   }
+  },
+  {
+   "changes": {
+    "edit_detection_enabled": false
+   },
+   "changed": [],
+   "values": {
+    "ball_h_min": 170,
+    "ball_h_max": 8,
+    "ball_s_min": 100,
+    "ball_s_max": 255,
+    "ball_v_min": 50,
+    "ball_v_max": 255,
+    "exit_h_min": 45,
+    "exit_h_max": 90,
+    "exit_s_min": 30,
+    "exit_s_max": 255,
+    "exit_v_min": 60,
+    "exit_v_max": 255,
+    "ball_diameter_mm": 40.0,
+    "exposure": -6,
+    "gain": 0,
+    "lost_timeout_ms": 50,
+    "wall_hit_margin_mm": 2.0,
+    "filter_noise": 1.0,
+    "image_rate_hz": 10,
+    "edit_clear_time_s": 2.25,
+    "edit_detection_enabled": false,
+    "edit_min_area_mm2": 5000.0,
+    "edit_enter_frames": 4,
+    "occluded_frames": 1,
+    "edit_rate_hz": 10,
+    "wall_hit_min_speed_mm_s": 30.0
+   }
+  },
+  {
+   "changes": {
+    "edit_detection_enabled": true,
+    "image_rate_hz": 0
+   },
+   "changed": [
+    "edit_detection_enabled",
+    "image_rate_hz"
+   ],
+   "values": {
+    "ball_h_min": 170,
+    "ball_h_max": 8,
+    "ball_s_min": 100,
+    "ball_s_max": 255,
+    "ball_v_min": 50,
+    "ball_v_max": 255,
+    "exit_h_min": 45,
+    "exit_h_max": 90,
+    "exit_s_min": 30,
+    "exit_s_max": 255,
+    "exit_v_min": 60,
+    "exit_v_max": 255,
+    "ball_diameter_mm": 40.0,
+    "exposure": -6,
+    "gain": 0,
+    "lost_timeout_ms": 50,
+    "wall_hit_margin_mm": 2.0,
+    "filter_noise": 1.0,
+    "image_rate_hz": 0,
+    "edit_clear_time_s": 2.25,
+    "edit_detection_enabled": true,
+    "edit_min_area_mm2": 5000.0,
+    "edit_enter_frames": 4,
+    "occluded_frames": 1,
+    "edit_rate_hz": 10,
+    "wall_hit_min_speed_mm_s": 30.0
+   }
+  },
+  {
+   "changes": {
+    "exposure": -7,
+    "gain": 1000000000000.0
+   },
+   "changed": [
+    "exposure",
+    "gain"
+   ],
+   "values": {
+    "ball_h_min": 170,
+    "ball_h_max": 8,
+    "ball_s_min": 100,
+    "ball_s_max": 255,
+    "ball_v_min": 50,
+    "ball_v_max": 255,
+    "exit_h_min": 45,
+    "exit_h_max": 90,
+    "exit_s_min": 30,
+    "exit_s_max": 255,
+    "exit_v_min": 60,
+    "exit_v_max": 255,
+    "ball_diameter_mm": 40.0,
+    "exposure": -7,
+    "gain": 255,
+    "lost_timeout_ms": 50,
+    "wall_hit_margin_mm": 2.0,
+    "filter_noise": 1.0,
+    "image_rate_hz": 0,
+    "edit_clear_time_s": 2.25,
+    "edit_detection_enabled": true,
+    "edit_min_area_mm2": 5000.0,
+    "edit_enter_frames": 4,
+    "occluded_frames": 1,
+    "edit_rate_hz": 10,
+    "wall_hit_min_speed_mm_s": 30.0
+   }
+  },
+  {
+   "changes": {
+    "camera_index": 2,
+    "request_id": "r-1",
+    "filter_noise": 0.5
+   },
+   "changed": [
+    "filter_noise"
+   ],
+   "values": {
+    "ball_h_min": 170,
+    "ball_h_max": 8,
+    "ball_s_min": 100,
+    "ball_s_max": 255,
+    "ball_v_min": 50,
+    "ball_v_max": 255,
+    "exit_h_min": 45,
+    "exit_h_max": 90,
+    "exit_s_min": 30,
+    "exit_s_max": 255,
+    "exit_v_min": 60,
+    "exit_v_max": 255,
+    "ball_diameter_mm": 40.0,
+    "exposure": -7,
+    "gain": 255,
+    "lost_timeout_ms": 50,
+    "wall_hit_margin_mm": 2.0,
+    "filter_noise": 0.5,
+    "image_rate_hz": 0,
+    "edit_clear_time_s": 2.25,
+    "edit_detection_enabled": true,
+    "edit_min_area_mm2": 5000.0,
+    "edit_enter_frames": 4,
+    "occluded_frames": 1,
+    "edit_rate_hz": 10,
+    "wall_hit_min_speed_mm_s": 30.0
+   }
+  },
+  {
+   "changes": {
+    "no_such_variable": 1
+   },
+   "changed": [],
+   "values": {
+    "ball_h_min": 170,
+    "ball_h_max": 8,
+    "ball_s_min": 100,
+    "ball_s_max": 255,
+    "ball_v_min": 50,
+    "ball_v_max": 255,
+    "exit_h_min": 45,
+    "exit_h_max": 90,
+    "exit_s_min": 30,
+    "exit_s_max": 255,
+    "exit_v_min": 60,
+    "exit_v_max": 255,
+    "ball_diameter_mm": 40.0,
+    "exposure": -7,
+    "gain": 255,
+    "lost_timeout_ms": 50,
+    "wall_hit_margin_mm": 2.0,
+    "filter_noise": 0.5,
+    "image_rate_hz": 0,
+    "edit_clear_time_s": 2.25,
+    "edit_detection_enabled": true,
+    "edit_min_area_mm2": 5000.0,
+    "edit_enter_frames": 4,
+    "occluded_frames": 1,
+    "edit_rate_hz": 10,
+    "wall_hit_min_speed_mm_s": 30.0
+   }
+  },
+  {
+   "changes": {},
+   "changed": [],
+   "values": {
+    "ball_h_min": 170,
+    "ball_h_max": 8,
+    "ball_s_min": 100,
+    "ball_s_max": 255,
+    "ball_v_min": 50,
+    "ball_v_max": 255,
+    "exit_h_min": 45,
+    "exit_h_max": 90,
+    "exit_s_min": 30,
+    "exit_s_max": 255,
+    "exit_v_min": 60,
+    "exit_v_max": 255,
+    "ball_diameter_mm": 40.0,
+    "exposure": -7,
+    "gain": 255,
+    "lost_timeout_ms": 50,
+    "wall_hit_margin_mm": 2.0,
+    "filter_noise": 0.5,
+    "image_rate_hz": 0,
+    "edit_clear_time_s": 2.25,
+    "edit_detection_enabled": true,
+    "edit_min_area_mm2": 5000.0,
+    "edit_enter_frames": 4,
+    "occluded_frames": 1,
+    "edit_rate_hz": 10,
+    "wall_hit_min_speed_mm_s": 30.0
+   }
+  },
+  {
+   "changes": {
+    "wall_hit_margin_mm": 1e-12,
+    "wall_hit_min_speed_mm_s": 1e+300,
+    "edit_rate_hz": 12.0001
+   },
+   "changed": [
+    "edit_rate_hz",
+    "wall_hit_margin_mm",
+    "wall_hit_min_speed_mm_s"
+   ],
+   "values": {
+    "ball_h_min": 170,
+    "ball_h_max": 8,
+    "ball_s_min": 100,
+    "ball_s_max": 255,
+    "ball_v_min": 50,
+    "ball_v_max": 255,
+    "exit_h_min": 45,
+    "exit_h_max": 90,
+    "exit_s_min": 30,
+    "exit_s_max": 255,
+    "exit_v_min": 60,
+    "exit_v_max": 255,
+    "ball_diameter_mm": 40.0,
+    "exposure": -7,
+    "gain": 255,
+    "lost_timeout_ms": 50,
+    "wall_hit_margin_mm": 1e-12,
+    "filter_noise": 0.5,
+    "image_rate_hz": 0,
+    "edit_clear_time_s": 2.25,
+    "edit_detection_enabled": true,
+    "edit_min_area_mm2": 5000.0,
+    "edit_enter_frames": 4,
+    "occluded_frames": 1,
+    "edit_rate_hz": 12,
+    "wall_hit_min_speed_mm_s": 500.0
+   }
+  },
+  {
+   "changes": {
+    "exit_h_min": 179,
+    "exit_h_max": 0,
+    "exit_s_min": 255.4,
+    "exit_v_max": -1e-09
+   },
+   "changed": [
+    "exit_h_max",
+    "exit_h_min",
+    "exit_s_min",
+    "exit_v_max"
+   ],
+   "values": {
+    "ball_h_min": 170,
+    "ball_h_max": 8,
+    "ball_s_min": 100,
+    "ball_s_max": 255,
+    "ball_v_min": 50,
+    "ball_v_max": 255,
+    "exit_h_min": 179,
+    "exit_h_max": 0,
+    "exit_s_min": 255,
+    "exit_s_max": 255,
+    "exit_v_min": 60,
+    "exit_v_max": 0,
+    "ball_diameter_mm": 40.0,
+    "exposure": -7,
+    "gain": 255,
+    "lost_timeout_ms": 50,
+    "wall_hit_margin_mm": 1e-12,
+    "filter_noise": 0.5,
+    "image_rate_hz": 0,
+    "edit_clear_time_s": 2.25,
+    "edit_detection_enabled": true,
+    "edit_min_area_mm2": 5000.0,
+    "edit_enter_frames": 4,
+    "occluded_frames": 1,
+    "edit_rate_hz": 12,
+    "wall_hit_min_speed_mm_s": 500.0
+   }
+  }
+ ],
+ "last_spec": {
+  "variables": [
+   {
+    "name": "ball_h_min",
+    "value": 170,
+    "default": 165,
+    "min": 0,
+    "max": 179,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Ball colour: lowest hue (HSV). Above ball_h_max, the range wraps through 179 to 0 (red)."
+   },
+   {
+    "name": "ball_h_max",
+    "value": 8,
+    "default": 10,
+    "min": 0,
+    "max": 179,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Ball colour: highest hue (HSV). Below ball_h_min, the range wraps through 179 to 0 (red)."
+   },
+   {
+    "name": "ball_s_min",
+    "value": 100,
+    "default": 120,
+    "min": 0,
+    "max": 255,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Ball colour: lowest saturation (HSV)."
+   },
+   {
+    "name": "ball_s_max",
+    "value": 255,
+    "default": 255,
+    "min": 0,
+    "max": 255,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Ball colour: highest saturation (HSV)."
+   },
+   {
+    "name": "ball_v_min",
+    "value": 50,
+    "default": 50,
+    "min": 0,
+    "max": 255,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Ball colour: lowest value (HSV)."
+   },
+   {
+    "name": "ball_v_max",
+    "value": 255,
+    "default": 255,
+    "min": 0,
+    "max": 255,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Ball colour: highest value (HSV)."
+   },
+   {
+    "name": "exit_h_min",
+    "value": 179,
+    "default": 45,
+    "min": 0,
+    "max": 179,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Exit marker colour: lowest hue (HSV)."
+   },
+   {
+    "name": "exit_h_max",
+    "value": 0,
+    "default": 90,
+    "min": 0,
+    "max": 179,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Exit marker colour: highest hue (HSV)."
+   },
+   {
+    "name": "exit_s_min",
+    "value": 255,
+    "default": 30,
+    "min": 0,
+    "max": 255,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Exit marker colour: lowest saturation (HSV)."
+   },
+   {
+    "name": "exit_s_max",
+    "value": 255,
+    "default": 255,
+    "min": 0,
+    "max": 255,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Exit marker colour: highest saturation (HSV)."
+   },
+   {
+    "name": "exit_v_min",
+    "value": 60,
+    "default": 60,
+    "min": 0,
+    "max": 255,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Exit marker colour: lowest value (HSV)."
+   },
+   {
+    "name": "exit_v_max",
+    "value": 0,
+    "default": 255,
+    "min": 0,
+    "max": 255,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Exit marker colour: highest value (HSV)."
+   },
+   {
+    "name": "ball_diameter_mm",
+    "value": 40.0,
+    "default": 12.7,
+    "min": 5.0,
+    "max": 40.0,
+    "step": 0.1,
+    "choices": null,
+    "is_live": false,
+    "description": "Ball size used for detection and the parallax correction; used from the next read_maze."
+   },
+   {
+    "name": "exposure",
+    "value": -7,
+    "default": -6,
+    "min": -13,
+    "max": 10000,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Locked camera exposure (raw OpenCV value, depends on the camera backend)."
+   },
+   {
+    "name": "gain",
+    "value": 255,
+    "default": 0,
+    "min": 0,
+    "max": 255,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Locked camera gain (raw OpenCV value)."
+   },
+   {
+    "name": "lost_timeout_ms",
+    "value": 50,
+    "default": 200,
+    "min": 50,
+    "max": 1000,
+    "step": 10,
+    "choices": null,
+    "is_live": true,
+    "description": "Time without a ball detection before is_visible = false."
+   },
+   {
+    "name": "wall_hit_margin_mm",
+    "value": 1e-12,
+    "default": 2.0,
+    "min": 0.0,
+    "max": 10.0,
+    "step": 0.5,
+    "choices": null,
+    "is_live": true,
+    "description": "Extra distance allowed when deciding a wall hit."
+   },
+   {
+    "name": "filter_noise",
+    "value": 0.5,
+    "default": 1.0,
+    "min": 0.1,
+    "max": 10.0,
+    "step": 0.1,
+    "choices": null,
+    "is_live": true,
+    "description": "Smoothing of the ball filter: lower = smoother, higher = faster reaction."
+   },
+   {
+    "name": "image_rate_hz",
+    "value": 0,
+    "default": 10,
+    "min": 0,
+    "max": 15,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Rate of vision/image; 0 = off."
+   },
+   {
+    "name": "edit_clear_time_s",
+    "value": 2.25,
+    "default": 1.5,
+    "min": 0.5,
+    "max": 5.0,
+    "step": 0.1,
+    "choices": null,
+    "is_live": true,
+    "description": "Stillness needed in the playfield before the automatic rescan starts."
+   },
+   {
+    "name": "edit_detection_enabled",
+    "value": true,
+    "default": true,
+    "min": null,
+    "max": null,
+    "step": null,
+    "choices": null,
+    "is_live": true,
+    "description": "Hand detection on or off; off = change the maze with Pause, Read maze and Resume."
+   },
+   {
+    "name": "edit_min_area_mm2",
+    "value": 5000.0,
+    "default": 340.0,
+    "min": 50.0,
+    "max": 5000.0,
+    "step": 10.0,
+    "choices": null,
+    "is_live": true,
+    "description": "Smallest changed area that counts as a hand (about 3 x ball area)."
+   },
+   {
+    "name": "edit_enter_frames",
+    "value": 4,
+    "default": 2,
+    "min": 1,
+    "max": 10,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Detector checks in a row before hand_present."
+   },
+   {
+    "name": "occluded_frames",
+    "value": 1,
+    "default": 5,
+    "min": 1,
+    "max": 30,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "Frames in a row with fewer than 4 markers before occluded."
+   },
+   {
+    "name": "edit_rate_hz",
+    "value": 12,
+    "default": 10,
+    "min": 1,
+    "max": 30,
+    "step": 1,
+    "choices": null,
+    "is_live": true,
+    "description": "How often the hand detector runs."
+   },
+   {
+    "name": "wall_hit_min_speed_mm_s",
+    "value": 500.0,
+    "default": 30.0,
+    "min": 0.0,
+    "max": 500.0,
+    "step": 5.0,
+    "choices": null,
+    "is_live": true,
+    "description": "Slowest contact speed that counts as a wall hit."
+   }
+  ]
+ }
+}
