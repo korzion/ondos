@@ -46,7 +46,7 @@ const std::array<FieldRule, 14> kFieldRules{{
     {"seconds_between_positions", false, 0.0, true, kNoLimit},
     {"placement_error_mm", false, kNoLimit, false, kNoLimit},
     {"noise_sigma", false, 0.0, true, kNoLimit},
-    {"seed", true, kNoLimit, false, kNoLimit},
+    {"seed", true, 0.0, true, 4294967296.0},
 }};
 
 double radians(double degrees) { return degrees * (kPi / 180.0); }  // as Python's math.radians
@@ -55,7 +55,7 @@ int round_half_even(double value) { return static_cast<int>(std::nearbyint(value
 
 std::string short_number(double value) {
   char text[32];
-  std::snprintf(text, sizeof(text), "%g", value);
+  std::snprintf(text, sizeof(text), "%.15g", value);  // as Python's :g for the limits here, and 2^32 in full
   return text;
 }
 
@@ -100,7 +100,7 @@ Simulation check_simulation(const Json& simulation) {
   result.seconds_between_positions = simulation.at("seconds_between_positions");
   result.placement_error_mm = simulation.at("placement_error_mm");
   result.noise_sigma = simulation.at("noise_sigma");
-  result.seed = simulation.at("seed");
+  result.seed = simulation.at("seed").get<std::uint32_t>();
   return result;
 }
 
@@ -168,17 +168,28 @@ void draw_ball(cv::Mat& frame, const Simulation& simulation, const cv::Matx33d& 
              cv::LINE_AA, kBallShiftBits);
 }
 
-cv::Mat add_noise(const cv::Mat& frame, double noise_sigma, std::mt19937& random) {
+double GaussianNoise::next() {
+  if (next_) {
+    const double value = *next_;
+    next_.reset();
+    return value;
+  }
+  const double angle = random_.random() * (2.0 * kPi);
+  const double radius = std::sqrt(-2.0 * std::log(1.0 - random_.random()));
+  next_ = std::sin(angle) * radius;
+  return std::cos(angle) * radius;
+}
+
+cv::Mat add_noise(const cv::Mat& frame, double noise_sigma, GaussianNoise& noise) {
   cv::Mat noisy = frame.clone();
   if (noise_sigma == 0.0) {
     return noisy;  // normal noise with sigma 0 is all zeros
   }
-  std::normal_distribution<double> noise(0.0, noise_sigma);
   cv::Mat values = noisy.reshape(1);
   for (int row = 0; row < values.rows; ++row) {
     auto* pixel = values.ptr<unsigned char>(row);
     for (int column = 0; column < values.cols; ++column) {
-      const double value = std::nearbyint(pixel[column] + noise(random));
+      const double value = std::nearbyint(pixel[column] + noise.next() * noise_sigma);
       pixel[column] = static_cast<unsigned char>(std::clamp(value, 0.0, kMaxColour));
     }
   }
@@ -204,6 +215,9 @@ std::vector<Placement> simulate_clip(const Sheet& sheet, const Json& simulation_
   const cv::Matx33d rotation = tilt_matrix(simulation.tilt_x_deg, simulation.tilt_y_deg);
   const cv::Mat background = background_frame(sheet, simulation, rotation);
   const std::vector<Placement> plan = placements(sheet, simulation);
+  if (plan.empty()) {
+    throw std::invalid_argument("the sheet has no positions");  // Python: an IndexError
+  }
   std::map<int, cv::Vec3d> ball_centres_mm;
   for (std::size_t i = 0; i < plan.size(); ++i) {
     const cv::Vec3d centre_mm(sheet.positions[i].x_mm + simulation.placement_error_mm, sheet.positions[i].y_mm,
@@ -212,14 +226,14 @@ std::vector<Placement> simulate_clip(const Sheet& sheet, const Json& simulation_
       ball_centres_mm[frame] = centre_mm;
     }
   }
-  std::mt19937 random(static_cast<std::mt19937::result_type>(simulation.seed));
+  GaussianNoise noise(simulation.seed);
   for (int frame_index = 0; frame_index <= plan.back().last_frame; ++frame_index) {
     cv::Mat frame = background.clone();
     const auto centre = ball_centres_mm.find(frame_index);
     if (centre != ball_centres_mm.end()) {
       draw_ball(frame, simulation, rotation, centre->second, ball_diameter_mm);
     }
-    sink(add_noise(frame, simulation.noise_sigma, random), frame_index / simulation.fps_hz);
+    sink(add_noise(frame, simulation.noise_sigma, noise), frame_index / simulation.fps_hz);
   }
   return plan;
 }

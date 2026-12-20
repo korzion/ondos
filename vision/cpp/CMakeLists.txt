@@ -80,7 +80,8 @@ ondos_add_run_test(vision_run_test
   TESTS C-T2 C-T7)
 target_link_libraries(vision_run_test PRIVATE ondos_vision_requirement_tests)
 
-# vision_make_sheet: the printed sheet of C-T1 as an A4 PNG, from sheet.json (#307).
+# vision_make_sheet: the printed sheet of C-T1 as an A4 PNG, from sheet.json (#307). A dev tool: it links the test
+# helpers, so nothing of the Vision program links it.
 add_executable(vision_make_sheet tools/make_sheet.cpp)
 target_link_libraries(vision_make_sheet PRIVATE ondos::vision_test_helpers)
 target_compile_definitions(vision_make_sheet PRIVATE

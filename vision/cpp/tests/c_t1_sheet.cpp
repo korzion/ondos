@@ -163,15 +163,7 @@ std::uint32_t crc32(const std::vector<unsigned char>& bytes) {
   return ~crc;
 }
 
-}  // namespace
-
-Sheet load_sheet(const std::filesystem::path& path) {
-  const std::string name = path.u8string();
-  std::ifstream input(path);
-  if (!input) {
-    throw std::runtime_error(name + ": cannot be read");
-  }
-  const Json data = Json::parse(input);
+Sheet read_sheet(const std::string& name, const Json& data) {
   for (const char* field : kTopLevelFields) {
     if (!data.contains(field)) {
       throw std::invalid_argument(name + ": missing field '" + field + "'");
@@ -200,6 +192,22 @@ Sheet load_sheet(const std::filesystem::path& path) {
     sheet.positions.push_back({position.at("name"), position.at("x_mm"), position.at("y_mm")});
   }
   return sheet;
+}
+
+}  // namespace
+
+Sheet load_sheet(const std::filesystem::path& path) {
+  const std::string name = path.u8string();
+  std::ifstream input(path);
+  if (!input) {
+    throw std::runtime_error(name + ": cannot be read");
+  }
+  try {
+    return read_sheet(name, Json::parse(input));
+  } catch (const Json::exception& error) {
+    // Not JSON, or a field of the wrong type ("x_mm": "10"): one unusable input, as Python's ValueError and TypeError.
+    throw std::invalid_argument(name + ": " + error.what());
+  }
 }
 
 cv::Mat sheet_image(const Sheet& sheet, double px_per_mm) {

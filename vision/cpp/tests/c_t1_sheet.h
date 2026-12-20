@@ -41,7 +41,9 @@ struct Sheet {
 };
 
 // Reads sheet.json. A missing field, a marker count other than 4 or no position throws std::invalid_argument with
-// the text of make_sheet.py's ValueError ("<path>: missing field 'markers'").
+// the text of make_sheet.py's ValueError ("<path>: missing field 'markers'"). A file that is not JSON or a field of
+// the wrong type ("x_mm": "10") throws std::invalid_argument too, "<path>: " and nlohmann's text: Python loads such a
+// sheet and fails later, at its first use of the value.
 Sheet load_sheet(const std::filesystem::path& path);
 
 // The whole page as a BGR image on a white ground.

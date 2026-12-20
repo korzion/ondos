@@ -23,7 +23,7 @@ The printed sheet itself is `vision/fixtures/C-T1/sheet_a4.png` (written by `mak
 - `simulation_errors`: `check_simulation` on ten broken runs, with the type (`KeyError` or `ValueError`) and text of the error;
 - `sheet_errors`: the text of the `ValueError` of `load_sheet` for each `bad-*.json` (the path as `<PATH>`).
 
-How it was made: a Python script (OpenCV 4.14.0 from pip, the version of `vcpkg.json`) called the functions above, wrote the images with `cv2.imwrite` and the numbers with `json.dumps(..., indent=1)`. The frames were drawn without noise: the noise of the C++ clips comes from C++'s random numbers and differs on purpose.
+How it was made: a Python script (OpenCV 4.14.0 from pip, the version of `vcpkg.json`) called the functions above, wrote the images with `cv2.imwrite` and the numbers with `json.dumps(..., indent=1)`. The frames were drawn without noise: the noise of the C++ clips is Python's `random.Random(seed).gauss`, not numpy's, and differs on purpose.
 
 ## Tolerance
 

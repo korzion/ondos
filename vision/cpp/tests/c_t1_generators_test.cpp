@@ -3,13 +3,14 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <map>
 #include <opencv2/core.hpp>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/objdetect/aruco_detector.hpp>
-#include <random>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -122,6 +123,24 @@ TEST(CT1Sheet, BrokenFilesAreRefusedWithTheirProblem) {
   std::filesystem::remove(path);
 }
 
+// A field of the wrong type and a file that is not JSON are one unusable input (std::invalid_argument with the path),
+// not nlohmann's exceptions.
+TEST(CT1Sheet, AFieldOfTheWrongTypeAndBrokenJsonAreRefusedWithThePath) {
+  Json data = Json::parse(std::ifstream(ONDOS_C_T1_SHEET_FILE));
+  data["positions"][0]["x_mm"] = "10";
+  const auto path = std::filesystem::temp_directory_path() / "ondos_c_t1_text_x_sheet.json";
+  for (const std::string& text : {data.dump(), std::string(R"({"page_width_mm": )")}) {
+    std::ofstream(path) << text;
+    try {
+      (void)load_sheet(path);
+      ADD_FAILURE() << "no error for " << text.substr(0, 40);
+    } catch (const std::invalid_argument& error) {
+      EXPECT_EQ(std::string(error.what()).rfind(path.u8string() + ": ", 0), 0U) << error.what();
+    }
+  }
+  std::filesystem::remove(path);
+}
+
 TEST(CT1Simulation, TheFixtureRunsAreValidAndBadValuesAreRefused) {
   EXPECT_NO_THROW(check_simulation(fixture_run(0)));
   EXPECT_NO_THROW(check_simulation(fixture_run(1)));
@@ -130,6 +149,34 @@ TEST(CT1Simulation, TheFixtureRunsAreValidAndBadValuesAreRefused) {
   EXPECT_THROW(check_simulation(run), std::invalid_argument);
   run.erase("fps_hz");
   EXPECT_THROW(check_simulation(run), MissingFieldError);
+}
+
+TEST(CT1Simulation, TheSeedIsAWholeNumberFrom0To2To32Minus1) {
+  Json run = fixture_run(0);
+  for (const Json& seed : {Json(0), Json(4294967295U)}) {
+    run["seed"] = seed;
+    EXPECT_EQ(check_simulation(run).seed, seed.get<std::uint32_t>());
+  }
+  const std::vector<std::pair<Json, std::string>> refused{
+      {Json(-1), "simulation field 'seed' must be >= 0, got -1"},
+      {Json(4294967296LL), "simulation field 'seed' must be < 4294967296, got 4294967296"},
+      {Json(1.5), "simulation field 'seed' must be an integer, got 1.5"}};
+  for (const auto& [seed, text] : refused) {
+    run["seed"] = seed;
+    try {
+      (void)check_simulation(run);
+      ADD_FAILURE() << "no error for " << seed;
+    } catch (const std::invalid_argument& error) {
+      EXPECT_EQ(std::string(error.what()), text);
+    }
+  }
+}
+
+TEST(CT1Simulation, ASheetWithoutPositionsIsRefused) {
+  Sheet empty = sheet();
+  empty.positions.clear();
+  EXPECT_THROW(simulate_clip(empty, fixture_run(0), kBallDiameterMm, [](const cv::Mat&, double) {}),
+               std::invalid_argument);
 }
 
 TEST(CT1Simulation, PositiveTiltXLiftsTheFarEdgeAndTiltYTheLeftEdge) {
@@ -185,10 +232,21 @@ TEST(CT1Simulation, TheBallIsRedWhereItRestsAndAbsentBetweenPositions) {
   }
 }
 
+// The numbers of random.Random(5).gauss(0, 1) and random.Random(4294967295).gauss(0, 1) in Python: the same on every
+// standard library.
+TEST(CT1Simulation, TheNoiseIsPythonsGauss) {
+  GaussianNoise five(5);
+  for (const double expected : {-1.1788417512306717, -1.1481606807908016, 0.6694689143859696, -2.293910094631911}) {
+    EXPECT_DOUBLE_EQ(five.next(), expected);
+  }
+  GaussianNoise largest(4294967295U);
+  EXPECT_DOUBLE_EQ(largest.next(), -0.44460081848024396);
+}
+
 TEST(CT1Simulation, TheNoiseFollowsTheSeedAndHasItsSigma) {
   const cv::Mat grey(200, 200, CV_8UC3, cv::Scalar::all(128));
-  std::mt19937 first(5);
-  std::mt19937 second(5);
+  GaussianNoise first(5);
+  GaussianNoise second(5);
   const cv::Mat a = add_noise(grey, 3.0, first);
   EXPECT_EQ(cv::norm(a, add_noise(grey, 3.0, second), cv::NORM_INF), 0.0);
   cv::Scalar mean;
@@ -196,7 +254,7 @@ TEST(CT1Simulation, TheNoiseFollowsTheSeedAndHasItsSigma) {
   cv::meanStdDev(a.reshape(1), mean, deviation);
   EXPECT_NEAR(mean[0], 128.0, 0.1);
   EXPECT_NEAR(deviation[0], 3.0, 0.1);
-  std::mt19937 third(5);
+  GaussianNoise third(5);
   EXPECT_EQ(cv::norm(add_noise(grey, 0.0, third), grey, cv::NORM_INF), 0.0);
 }
 

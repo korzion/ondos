@@ -4,7 +4,9 @@
 // ASSUMPTION (#53): no real clip has been recorded yet. The sheet (c_t1_sheet.h) and the ball are drawn through a small
 // pinhole camera of their own: it looks straight down, has no lens distortion and sees the plate tilted by tilt_x_deg
 // and tilt_y_deg. It does not use BoardCalibrator or BallTracker, so a test that checks them against the known ball
-// positions does not grade the code with itself. The same seed always gives the same frames.
+// positions does not grade the code with itself. The same seed gives the same frames on any machine: the noise is
+// Python's random.Random(seed).gauss (GaussianNoise), built on PythonRandom, so it does not depend on the standard
+// library (std::normal_distribution does).
 //
 // Pixel convention: the camera formula gives pixel coordinates that are used as they are, for the sheet and the ball
 // alike, so both share one convention and the calibration of Vision absorbs any constant offset.
@@ -12,13 +14,15 @@
 // The frames go to a function (FrameSink); the C-T1 test hands them to the clip writer of #299.
 #pragma once
 
+#include <cstdint>
 #include <functional>
+#include <optional>
 #include <opencv2/core.hpp>
-#include <random>
 #include <string>
 #include <vector>
 
 #include "c_t1_sheet.h"
+#include "python_random.h"
 #include "ondos/json.h"
 
 namespace ondos::vision::tests {
@@ -41,7 +45,7 @@ struct Simulation {
   double seconds_between_positions = 0.0;
   double placement_error_mm = 0.0;
   double noise_sigma = 0.0;
-  int seed = 0;
+  std::uint32_t seed = 0;  // 0 .. 2^32 - 1: the seeds PythonRandom takes
 };
 
 // Where in the clip the ball rests at one position (first and last frame, both included).
@@ -61,9 +65,9 @@ struct Projection {
 // Gets each frame of the clip with its time from the first frame.
 using FrameSink = std::function<void(const cv::Mat& frame, double t_s)>;
 
-// Checks and reads the fields. A missing field throws std::out_of_range ("simulation field 'seed' is missing", the
-// KeyError of Python); a value that is not a number or is out of range throws std::invalid_argument with the text of
-// Python's ValueError.
+// Checks and reads the fields. A missing field throws MissingFieldError, an InputError ("simulation field 'seed' is
+// missing", the KeyError of Python); a value that is not a number or is out of range throws std::invalid_argument with
+// the text of Python's ValueError. seed must be 0 .. 2^32 - 1 (numpy refuses a negative seed too, with its own text).
 Simulation check_simulation(const Json& simulation);
 
 // R = Ry(tilt_y) Rx(tilt_x) about the board origin; positive tilt_x lifts the far (+y) edge, positive tilt_y the left
@@ -80,12 +84,24 @@ cv::Vec3b ball_colour_bgr();
 // is far below the 3 mm target, so a circle is drawn.
 void draw_ball(cv::Mat& frame, const Simulation& simulation, const cv::Matx33d& rotation, const cv::Vec3d& centre_mm,
                double ball_diameter_mm);
-// Normal noise on every pixel value, rounded and clipped to 0-255. C++'s random numbers: the noise differs from
-// Python's (numpy) on purpose; with noise_sigma 0 the frame is unchanged.
-cv::Mat add_noise(const cv::Mat& frame, double noise_sigma, std::mt19937& random);
+// Normal numbers as Python's random.gauss(0, 1): Box-Muller on PythonRandom, two numbers from two draws. Only the last
+// bit of the C library's log, cos and sin can differ between machines; the noise is rounded to whole pixel values.
+class GaussianNoise {
+ public:
+  explicit GaussianNoise(std::uint32_t seed) : random_(seed) {}
+  double next();
+
+ private:
+  PythonRandom random_;
+  std::optional<double> next_;
+};
+
+// Normal noise on every pixel value, rounded and clipped to 0-255. It is not numpy's noise of simulate_clips.py (it
+// differs on purpose); with noise_sigma 0 the frame is unchanged and no number is drawn.
+cv::Mat add_noise(const cv::Mat& frame, double noise_sigma, GaussianNoise& noise);
 // The ball is absent for seconds_between_positions before each position (a hand carries it there).
 std::vector<Placement> placements(const Sheet& sheet, const Simulation& simulation);
-// Draws one clip into sink and returns its placements.
+// Draws one clip into sink and returns its placements. A sheet without positions throws std::invalid_argument.
 std::vector<Placement> simulate_clip(const Sheet& sheet, const Json& simulation, double ball_diameter_mm,
                                      const FrameSink& sink);
 
