@@ -161,10 +161,13 @@ struct ChildProcess::Impl {
   std::optional<int> exit_code;
 };
 
-ChildProcess::ChildProcess(const Command& command, const std::filesystem::path& log_file)
+ChildProcess::ChildProcess(const Command& command, const std::filesystem::path& log_file, LogStart log_start)
     : impl_(std::make_unique<Impl>()) {
   impl_->job = create_kill_on_close_job();
-  const UniqueHandle log = open_inheritable(log_file, GENERIC_WRITE, CREATE_ALWAYS);
+  // FILE_APPEND_DATA without write access: every write goes to the end of the file.
+  const UniqueHandle log = log_start == LogStart::Append
+                               ? open_inheritable(log_file, FILE_APPEND_DATA | SYNCHRONIZE, OPEN_ALWAYS)
+                               : open_inheritable(log_file, GENERIC_WRITE, CREATE_ALWAYS);
   const UniqueHandle no_input = open_inheritable(L"NUL", GENERIC_READ, OPEN_EXISTING);
   const InheritedHandles inherited({log.get(), no_input.get()});
 

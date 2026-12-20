@@ -123,6 +123,18 @@ TEST_F(LauncherConfigTest, CameraIndexFitsAnInt) {
   EXPECT_EQ(load_config(write(config)).camera_index, 2147483647);
 }
 
+TEST_F(LauncherConfigTest, SerialPortIsNotEmpty) {
+  Json config = valid_config();
+  config["serial_port"] = "";
+  EXPECT_TRUE(has_problem_with(problems_of(config), "\"serial_port\" is empty"));
+}
+
+TEST_F(LauncherConfigTest, CppFolderIsNotEmpty) {
+  Json config = valid_config();
+  config["cpp_folder"] = "";
+  EXPECT_TRUE(has_problem_with(problems_of(config), "\"cpp_folder\" is empty"));
+}
+
 TEST_F(LauncherConfigTest, ListsEveryProblemAtOnce) {
   Json config = valid_config();
   config.erase("serial_port");

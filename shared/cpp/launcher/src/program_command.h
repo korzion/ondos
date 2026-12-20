@@ -2,6 +2,7 @@
 // disk before it can start.
 #pragma once
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,11 @@ struct ProgramCommand {
 
 // The command of a program whose mode is not off.
 ProgramCommand program_command(const ProgramSetting& setting, const LauncherConfig& config, const StationPaths& paths);
+
+// The command of a program whose mode is not off, with a given configuration: program_commands() for the station,
+// stand-in programs in the tests.
+using CommandOf = std::function<Command(const ProgramSetting& setting, const LauncherConfig& config)>;
+CommandOf program_commands(const StationPaths& paths);
 
 // Mosquitto with the station broker settings (shared/bus/station.conf), from the repository root, because the
 // acl_file path in station.conf is relative to it.

@@ -14,4 +14,11 @@ struct Command {
   std::filesystem::path working_folder;
 };
 
+inline bool operator==(const Command& left, const Command& right) {
+  return left.executable == right.executable && left.arguments == right.arguments &&
+         left.working_folder == right.working_folder;
+}
+
+inline bool operator!=(const Command& left, const Command& right) { return !(left == right); }
+
 }  // namespace ondos::launcher
