@@ -16,6 +16,10 @@ ondos_target_settings(ondos_auto_controller)
 
 # TrainEnv (IF-08, issue #317): only for training and offline evaluation, so Bullet stays out of the runtime library.
 # vcpkg builds Bullet with double precision (vcpkg.json), as PyBullet; only plate_world.cpp includes Bullet.
+# ONDOS_BUILD_TRAIN_ENV=OFF leaves TrainEnv and its tests out, for a build of the runtime programs only; vcpkg still
+# installs Bullet, as it installs everything in vcpkg.json.
+option(ONDOS_BUILD_TRAIN_ENV "Build ondos::train_env (TrainEnv with Bullet) and its tests" ON)
+if(ONDOS_BUILD_TRAIN_ENV)
 find_package(Bullet CONFIG REQUIRED)
 add_library(ondos_train_env STATIC
   src/episode_params.cpp
@@ -32,6 +36,7 @@ target_include_directories(ondos_train_env PUBLIC
 target_link_libraries(ondos_train_env PUBLIC ondos::shared PRIVATE BulletDynamics BulletCollision LinearMath)
 target_compile_definitions(ondos_train_env PRIVATE BT_USE_DOUBLE_PRECISION)
 ondos_target_settings(ondos_train_env)
+endif()
 
 # Every public header must compile on its own with our warning settings.
 file(GLOB_RECURSE ONDOS_AUTO_CONTROLLER_HEADERS CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -70,6 +75,7 @@ target_compile_definitions(ondos_auto_controller_tests PRIVATE
   ONDOS_REPO_DIR="${PROJECT_SOURCE_DIR}")
 
 # TrainEnv unit tests and the comparison test with the Python classes (tests/golden/train_env/README.md).
+if(ONDOS_BUILD_TRAIN_ENV)
 ondos_add_gtest(ondos_train_env_tests
   tests/train_env_test.cpp
   tests/train_env_comparison_test.cpp)
@@ -77,6 +83,7 @@ target_link_libraries(ondos_train_env_tests PRIVATE ondos::train_env)
 target_compile_definitions(ondos_train_env_tests PRIVATE
   ONDOS_TRAIN_ENV_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/train_env"
   ONDOS_REPO_DIR="${PROJECT_SOURCE_DIR}")
+endif()
 
 # run_test <TEST-ID>; the inputs are in auto-controller/fixtures/<TEST-ID>/.
 ondos_add_run_test(auto_controller_run_test

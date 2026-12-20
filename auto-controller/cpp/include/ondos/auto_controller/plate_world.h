@@ -8,6 +8,9 @@
 // gravity. So the ball position is directly in the board frame, as Vision reports it (IF-04). What this leaves out
 // are the small forces caused by the plate's own turning speed.
 //
+// Bullet keeps one global setting (gDbvtMargin), which build() sets as PyBullet does: several PlateWorlds in one
+// process are fine, but not built at the same time from several threads.
+//
 // The world is set up as PyBullet sets up its own (the Python TrainEnv used PyBullet 3.2.7 = Bullet 3.26, whose
 // rigid-body code for bodies without links is the same as in Bullet 3.25 from vcpkg), so the C++ and the Python
 // physics give the same ball path (tests/golden/train_env/README.md).

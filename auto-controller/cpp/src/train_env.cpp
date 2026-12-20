@@ -83,6 +83,8 @@ TrainStepResult TrainEnv::step(const std::array<double, 2>& action_deg) {
   result.terminated = exit_frames_ >= config_.exit_hold_frames;
   result.truncated = time_s_ >= config_.time_limit_s;
   result.observation = observation();
+  result.info.frame_dt_s = frame_dt_s;
+  result.info.time_s = time_s_;
   result.info.cell = maze_->cell_of(BoardPoint{ball_.x_mm, ball_.y_mm});
   result.info.distance_to_exit_cells = route_.distance_to_exit_cells;
   result.info.is_on_exit = is_on_exit();
@@ -142,6 +144,9 @@ MazeGrid TrainEnv::random_maze_file() {
     if (file->is_regular_file() && file->path().extension() == ".json") {
       paths.push_back(file->path());
     }
+  }
+  if (error) {
+    throw std::runtime_error("cannot read the mazes folder " + mazes_dir_.string() + ": " + error.message());
   }
   if (paths.empty()) {
     throw std::runtime_error("no maze files in " + mazes_dir_.string());

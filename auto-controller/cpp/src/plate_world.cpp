@@ -17,6 +17,7 @@
 
 #include <cmath>
 #include <map>
+#include <optional>
 #include <set>
 #include <stdexcept>
 
@@ -215,15 +216,15 @@ struct PlateWorld::Bullet {
   std::unique_ptr<World> world;
   std::vector<WallSegment> walls;
   std::map<const btCollisionObject*, std::size_t> wall_of_collider;  // collider -> index in walls
-  const Body* ball = nullptr;
+  std::optional<std::size_t> ball_index;  // the ball's place in world->bodies (an index, not a pointer into it)
   double ball_radius_mm = 0.0;
   std::set<std::size_t> touching_walls;
 
   [[nodiscard]] const Body& checked_ball() const {
-    if (ball == nullptr) {
+    if (!ball_index) {
       throw std::logic_error("PlateWorld: call build() first");
     }
-    return *ball;
+    return world->bodies[*ball_index];
   }
 
   void add_plate(double width_mm, double height_mm) {
@@ -254,7 +255,7 @@ struct PlateWorld::Bullet {
     set_contact(body, kBallGripFriction, params.friction_coeff * radius_mm / kMmPerM, params.restitution);
     body.multi_body->setLinearDamping(kNoDamping);
     body.multi_body->setAngularDamping(kNoDamping);
-    ball = &body;
+    ball_index = world->bodies.size() - 1;
   }
 
   // Walls that have a contact manifold with points with the ball, as PyBullet's getContactPoints reports them.
@@ -267,9 +268,10 @@ struct PlateWorld::Bullet {
         continue;
       }
       const btCollisionObject* other = nullptr;
-      if (manifold->getBody0() == ball->collider.get()) {
+      const btCollisionObject* ball_collider = checked_ball().collider.get();
+      if (manifold->getBody0() == ball_collider) {
         other = manifold->getBody1();
-      } else if (manifold->getBody1() == ball->collider.get()) {
+      } else if (manifold->getBody1() == ball_collider) {
         other = manifold->getBody0();
       }
       const auto wall = wall_of_collider.find(other);
@@ -288,7 +290,7 @@ PlateWorld& PlateWorld::operator=(PlateWorld&&) noexcept = default;
 
 void PlateWorld::build(const MazeGrid& maze, const TrainEnvConfig& config, const EpisodeParams& params) {
   Bullet& bullet = *bullet_;
-  bullet.ball = nullptr;
+  bullet.ball_index.reset();
   bullet.walls.clear();
   bullet.wall_of_collider.clear();
   bullet.world.reset();

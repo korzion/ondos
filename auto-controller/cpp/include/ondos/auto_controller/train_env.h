@@ -56,6 +56,10 @@ struct TrainWallHit {
 };
 
 struct TrainStepInfo {
+  // ASSUMPTION: not in the Python info; added for the Evaluator (#320, #322). How long this step lasted (two frame
+  // periods with a dropped frame) and the simulated time since reset, so the Evaluator counts run time exactly.
+  double frame_dt_s = 0.0;
+  double time_s = 0.0;
   std::optional<Cell> cell;  // cell of the filtered ball position; empty outside the grid
   std::optional<int> distance_to_exit_cells;  // empty without a valid route
   bool is_on_exit = false;

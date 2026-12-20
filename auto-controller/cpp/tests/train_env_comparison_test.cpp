@@ -142,10 +142,11 @@ TEST(TrainEnvComparison, SameEpisodesAsPythonOnTheDeterministicPath) { GTEST_SKI
 #else
 
 constexpr std::size_t kGoldenPlateWorldCaseCount = 3;
-constexpr std::size_t kGoldenEpisodeCount = 4;
+constexpr std::size_t kGoldenEpisodeCount = 5;
 // gcc on Linux gives the same numbers as PyBullet; the tolerance allows for the last bits only (README.md, Tolerance).
 constexpr double kPhysicsToleranceMm = 1e-6;  // also mm/s and deg
 constexpr double kRewardTolerance = 1e-8;
+constexpr double kTimeToleranceS = 1e-12;
 
 std::optional<Cell> cell_from(const Json& value) {
   if (value.is_null()) {
@@ -229,6 +230,7 @@ TEST(TrainEnvComparison, SameEpisodesAsPythonOnTheDeterministicPath) {
   ASSERT_EQ(episodes.size(), kGoldenEpisodeCount);
   bool any_terminated = false;
   bool any_truncated = false;
+  bool any_dropped_frame = false;
   std::size_t wall_hit_count = 0;
   for (std::size_t number = 0; number < episodes.size(); ++number) {
     const Json& episode = episodes[number];
@@ -239,6 +241,15 @@ TEST(TrainEnvComparison, SameEpisodesAsPythonOnTheDeterministicPath) {
     config.frame_drop_chance = changes.at("frame_drop_chance").get<double>();
     if (changes.contains("time_limit_s")) {
       config.time_limit_s = changes.at("time_limit_s").get<double>();
+    }
+    if (changes.contains("tilt_offset_deg_nominal")) {
+      config.tilt_offset_deg.nominal = changes.at("tilt_offset_deg_nominal").get<double>();
+    }
+    if (changes.contains("start_offset_cells_nominal")) {
+      config.start_offset_cells.nominal = changes.at("start_offset_cells_nominal").get<double>();
+    }
+    if (changes.contains("step_dt_s_nominal")) {
+      config.step_dt_s.nominal = changes.at("step_dt_s_nominal").get<double>();
     }
     TrainEnv env(config, mazes_dir());
     TrainResetOptions options;
@@ -251,11 +262,20 @@ TEST(TrainEnvComparison, SameEpisodesAsPythonOnTheDeterministicPath) {
     expect_points(reset.info.target_points_mm, episode.at("reset").at("target_points_mm"), episode_name + " reset");
 
     std::size_t step = 0;
+    double previous_time_s = 0.0;
     for (const Json& row : episode.at("steps")) {
       const std::string where = episode_name + " step " + std::to_string(step);
       const TrainStepResult result =
           env.step({row.at("action_deg").at(0).get<double>(), row.at("action_deg").at(1).get<double>()});
       expect_ball_row(result.observation, row, where);
+      // time_s is the same sum of physics steps in both languages, so it must be equal; frame_dt_s is the step's
+      // share of it (physics steps times the physics period), equal up to the rounding of the sum.
+      const double time_s = row.at("time_s").get<double>();
+      EXPECT_EQ(result.info.time_s, time_s) << where;
+      EXPECT_NEAR(result.info.frame_dt_s, time_s - previous_time_s, kTimeToleranceS) << where;
+      const double step_dt_s = reset.info.env_params.at("step_dt_s").get<double>();
+      any_dropped_frame = any_dropped_frame || result.info.frame_dt_s > 1.5 * step_dt_s;
+      previous_time_s = time_s;
       EXPECT_NEAR(result.reward, row.at("reward").get<double>(), kRewardTolerance) << where;
       ASSERT_EQ(result.terminated, row.at("terminated").get<bool>()) << where;
       ASSERT_EQ(result.truncated, row.at("truncated").get<bool>()) << where;
@@ -291,6 +311,7 @@ TEST(TrainEnvComparison, SameEpisodesAsPythonOnTheDeterministicPath) {
   // The episodes must cover the end of an episode both ways and wall hits, or those rules are not compared.
   EXPECT_TRUE(any_terminated);
   EXPECT_TRUE(any_truncated);
+  EXPECT_TRUE(any_dropped_frame);
   EXPECT_GT(wall_hit_count, 0U);
 }
 

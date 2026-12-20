@@ -18,6 +18,8 @@ constexpr char kValueKey[] = "value";
 constexpr char kNominalKey[] = "nominal";
 constexpr char kRandomMinKey[] = "random_min";
 constexpr char kRandomMaxKey[] = "random_max";
+// A whole number of the file must fit an int; any count of TrainEnv is far below this.
+constexpr double kLargestWholeNumber = 1e9;
 
 // How each field of the file is read into TrainEnvConfig; the names are the IF-08 names, in the order of the struct.
 using Reader = std::function<void(const std::string& name, const Json& entry, TrainEnvConfig& config)>;
@@ -45,7 +47,7 @@ Reader whole(int TrainEnvConfig::*member) {
       throw std::invalid_argument("train env config: field " + name + " is a value, not a randomised parameter");
     }
     const double value = number_in(name, entry, kValueKey);
-    if (std::floor(value) != value || std::abs(value) > 1e9) {
+    if (std::floor(value) != value || std::abs(value) > kLargestWholeNumber) {
       throw std::invalid_argument("train env config: field " + name + " must be a whole number");
     }
     config.*member = static_cast<int>(value);
