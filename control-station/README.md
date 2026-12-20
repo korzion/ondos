@@ -42,6 +42,14 @@ ctest --preset linux-gcc-release -R PretendPlatform
 
 For Debug, use `windows-debug` in the build and test commands (the configure step is the same), or `linux-gcc-debug` in all three Linux commands (it also runs AddressSanitizer and UndefinedBehaviorSanitizer). Without `-R PretendPlatform`, `ctest` runs the tests of every module.
 
+`replay` is the C++ playback tool (`cpp/replay/`, tests: `-R "Replay|SafeReplay"`). Without a mode it waits for the replay commands of the app and reads `recordings/` in the folder it is started from, so start it in `control-station/`:
+
+```
+replay                                          # listen mode
+replay replay recordings/<game_id>.jsonl --speed 2
+replay --port 1884 fixture <file>               # test broker only
+```
+
 ## Parts (from the design document)
 
 - App: BusClient, TopBar, StartTab, StatusPanel, MazeView, VariablesTab, PlotsTab, Plot, TwinTab, CameraTab, TopicHealthMonitor, ReplayController

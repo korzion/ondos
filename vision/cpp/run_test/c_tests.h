@@ -10,4 +10,8 @@ namespace ondos::vision::requirement_tests {
 // C-T2 Delay (C-R2): every frame_age_ms of vision/ball in a recorded game is below the limit.
 void c_t2(TestContext& t);
 
+// C-T7 Route (C-R7): PathPlanner gives the expected distance map and routes of every maze file in the list, and
+// no_path for a maze without a path from its start cell.
+void c_t7(TestContext& t);
+
 }  // namespace ondos::vision::requirement_tests

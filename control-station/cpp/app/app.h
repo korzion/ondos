@@ -2,8 +2,8 @@
 // dockspace with the panels. Every panel is an ImGui window that can be closed and opened again from the View menu;
 // the default layout is built at every start (no layout file) and again by View > Reset layout.
 //
-// The panels of later issues (VariablesPanel #329, PlotsPanel and MazeView #328, TopicHealthMonitor #330,
-// ReplayController #331, TwinPanel #332) each add one ClosablePanel entry and one dock slot here.
+// The panels of later issues (VariablesPanel #329, TopicHealthMonitor #330, ReplayController #331,
+// TwinPanel #332) each add one ClosablePanel entry and one dock slot here.
 #pragma once
 
 #include <string_view>
@@ -13,6 +13,8 @@
 #include "app/closable_panel.h"
 #include "app/command_sender.h"
 #include "app/game_panel.h"
+#include "app/maze_view.h"
+#include "app/plots_panel.h"
 #include "app/status_panel.h"
 #include "app/top_bar.h"
 #include "app/ui_log.h"
@@ -56,6 +58,8 @@ class App {
   TopBar top_bar_;
   StatusPanel status_panel_;
   GamePanel game_panel_;
+  MazeView maze_view_;
+  PlotsPanel plots_panel_;
   CameraPanel camera_panel_;
   std::vector<ClosablePanel> panels_;
   bool is_layout_reset_pending_ = true;  // at every start and after View > Reset layout

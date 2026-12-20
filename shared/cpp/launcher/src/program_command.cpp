@@ -77,7 +77,7 @@ const std::vector<CppStart>& cpp_starts() {
       {"cs_app", "cs_app", "control-station"},
       // It writes recordings/ in its working folder, where replay reads them (control-station/recordings).
       {"recorder", "recorder", "control-station"},
-      {"replay", "replay", ""},
+      {"replay", "replay", "control-station"},
   };
   return starts;
 }
@@ -184,6 +184,12 @@ ProgramCommand program_command(const ProgramSetting& setting, const LauncherConf
     return script_command(*script_start, config, paths);
   }
   throw std::invalid_argument("no command for " + setting.program + " in mode " + std::string(mode_name(setting.mode)));
+}
+
+CommandOf program_commands(const StationPaths& paths) {
+  return [paths](const ProgramSetting& setting, const LauncherConfig& config) {
+    return program_command(setting, config, paths).command;
+  };
 }
 
 ProgramCommand broker_command(const StationPaths& paths) {

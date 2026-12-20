@@ -304,6 +304,10 @@ void Client::on_connect(mosquitto* /*mosq*/, void* obj, int rc) {
   }
   ++client.connection;
   client.is_session_up = true;
+  if (!client.options.announce_online) {
+    client.finish_connect();
+    return;
+  }
   const std::string online = topics::sys_online(client.program);
   const int online_rc =
       mosquitto_publish(client.mosq, &client.online_mid, online.c_str(), 4, "true", kQosOnline, true);
@@ -411,8 +415,10 @@ Bus::Bus(EventLoop& loop, std::string program, BusOptions options) : impl_(std::
   mosquitto_int_option(client->mosq, MOSQ_OPT_TCP_NODELAY, 1);  // small messages at 50 Hz: no Nagle delay
   const std::string& user_name = client->options.username.empty() ? client->program : client->options.username;
   mosquitto_username_pw_set(client->mosq, user_name.c_str(), nullptr);  // no password, as bus.py
-  const std::string online = topics::sys_online(client->program);
-  mosquitto_will_set(client->mosq, online.c_str(), 5, "false", kQosOnline, true);
+  if (client->options.announce_online) {
+    const std::string online = topics::sys_online(client->program);
+    mosquitto_will_set(client->mosq, online.c_str(), 5, "false", kQosOnline, true);
+  }
   mosquitto_reconnect_delay_set(client->mosq, kReconnectMinDelayS, kReconnectMaxDelayS, true);
   mosquitto_connect_callback_set(client->mosq, &Client::on_connect);
   mosquitto_disconnect_callback_set(client->mosq, &Client::on_disconnect);
@@ -442,7 +448,8 @@ void Bus::close() {
   if (!client.is_started) {
     return;
   }
-  if (client.is_session_up) {  // also before the connect has finished: a clean disconnect sends no Last Will
+  // Also before the connect has finished: a clean disconnect sends no Last Will.
+  if (client.options.announce_online && client.is_session_up) {
     const std::string online = topics::sys_online(client.program);
     std::unique_lock<std::mutex> lock(client.close_mutex);
     client.is_close_sent = false;

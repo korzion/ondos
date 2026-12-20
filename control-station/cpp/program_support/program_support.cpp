@@ -18,7 +18,12 @@ constexpr int kMaxPort = 65535;
 constexpr int kMaxArgumentCount = 2;  // the program name and the broker address
 constexpr std::chrono::milliseconds kStopPollPeriod{50};
 
-// A port is a whole number of 1..65535 and nothing else ("1884x" is not a port).
+volatile std::sig_atomic_t g_is_stop_requested = 0;
+
+extern "C" void request_stop(int /*signal*/) { g_is_stop_requested = 1; }
+
+}  // namespace
+
 int parse_port(std::string_view text) {
   int port = 0;
   const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), port);
@@ -27,12 +32,6 @@ int parse_port(std::string_view text) {
   }
   return port;
 }
-
-volatile std::sig_atomic_t g_is_stop_requested = 0;
-
-extern "C" void request_stop(int /*signal*/) { g_is_stop_requested = 1; }
-
-}  // namespace
 
 BusOptions parse_broker_options(int argc, char** argv) {
   if (argc > kMaxArgumentCount) {
