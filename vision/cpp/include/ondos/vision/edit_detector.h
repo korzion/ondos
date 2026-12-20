@@ -35,6 +35,7 @@
 #include "ondos/generated/messages.h"
 #include "ondos/maze_grid.h"
 #include "ondos/vision/board_calibrator.h"
+#include "ondos/vision/vision_variables.h"
 
 namespace ondos::vision {
 
@@ -50,7 +51,8 @@ constexpr int kHandExitChecks = 2;           // checks in a row without a hand b
 constexpr double kMaxTiltDeg = 10.0;
 constexpr double kBallMaskFactor = 1.0;  // the ignored circle around the ball has this many ball diameters as radius
 
-// The C.7 variables of the edit detection (shared/interfaces/variables.json).
+// The C.7 variables of the edit detection (shared/interfaces/variables.json). Fill it with edit_settings_from(): the
+// zeros of a default EditSettings switch detection off.
 struct EditSettings {
   bool edit_detection_enabled = false;
   int occluded_frames = 0;
@@ -59,6 +61,9 @@ struct EditSettings {
   double edit_clear_time_s = 0.0;
   double ball_diameter_mm = 0.0;
 };
+
+// The variables of the edit detection, taken from the values in use (C.7).
+EditSettings edit_settings_from(const VisionVariables& variables);
 
 // What the detector sees now. is_rescan_due: an edit was there and the playfield is still again.
 struct EditObservation {
@@ -88,7 +93,8 @@ class EditDetector {
 
   // The current result, also before the first frame (it is published at start-up).
   [[nodiscard]] EditObservation observation() const;
-  // The areas of the last update that compared two frames; empty before the first one.
+  // The areas of the last update(); empty when that update compared no frames (markers missing, the first frame
+  // after an occlusion, detection off) and before the first one.
   [[nodiscard]] std::optional<EditCheck> last_check() const;
 
   // The maze of the last valid scan: its exit marker and walls are ignored from now on. The first maze drops a hand

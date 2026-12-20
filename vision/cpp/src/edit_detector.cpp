@@ -63,6 +63,17 @@ int bright_blob_area_px(const cv::Mat& current, const cv::Mat& ignored) {
 
 }  // namespace
 
+EditSettings edit_settings_from(const VisionVariables& variables) {
+  EditSettings settings;
+  settings.edit_detection_enabled = variables.get("edit_detection_enabled").get<bool>();
+  settings.occluded_frames = variables.get("occluded_frames").get<int>();
+  settings.edit_min_area_mm2 = variables.get("edit_min_area_mm2").get<double>();
+  settings.edit_enter_frames = variables.get("edit_enter_frames").get<int>();
+  settings.edit_clear_time_s = variables.get("edit_clear_time_s").get<double>();
+  settings.ball_diameter_mm = variables.get("ball_diameter_mm").get<double>();
+  return settings;
+}
+
 EditDetector::EditDetector(const EditSettings& settings, cv::Size2d plate_size_mm, Clock clock,
                            std::vector<MarkerCornersMm> marker_corners_mm)
     : settings_(settings),
