@@ -83,6 +83,30 @@ void AppWindow::begin_frame() {
   ImGui::NewFrame();
 }
 
+double AppWindow::screen_refresh_hz() const {
+  int window_x = 0;
+  int window_y = 0;
+  int window_width = 0;
+  int window_height = 0;
+  glfwGetWindowPos(window_.get(), &window_x, &window_y);
+  glfwGetWindowSize(window_.get(), &window_width, &window_height);
+  const int centre_x = window_x + window_width / 2;
+  const int centre_y = window_y + window_height / 2;
+  int monitor_count = 0;
+  GLFWmonitor** monitors = glfwGetMonitors(&monitor_count);
+  for (int i = 0; i < monitor_count; ++i) {
+    int monitor_x = 0;
+    int monitor_y = 0;
+    glfwGetMonitorPos(monitors[i], &monitor_x, &monitor_y);
+    const GLFWvidmode* mode = glfwGetVideoMode(monitors[i]);
+    if (mode != nullptr && centre_x >= monitor_x && centre_x < monitor_x + mode->width && centre_y >= monitor_y &&
+        centre_y < monitor_y + mode->height) {
+      return mode->refreshRate;
+    }
+  }
+  return 0.0;  // off every screen, or no screen reports a video mode (e.g. some Wayland set-ups)
+}
+
 void AppWindow::end_frame() {
   ImGui::Render();
   int width = 0;

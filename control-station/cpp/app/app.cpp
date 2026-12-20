@@ -5,6 +5,7 @@
 
 #include <chrono>
 #include <optional>
+#include <utility>
 
 #include "app/test_log.h"
 
@@ -14,6 +15,7 @@ namespace {
 constexpr char kGamePanelTitle[] = "Game";
 constexpr char kStatusPanelTitle[] = "Status";
 constexpr char kCameraPanelTitle[] = "Camera";
+constexpr char kTwinPanelTitle[] = "Twin";
 
 constexpr char kViewMenu[] = "View";
 constexpr char kResetLayoutItem[] = "Reset layout";
@@ -25,7 +27,8 @@ constexpr float kTopBarRows = 2.0F;
 constexpr ImGuiWindowFlags kTopBarFlags =
     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoSavedSettings;
 
-// Default layout: GamePanel on the left; Status above Camera on the right.
+// Default layout: GamePanel on the left; Status above the Twin on the right, with the Camera as a second tab of the
+// Twin's place (it is closed by default).
 constexpr float kGameColumnRatio = 0.4F;
 constexpr float kStatusRowRatio = 0.3F;
 
@@ -42,11 +45,12 @@ void build_default_layout(ImGuiID dockspace_id, ImVec2 size) {
   ImGuiID right_node = 0;
   ImGui::DockBuilderSplitNode(dockspace_id, ImGuiDir_Left, kGameColumnRatio, &game_node, &right_node);
   ImGuiID status_node = 0;
-  ImGuiID camera_node = 0;
-  ImGui::DockBuilderSplitNode(right_node, ImGuiDir_Up, kStatusRowRatio, &status_node, &camera_node);
+  ImGuiID view_node = 0;
+  ImGui::DockBuilderSplitNode(right_node, ImGuiDir_Up, kStatusRowRatio, &status_node, &view_node);
   ImGui::DockBuilderDockWindow(kGamePanelTitle, game_node);
   ImGui::DockBuilderDockWindow(kStatusPanelTitle, status_node);
-  ImGui::DockBuilderDockWindow(kCameraPanelTitle, camera_node);
+  ImGui::DockBuilderDockWindow(kTwinPanelTitle, view_node);
+  ImGui::DockBuilderDockWindow(kCameraPanelTitle, view_node);
   ImGui::DockBuilderFinish(dockspace_id);
 }
 
@@ -54,7 +58,7 @@ std::vector<std::string> no_controls() { return {}; }
 
 }  // namespace
 
-App::App(EventLoop& loop, Bus& bus)
+App::App(EventLoop& loop, Bus& bus, std::unique_ptr<CameraTexture> camera_texture)
     : loop_(loop),
       bus_(bus),
       ui_log_(TestLog::from_environment(kUiLogEnvironment)),
@@ -62,7 +66,8 @@ App::App(EventLoop& loop, Bus& bus)
       top_bar_(loop, bus, sender_, ui_log_),
       status_panel_(bus),
       game_panel_(bus, sender_, ui_log_),
-      camera_panel_(bus) {
+      camera_panel_(bus, TestLog::from_environment(kCameraLogEnvironment), std::move(camera_texture)),
+      twin_panel_(bus, TestLog::from_environment(kTwinLogEnvironment)) {
   ClosablePanel game;
   game.title = kGamePanelTitle;
   game.draw = [this] { game_panel_.draw(); };
@@ -74,6 +79,16 @@ App::App(EventLoop& loop, Bus& bus)
   status.draw = [this] { status_panel_.draw(); };
   status.controls = no_controls;
   panels_.push_back(std::move(status));
+
+  // E.10: the Twin receives messages only while it is open and draws only while it is shown.
+  ClosablePanel twin;
+  twin.title = kTwinPanelTitle;
+  twin.draw = [this] { twin_panel_.draw(); };
+  twin.controls = no_controls;
+  twin.on_open = [this] { twin_panel_.on_open(); };
+  twin.on_close = [this] { twin_panel_.on_close(); };
+  twin.on_hidden = [this] { twin_panel_.on_hidden(); };
+  panels_.push_back(std::move(twin));
 
   // PORTING.md section 9: closed by default, subscribed to vision/image only while open.
   ClosablePanel camera;
@@ -116,6 +131,8 @@ void App::draw_frame() {
   ImGui::EndFrame();
   ImGui::BringWindowToDisplayFront(ImGui::FindWindowByName(kEStopWindow));
 }
+
+void App::log_display(double display_hz) { twin_panel_.log_display(display_hz); }
 
 void App::show_bus_status() {
   const bool is_connected = bus_.is_connected();
@@ -170,6 +187,8 @@ void App::draw_panels() {
     }
     if (ImGui::Begin(panel.title.c_str(), &panel.is_open)) {
       panel.draw();
+    } else if (panel.on_hidden) {
+      panel.on_hidden();
     }
     ImGui::End();  // Begin needs End() whatever it returned
   }
