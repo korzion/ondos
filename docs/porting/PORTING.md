@@ -46,7 +46,7 @@ Starting point, measured on `1c4a927`: Python 77.5%, TypeScript 11.5%, C++ 8.9% 
 | Wed 16 Dec | New platform ready; INT tests on the Python system start (in person) |
 | Sun 20 Dec | INT tests pass on Python; bridge, D runtime and GameManager switched to C++; language bar measured; training option decided |
 | Wed 23 Dec | All modules switched to C++; final measurements taken |
-| 24–27 Dec | Documents, presentation, rehearsal on the demo laptop (Windows); buffer for the extra task |
+| 24–27 Dec | Documents, presentation, rehearsal on the demo laptop (Windows); extra task, if one comes, on 26–27 Dec |
 | Sun 27 Dec | Everything finished |
 | Wed 30 Dec | Final |
 
