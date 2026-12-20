@@ -2,7 +2,8 @@
 #
 # ondos_vision: the parts of Vision, as they are ported: the configuration file, the control variables and their file,
 # the command rules (#300), the ArUco dictionary of the configuration, BoardCalibrator, FrameGrabber with the clip
-# files (#299), BallState and PathPlanner (#303), and EditDetector, EditStateFlow and EditMonitor (#305).
+# files (#299), BallState, PathPlanner and BallTracker with the HSV colour range (#303), and EditDetector,
+# EditStateFlow and EditMonitor (#305).
 # Public headers in include/ondos/vision/, included as "ondos/vision/<name>.h". It links neither the real runtime nor
 # the fakes: the program or test chooses (shared/cpp/CMakeLists.txt).
 
@@ -22,6 +23,8 @@ add_library(ondos_vision STATIC
   src/frame_grabber.cpp
   src/usb_camera.cpp
   src/path_planner.cpp
+  src/hsv_range.cpp
+  src/ball_tracker.cpp
   src/edit_detector.cpp
   src/edit_monitor.cpp
   src/edit_state_flow.cpp)
@@ -111,13 +114,16 @@ ondos_add_gtest(ondos_vision_tests
   tests/board_calibrator_comparison_test.cpp
   tests/path_planner_test.cpp
   tests/path_planner_comparison_test.cpp
+  tests/hsv_range_test.cpp
+  tests/ball_tracker_test.cpp
+  tests/ball_tracker_comparison_test.cpp
   tests/edit_detector_test.cpp
   tests/edit_detector_comparison_test.cpp
   tests/edit_monitor_test.cpp
   tests/edit_monitor_comparison_test.cpp
   tests/edit_state_flow_test.cpp)
 target_include_directories(ondos_vision_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
-target_link_libraries(ondos_vision_tests PRIVATE ondos::vision opencv_imgproc opencv_imgcodecs)
+target_link_libraries(ondos_vision_tests PRIVATE ondos::vision_test_helpers opencv_imgproc opencv_imgcodecs)
 target_compile_definitions(ondos_vision_tests PRIVATE
   ONDOS_VISION_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden"
   ONDOS_VISION_CONFIG="${PROJECT_SOURCE_DIR}/vision/config/vision_config.json"
