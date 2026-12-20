@@ -2,9 +2,10 @@ name: cpp checks
 
 # C++ build and tests (docs/porting/PORTING.md, section 11): Linux Debug with sanitizers (#277), Windows Release (#278).
 # No paths filter: these jobs become required checks, and a required check that never runs blocks the PR.
+# No branches filter either: GitHub starts no run when the base of a stacked PR changes to main, so such a PR
+# would reach main without these checks.
 on:
   pull_request:
-    branches: [main]
   push:
     branches: [main]
 
