@@ -5,6 +5,11 @@
   "description": "C++ part of the Ondos ball-maze system (docs/porting/PORTING.md, section 6).",
   "dependencies": [
     "asio",
+    {
+      "name": "bullet3",
+      "default-features": false,
+      "features": [ "double-precision", "rtti" ]
+    },
     "gtest",
     {
       "name": "imgui",
