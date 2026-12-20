@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <string>
+#include <vector>
 
 #include "game_manager/warning_rules.h"
 #include "ondos/generated/topics.h"
@@ -47,9 +48,13 @@ TEST(GameVariables, TheSpecListsEveryVariableWithItsValueAndLimits) {
   GameVariables values = default_game_variables();
   values.exit_hold_frames = 20;
   const Json spec = message_fields(build_variables_spec(values));
-  ASSERT_EQ(spec.at("variables").size(), variable_names("game").size());
-  for (std::size_t i = 0; i < variable_names("game").size(); ++i) {
-    EXPECT_EQ(spec.at("variables")[i].at("name"), std::string(variable_names("game")[i]));
+  // Written out, not taken from variables.json, so a renamed or removed variable fails here (#398 review).
+  const std::vector<std::string> names = {"not_moving_time_s",  "not_moving_radius_mm", "away_hold_time_s",
+                                          "warning_cooldown_s", "ball_lost_pause_s",    "glove_lost_pause_s",
+                                          "exit_hold_frames",   "time_limit_s"};
+  ASSERT_EQ(spec.at("variables").size(), names.size());
+  for (std::size_t i = 0; i < names.size(); ++i) {
+    EXPECT_EQ(spec.at("variables")[i].at("name"), names[i]);
   }
   const Json frames = spec_entry(values, "exit_hold_frames");
   EXPECT_EQ(frames.at("value").dump(), "20");

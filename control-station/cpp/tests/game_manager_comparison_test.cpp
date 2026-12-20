@@ -176,7 +176,10 @@ std::vector<Json> without_final_full_stops(std::vector<Json> messages) {
     }
     for (Json& entry : message.at(1).at("variables")) {
       std::string description = entry.at("description").get<std::string>();
-      if (!description.empty() && description.back() == '.') {
+      // Every shared description ends with a full stop; a missing one is a change in variables.json (#398 review).
+      const bool has_full_stop = !description.empty() && description.back() == '.';
+      EXPECT_TRUE(has_full_stop) << "no final full stop: " << description;
+      if (has_full_stop) {
         description.pop_back();
       }
       entry["description"] = description;
