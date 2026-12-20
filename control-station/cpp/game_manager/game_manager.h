@@ -180,7 +180,7 @@ class GameManager {
   std::optional<int> start_distance_cells_;
   std::optional<int> best_distance_cells_;
 
-  GameVariables variables_;
+  GameVariables variables_ = default_game_variables();
   // exit_hold_frames and time_limit_s are "next" variables (E.7): fixed for the game when it starts.
   double game_exit_hold_frames_ = variables_.exit_hold_frames;
   double game_time_limit_s_ = variables_.time_limit_s;
