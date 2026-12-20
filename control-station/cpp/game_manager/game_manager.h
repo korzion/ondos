@@ -37,8 +37,10 @@ class GameManager {
   // The laptop clock of IF-03 (now_s in main.cpp).
   using Clock = std::function<double()>;
 
-  // previous_state is the retained game/state of a previous run, if one was found (section 5.4).
-  GameManager(Publish publish, Clock clock, std::optional<msg::GameState> previous_state = std::nullopt);
+  // previous_state is the retained game/state of a previous run, if one was found (section 5.4). variables are the
+  // values to start with: main.cpp passes those of the variables file (IF-07, C++ versions).
+  GameManager(Publish publish, Clock clock, std::optional<msg::GameState> previous_state = std::nullopt,
+              GameVariables variables = default_game_variables());
 
   // ---- E.5 methods
   void on_command(const Delivered<msg::CsCommand>& command);
@@ -54,7 +56,9 @@ class GameManager {
   // ---- Not in the E.5 method list, read for the reasons given in game_manager.cpp
   void on_distance_map(const Delivered<msg::PlanDistanceMap>& distance_map);
   void on_online(std::string_view program, bool is_online);
-  void on_variables(const Json& message);
+  // True when the values were taken (done), so the caller saves them; false when the message was rejected.
+  bool on_variables(const Json& message);
+  [[nodiscard]] const GameVariables& variables() const { return variables_; }
 
  private:
   // The newest message of one input, its envelope timestamp_s and the freshness of the input.
@@ -180,7 +184,7 @@ class GameManager {
   std::optional<int> start_distance_cells_;
   std::optional<int> best_distance_cells_;
 
-  GameVariables variables_ = default_game_variables();
+  GameVariables variables_;
   // exit_hold_frames and time_limit_s are "next" variables (E.7): fixed for the game when it starts.
   double game_exit_hold_frames_ = variables_.exit_hold_frames;
   double game_time_limit_s_ = variables_.time_limit_s;

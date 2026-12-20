@@ -55,8 +55,10 @@ void check_fields_match_rules() {
   }
 }
 
-// {name: value}. A whole-number variable is written as an integer, as the TypeScript version wrote it.
-Json values_as_json(const GameVariables& values) {
+}  // namespace
+
+// A whole-number variable is written as an integer, as the TypeScript version wrote it.
+Json game_variables_json(const GameVariables& values) {
   Json json = Json::object();
   for (const VariableRule& rule : variable_rules(kGameKey)) {
     const double value = values.*field_of(rule.name);
@@ -68,8 +70,6 @@ Json values_as_json(const GameVariables& values) {
   }
   return json;
 }
-
-}  // namespace
 
 GameVariables default_game_variables() {
   check_fields_match_rules();
@@ -88,7 +88,7 @@ GameVariables apply_variable_changes(const GameVariables& current, const Json& c
 }
 
 msg::VariablesSpec build_variables_spec(const GameVariables& values) {
-  return ondos::build_variables_spec(kGameKey, values_as_json(values));
+  return ondos::build_variables_spec(kGameKey, game_variables_json(values));
 }
 
 }  // namespace ondos::control_station
