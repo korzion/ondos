@@ -7,13 +7,12 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "ondos/variable_rules.h"
 
 namespace ondos::control_station {
 namespace {
-
-constexpr std::string_view kGameKey = "game";
 
 struct VariableField {
   std::string_view name;
@@ -40,6 +39,22 @@ double GameVariables::*field_of(std::string_view name) {
   return found->field;
 }
 
+// A variable removed from variables.json would leave its field at 0 with no error (exit_hold_frames = 0 finishes a
+// game on its first frame), so both directions are checked (#398 review).
+void check_fields_match_rules() {
+  const std::vector<VariableRule>& rules = variable_rules(kGameKey);
+  for (const VariableField& variable : kVariableFields) {
+    const bool has_rule = std::any_of(rules.begin(), rules.end(),
+                                      [&variable](const VariableRule& rule) { return rule.name == variable.name; });
+    if (!has_rule) {
+      throw std::logic_error("the GameVariables field " + std::string(variable.name) + " has no game variable rule");
+    }
+  }
+  for (const VariableRule& rule : rules) {
+    static_cast<void>(field_of(rule.name));  // throws for a rule with no field
+  }
+}
+
 // {name: value}. A whole-number variable is written as an integer, as the TypeScript version wrote it.
 Json values_as_json(const GameVariables& values) {
   Json json = Json::object();
@@ -56,7 +71,10 @@ Json values_as_json(const GameVariables& values) {
 
 }  // namespace
 
-GameVariables default_game_variables() { return apply_variable_changes(GameVariables{}, default_variables(kGameKey)); }
+GameVariables default_game_variables() {
+  check_fields_match_rules();
+  return apply_variable_changes(GameVariables(), default_variables(kGameKey));
+}
 
 GameVariables apply_variable_changes(const GameVariables& current, const Json& checked_values) {
   GameVariables next = current;

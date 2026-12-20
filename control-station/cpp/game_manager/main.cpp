@@ -79,7 +79,7 @@ void subscribe_inputs(Bus& bus, GameManager& game_manager) {
   bus.subscribe<msg::PlatformState>(
       [&](const Delivered<msg::PlatformState>& m) { game_manager.on_platform_state(m); });
   bus.subscribe<msg::GloveState>([&](const Delivered<msg::GloveState>& m) { game_manager.on_glove_state(m); });
-  bus.subscribe(topics::cs_variables("game"),
+  bus.subscribe(topics::cs_variables(kGameKey),
                 [&](const ReceivedMessage& m) { game_manager.on_variables(m.message); });
   bus.subscribe(topics::sys_online(kVisionProgram), [&](const ReceivedMessage& m) {
     game_manager.on_online(kVisionProgram, m.message.is_boolean() && m.message.get<bool>());

@@ -202,7 +202,7 @@ void GameManager::on_online(std::string_view program, bool is_online) {
 // reason of done.
 void GameManager::on_variables(const Json& message) {
   const std::optional<std::string> request_id = request_id_of(message);
-  const VariableChanges changes = check_variable_changes("game", message);
+  const VariableChanges changes = check_variable_changes(kGameKey, message);
   if (changes.is_rejected()) {
     log_line("variables refused: " + changes.rejection);
     send_reply(request_id, std::nullopt, msg::ReplyResult::kRejected, changes.rejection);
@@ -796,7 +796,7 @@ void GameManager::publish_state(double now_s) {
 
 void GameManager::publish_variables_spec() {
   has_published_spec_ = true;
-  publish_(topics::variables_spec("game"), message_fields(build_variables_spec(variables_)));
+  publish_(topics::variables_spec(kGameKey), message_fields(build_variables_spec(variables_)));
 }
 
 // Section 5.4: after a restart the retained playing is not trusted; the old game becomes aborted and GameManager
