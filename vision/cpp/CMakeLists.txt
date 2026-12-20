@@ -62,6 +62,8 @@ target_link_libraries(ondos_vision_test_helpers PUBLIC ondos::vision opencv_core
 target_compile_definitions(ondos_vision_test_helpers INTERFACE
   ONDOS_SYNTHETIC_PLATE_CONFIG="${PROJECT_SOURCE_DIR}/vision/tests/synthetic_plate_config.json")
 ondos_target_settings(ondos_vision_test_helpers)
+# The C-T6 game simulation and its synthetic clip (#307).
+target_sources(ondos_vision_test_helpers PRIVATE tests/c_t6_simulation.cpp)
 
 # The C requirement tests (run_test/), one function each, used by run_test and by their comparison tests.
 add_library(ondos_vision_requirement_tests STATIC
@@ -88,12 +90,16 @@ target_compile_definitions(ondos_vision_requirement_test_tests PRIVATE
   ONDOS_MODULE_DIR="${PROJECT_SOURCE_DIR}/vision")
 
 ondos_add_gtest(ondos_vision_test_helper_tests
+  tests/c_t6_simulation_test.cpp
+  tests/c_t6_simulation_comparison_test.cpp
   tests/input_fields_test.cpp
   tests/input_fields_comparison_test.cpp
   tests/python_random_test.cpp
   tests/test_frames_test.cpp
   tests/test_frames_comparison_test.cpp)
 target_link_libraries(ondos_vision_test_helper_tests PRIVATE ondos::vision_test_helpers opencv_imgcodecs)
+target_compile_definitions(ondos_vision_test_helper_tests PRIVATE
+  ONDOS_C_T6_MAZE_FILE="${PROJECT_SOURCE_DIR}/vision/fixtures/C-T6/maze.json")
 target_compile_definitions(ondos_vision_test_helper_tests PRIVATE
   ONDOS_VISION_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden"
   ONDOS_DEMO_MAZE_FILE="${PROJECT_SOURCE_DIR}/shared/mazes/demo.json")
