@@ -83,11 +83,12 @@ target_link_libraries(ondos_game_manager_tests PRIVATE ondos::game_manager)
 target_compile_definitions(ondos_game_manager_tests PRIVATE
   ONDOS_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden")
 
-# ondos_cs_app: the Control Station app's page and panels (#327). It links ondos::shared and Dear ImGui only. The
-# cs_app program adds the window (GLFW, OpenGL 3.3) and ondos::shared_runtime; the tests use ondos::shared_fakes and
+# ondos_cs_app: the Control Station app's page and panels (#327). It links ondos::shared, Dear ImGui and ImPlot only.
+# The cs_app program adds the window (GLFW, OpenGL 3.3) and ondos::shared_runtime; the tests use ondos::shared_fakes and
 # never open a window. cs_app is a console program on Windows too (no WIN32), so the launcher's CTRL_BREAK reaches it.
 
 find_package(imgui CONFIG REQUIRED)
+find_package(implot CONFIG REQUIRED)
 find_package(glfw3 CONFIG REQUIRED)
 find_package(OpenGL REQUIRED)
 
@@ -96,9 +97,12 @@ add_library(ondos_cs_app STATIC
   app/camera_panel.cpp
   app/closable_panel.cpp
   app/command_sender.cpp
+  app/draw_log.cpp
   app/game_panel.cpp
   app/maze_scene.cpp
   app/maze_view.cpp
+  app/plot.cpp
+  app/plots_panel.cpp
   app/reply_tracker.cpp
   app/status_panel.cpp
   app/test_log.cpp
@@ -106,7 +110,7 @@ add_library(ondos_cs_app STATIC
   app/ui_log.cpp)
 add_library(ondos::cs_app ALIAS ondos_cs_app)
 target_include_directories(ondos_cs_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(ondos_cs_app PUBLIC ondos::shared imgui::imgui)
+target_link_libraries(ondos_cs_app PUBLIC ondos::shared imgui::imgui implot::implot)
 ondos_target_settings(ondos_cs_app)
 
 add_executable(cs_app app/main.cpp app/app_window.cpp)
@@ -121,6 +125,9 @@ ondos_add_gtest(ondos_cs_app_tests
   tests/maze_scene_test.cpp
   tests/maze_view_comparison_test.cpp
   tests/maze_view_test.cpp
+  tests/plot_test.cpp
+  tests/plots_panel_comparison_test.cpp
+  tests/plots_panel_test.cpp
   tests/redraw_timer_test.cpp
   tests/reply_tracker_test.cpp
   tests/status_panel_test.cpp
