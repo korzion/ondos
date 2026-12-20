@@ -1,0 +1,13 @@
+{
+ "recording": null,
+ "synthetic": {
+  "duration_s": 60,
+  "fps_hz": 30,
+  "frame_age_ms": [
+   12,
+   30
+  ]
+ },
+ "max_frame_age_ms": 40,
+ "min_duration_s": 60
+}

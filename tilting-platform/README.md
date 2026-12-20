@@ -39,7 +39,7 @@ MotorController's own tests are separate; the command is at the top of `firmware
 
 ## Platform bridge
 
-Connects the ESP32 (USB serial, IF-02) to the MQTT bus. Code in `bridge/`: `platform_bridge.py` (serial side and the target-tilt gate), `mqtt_handler.py` (topics), `variables.py` (platform and glove variables with their defaults and limits).
+Connects the ESP32 (USB serial, IF-02) to the MQTT bus. Code in `bridge/`: `platform_bridge.py` (serial side and the target-tilt gate), `mqtt_handler.py` (topics), `variables.py` (the platform and glove variables; type, default and range from `shared/rules.py`).
 
 > **Warning: don't run the bridge with the servos powered yet.** The bridge now resends Settings every second (an ESP32 that restarted gets its limits back), and sends a saved `e_stop` before any other packet after it reconnects. Until these are checked on the board, test with the servos unpowered.
 
@@ -73,7 +73,7 @@ python -m unittest discover tilting-platform/tests -v
 
 The same bridge in C++ (#290), in `cpp/`: one event loop, no threads of its own and no locks. The Python bridge above stays the one that runs on the station until the switch described in [PORTING.md](../docs/porting/PORTING.md). Only one of the two can have the serial port, so never start both. The warning about powered servos counts for this one too.
 
-Build and test (Windows, from the repository root; needs CMake, Visual Studio 2022 and `VCPKG_ROOT`; on Linux use the preset `linux-gcc-debug` in all three):
+Build and test (Windows, from the repository root; needs CMake, Visual Studio 2022 and `VCPKG_ROOT`; on Linux use the preset `linux-gcc-debug` in all three, after installing the system packages listed in [the Control Station README](../control-station/README.md#build-and-test-the-c-part)):
 
 ```
 cmake --preset windows-msvc
@@ -84,7 +84,7 @@ ctest --preset windows-release
 Run, from the repository root, with the broker running:
 
 ```
-build/windows-msvc/tilting-platform/cpp/Release/platform_bridge.exe --port COM5
+build/windows-msvc/bin/Release/platform_bridge.exe --port COM5
 ```
 
 - `--port` is required, because the serial port is not a variable of the bridge. It is read once at start; after a USB unplug the bridge reconnects to the same port.
@@ -97,7 +97,7 @@ build/windows-msvc/tilting-platform/cpp/Release/platform_bridge.exe --port COM5
 Run A-T3 and A-T4 against the C++ bridge (PowerShell, from `tilting-platform/`, broker running, `python tools/pretend_esp32.py --glove` in another terminal as in the test READMEs): `run_test.py` starts the Python bridge unless `ONDOS_BRIDGE_CMD` holds another command. It is split like a shell would, so put a path with spaces in quotes and write it with `/`, not `\`. The test adds `--port`, `--broker-host` and `--broker-port` itself. Give `--config` with a file of its own, so that the test does not read or write your `cpp/config/bridge_config.json`:
 
 ```
-$env:ONDOS_BRIDGE_CMD = '"C:/path/to/ondos/build/windows-msvc/tilting-platform/cpp/Release/platform_bridge.exe" --config "C:/path/to/test_config.json"'
+$env:ONDOS_BRIDGE_CMD = '"C:/path/to/ondos/build/windows-msvc/bin/Release/platform_bridge.exe" --config "C:/path/to/test_config.json"'
 python run_test.py A-T3
 python run_test.py A-T4
 Remove-Item Env:ONDOS_BRIDGE_CMD

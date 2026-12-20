@@ -51,6 +51,10 @@ struct BusOptions {
   int port = 0;          // 0 = the station broker TCP port of shared/interfaces/constants.json
   std::string username;  // user name on the station broker (bus fix 1); empty = the program id; test brokers ignore it
   bool check_messages = true;
+  // False: a second connection of a program that has another Bus (or none yet) for its sys/online/<program>. This Bus
+  // then never publishes that topic and has no Last Will. The replay tool waits for commands this way, because
+  // sys/online/replay is true only while it plays a file (IF-09).
+  bool announce_online = true;
 };
 
 enum class ReplayMessages { Ignore, Accept };
@@ -79,7 +83,7 @@ class Bus {
   Bus& operator=(Bus&&) = delete;
 
   // Starts connecting and returns at once; reconnects by itself. On every connect it publishes
-  // sys/online/<program> = true and subscribes again to every pattern.
+  // sys/online/<program> = true (unless announce_online is off) and subscribes again to every pattern.
   void connect();
   // True once the broker connection is up and every pattern is subscribed again (as bus.py).
   [[nodiscard]] bool is_connected() const;

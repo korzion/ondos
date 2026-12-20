@@ -36,6 +36,7 @@ if(WIN32)
   target_compile_definitions(platform_bridge PRIVATE _WIN32_WINNT=0x0A00)  # Windows 10, for Asio
 endif()
 ondos_target_settings(platform_bridge)
+ondos_station_program(platform_bridge)
 
 ondos_add_gtest(ondos_bridge_tests
   tests/board_link_test.cpp
