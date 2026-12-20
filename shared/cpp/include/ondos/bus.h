@@ -124,7 +124,8 @@ class Bus {
   // The latest accepted message of a subscribed topic; always empty for vision/image.
   [[nodiscard]] std::optional<ReceivedMessage> latest(std::string_view topic) const;
 
-  // Messages dropped by the receive checks, and messages a typed subscription could not read.
+  // Messages dropped by the receive checks, and messages a typed subscription could not read. Counted per copy,
+  // so with a broker that sends one copy per pattern a bad message counts once per matching pattern.
   [[nodiscard]] std::uint64_t rejected_count() const;
 
   // Messages on live topics not sent because the broker was disconnected (see above).

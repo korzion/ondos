@@ -461,3 +461,40 @@ test("a copy for an unsubscribed pattern reaches nobody", () => {
   (bus as unknown as CopyHandler).onMessage(VISION_BALL, ballBytes(), false, [2]);
   assert.deepEqual(got, [0, 0]);
 });
+
+test("a replay copy reaches only the overlapping pattern that accepts replay", () => {
+  const bus = new Bus("cs_app", "mqtt://127.0.0.1:1");
+  const got = [0, 0];
+  bus.subscribe(VISION_BALL, () => got[0]++); // identifier 1, no replay
+  bus.subscribe("vision/#", () => got[1]++, { acceptReplay: true }); // identifier 2
+  const replay = new TextEncoder().encode(JSON.stringify({ ...example(VISION_BALL), writer: "replay" }));
+  (bus as unknown as CopyHandler).onMessage(VISION_BALL, replay, false, [1]);
+  (bus as unknown as CopyHandler).onMessage(VISION_BALL, replay, false, [2]);
+  assert.deepEqual(got, [0, 1]);
+});
+
+test("unsubscribe removes the repeat lists of the pattern", () => {
+  const bus = new Bus("cs_app", "mqtt://127.0.0.1:1");
+  bus.subscribe(VISION_BALL, () => {});
+  bus.subscribe("vision/#", () => {});
+  (bus as unknown as CopyHandler).onMessage(VISION_BALL, ballBytes(), false, [1, 2]);
+  const seen = (bus as unknown as { seen: Map<string, string[]> }).seen;
+  assert.deepEqual([...seen.keys()].sort(), [`1|${VISION_BALL}`, `2|${VISION_BALL}`]);
+  bus.unsubscribe("vision/#");
+  assert.deepEqual([...seen.keys()], [`1|${VISION_BALL}`]);
+});
+
+test("resubscribe sends only a SUBSCRIBE for each pattern", () => {
+  // With an UNSUBSCRIBE first, a retained message published in the gap could be lost (review of #414).
+  const bus = new Bus("cs_app", "mqtt://127.0.0.1:1");
+  bus.subscribe(VISION_BALL, () => {});
+  bus.subscribe("vision/#", () => {});
+  const sent: string[] = [];
+  const patternsOf = (topics: Record<string, unknown>) => Object.keys(topics).filter((k) => k !== "resubscribe");
+  (bus as unknown as { client: unknown }).client = {
+    subscribe: (topics: Record<string, unknown>) => sent.push(`subscribe ${patternsOf(topics)}`),
+    unsubscribe: (pattern: string) => sent.push(`unsubscribe ${pattern}`),
+  };
+  bus.resubscribe();
+  assert.deepEqual(sent, [`subscribe ${VISION_BALL}`, "subscribe vision/#"]);
+});

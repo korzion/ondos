@@ -99,7 +99,9 @@ class Bus:
         self._seen: dict[tuple[int | None, str], deque] = {}  # per subscription identifier and topic
         self._lock = threading.Lock()
         self._connected = threading.Event()
-        self.rejected = 0  # messages dropped by the receive checks
+        # Messages dropped by the receive checks. Counted per copy, so with a broker that sends one copy per pattern
+        # a bad message counts once per matching pattern.
+        self.rejected = 0
         self._client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"ondos-{program}-{id(self):x}",
                                    protocol=mqtt.MQTTv5)
         self._client.username_pw_set(program)  # open brokers accept it; the station broker's ACL needs it
@@ -195,8 +197,9 @@ class Bus:
             patterns = list(self._sub_ids.items())
             for s in self._subs:
                 s.topics_seen.clear()
+        # Only a new SUBSCRIBE, no UNSUBSCRIBE before it: the broker sends the retained messages again on every
+        # SUBSCRIBE, and without the gap between the two a retained message published meanwhile is not lost.
         for pattern, sub_id in patterns:
-            self._client.unsubscribe(pattern)
             self._subscribe_at_broker(pattern, sub_id)
 
     # ------------------------------------------------------------ subscribe
@@ -222,7 +225,9 @@ class Bus:
             self._subs = kept
             pattern_unused = all(s.pattern != pattern for s in kept)
             if removed and pattern_unused:
-                del self._sub_ids[pattern]  # a copy still on its way for it is dropped
+                sub_id = self._sub_ids.pop(pattern)  # a copy still on its way for it is dropped
+                # The identifier is not used again, so its repeat lists go too.
+                self._seen = {slot: keys for slot, keys in self._seen.items() if slot[0] != sub_id}
         if removed and pattern_unused and self._connected.is_set():
             self._client.unsubscribe(pattern)
         return removed

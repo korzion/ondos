@@ -250,3 +250,32 @@ def test_a_copy_for_an_unsubscribed_pattern_reaches_nobody():
     assert bus.unsubscribe("vision/#") == 1
     bus._on_message(None, None, copy_of(T.VISION_BALL, example(T.VISION_BALL), [2]))
     assert {p: len(m) for p, m in got.items()} == {T.VISION_BALL: 0, "vision/#": 0}
+
+
+def test_a_replay_copy_reaches_only_the_overlapping_pattern_that_accepts_replay():
+    b = Bus("cs_app")
+    got: dict[str, list] = {T.VISION_BALL: [], "vision/#": []}
+    b.subscribe(T.VISION_BALL, lambda t, m, r: got[T.VISION_BALL].append(m))  # identifier 1, no replay
+    b.subscribe("vision/#", lambda t, m, r: got["vision/#"].append(m), accept_replay=True)  # identifier 2
+    msg = {**example(T.VISION_BALL), "writer": "replay"}
+    b._on_message(None, None, copy_of(T.VISION_BALL, msg, [1]))
+    b._on_message(None, None, copy_of(T.VISION_BALL, msg, [2]))
+    assert {p: len(m) for p, m in got.items()} == {T.VISION_BALL: 0, "vision/#": 1}
+
+
+def test_unsubscribe_removes_the_repeat_lists_of_the_pattern():
+    bus, _ = unconnected_observer([T.VISION_BALL, "vision/#"])
+    bus._on_message(None, None, copy_of(T.VISION_BALL, example(T.VISION_BALL), [1, 2]))
+    assert {slot[0] for slot in bus._seen} == {1, 2}
+    assert bus.unsubscribe("vision/#") == 1
+    assert {slot[0] for slot in bus._seen} == {1}
+
+
+def test_resubscribe_sends_only_a_subscribe_for_each_pattern():
+    # With an UNSUBSCRIBE first, a retained message published in the gap could be lost (review of #414).
+    bus, _ = unconnected_observer([T.VISION_BALL, "vision/#"])
+    sent = []
+    bus._client.subscribe = lambda pattern, **kwargs: sent.append(("subscribe", pattern))
+    bus._client.unsubscribe = lambda pattern, **kwargs: sent.append(("unsubscribe", pattern))
+    bus.resubscribe()
+    assert sent == [("subscribe", T.VISION_BALL), ("subscribe", "vision/#")]

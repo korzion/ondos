@@ -544,6 +544,27 @@ TEST_F(RuntimeBusOverlap, AJsonMessageMatchingTwoPatternsReachesEachCallbackOnce
   EXPECT_EQ(counts_.of("vision/#", topics::kVisionBall), 3);
 }
 
+TEST_F(RuntimeBusOverlap, AReplayMessageReachesOnlyTheOverlappingPatternThatAcceptsReplay) {
+  Bus replay(loop_, "replay", options());
+  Bus vision(loop_, "vision", options());
+  Bus station(loop_, "cs_app", options());
+  int live_only = 0;
+  int with_replay = 0;
+  station.subscribe(std::string(topics::kVisionBall), [&](const ReceivedMessage&) { ++live_only; });
+  station.subscribe("vision/#", [&](const ReceivedMessage& m) { with_replay += m.topic == topics::kVisionBall; },
+                    ReplayMessages::Accept);
+  connect(replay);
+  connect(vision);
+  connect(station);
+  settle(station, "cs_app");
+  replay.publish_raw(topics::kVisionBall, ball_message("replay", 0));
+  ASSERT_TRUE(run_until(loop_, [&] { return with_replay == 1; }));
+  // The broker queued both copies of the replay message before this one, so once it arrives, both have.
+  vision.publish(msg::VisionBall{});
+  ASSERT_TRUE(run_until(loop_, [&] { return live_only == 1 && with_replay == 2; }));
+  EXPECT_EQ(live_only, 1);  // only the live message
+}
+
 TEST_F(RuntimeBusOverlap, TheRetainedMessageForANewPatternReachesOnlyTheNewCallback) {
   Bus game(loop_, "game_manager", options());
   Bus station(loop_, "cs_app", options());

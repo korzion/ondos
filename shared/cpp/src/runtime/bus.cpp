@@ -209,7 +209,13 @@ std::uint32_t Client::broker_id(const std::string& pattern) {
 }
 
 void Client::forget_pattern(const std::string& pattern) {
-  broker_id_by_pattern.erase(pattern);  // a copy still on its way for it is dropped in receive()
+  const auto it = broker_id_by_pattern.find(pattern);
+  if (it == broker_id_by_pattern.end()) {
+    return;
+  }
+  // The identifier is not used again, so its repeat lists go too.
+  repeats_by_id.erase(it->second);
+  broker_id_by_pattern.erase(it);  // a copy still on its way for it is dropped in receive()
 }
 
 void Client::subscribe_pattern(const std::string& pattern) {
@@ -341,7 +347,8 @@ void Client::try_first_connect() {
 void Client::on_connect(mosquitto* /*mosq*/, void* obj, int rc) {
   auto& client = *static_cast<Client*>(obj);
   if (rc != 0) {
-    log_warning(client.program, std::string("broker refused the connection: ") + mosquitto_connack_string(rc));
+    // With MQTT 5, rc is a CONNACK reason code; mosquitto_connack_string() knows only the MQTT 3 codes.
+    log_warning(client.program, std::string("broker refused the connection: ") + mosquitto_reason_string(rc));
     return;
   }
   ++client.connection;

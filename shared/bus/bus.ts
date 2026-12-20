@@ -122,6 +122,8 @@ export class Bus {
   readonly program: Writer;
   readonly url: string;
   validateMessages: boolean;
+  // Messages dropped by the receive checks. Counted per copy, so with a broker that sends one copy per pattern a bad
+  // message counts once per matching pattern.
   rejected = 0;
   private client: MqttClient | null = null;
   private seq = new Map<string, number>();
@@ -241,7 +243,10 @@ export class Bus {
     this.subs = this.subs.filter((s) => !(s.pattern === pattern && (cb === undefined || s.cb === cb)));
     const removed = before - this.subs.length;
     if (removed > 0 && !this.subs.some((s) => s.pattern === pattern)) {
+      const id = this.subIds.get(pattern);
       this.subIds.delete(pattern); // a copy still on its way for it is dropped
+      // The identifier is not used again, so its repeat lists go too.
+      for (const slot of [...this.seen.keys()]) if (slot.startsWith(`${id}|`)) this.seen.delete(slot);
       this.client?.unsubscribe(pattern);
     }
     return removed;
@@ -255,10 +260,9 @@ export class Bus {
   /** Subscribe again to every pattern, so retained messages are delivered again (Recorder, IF-09). */
   resubscribe(): void {
     for (const s of this.subs) s.topicsSeen.clear();
-    for (const [pattern, id] of this.subIds) {
-      this.client?.unsubscribe(pattern);
-      this.subscribeAtBroker(pattern, id);
-    }
+    // Only a new SUBSCRIBE, no UNSUBSCRIBE before it: the broker sends the retained messages again on every
+    // SUBSCRIBE, and without the gap between the two a retained message published meanwhile is not lost.
+    for (const [pattern, id] of this.subIds) this.subscribeAtBroker(pattern, id);
   }
 
   private onMessage(topic: string, payload: Uint8Array, retained: boolean, ids: number[] | null): void {
