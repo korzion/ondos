@@ -1,0 +1,1192 @@
+{
+ "scenarios": [
+  {
+   "name": "fake plate",
+   "plate_size_mm": [
+    200.0,
+    200.0
+   ],
+   "settings": {
+    "edit_detection_enabled": true,
+    "occluded_frames": 5,
+    "edit_min_area_mm2": 340.0,
+    "edit_enter_frames": 2,
+    "edit_clear_time_s": 1.5,
+    "ball_diameter_mm": 12.7
+   },
+   "first_published": [
+    {
+     "state": "occluded",
+     "maze_id": null,
+     "reason": "markers_hidden"
+    }
+   ],
+   "steps": [
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 0,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 0,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 0,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 0,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 0,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "hand",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 0,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "hand",
+     "markers": 4,
+     "ball": null,
+     "published": [
+      {
+       "state": "hand_present",
+       "maze_id": null,
+       "reason": "hand"
+      }
+     ],
+     "scan_requests": 0,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "hand",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 0,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 0,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 0,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 0,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "clock",
+     "advance_s": 3.0,
+     "published": [],
+     "scan_requests": 0,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [
+      {
+       "state": "rescanning",
+       "maze_id": null,
+       "reason": null
+      }
+     ],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "succeeded",
+     "maze": "maze-thick-walls",
+     "has_path": true,
+     "maze_id": "example-2x2",
+     "published": [
+      {
+       "state": "clear",
+       "maze_id": "example-2x2",
+       "reason": null
+      }
+     ],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "set_maze",
+     "maze": "maze-thick-walls",
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "clock",
+     "advance_s": 3.0,
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [
+      {
+       "state": "clear",
+       "maze_id": "example-2x2",
+       "reason": null
+      }
+     ],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "clock",
+     "advance_s": 1.01,
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "process",
+     "published": [
+      {
+       "state": "clear",
+       "maze_id": "example-2x2",
+       "reason": null
+      }
+     ],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "process",
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "hand",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "hand",
+     "markers": 4,
+     "ball": null,
+     "published": [
+      {
+       "state": "hand_present",
+       "maze_id": "example-2x2",
+       "reason": "hand"
+      }
+     ],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 1
+    },
+    {
+     "op": "submit",
+     "frame": "hand",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 1
+    },
+    {
+     "op": "submit",
+     "frame": "hand",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 1
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 1
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 1
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 1
+    },
+    {
+     "op": "clock",
+     "advance_s": 3.0,
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 1
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [
+      {
+       "state": "rescanning",
+       "maze_id": "example-2x2",
+       "reason": null
+      }
+     ],
+     "scan_requests": 2,
+     "cancels": 0,
+     "route_stops": 1
+    },
+    {
+     "op": "submit",
+     "frame": "hand",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 2,
+     "cancels": 0,
+     "route_stops": 1
+    },
+    {
+     "op": "submit",
+     "frame": "hand",
+     "markers": 4,
+     "ball": null,
+     "published": [
+      {
+       "state": "hand_present",
+       "maze_id": "example-2x2",
+       "reason": "hand"
+      }
+     ],
+     "scan_requests": 2,
+     "cancels": 1,
+     "route_stops": 2
+    },
+    {
+     "op": "submit",
+     "frame": "hand",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 2,
+     "cancels": 1,
+     "route_stops": 2
+    },
+    {
+     "op": "succeeded",
+     "maze": "maze-thick-walls",
+     "has_path": true,
+     "maze_id": "example-2x2",
+     "published": [],
+     "scan_requests": 2,
+     "cancels": 1,
+     "route_stops": 2
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 2,
+     "cancels": 1,
+     "route_stops": 2
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 2,
+     "cancels": 1,
+     "route_stops": 2
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 2,
+     "cancels": 1,
+     "route_stops": 2
+    },
+    {
+     "op": "clock",
+     "advance_s": 3.0,
+     "published": [],
+     "scan_requests": 2,
+     "cancels": 1,
+     "route_stops": 2
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [
+      {
+       "state": "rescanning",
+       "maze_id": "example-2x2",
+       "reason": null
+      }
+     ],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 2
+    },
+    {
+     "op": "failed",
+     "reason": "scan_differs",
+     "published": [
+      {
+       "state": "occluded",
+       "maze_id": "example-2x2",
+       "reason": "scan_differs"
+      }
+     ],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 2
+    },
+    {
+     "op": "clock",
+     "advance_s": 3.0,
+     "published": [],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 2
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [
+      {
+       "state": "occluded",
+       "maze_id": "example-2x2",
+       "reason": "scan_differs"
+      }
+     ],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 2
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 2
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 2
+    },
+    {
+     "op": "manual",
+     "published": [
+      {
+       "state": "rescanning",
+       "maze_id": "example-2x2",
+       "reason": null
+      }
+     ],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 2
+    },
+    {
+     "op": "submit",
+     "frame": "hand",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 2
+    },
+    {
+     "op": "submit",
+     "frame": "hand",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 2
+    },
+    {
+     "op": "submit",
+     "frame": "hand",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 2
+    },
+    {
+     "op": "succeeded",
+     "maze": "maze-exit-20",
+     "has_path": false,
+     "maze_id": "example-2x2",
+     "published": [
+      {
+       "state": "clear",
+       "maze_id": "example-2x2",
+       "reason": "no_path"
+      }
+     ],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 2
+    },
+    {
+     "op": "set_maze",
+     "maze": "maze-exit-20",
+     "published": [],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 2
+    },
+    {
+     "op": "submit",
+     "frame": "blob-on-exit",
+     "markers": 4,
+     "ball": null,
+     "published": [
+      {
+       "state": "hand_present",
+       "maze_id": "example-2x2",
+       "reason": "hand"
+      }
+     ],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "submit",
+     "frame": "blob-on-exit",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "submit",
+     "frame": "blob-on-exit",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "submit",
+     "frame": "blob-on-exit",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "submit",
+     "frame": null,
+     "markers": 0,
+     "ball": null,
+     "published": [],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "submit",
+     "frame": null,
+     "markers": 0,
+     "ball": null,
+     "published": [],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "submit",
+     "frame": null,
+     "markers": 0,
+     "ball": null,
+     "published": [],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "submit",
+     "frame": null,
+     "markers": 0,
+     "ball": null,
+     "published": [],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "submit",
+     "frame": null,
+     "markers": 0,
+     "ball": null,
+     "published": [
+      {
+       "state": "occluded",
+       "maze_id": "example-2x2",
+       "reason": "markers_hidden"
+      }
+     ],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "submit",
+     "frame": null,
+     "markers": 0,
+     "ball": null,
+     "published": [],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "clock",
+     "advance_s": 3.0,
+     "published": [],
+     "scan_requests": 3,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [
+      {
+       "state": "rescanning",
+       "maze_id": "example-2x2",
+       "reason": null
+      }
+     ],
+     "scan_requests": 4,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "failed",
+     "reason": null,
+     "published": [
+      {
+       "state": "occluded",
+       "maze_id": "example-2x2",
+       "reason": "scan_invalid"
+      }
+     ],
+     "scan_requests": 4,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "variables",
+     "values": {
+      "edit_detection_enabled": false
+     },
+     "published": [],
+     "scan_requests": 4,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "submit",
+     "frame": "hand",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 4,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "submit",
+     "frame": "hand",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 4,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "submit",
+     "frame": "hand",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 4,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "clock",
+     "advance_s": 3.0,
+     "published": [],
+     "scan_requests": 4,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [
+      {
+       "state": "occluded",
+       "maze_id": "example-2x2",
+       "reason": "scan_invalid"
+      }
+     ],
+     "scan_requests": 4,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 4,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "variables",
+     "values": {
+      "edit_detection_enabled": true
+     },
+     "published": [],
+     "scan_requests": 4,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 4,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 4,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 4,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "clock",
+     "advance_s": 3.0,
+     "published": [],
+     "scan_requests": 4,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "submit",
+     "frame": "maze",
+     "markers": 4,
+     "ball": null,
+     "published": [
+      {
+       "state": "occluded",
+       "maze_id": "example-2x2",
+       "reason": "scan_invalid"
+      }
+     ],
+     "scan_requests": 4,
+     "cancels": 1,
+     "route_stops": 3
+    },
+    {
+     "op": "succeeded",
+     "maze": "maze-1",
+     "has_path": true,
+     "maze_id": "maze-1",
+     "published": [],
+     "scan_requests": 4,
+     "cancels": 1,
+     "route_stops": 3
+    }
+   ]
+  },
+  {
+   "name": "camera frames",
+   "plate_size_mm": [
+    300.0,
+    300.0
+   ],
+   "settings": {
+    "edit_detection_enabled": true,
+    "occluded_frames": 5,
+    "edit_min_area_mm2": 340.0,
+    "edit_enter_frames": 2,
+    "edit_clear_time_s": 1.5,
+    "ball_diameter_mm": 12.7
+   },
+   "first_published": [
+    {
+     "state": "occluded",
+     "maze_id": null,
+     "reason": "markers_hidden"
+    }
+   ],
+   "steps": [
+    {
+     "op": "submit",
+     "frame": "camera-still-0",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 0,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "camera-still-1",
+     "markers": 4,
+     "ball": null,
+     "published": [],
+     "scan_requests": 0,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "clock",
+     "advance_s": 2.0,
+     "published": [],
+     "scan_requests": 0,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "camera-still-2",
+     "markers": 4,
+     "ball": null,
+     "published": [
+      {
+       "state": "rescanning",
+       "maze_id": null,
+       "reason": null
+      }
+     ],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "succeeded",
+     "maze": "maze-1",
+     "has_path": true,
+     "maze_id": "maze-1",
+     "published": [
+      {
+       "state": "clear",
+       "maze_id": "maze-1",
+       "reason": null
+      }
+     ],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "set_maze",
+     "maze": "maze-1",
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "camera-hand-0",
+     "markers": 4,
+     "ball": [
+      37.5,
+      12.5
+     ],
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 0
+    },
+    {
+     "op": "submit",
+     "frame": "camera-hand-1",
+     "markers": 4,
+     "ball": [
+      37.5,
+      12.5
+     ],
+     "published": [
+      {
+       "state": "hand_present",
+       "maze_id": "maze-1",
+       "reason": "hand"
+      }
+     ],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 1
+    },
+    {
+     "op": "submit",
+     "frame": "camera-hand-2",
+     "markers": 4,
+     "ball": [
+      37.5,
+      12.5
+     ],
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 1
+    },
+    {
+     "op": "submit",
+     "frame": "camera-shadow-0",
+     "markers": 4,
+     "ball": [
+      37.5,
+      12.5
+     ],
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 1
+    },
+    {
+     "op": "submit",
+     "frame": "camera-shadow-1",
+     "markers": 4,
+     "ball": [
+      37.5,
+      12.5
+     ],
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 1
+    },
+    {
+     "op": "submit",
+     "frame": "camera-shadow-2",
+     "markers": 4,
+     "ball": [
+      37.5,
+      12.5
+     ],
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 1
+    },
+    {
+     "op": "submit",
+     "frame": "camera-shadow-3",
+     "markers": 4,
+     "ball": [
+      37.5,
+      12.5
+     ],
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 1
+    },
+    {
+     "op": "submit",
+     "frame": "camera-still-3",
+     "markers": 4,
+     "ball": [
+      37.5,
+      12.5
+     ],
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 1
+    },
+    {
+     "op": "clock",
+     "advance_s": 2.0,
+     "published": [],
+     "scan_requests": 1,
+     "cancels": 0,
+     "route_stops": 1
+    },
+    {
+     "op": "submit",
+     "frame": "camera-still-0",
+     "markers": 4,
+     "ball": [
+      37.5,
+      12.5
+     ],
+     "published": [
+      {
+       "state": "rescanning",
+       "maze_id": "maze-1",
+       "reason": null
+      }
+     ],
+     "scan_requests": 2,
+     "cancels": 0,
+     "route_stops": 1
+    },
+    {
+     "op": "succeeded",
+     "maze": "maze-1",
+     "has_path": true,
+     "maze_id": "maze-1",
+     "published": [
+      {
+       "state": "clear",
+       "maze_id": "maze-1",
+       "reason": null
+      }
+     ],
+     "scan_requests": 2,
+     "cancels": 0,
+     "route_stops": 1
+    }
+   ]
+  }
+ ]
+}

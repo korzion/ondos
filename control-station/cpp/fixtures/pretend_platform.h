@@ -23,7 +23,7 @@ class PretendPlatform {
   // state_fields are the topic's own fields, without the envelope (as `msg` in fixtures/E-T4/platform_state.json).
   // The Bus checks them on the first publish and throws std::invalid_argument if they are not a valid
   // platform/state. The is_e_stop in them is ignored: the platform starts without an E-stop, as in the Python class.
-  // Throws std::invalid_argument when rate_hz does not give a period of at least 1 ms (see the .cpp).
+  // Throws std::invalid_argument when rate_hz does not give a period of at least 1 ms (see fixtures/timer_period.h).
   PretendPlatform(EventLoop& loop, BusOptions options, Json state_fields, double rate_hz);
   ~PretendPlatform();
   // The timer holds a pointer to the object, so it must not move or be copied.

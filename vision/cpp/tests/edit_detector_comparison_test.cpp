@@ -15,7 +15,9 @@
 
 #include "ondos/json.h"
 #include "ondos/maze_grid.h"
+#include "edit_test_frames.h"
 #include "ondos/vision/edit_detector.h"
+#include "ondos/vision/vision_variables.h"
 
 namespace ondos::vision {
 namespace {
@@ -34,17 +36,6 @@ const Json& golden() {
     return Json::parse(input);
   }();
   return data;
-}
-
-EditSettings settings_from(const Json& values) {
-  EditSettings settings;
-  settings.edit_detection_enabled = values.at("edit_detection_enabled");
-  settings.occluded_frames = values.at("occluded_frames");
-  settings.edit_min_area_mm2 = values.at("edit_min_area_mm2");
-  settings.edit_enter_frames = values.at("edit_enter_frames");
-  settings.edit_clear_time_s = values.at("edit_clear_time_s");
-  settings.ball_diameter_mm = values.at("ball_diameter_mm");
-  return settings;
 }
 
 std::vector<MarkerCornersMm> markers_from(const Json& markers) {
@@ -82,9 +73,9 @@ void expect_same_areas(const std::optional<EditCheck>& actual, const Json& expec
 
 TEST(EditDetectorComparison, SameObservationsAndAreasAsPythonStepByStep) {
   for (const auto& scenario : golden().at("scenarios")) {
-    Json settings_json = scenario.at("settings");
+    VisionVariables variables;
     double now_s = kStartTimeS;
-    EditDetector detector(settings_from(settings_json),
+    EditDetector detector(test_frames::apply_values(variables, scenario.at("settings")),
                           cv::Size2d(scenario.at("plate_size_mm")[0], scenario.at("plate_size_mm")[1]),
                           [&now_s] { return now_s; }, markers_from(scenario.at("marker_corners_mm")));
     int step_number = 0;
@@ -112,8 +103,7 @@ TEST(EditDetectorComparison, SameObservationsAndAreasAsPythonStepByStep) {
       } else if (op == "mark_scanned") {
         detector.mark_scanned();
       } else if (op == "variables") {
-        settings_json.update(step.at("values"));
-        detector.set_settings(settings_from(settings_json));
+        detector.set_settings(test_frames::apply_values(variables, step.at("values")));
       }
       expect_same_observation(detector.observation(), step, where);
     }

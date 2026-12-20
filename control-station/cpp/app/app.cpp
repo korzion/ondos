@@ -7,6 +7,7 @@
 #include <optional>
 #include <utility>
 
+#include "app/draw_log.h"
 #include "app/test_log.h"
 
 namespace ondos::control_station {
@@ -14,6 +15,8 @@ namespace {
 
 constexpr char kGamePanelTitle[] = "Game";
 constexpr char kStatusPanelTitle[] = "Status";
+constexpr char kMazeViewTitle[] = "Maze";
+constexpr char kPlotsPanelTitle[] = "Plots";
 constexpr char kCameraPanelTitle[] = "Camera";
 constexpr char kTwinPanelTitle[] = "Twin";
 
@@ -27,8 +30,8 @@ constexpr float kTopBarRows = 2.0F;
 constexpr ImGuiWindowFlags kTopBarFlags =
     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoSavedSettings;
 
-// Default layout: GamePanel on the left; Status above the Twin on the right, with the Camera as a second tab of the
-// Twin's place (it is closed by default).
+// Default layout: GamePanel on the left; Status above Maze on the right. Plots and the Twin are tabs next to Maze,
+// and Camera opens there too (it is closed by default).
 constexpr float kGameColumnRatio = 0.4F;
 constexpr float kStatusRowRatio = 0.3F;
 
@@ -45,12 +48,14 @@ void build_default_layout(ImGuiID dockspace_id, ImVec2 size) {
   ImGuiID right_node = 0;
   ImGui::DockBuilderSplitNode(dockspace_id, ImGuiDir_Left, kGameColumnRatio, &game_node, &right_node);
   ImGuiID status_node = 0;
-  ImGuiID view_node = 0;
-  ImGui::DockBuilderSplitNode(right_node, ImGuiDir_Up, kStatusRowRatio, &status_node, &view_node);
+  ImGuiID maze_node = 0;
+  ImGui::DockBuilderSplitNode(right_node, ImGuiDir_Up, kStatusRowRatio, &status_node, &maze_node);
   ImGui::DockBuilderDockWindow(kGamePanelTitle, game_node);
   ImGui::DockBuilderDockWindow(kStatusPanelTitle, status_node);
-  ImGui::DockBuilderDockWindow(kTwinPanelTitle, view_node);
-  ImGui::DockBuilderDockWindow(kCameraPanelTitle, view_node);
+  ImGui::DockBuilderDockWindow(kMazeViewTitle, maze_node);
+  ImGui::DockBuilderDockWindow(kPlotsPanelTitle, maze_node);
+  ImGui::DockBuilderDockWindow(kTwinPanelTitle, maze_node);
+  ImGui::DockBuilderDockWindow(kCameraPanelTitle, maze_node);
   ImGui::DockBuilderFinish(dockspace_id);
 }
 
@@ -66,6 +71,8 @@ App::App(EventLoop& loop, Bus& bus, std::unique_ptr<CameraTexture> camera_textur
       top_bar_(loop, bus, sender_, ui_log_),
       status_panel_(bus),
       game_panel_(bus, sender_, ui_log_),
+      maze_view_(bus, sender_, ui_log_),
+      plots_panel_(bus, DrawLog(TestLog::from_environment(kDrawLogEnvironment))),
       camera_panel_(bus, TestLog::from_environment(kCameraLogEnvironment), std::move(camera_texture)),
       twin_panel_(bus, TestLog::from_environment(kTwinLogEnvironment)) {
   ClosablePanel game;
@@ -79,6 +86,18 @@ App::App(EventLoop& loop, Bus& bus, std::unique_ptr<CameraTexture> camera_textur
   status.draw = [this] { status_panel_.draw(); };
   status.controls = no_controls;
   panels_.push_back(std::move(status));
+
+  ClosablePanel maze;
+  maze.title = kMazeViewTitle;
+  maze.draw = [this] { maze_view_.draw(); };
+  maze.controls = no_controls;
+  panels_.push_back(std::move(maze));
+
+  ClosablePanel plots;
+  plots.title = kPlotsPanelTitle;
+  plots.draw = [this] { plots_panel_.draw(); };
+  plots.controls = no_controls;
+  panels_.push_back(std::move(plots));
 
   // E.10: the Twin receives messages only while it is open and draws only while it is shown.
   ClosablePanel twin;
