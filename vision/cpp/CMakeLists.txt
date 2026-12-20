@@ -2,9 +2,9 @@
 #
 # ondos_vision: the parts of Vision, as they are ported: the configuration file, the control variables and their file,
 # the command rules (#300), the ArUco dictionary of the configuration, BoardCalibrator, FrameGrabber with the clip
-# files (#299), and BallState and PathPlanner (#303). Public headers in include/ondos/vision/, included as
-# "ondos/vision/<name>.h". It links neither the real runtime nor the fakes: the program or test chooses
-# (shared/cpp/CMakeLists.txt).
+# files (#299), BallState and PathPlanner (#303), and EditDetector, EditStateFlow and EditMonitor (#305).
+# Public headers in include/ondos/vision/, included as "ondos/vision/<name>.h". It links neither the real runtime nor
+# the fakes: the program or test chooses (shared/cpp/CMakeLists.txt).
 
 find_package(Threads REQUIRED)  # FrameGrabber's camera thread
 
@@ -21,7 +21,10 @@ add_library(ondos_vision STATIC
   src/clip_writer.cpp
   src/frame_grabber.cpp
   src/usb_camera.cpp
-  src/path_planner.cpp)
+  src/path_planner.cpp
+  src/edit_detector.cpp
+  src/edit_monitor.cpp
+  src/edit_state_flow.cpp)
 add_library(ondos::vision ALIAS ondos_vision)
 target_include_directories(ondos_vision PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(ondos_vision PUBLIC ondos::shared opencv_core opencv_objdetect opencv_videoio
@@ -107,7 +110,12 @@ ondos_add_gtest(ondos_vision_tests
   tests/board_calibrator_test.cpp
   tests/board_calibrator_comparison_test.cpp
   tests/path_planner_test.cpp
-  tests/path_planner_comparison_test.cpp)
+  tests/path_planner_comparison_test.cpp
+  tests/edit_detector_test.cpp
+  tests/edit_detector_comparison_test.cpp
+  tests/edit_monitor_test.cpp
+  tests/edit_monitor_comparison_test.cpp
+  tests/edit_state_flow_test.cpp)
 target_include_directories(ondos_vision_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(ondos_vision_tests PRIVATE ondos::vision opencv_imgproc opencv_imgcodecs)
 target_compile_definitions(ondos_vision_tests PRIVATE

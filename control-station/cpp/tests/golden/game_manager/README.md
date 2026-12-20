@@ -49,5 +49,8 @@ it to the C++ class at the same clock and compares the whole published list:
   it (#367). Checked in `game_manager_test.cpp`.
 - An `e_stop` while a `clear_e_stop` waits: the TypeScript class keeps the waiting request; the C++ class ends it
   with `failed` ("replaced by a newer e_stop", #376). Checked in `game_manager_test.cpp`.
+- The final full stop of each `description` in `game/variables_spec`: since #323 the descriptions come from
+  `shared/interfaces/variables.json` (#266), where each ends with one; the TypeScript table had none. The test takes
+  it off the C++ output before the comparison; the rest of the text must be the same.
 - A plan/distance_map or plan/route for another target than vision/maze: the TypeScript class does not look at
   `target_cell`; every input here has `target_cell` = null (the exit marker). Checked in `game_manager_test.cpp`.
