@@ -18,9 +18,11 @@
 
 #include "ondos/auto_controller/episode_params.h"
 #include "ondos/auto_controller/plate_world.h"
+#include "ondos/auto_controller/simulated_vision.h"
 #include "ondos/auto_controller/train_env.h"
 #include "ondos/auto_controller/train_env_config.h"
 #include "ondos/auto_controller/train_random.h"
+#include "ondos/auto_controller/wall_segment.h"
 #include "ondos/json.h"
 #include "ondos/maze_grid.h"
 
@@ -39,6 +41,14 @@ constexpr double kWallFaceGapMm = 20.0;  // the ball starts this far from the ea
 constexpr double kBounceSpeedMmS = 20.0;  // a speed back from the wall that is clearly a bounce
 constexpr int kTwoSecondsOfPhysics = 2 * kPhysicsHz;
 constexpr double kTooLargeCellMm = 150.0;  // 3 x 150 mm does not fit on the 208 mm plate
+constexpr std::size_t kSeedsToDraw = 20;
+constexpr double kFramePeriodS = 0.005;  // short frames, so an occlusion's length is measured to 5 ms
+constexpr double kNoiseStdMm = 2.0;
+constexpr int kNoiseFrames = 5000;  // 10000 noise values: the spread is known to about 1 %
+constexpr double kSpreadTolerance = 0.05;
+constexpr double kShortestOcclusionMs = 100.0;
+constexpr double kLongestOcclusionMs = 200.0;
+constexpr int kOcclusions = 20;
 
 std::filesystem::path repo_dir() { return std::filesystem::path(ONDOS_REPO_DIR); }
 std::filesystem::path mazes_dir() { return repo_dir() / "shared" / "mazes"; }
@@ -200,6 +210,25 @@ TEST(TrainEnv, SameSeedRepeatsTheEpisode) {
   EXPECT_EQ(observations[0].is_predicted, observations[1].is_predicted);
 }
 
+TEST(TrainEnv, ResetWithTheSameSeedOnOneEnvRepeatsTheEpisode) {
+  // The Evaluator (#320) reuses one env with fixed seeds, so a seed must restart the random numbers.
+  TrainEnv env(default_config(), mazes_dir());
+  std::vector<Json> params;
+  std::vector<TrainObservation> observations;
+  for (int run = 0; run < 2; ++run) {
+    params.push_back(env.reset(7, options_for(room(), true)).info.env_params);
+    observations.push_back(roll(env, {1.0, -2.0}, 10).observation);
+    env.reset(std::nullopt, options_for(room(), true));  // draws more numbers between the two runs
+    roll(env, {-1.0, 2.0}, 10);
+  }
+  EXPECT_EQ(params[0], params[1]);
+  EXPECT_EQ(observations[0].x_mm, observations[1].x_mm);
+  EXPECT_EQ(observations[0].y_mm, observations[1].y_mm);
+  EXPECT_EQ(observations[0].vx_mm_s, observations[1].vx_mm_s);
+  EXPECT_EQ(observations[0].vy_mm_s, observations[1].vy_mm_s);
+  EXPECT_EQ(observations[0].is_visible, observations[1].is_visible);
+}
+
 TEST(TrainEnv, ResetWithoutSeedGoesOnWithTheRandomNumbers) {
   TrainEnv env(default_config(), mazes_dir());
   const Json first = env.reset(7, options_for(room(), true)).info.env_params;
@@ -221,6 +250,29 @@ TEST(TrainEnv, RandomizedParametersStayInTheirRanges) {
     const double physics_steps = params.at("step_dt_s").get<double>() * kPhysicsHz;
     EXPECT_NEAR(physics_steps, std::round(physics_steps), 1e-9);
   }
+}
+
+TEST(TrainEnv, RandomizeDrawsLatencyAndNoiseAndWithoutItTheNominalValuesAreUsed) {
+  const TrainEnvConfig config = default_config();
+  TrainEnv env(config, mazes_dir());
+  std::set<double> latencies_ms;
+  std::set<double> noises_mm;
+  for (std::uint64_t seed = 0; seed < kSeedsToDraw; ++seed) {
+    const Json params = env.reset(seed, options_for(room(), true)).info.env_params;
+    const double latency_ms = params.at("latency_ms").get<double>();
+    const double noise_mm = params.at("noise_std_mm").get<double>();
+    EXPECT_GE(latency_ms, config.latency_ms.random_min);
+    EXPECT_LE(latency_ms, config.latency_ms.random_max);
+    EXPECT_GE(noise_mm, config.noise_std_mm.random_min);
+    EXPECT_LE(noise_mm, config.noise_std_mm.random_max);
+    latencies_ms.insert(latency_ms);
+    noises_mm.insert(noise_mm);
+  }
+  EXPECT_EQ(latencies_ms.size(), kSeedsToDraw);
+  EXPECT_EQ(noises_mm.size(), kSeedsToDraw);
+  const Json nominal = env.reset(0, options_for(room(), false)).info.env_params;
+  EXPECT_EQ(nominal.at("latency_ms").get<double>(), config.latency_ms.nominal);
+  EXPECT_EQ(nominal.at("noise_std_mm").get<double>(), config.noise_std_mm.nominal);
 }
 
 TEST(TrainEnv, MazeWithoutStartCellStartsSomewhereElseThanTheExit) {
@@ -394,6 +446,18 @@ TEST(TrainEnv, StepBeforeResetIsRefused) {
   EXPECT_THROW(env.step({0.0, 0.0}), std::runtime_error);
 }
 
+TEST(TrainEnv, AFailedResetLeavesNoEpisodeToStep) {
+  Json maze_file = room().to_json();
+  maze_file["walls"][0][0] = 0;  // opens the south-west corner of the border
+  TrainEnv env(default_config(), mazes_dir());
+  env.reset(1, options_for(room(), true));
+  env.step({0.0, 0.0});
+  EXPECT_THROW(env.reset(1, options_for(MazeGrid::from_json(maze_file), true)), std::invalid_argument);
+  EXPECT_THROW(env.step({0.0, 0.0}), std::runtime_error);
+  env.reset(1, options_for(room(), true));  // a good reset starts a new episode
+  EXPECT_NO_THROW(env.step({0.0, 0.0}));
+}
+
 TEST(TrainEnv, CloseTwiceDoesNothingTheSecondTimeAndAClosedEnvIsRefused) {
   TrainEnv env(default_config(), mazes_dir());
   env.reset(1, options_for(room(), true));
@@ -425,6 +489,79 @@ std::pair<double, double> wall_bounce(double restitution) {
     fastest_back_mm_s = std::max(fastest_back_mm_s, -vx_mm_s);
   }
   return {fastest_in_mm_s, fastest_back_mm_s};
+}
+
+// SimulatedVision on its own: the measurement noise and the length of an occlusion (not checked in Python either).
+
+// Near the east border wall of room(): the gap to the wall face is below occlusion_wall_gap_mm.
+std::array<double, 2> near_east_wall(const MazeGrid& maze, const TrainEnvConfig& config) {
+  const double face_x_mm =
+      maze.cell_centre_mm(Cell{1, 2}).x_mm + maze.cell_size_mm() / 2.0 - maze.wall_thickness_mm() / 2.0;
+  return {face_x_mm - maze.ball_diameter_mm() / 2.0 - config.occlusion_wall_gap_mm / 2.0, 0.0};
+}
+
+TEST(SimulatedVision, MeasurementNoiseHasTheEpisodeSpread) {
+  const MazeGrid maze = room();
+  const std::vector<WallSegment> walls = wall_segments(maze);
+  const std::array<double, 2> centre_mm{0.0, 0.0};  // far from every wall, so no occlusion
+  for (const double noise_std_mm : {0.0, kNoiseStdMm}) {
+    SimulatedVision vision(default_config());
+    TrainRandom random(1);
+    vision.reset(maze, walls, noise_std_mm, random);
+    std::vector<double> errors_mm;
+    for (int frame = 0; frame < kNoiseFrames; ++frame) {
+      vision.see(centre_mm, frame * kFramePeriodS, frame == 0 ? 0.0 : kFramePeriodS);
+      ASSERT_TRUE(vision.measured_mm().has_value());
+      errors_mm.push_back((*vision.measured_mm())[0] - centre_mm[0]);
+      errors_mm.push_back((*vision.measured_mm())[1] - centre_mm[1]);
+    }
+    double sum = 0.0;
+    double sum_of_squares = 0.0;
+    for (const double error : errors_mm) {
+      sum += error;
+      sum_of_squares += error * error;
+    }
+    const auto count = static_cast<double>(errors_mm.size());
+    const double mean = sum / count;
+    const double spread = std::sqrt(sum_of_squares / count - mean * mean);
+    EXPECT_NEAR(mean, 0.0, kNoiseStdMm * kSpreadTolerance);
+    EXPECT_NEAR(spread, noise_std_mm, kNoiseStdMm * kSpreadTolerance);
+  }
+}
+
+TEST(SimulatedVision, AnOcclusionLastsBetweenTheShortestAndLongestTime) {
+  TrainEnvConfig config = default_config();
+  config.occlusion_rate_per_s = kAlwaysPerS;
+  config.occlusion_min_ms = kShortestOcclusionMs;
+  config.occlusion_max_ms = kLongestOcclusionMs;
+  const MazeGrid maze = room();
+  const std::vector<WallSegment> walls = wall_segments(maze);
+  SimulatedVision vision(config);
+  TrainRandom random(1);
+  vision.reset(maze, walls, 0.0, random);
+  const std::array<double, 2> near_wall_mm = near_east_wall(maze, config);
+  const std::array<double, 2> centre_mm{0.0, 0.0};
+  double t_s = 0.0;
+  vision.see(near_wall_mm, t_s, 0.0);  // the first frame never starts an occlusion
+  ASSERT_TRUE(vision.measured_mm().has_value());
+  std::vector<double> lengths_ms;
+  for (int occlusion = 0; occlusion < kOcclusions; ++occlusion) {
+    t_s += kFramePeriodS;
+    vision.see(near_wall_mm, t_s, kFramePeriodS);  // starts one at once (rate kAlwaysPerS)
+    ASSERT_FALSE(vision.measured_mm().has_value());
+    const double start_s = t_s;
+    do {  // away from the wall no new occlusion starts, so the ball comes back when this one ends
+      t_s += kFramePeriodS;
+      vision.see(centre_mm, t_s, kFramePeriodS);
+    } while (!vision.measured_mm().has_value());
+    lengths_ms.push_back((t_s - start_s) * 1000.0);
+  }
+  for (const double length_ms : lengths_ms) {
+    EXPECT_GE(length_ms, kShortestOcclusionMs);  // hidden for every frame before start + length
+    EXPECT_LE(length_ms, kLongestOcclusionMs + kFramePeriodS * 1000.0);
+  }
+  const auto [shortest, longest] = std::minmax_element(lengths_ms.begin(), lengths_ms.end());
+  EXPECT_GT(*longest - *shortest, kFramePeriodS * 1000.0);  // the length is drawn, not fixed
 }
 
 TEST(PlateWorld, SlowWallHitBouncesWithRestitution) {

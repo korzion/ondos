@@ -147,6 +147,8 @@ constexpr std::size_t kGoldenEpisodeCount = 5;
 constexpr double kPhysicsToleranceMm = 1e-6;  // also mm/s and deg
 constexpr double kRewardTolerance = 1e-8;
 constexpr double kTimeToleranceS = 1e-12;
+// A step longer than this many frame periods ran a dropped frame (two periods) instead of one.
+constexpr double kDroppedFrameFactor = 1.5;
 
 std::optional<Cell> cell_from(const Json& value) {
   if (value.is_null()) {
@@ -274,7 +276,7 @@ TEST(TrainEnvComparison, SameEpisodesAsPythonOnTheDeterministicPath) {
       EXPECT_EQ(result.info.time_s, time_s) << where;
       EXPECT_NEAR(result.info.frame_dt_s, time_s - previous_time_s, kTimeToleranceS) << where;
       const double step_dt_s = reset.info.env_params.at("step_dt_s").get<double>();
-      any_dropped_frame = any_dropped_frame || result.info.frame_dt_s > 1.5 * step_dt_s;
+      any_dropped_frame = any_dropped_frame || result.info.frame_dt_s > kDroppedFrameFactor * step_dt_s;
       previous_time_s = time_s;
       EXPECT_NEAR(result.reward, row.at("reward").get<double>(), kRewardTolerance) << where;
       ASSERT_EQ(result.terminated, row.at("terminated").get<bool>()) << where;
