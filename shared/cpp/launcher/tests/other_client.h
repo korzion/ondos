@@ -4,7 +4,9 @@
 #include <mosquitto.h>
 
 #include <chrono>
-#include <set>
+#include <cstddef>
+#include <map>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -22,7 +24,8 @@ class OtherClient {
     mosquitto_lib_init();
     client_ = mosquitto_new(nullptr, true, this);
     mosquitto_message_callback_set(client_, [](mosquitto*, void* self, const mosquitto_message* message) {
-      static_cast<OtherClient*>(self)->topics_received_.insert(message->topic);
+      static_cast<OtherClient*>(self)->received_[message->topic] =
+          std::string(static_cast<const char*>(message->payload), static_cast<std::size_t>(message->payloadlen));
     });
     if (mosquitto_connect(client_, std::string(constants::kBrokerHost).c_str(), port, kKeepAliveS) !=
         MOSQ_ERR_SUCCESS) {
@@ -51,8 +54,15 @@ class OtherClient {
     pump(kAnswerTime);
   }
 
-  [[nodiscard]] bool has_received(std::string_view topic) const {
-    return topics_received_.count(std::string(topic)) > 0;
+  [[nodiscard]] bool has_received(std::string_view topic) const { return received_.count(std::string(topic)) > 0; }
+
+  // The last payload of the topic, if any came.
+  [[nodiscard]] std::optional<std::string> payload_of(std::string_view topic) const {
+    const auto found = received_.find(std::string(topic));
+    if (found == received_.end()) {
+      return std::nullopt;
+    }
+    return found->second;
   }
 
  private:
@@ -69,7 +79,7 @@ class OtherClient {
   }
 
   mosquitto* client_ = nullptr;
-  std::set<std::string> topics_received_;
+  std::map<std::string, std::string> received_;  // topic: last payload
 };
 
 }  // namespace ondos::launcher::testing

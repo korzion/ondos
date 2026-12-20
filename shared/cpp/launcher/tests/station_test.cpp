@@ -38,9 +38,12 @@ constexpr milliseconds kWaitLimit{20000};
 constexpr milliseconds kPollStep{100};
 // How long a program that exits by itself runs: long enough for the station to see it online first.
 constexpr milliseconds kExitAfter{1500};
-// How long a broker that goes away runs: long enough for the station to start.
-constexpr milliseconds kBrokerLifetime{4000};
 constexpr std::string_view kStartedLine = "started with:";  // fake_program's first line
+constexpr std::string_view kStopBrokerFile = "stop_broker";  // broker_that_goes_away() goes once it exists
+// The settings the station starts with. A stand-in publishes its topics only with these, so that a test sees whether
+// a restart has cleared them.
+constexpr std::string_view kFirstSerialPort = "COM3";
+constexpr int kFirstCameraIndex = 0;
 
 bool eventually(const std::function<bool()>& is_done) {
   const auto deadline = std::chrono::steady_clock::now() + kWaitLimit;
@@ -97,7 +100,7 @@ class StationTest : public ::testing::Test {
     }
     return {{"cpp_folder", "build/test/bin"},
             {"serial_port", serial_port},
-            {"camera_index", 0},
+            {"camera_index", kFirstCameraIndex},
             {"programs", programs}};
   }
 
@@ -113,23 +116,28 @@ class StationTest : public ::testing::Test {
     return {ONDOS_MOSQUITTO_EXECUTABLE, {"-p", std::to_string(port_)}, folder_.path()};
   }
 
-  // A broker that is killed after kBrokerLifetime.
+  // A broker that is killed once stop_broker() is called.
   [[nodiscard]] Command broker_that_goes_away() const {
     return {ONDOS_SPAWNER_EXECUTABLE,
-            {"kill-after", std::to_string(kBrokerLifetime.count()), ONDOS_MOSQUITTO_EXECUTABLE, "-p",
+            {"kill-when", (folder_.path() / kStopBrokerFile).string(), ONDOS_MOSQUITTO_EXECUTABLE, "-p",
              std::to_string(port_)},
             folder_.path()};
   }
 
+  void stop_broker() const { folder_.write(std::string(kStopBrokerFile), ""); }
+
   // A stand-in that publishes the program's retained topics and prints its hardware arguments: the bridge's --port
-  // and Vision's --camera, as the real programs get them.
+  // and Vision's --camera, as the real programs get them. A program in orphaning_ is started by a spawner that exits
+  // after kExitAfter and leaves the stand-in running, as tsx leaves GameManager.
   [[nodiscard]] Command fake_command(const ProgramSetting& setting, const LauncherConfig& config) const {
-    const bool is_exiting = std::find(exiting_.begin(), exiting_.end(), setting.program) != exiting_.end();
+    const bool is_exiting = is_in(exiting_, setting.program);
     std::vector<std::string> arguments = {std::to_string(port_), setting.program,
                                           std::to_string(is_exiting ? kExitAfter.count() : 0)};
-    for (const auto& topic : retained_topics_of(setting.program, ONDOS_INTERFACES_DIR)) {
-      if (topic != topics::sys_online(setting.program)) {
-        arguments.push_back(topic);
+    if (has_first_setting(setting.program, config)) {
+      for (const auto& topic : retained_topics_of(setting.program, ONDOS_INTERFACES_DIR)) {
+        if (topic != topics::sys_online(setting.program)) {
+          arguments.push_back(topic);
+        }
       }
     }
     arguments.emplace_back("--");
@@ -139,12 +147,32 @@ class StationTest : public ::testing::Test {
     if (setting.program == "vision") {
       arguments.insert(arguments.end(), {"--camera", std::to_string(config.camera_index)});
     }
+    if (is_in(orphaning_, setting.program)) {
+      arguments.insert(arguments.begin(), {"exit-after", std::to_string(kExitAfter.count()),
+                                           ONDOS_FAKE_PROGRAM_EXECUTABLE});
+      return {ONDOS_SPAWNER_EXECUTABLE, arguments, folder_.path()};
+    }
     return {ONDOS_FAKE_PROGRAM_EXECUTABLE, arguments, folder_.path()};
+  }
+
+  // The bridge's and Vision's own setting is the one the station started with; the others have none.
+  static bool has_first_setting(const std::string& program, const LauncherConfig& config) {
+    if (program == "bridge") {
+      return config.serial_port == kFirstSerialPort;
+    }
+    if (program == "vision") {
+      return config.camera_index == kFirstCameraIndex;
+    }
+    return true;
+  }
+
+  static bool is_in(const Programs& programs, const std::string& program) {
+    return std::find(programs.begin(), programs.end(), program) != programs.end();
   }
 
   // Starts the station with these programs, and runs it on its own thread as the launcher's main thread does.
   void start(const Programs& running, Command broker_command) {
-    save_config(config(running, "COM3").dump());
+    save_config(config(running, std::string(kFirstSerialPort)).dump());
     ConfigWatcher watcher(config_file_);
     StationSetup setup{port_, std::move(broker_command),
                        [this](const ProgramSetting& setting, const LauncherConfig& config) {
@@ -164,10 +192,12 @@ class StationTest : public ::testing::Test {
   }
 
   // What a subscriber that comes now gets from the broker.
-  [[nodiscard]] bool is_retained(std::string_view topic) const {
+  [[nodiscard]] bool is_retained(std::string_view topic) const { return retained_payload(topic).has_value(); }
+
+  [[nodiscard]] std::optional<std::string> retained_payload(std::string_view topic) const {
     OtherClient subscriber(port_);
     subscriber.subscribe("#");
-    return subscriber.has_received(topic);
+    return subscriber.payload_of(topic);
   }
 
   testing::TempFolder folder_;
@@ -175,7 +205,8 @@ class StationTest : public ::testing::Test {
   std::filesystem::path log_folder_ = folder_.path() / "logs";
   std::optional<std::filesystem::file_time_type> file_time_;
   int port_ = ondos::testing::TestBroker().port();
-  Programs exiting_;  // the programs that exit by themselves after kExitAfter
+  Programs exiting_;    // the programs that exit by themselves after kExitAfter
+  Programs orphaning_;  // the programs that exit after kExitAfter and leave what they started running
   std::atomic<bool> is_stop_requested_{false};
   std::unique_ptr<Station> station_;
   std::future<bool> run_;  // after station_, so that it is waited for before the station goes
@@ -190,8 +221,22 @@ TEST_F(StationTest, ClearsTheRetainedTopicsOfAProgramThatExitsButKeepsTheGameSta
   EXPECT_TRUE(is_running()) << "the station goes on";
 }
 
+// #401: "a program exits, what it started is killed, its topics are cleared".
+TEST_F(StationTest, KillsWhatAnExitedProgramStartedAndClearsItsTopics) {
+  orphaning_ = {"game_manager"};
+  start({"game_manager"}, broker());
+  ASSERT_EQ(retained_payload(topics::sys_online("game_manager")), "true") << "the stand-in is online";
+  EXPECT_TRUE(eventually([&] { return retained_payload(topics::sys_online("game_manager")) == "false"; }))
+      << "the stand-in is killed: the broker sends its Last Will";
+  EXPECT_TRUE(eventually([&] { return !is_retained(topics::variables_spec("game")); }));
+  EXPECT_TRUE(is_retained(topics::kGameState));
+  EXPECT_TRUE(is_running());
+}
+
 TEST_F(StationTest, StopsWhenTheBrokerExits) {
   start({"bridge"}, broker_that_goes_away());
+  EXPECT_TRUE(is_running());
+  stop_broker();
   ASSERT_EQ(run_.wait_for(kWaitLimit), std::future_status::ready);
   EXPECT_FALSE(run_.get());
 }
@@ -199,10 +244,13 @@ TEST_F(StationTest, StopsWhenTheBrokerExits) {
 TEST_F(StationTest, ASavedSerialPortRestartsOnlyTheBridge) {
   start({"bridge", "vision"}, broker());
   ASSERT_TRUE(contains(log_of("bridge"), "--port COM3"));
+  ASSERT_TRUE(is_retained(topics::variables_spec("platform")));
   save_config(config({"bridge", "vision"}, "COM4").dump());
-  EXPECT_TRUE(eventually([&] { return contains(log_of("bridge"), "--port COM4"); }));
-  EXPECT_TRUE(eventually([&] { return is_retained(topics::variables_spec("platform")); }))
-      << "the new bridge publishes it again";
+  ASSERT_TRUE(eventually([&] { return contains(log_of("bridge"), "--port COM4"); }));
+  EXPECT_FALSE(is_retained(topics::variables_spec("platform")))
+      << "cleared before the new bridge started, which does not publish it";
+  EXPECT_TRUE(eventually([&] { return retained_payload(topics::sys_online("bridge")) == "true"; }));
+  EXPECT_TRUE(is_retained(topics::kVisionMaze)) << "Vision is not restarted";
   const std::string bridge_log = log_of("bridge");
   EXPECT_TRUE(contains(bridge_log, "--port COM3")) << "the old output is kept";
   EXPECT_TRUE(contains(bridge_log, "[launcher] restarted"));

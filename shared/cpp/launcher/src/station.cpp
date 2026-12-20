@@ -22,6 +22,9 @@ constexpr milliseconds kStopTimeout{5000};
 constexpr milliseconds kKillTimeout{2000};
 // How long a restart waits for the broker connection before it starts the program without clearing its topics.
 constexpr milliseconds kReconnectTimeout{5000};
+// How long a restart waits for the broker to confirm the clears, so that a late one cannot delete what the new process
+// publishes.
+constexpr milliseconds kClearConfirmTimeout{2000};
 
 constexpr std::string_view kBrokerName = "broker";
 constexpr std::string_view kInterfacesFolder = "shared/interfaces";
@@ -231,12 +234,16 @@ void Station::handle_exit(RunningProgram& running) {
     }
   }
   if (running.is_clear_pending && !running.process->is_running() && client_.is_connected()) {
-    running.is_clear_pending = !clear_topics_after_exit(running.program);
+    running.is_clear_pending = !clear_topics(running.program);
+    if (running.is_clear_pending) {
+      log_line("lost the connection to the broker while clearing the retained topics of " + running.program +
+               ": trying again once it is back");
+    }
   }
 }
 
-// False if the connection was lost on the way: then they are all cleared again once it is back.
-bool Station::clear_topics_after_exit(const std::string& program) {
+// False if the connection was lost on the way.
+bool Station::clear_topics(const std::string& program) {
   const std::vector<std::string>& cleared = topics_cleared_on_exit_.at(program);
   std::vector<std::string> failed;
   for (const auto& topic : cleared) {
@@ -249,8 +256,6 @@ bool Station::clear_topics_after_exit(const std::string& program) {
     return true;
   }
   if (!client_.is_connected()) {
-    log_line("lost the connection to the broker while clearing the retained topics of " + program +
-             ": trying again once it is back");
     return false;
   }
   log_line("could not clear the retained topics of " + program + ": " + joined(failed));
@@ -298,9 +303,8 @@ void Station::restart_program(const std::string& program) {
     stop_program(*running);
   }
   running->is_exit_reported = true;
-  clear_topics_before_restart(program);
-  if (is_stopping()) {
-    return;
+  if (!clear_topics_before_restart(program)) {
+    return;  // the station stops
   }
   client_.forget_online(program);
   note_restart_in_log(running->log_file);
@@ -309,15 +313,33 @@ void Station::restart_program(const std::string& program) {
   }
 }
 
-// With the same exceptions as after an exit (bus fix 4), so that the new process starts from the same state.
-void Station::clear_topics_before_restart(const std::string& program) {
+// With the same exceptions as after an exit (bus fix 4), so that the new process starts from the same state. False if
+// the station stops on the way: then the program is not started again.
+bool Station::clear_topics_before_restart(const std::string& program) {
   if (topics_cleared_on_exit_.at(program).empty()) {
-    return;
+    return !is_stopping();
   }
   wait_until([&] { return client_.is_connected() || is_stopping(); }, kReconnectTimeout);
-  if (!client_.is_connected() || !clear_topics_after_exit(program)) {
-    log_line("not connected to the broker: " + program + " starts again without its retained topics cleared");
+  if (is_stopping()) {
+    return false;
   }
+  if (!client_.is_connected()) {
+    log_line("not connected to the broker within " + seconds_text(kReconnectTimeout) + ": " + program +
+             " starts again without its retained topics cleared");
+    return true;
+  }
+  if (!clear_topics(program)) {
+    log_line("lost the connection to the broker while clearing the retained topics of " + program + ": it starts " +
+             "again without them all cleared");
+    return !is_stopping();
+  }
+  wait_until([&] { return !client_.has_unacknowledged_clears() || !client_.is_connected() || is_stopping(); },
+             kClearConfirmTimeout);
+  if (client_.has_unacknowledged_clears() && !is_stopping()) {
+    log_line("the broker has not confirmed every clear of " + program + " within " +
+             seconds_text(kClearConfirmTimeout) + "; starting it anyway");
+  }
+  return !is_stopping();
 }
 
 bool Station::is_stopping() const { return stop_requested_() || is_broker_lost_; }

@@ -10,6 +10,13 @@
 #include "ondos/json.h"
 #include "temp_folder.h"
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace ondos::launcher {
 namespace {
 
@@ -100,6 +107,58 @@ TEST_F(ConfigWatcherTest, ReportsADeletedFile) {
   EXPECT_FALSE(reading->config.has_value());
   EXPECT_FALSE(reading->problems.empty());
 }
+
+#ifdef _WIN32
+// Holds the file as an editor or a virus scanner may while it saves or scans it: nobody else can open it.
+class HeldFile {
+ public:
+  explicit HeldFile(const std::filesystem::path& file)
+      : handle_(CreateFileW(file.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr)) {}
+  ~HeldFile() {
+    if (handle_ != INVALID_HANDLE_VALUE) {
+      CloseHandle(handle_);
+    }
+  }
+  HeldFile(const HeldFile&) = delete;
+  HeldFile& operator=(const HeldFile&) = delete;
+  HeldFile(HeldFile&&) = delete;
+  HeldFile& operator=(HeldFile&&) = delete;
+
+  [[nodiscard]] bool is_held() const { return handle_ != INVALID_HANDLE_VALUE; }
+
+ private:
+  HANDLE handle_;
+};
+
+TEST_F(ConfigWatcherTest, TriesAHeldFileAgainAtTheNextPoll) {
+  ConfigWatcher watcher(file_);
+  save(config_with_port("COM4").dump(), 1);
+  watcher.poll(now_);
+  {
+    const HeldFile held(file_);
+    ASSERT_TRUE(held.is_held());
+    EXPECT_FALSE(watcher.poll(now_ + ConfigWatcher::kSettleTime).has_value());
+  }
+  const std::optional<ConfigReading> reading = watcher.poll(now_ + ConfigWatcher::kSettleTime + milliseconds(100));
+  ASSERT_TRUE(reading.has_value());
+  ASSERT_TRUE(reading->config.has_value());
+  EXPECT_EQ(reading->config->serial_port, "COM4");
+}
+
+TEST_F(ConfigWatcherTest, ReportsAFileThatStaysHeld) {
+  ConfigWatcher watcher(file_);
+  save(config_with_port("COM4").dump(), 1);
+  watcher.poll(now_);
+  const HeldFile held(file_);
+  ASSERT_TRUE(held.is_held());
+  EXPECT_FALSE(watcher.poll(now_ + ConfigWatcher::kSettleTime).has_value());
+  const std::optional<ConfigReading> reading =
+      watcher.poll(now_ + ConfigWatcher::kSettleTime + ConfigWatcher::kLockedTime);
+  ASSERT_TRUE(reading.has_value());
+  EXPECT_FALSE(reading->config.has_value());
+  EXPECT_FALSE(reading->problems.empty());
+}
+#endif
 
 }  // namespace
 }  // namespace ondos::launcher

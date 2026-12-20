@@ -1,7 +1,9 @@
 // Notices when the launcher configuration file is saved again while the station runs (#401, PORTING.md bus fix 6).
 //
 // Polled by the launcher's one thread: it looks at the file's modification time, and reads the file once the time
-// has stayed the same for kSettleTime, because an editor may write a file in more than one step.
+// has stayed the same for kSettleTime, because an editor may write a file in more than one step. A file that exists
+// but cannot be opened, because an editor or a virus scanner holds it (Windows), is tried again at each poll for
+// kLockedTime before its problem is reported.
 #pragma once
 
 #include <chrono>
@@ -24,6 +26,7 @@ class ConfigWatcher {
  public:
   using Clock = std::chrono::steady_clock;
   static constexpr std::chrono::milliseconds kSettleTime{500};
+  static constexpr std::chrono::milliseconds kLockedTime{5000};
 
   // Takes the file's modification time now as the time of the configuration the station runs with.
   explicit ConfigWatcher(std::filesystem::path file);
@@ -38,6 +41,7 @@ class ConfigWatcher {
   using FileTime = std::optional<std::filesystem::file_time_type>;  // nullopt: the file is missing
 
   [[nodiscard]] FileTime file_time() const;
+  [[nodiscard]] bool can_open() const;
 
   std::filesystem::path file_;
   FileTime read_time_;  // the version of the file the station runs with, or read last

@@ -84,10 +84,10 @@ class Station {
   void stop_program(RunningProgram& running);
   void check_broker();
   void handle_exit(RunningProgram& running);
-  bool clear_topics_after_exit(const std::string& program);
+  bool clear_topics(const std::string& program);
   void check_config();
   void restart_program(const std::string& program);
-  void clear_topics_before_restart(const std::string& program);
+  bool clear_topics_before_restart(const std::string& program);
   [[nodiscard]] bool is_stopping() const;
   [[nodiscard]] const RunningProgram* find_running(const std::string& program) const;
   [[nodiscard]] RunningProgram* find_running(const std::string& program);

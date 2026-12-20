@@ -1,5 +1,6 @@
 #include "config_watcher.h"
 
+#include <fstream>
 #include <system_error>
 #include <utility>
 
@@ -22,6 +23,9 @@ std::optional<ConfigReading> ConfigWatcher::poll(Clock::time_point now) {
   if (now - changed_since_ < kSettleTime) {
     return std::nullopt;
   }
+  if (time && !can_open() && now - changed_since_ < kSettleTime + kLockedTime) {
+    return std::nullopt;  // held by another program: tried again at the next poll
+  }
   is_changed_ = false;
   read_time_ = time;
   try {
@@ -39,5 +43,7 @@ ConfigWatcher::FileTime ConfigWatcher::file_time() const {
   }
   return time;
 }
+
+bool ConfigWatcher::can_open() const { return std::ifstream(file_).is_open(); }
 
 }  // namespace ondos::launcher
