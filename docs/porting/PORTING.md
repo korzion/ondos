@@ -26,11 +26,11 @@ The single source for the port. Read it at the start of every task: find your mo
 
 ## 1. Goal and final state
 
-- **Final:** the integrated system with a live demo, an installation guide and a user manual. Final day: **28 or 30 December (open)**. Our deadline: **Sun 27 December**, with the full system running integrated and every document finished.
+- **Final:** the integrated system with a live demo, an installation guide and a user manual. Final day: **Wed 30 December** (each group chooses 28 or 30; ours is 30). Our deadline: **Sun 27 December**, with the full system running integrated and every document finished.
 - **Language share:** at least **85% C/C++** on the GitHub language bar of the repository; our target is **90%**. Every file that stays in another language has a written reason (section 14).
 - **Improvement:** the old state (tag `v0.3-module-demo`, commit `5a5d75c`) is compared with the final state using the same measurements (section 15).
 - **Target selection:** the maze target is selectable from the computer (section 8).
-- **Extra task:** one more task from the instructor is expected (open). Keep 3–4 days of buffer before 27 December.
+- **Extra task:** none given so far (20 Dec), and the instructor does not always give one. If one comes, we do it on the last weekend (26–27 December).
 - **Final repository:**
   - Every runtime program is C++; the firmware stays C++ (PlatformIO).
   - The only Python left is the learning step of training (section 7) and, if not rewritten in time, `gen.py` and the dashboard, each with a written reason.
@@ -46,9 +46,9 @@ Starting point, measured on `1c4a927`: Python 77.5%, TypeScript 11.5%, C++ 8.9% 
 | Wed 16 Dec | New platform ready; INT tests on the Python system start (in person) |
 | Sun 20 Dec | INT tests pass on Python; bridge, D runtime and GameManager switched to C++; language bar measured; training option decided |
 | Wed 23 Dec | All modules switched to C++; final measurements taken |
-| 24–27 Dec | Documents, presentation, rehearsal on the demo laptop (Windows); buffer for the extra task |
+| 24–27 Dec | Documents, presentation, rehearsal on the demo laptop (Windows); extra task, if one comes, on 26–27 Dec |
 | Sun 27 Dec | Everything finished |
-| 28 or 30 Dec | Final (open) |
+| Wed 30 Dec | Final |
 
 | Phase | Dates | What |
 | --- | --- | --- |
@@ -92,7 +92,7 @@ Unchanged in principle:
 | 1 | **Topic ownership in the broker:** Mosquitto `acl_file`; each process connects with its own username; only the owner may publish a topic. Replay, stubs and the fixture publisher publish on real topics, so the ACL allows them too. The launcher has its own username, allowed to clear retained topics. The ACL is used only on the station broker that the launcher starts; the brokers of the test runners stay open, because the runners publish as stand-ins for other writers. | Now, today's system too | Mohammed |
 | 2 | **Every command and variable change gets a reply:** `cs/command` and `cs/variables/<key>` carry a `request_id`; each program that acts on the command, or the owner of the key, answers on `sys/reply/<program>` (#269, #365). `rejected` (refused, nothing changed), `done` (it took effect) and `failed` (accepted, but it did not work) are last replies; `accepted` (working on it) is followed by `done` or `failed`. `rejected` and `failed` carry a reason. A command that finishes at once gets one reply, `done` or `rejected`; a variable change too, with `cmd` null. `read_maze` is answered by Vision only, `e_stop` / `clear_e_stop` by GameManager and the bridge; who answers each command is in IF-07. If no first reply arrives within the reply timeout (`COMMAND_REPLY_TIMEOUT_MS`, 1 s), the Control Station shows "no reply" and stops waiting; after `accepted` it shows "in progress" until the last reply or until the program goes offline (exception: `calibrate_glove`, IF-07). Until the Control Station switches to C++, `request_id` is optional; a C++ receiver replies when it is present. | In the C++ versions | Mohammed + Arif |
 | 3 | **Commands are never retained:** `cs/variables/<key>` carries one change and is not retained; each module stores its own values in its own config file. For Vision this replaces the `fixtures/real-plate/variables.jsonl` workflow. C++ modules ignore retained `cs/variables` messages. | In the C++ versions | Mohammed + Arif |
-| 4 | **The launcher owns the lifecycle:** fixed start order; when a process exits, the launcher clears the retained topics it owns, and again before restarting it. | Now | Arif + Mohammed |
+| 4 | **The launcher owns the lifecycle:** fixed start order (IF-03); when a process exits, the launcher clears the retained topics it owns, and again before restarting it. Kept: `game/state` (GameManager restores from it), `cs/variables/<key>` (the modules read it while it is retained) and `sys/online/<program>` (set by the Last Will). | Now | Arif + Mohammed |
 | 5 | **One source for shared rules:** type, range and default of every variable and the commands allowed in each game state live in `shared/interfaces`; `gen.py` generates them for the firmware, the C++ processes and the UI. | Now | Arif + owners |
 | 6 | **Hardware settings at start:** `serial_port` and `camera_index` live in the launcher configuration; changing one restarts that process. The runtime port switch leaves the bridge. Interface change: both leave `shared/interfaces/variables.json`. | Now, today's system too | Mohammed (bridge), Talha (Vision) |
 
@@ -154,7 +154,7 @@ Compilers: MSVC 2022 on Windows, the gcc of Ubuntu 24.04 on Linux.
 - With a selected target the maze scan does not need the physical exit marker. Without a selection, today's exit marker behaviour stays. When no exit marker is found, `exit_cell`, `exit_x_mm` and `exit_y_mm` give the selected target (its cell and the cell centre) and `exit_radius_mm` stays as it is (#268).
 - Owners: schema and UI E (Arif); Vision side C (Talha).
 - If `paused` is allowed later: the start distance for progress is reset, and Resume waits for the new route, as after a maze change.
-- **Physical target (open):** we ask the instructor whether a physical target change is needed. Meanwhile one fixed target is used. A thin sticker is tried on the new platform: with the plate's small tilt a slow ball may not climb even a thin edge, so check that the ball rolls onto it; if not, the default target is printed on the plate.
+- **Physical target:** it stays in one place; the target changes only in the Control Station (decided 20 Dec, #271). A thin sticker is tried on the new platform: with the plate's small tilt a slow ball may not climb even a thin edge, so check that the ball rolls onto it; if not, the default target is printed on the plate.
 
 ## 9. Control Station UI
 
@@ -185,7 +185,7 @@ Compilers: MSVC 2022 on Windows, the gcc of Ubuntu 24.04 on Linux.
 
 ## 11. CI
 
-- One GitHub Actions workflow for the C++ side, on every PR to `main` and every push to `main`.
+- One GitHub Actions workflow for the C++ side, on every PR and every push to `main`.
 - Linux (gcc): Debug with ASan and UBSan. Windows (MSVC): Release.
 - Warnings are errors in our code, not in vcpkg dependencies. vcpkg binary caching; with the cache a run stays under 15 minutes. A run that has to build the packages (after `vcpkg.json` changes) builds OpenCV too and may take up to the job limit of 60 minutes.
 - `ctest`: all C++ unit tests and the requirement tests that need no hardware. Bus tests on Linux with a Mosquitto service. Hardware tests are skipped explicitly ("needs hardware"), never counted as passed. Logs are uploaded as artifacts on failure.
@@ -276,8 +276,6 @@ Each module updates its README (build, run, test) in its switch PR. An A3 poster
 
 ## 17. Open items
 
-- Final day (28 or 30 December) and the instructor's extra task.
-- Physical target: whether a physical change is needed.
 - `max_tilt_deg` after the re-test on the new platform.
 - Training option: B, or fallback A; decided Sun 20 Dec.
 - Event loop and libmosquitto integration on Windows, to verify in the first days.

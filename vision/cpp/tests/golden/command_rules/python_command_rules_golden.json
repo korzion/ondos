@@ -1,0 +1,792 @@
+{
+ "is_vision_command": {
+  "start": false,
+  "pause": false,
+  "resume": false,
+  "stop": false,
+  "new_game": false,
+  "set_mode": false,
+  "e_stop": false,
+  "clear_e_stop": false,
+  "read_maze": true,
+  "calibrate_camera": true,
+  "set_target": false,
+  "calibrate_glove": false,
+  "replay": false,
+  "replay_pause": false,
+  "replay_resume": false,
+  "replay_stop": false
+ },
+ "cases": [
+  {
+   "cmd": "read_maze",
+   "state": null,
+   "timestamp_s": null,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "setup",
+   "timestamp_s": 1000000.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "setup",
+   "timestamp_s": 999999.95,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "setup",
+   "timestamp_s": 999999.7001,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "setup",
+   "timestamp_s": 999999.7,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "setup",
+   "timestamp_s": 999999.6999999,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "setup",
+   "timestamp_s": 999999.699,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "setup",
+   "timestamp_s": 999999.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "setup",
+   "timestamp_s": 999940.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "setup",
+   "timestamp_s": 1000000.5,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "ready",
+   "timestamp_s": 1000000.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "ready",
+   "timestamp_s": 999999.95,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "ready",
+   "timestamp_s": 999999.7001,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "ready",
+   "timestamp_s": 999999.7,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "ready",
+   "timestamp_s": 999999.6999999,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "ready",
+   "timestamp_s": 999999.699,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "ready",
+   "timestamp_s": 999999.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "ready",
+   "timestamp_s": 999940.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "ready",
+   "timestamp_s": 1000000.5,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "playing",
+   "timestamp_s": 1000000.0,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "read_maze",
+   "state": "playing",
+   "timestamp_s": 999999.95,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "read_maze",
+   "state": "playing",
+   "timestamp_s": 999999.7001,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "read_maze",
+   "state": "playing",
+   "timestamp_s": 999999.7,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "playing",
+   "timestamp_s": 999999.6999999,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "playing",
+   "timestamp_s": 999999.699,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "playing",
+   "timestamp_s": 999999.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "playing",
+   "timestamp_s": 999940.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "playing",
+   "timestamp_s": 1000000.5,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "read_maze",
+   "state": "paused",
+   "timestamp_s": 1000000.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "paused",
+   "timestamp_s": 999999.95,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "paused",
+   "timestamp_s": 999999.7001,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "paused",
+   "timestamp_s": 999999.7,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "paused",
+   "timestamp_s": 999999.6999999,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "paused",
+   "timestamp_s": 999999.699,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "paused",
+   "timestamp_s": 999999.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "paused",
+   "timestamp_s": 999940.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "paused",
+   "timestamp_s": 1000000.5,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "finished",
+   "timestamp_s": 1000000.0,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "read_maze",
+   "state": "finished",
+   "timestamp_s": 999999.95,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "read_maze",
+   "state": "finished",
+   "timestamp_s": 999999.7001,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "read_maze",
+   "state": "finished",
+   "timestamp_s": 999999.7,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "finished",
+   "timestamp_s": 999999.6999999,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "finished",
+   "timestamp_s": 999999.699,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "finished",
+   "timestamp_s": 999999.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "finished",
+   "timestamp_s": 999940.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "finished",
+   "timestamp_s": 1000000.5,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "read_maze",
+   "state": "e_stop",
+   "timestamp_s": 1000000.0,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "read_maze",
+   "state": "e_stop",
+   "timestamp_s": 999999.95,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "read_maze",
+   "state": "e_stop",
+   "timestamp_s": 999999.7001,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "read_maze",
+   "state": "e_stop",
+   "timestamp_s": 999999.7,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "e_stop",
+   "timestamp_s": 999999.6999999,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "e_stop",
+   "timestamp_s": 999999.699,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "e_stop",
+   "timestamp_s": 999999.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "e_stop",
+   "timestamp_s": 999940.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "read_maze",
+   "state": "e_stop",
+   "timestamp_s": 1000000.5,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": null,
+   "timestamp_s": null,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "setup",
+   "timestamp_s": 1000000.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "setup",
+   "timestamp_s": 999999.95,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "setup",
+   "timestamp_s": 999999.7001,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "setup",
+   "timestamp_s": 999999.7,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "setup",
+   "timestamp_s": 999999.6999999,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "setup",
+   "timestamp_s": 999999.699,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "setup",
+   "timestamp_s": 999999.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "setup",
+   "timestamp_s": 999940.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "setup",
+   "timestamp_s": 1000000.5,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "ready",
+   "timestamp_s": 1000000.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "ready",
+   "timestamp_s": 999999.95,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "ready",
+   "timestamp_s": 999999.7001,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "ready",
+   "timestamp_s": 999999.7,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "ready",
+   "timestamp_s": 999999.6999999,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "ready",
+   "timestamp_s": 999999.699,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "ready",
+   "timestamp_s": 999999.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "ready",
+   "timestamp_s": 999940.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "ready",
+   "timestamp_s": 1000000.5,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "playing",
+   "timestamp_s": 1000000.0,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "playing",
+   "timestamp_s": 999999.95,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "playing",
+   "timestamp_s": 999999.7001,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "playing",
+   "timestamp_s": 999999.7,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "playing",
+   "timestamp_s": 999999.6999999,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "playing",
+   "timestamp_s": 999999.699,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "playing",
+   "timestamp_s": 999999.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "playing",
+   "timestamp_s": 999940.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "playing",
+   "timestamp_s": 1000000.5,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "paused",
+   "timestamp_s": 1000000.0,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "paused",
+   "timestamp_s": 999999.95,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "paused",
+   "timestamp_s": 999999.7001,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "paused",
+   "timestamp_s": 999999.7,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "paused",
+   "timestamp_s": 999999.6999999,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "paused",
+   "timestamp_s": 999999.699,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "paused",
+   "timestamp_s": 999999.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "paused",
+   "timestamp_s": 999940.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "paused",
+   "timestamp_s": 1000000.5,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "finished",
+   "timestamp_s": 1000000.0,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "finished",
+   "timestamp_s": 999999.95,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "finished",
+   "timestamp_s": 999999.7001,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "finished",
+   "timestamp_s": 999999.7,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "finished",
+   "timestamp_s": 999999.6999999,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "finished",
+   "timestamp_s": 999999.699,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "finished",
+   "timestamp_s": 999999.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "finished",
+   "timestamp_s": 999940.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "finished",
+   "timestamp_s": 1000000.5,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "e_stop",
+   "timestamp_s": 1000000.0,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "e_stop",
+   "timestamp_s": 999999.95,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "e_stop",
+   "timestamp_s": 999999.7001,
+   "now_s": 1000000.0,
+   "allowed": false
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "e_stop",
+   "timestamp_s": 999999.7,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "e_stop",
+   "timestamp_s": 999999.6999999,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "e_stop",
+   "timestamp_s": 999999.699,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "e_stop",
+   "timestamp_s": 999999.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "e_stop",
+   "timestamp_s": 999940.0,
+   "now_s": 1000000.0,
+   "allowed": true
+  },
+  {
+   "cmd": "calibrate_camera",
+   "state": "e_stop",
+   "timestamp_s": 1000000.5,
+   "now_s": 1000000.0,
+   "allowed": false
+  }
+ ]
+}

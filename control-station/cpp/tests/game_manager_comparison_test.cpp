@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "ondos/generated/messages.h"
+#include "ondos/generated/topics.h"
 #include "ondos/json.h"
 #include "ondos/message.h"
 
@@ -165,6 +166,28 @@ std::vector<Json> with_game_id_names(std::vector<Json> messages, const std::opti
   return messages;
 }
 
+// Since #323 the descriptions of game/variables_spec come from shared/interfaces/variables.json, where each ends with a
+// full stop; the TypeScript table had none. Only that full stop is taken off before the comparison.
+std::vector<Json> without_final_full_stops(std::vector<Json> messages) {
+  const std::string spec_topic = topics::variables_spec("game");
+  for (Json& message : messages) {
+    if (message.at(0) != spec_topic) {
+      continue;
+    }
+    for (Json& entry : message.at(1).at("variables")) {
+      std::string description = entry.at("description").get<std::string>();
+      // Every shared description ends with a full stop; a missing one is a change in variables.json (#398 review).
+      const bool has_full_stop = !description.empty() && description.back() == '.';
+      EXPECT_TRUE(has_full_stop) << "no final full stop: " << description;
+      if (has_full_stop) {
+        description.pop_back();
+      }
+      entry["description"] = description;
+    }
+  }
+  return messages;
+}
+
 // Equal JSON, with numbers equal within kNumberTolerance.
 bool is_near(const Json& actual, const Json& expected) {
   if (actual.is_number() && expected.is_number()) {
@@ -210,7 +233,7 @@ TEST(GameManagerComparison, PublishesTheSameMessagesAsTheTypeScriptClass) {
     SCOPED_TRACE(scenario.at("name").get<std::string>());
     const ScenarioRun run(golden, scenario);
     const std::optional<std::string> restored_id = restored_game_id(scenario);
-    const std::vector<Json> actual = with_game_id_names(run.published(), restored_id);
+    const std::vector<Json> actual = with_game_id_names(without_final_full_stops(run.published()), restored_id);
     const std::vector<Json> expected =
         with_game_id_names(scenario.at("published").get<std::vector<Json>>(), restored_id);
     ASSERT_EQ(actual.size(), expected.size());

@@ -7,6 +7,7 @@
 #include <chrono>
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "ondos/fakes/fakes.h"
@@ -234,6 +235,15 @@ TEST_F(PretendPlatformTest, ARateWithoutAPositivePeriodThrows) {
   for (const double rate_hz : rates_hz) {
     EXPECT_THROW(PretendPlatform(loop_, BusOptions{}, tilted_state(), rate_hz), std::invalid_argument)
         << "rate_hz = " << rate_hz;
+  }
+}
+
+TEST_F(PretendPlatformTest, ARefusedRateNamesPretendPlatform) {
+  try {
+    PretendPlatform platform(loop_, BusOptions{}, tilted_state(), 0.0);
+    FAIL() << "a rate of 0 Hz was accepted";
+  } catch (const std::invalid_argument& error) {
+    EXPECT_NE(std::string(error.what()).find("PretendPlatform"), std::string::npos) << error.what();
   }
 }
 

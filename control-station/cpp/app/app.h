@@ -1,0 +1,69 @@
+// The Control Station page (E.5, PORTING.md section 9): one window with a menu bar, the top bar under it and a
+// dockspace with the panels. Every panel is an ImGui window that can be closed and opened again from the View menu;
+// the default layout is built at every start (no layout file) and again by View > Reset layout.
+//
+// The panels of later issues (VariablesPanel #329, TopicHealthMonitor #330, ReplayController #331,
+// TwinPanel #332) each add one ClosablePanel entry and one dock slot here.
+#pragma once
+
+#include <string_view>
+#include <vector>
+
+#include "app/camera_panel.h"
+#include "app/closable_panel.h"
+#include "app/command_sender.h"
+#include "app/game_panel.h"
+#include "app/maze_view.h"
+#include "app/plots_panel.h"
+#include "app/status_panel.h"
+#include "app/top_bar.h"
+#include "app/ui_log.h"
+#include "ondos/bus.h"
+#include "ondos/event_loop.h"
+
+namespace ondos::control_station {
+
+// The app's program id (IF-03): the envelope writer and sys/online/cs_app, which the launcher waits for.
+inline constexpr std::string_view kCsAppProgram = "cs_app";
+
+class App {
+ public:
+  // Creates the panels and their subscriptions; nothing is drawn or connected yet.
+  App(EventLoop& loop, Bus& bus);
+  ~App();
+  App(const App&) = delete;
+  App& operator=(const App&) = delete;
+  App(App&&) = delete;
+  App& operator=(App&&) = delete;
+
+  // E.5 "On start": logs the layout (E-T16), shows the bus status, starts the timers and connects the bus.
+  void start();
+
+  // One frame of the page, after ImGui::NewFrame(). It ends the frame itself (ImGui::EndFrame()) to put the E-stop
+  // in front; ImGui::Render() comes next.
+  void draw_frame();
+
+ private:
+  void show_bus_status();
+  void draw_menu_bar();
+  void draw_top_bar();
+  void draw_dockspace();
+  void draw_panels();
+  [[nodiscard]] std::vector<ShownPanel> shown_panels() const;
+
+  EventLoop& loop_;
+  Bus& bus_;
+  UiLog ui_log_;
+  CommandSender sender_;
+  TopBar top_bar_;
+  StatusPanel status_panel_;
+  GamePanel game_panel_;
+  MazeView maze_view_;
+  PlotsPanel plots_panel_;
+  CameraPanel camera_panel_;
+  std::vector<ClosablePanel> panels_;
+  bool is_layout_reset_pending_ = true;  // at every start and after View > Reset layout
+  std::vector<EventLoop::TimerId> timers_;
+};
+
+}  // namespace ondos::control_station

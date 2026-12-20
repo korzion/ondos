@@ -2,9 +2,10 @@ name: cpp checks
 
 # C++ build and tests (docs/porting/PORTING.md, section 11): Linux Debug with sanitizers (#277), Windows Release (#278).
 # No paths filter: these jobs become required checks, and a required check that never runs blocks the PR.
+# No branches filter either: GitHub starts no run when the base of a stacked PR changes to main, so such a PR
+# would stay blocked with no checks.
 on:
   pull_request:
-    branches: [main]
   push:
     branches: [main]
 
@@ -27,10 +28,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Ninja and Mosquitto (bus tests use the broker on 127.0.0.1:1883)
+      # GLFW (Control Station app, #327) is built by vcpkg and needs the X11 and OpenGL headers of the system. Its
+      # vcpkg X11 chain still builds pthread-stubs from source, which needs autotools.
+      - name: Ninja, Mosquitto (bus tests use the broker on 127.0.0.1:1883), and the X11 and OpenGL headers and autotools for GLFW
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build mosquitto
+          sudo apt-get install -y ninja-build mosquitto libxinerama-dev libxcursor-dev xorg-dev libglu1-mesa-dev pkg-config autoconf autoconf-archive automake libtool
           echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
 
       # The cache is saved right after Configure, where vcpkg builds the packages, and also when Configure failed or

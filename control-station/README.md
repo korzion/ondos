@@ -20,6 +20,12 @@ Team: `@korzion/control-station` · Design: *Ondos Module Design*, Part II-E
 
 `control-station/cpp/` has the library `ondos::control_station_fixtures` (today: `PretendPlatform`, the C++ version of `fixtures/pretend_platform.py`) and its tests, `ondos_control_station_tests`: unit tests on the fake bus and a comparison test against golden data made with the Python class (`cpp/tests/golden/pretend_platform/`). No broker is needed.
 
+On Linux (Ubuntu 24.04), first install the system packages that vcpkg needs to build GLFW for the app (`cs_app`, #327). The repository has one vcpkg manifest, so every module's build needs them, not only E's. The CI job installs the same list (`.github/workflows/cpp-checks.yml`):
+
+```
+sudo apt-get install -y ninja-build libxinerama-dev libxcursor-dev xorg-dev libglu1-mesa-dev pkg-config autoconf autoconf-archive automake libtool
+```
+
 From the repository root, with `VCPKG_ROOT` set to your vcpkg folder (vcpkg installs the libraries in the configure step):
 
 ```
@@ -35,6 +41,14 @@ ctest --preset linux-gcc-release -R PretendPlatform
 ```
 
 For Debug, use `windows-debug` in the build and test commands (the configure step is the same), or `linux-gcc-debug` in all three Linux commands (it also runs AddressSanitizer and UndefinedBehaviorSanitizer). Without `-R PretendPlatform`, `ctest` runs the tests of every module.
+
+`replay` is the C++ playback tool (`cpp/replay/`, tests: `-R "Replay|SafeReplay"`). Without a mode it waits for the replay commands of the app and reads `recordings/` in the folder it is started from, so start it in `control-station/`:
+
+```
+replay                                          # listen mode
+replay replay recordings/<game_id>.jsonl --speed 2
+replay --port 1884 fixture <file>               # test broker only
+```
 
 ## Parts (from the design document)
 

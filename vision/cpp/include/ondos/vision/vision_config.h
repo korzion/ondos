@@ -1,7 +1,11 @@
-// Parts of the Vision configuration (vision/vision_config.py) that the C test helpers (#298) and BoardCalibrator (#301)
-// need already: the marker count, one ArUco marker and the maze grid. Same names and fields as in Python. The
-// VisionConfig of #300 holds them as its fields.
+// The Vision configuration file (C.5, vision/vision_config.py): plate size, ArUco markers and camera settings. The
+// hardware numbers live in vision/config/vision_config.json, not in the code, so another plate or camera only needs a
+// different file. Same names and fields as in Python.
 #pragma once
+
+#include <filesystem>
+#include <string>
+#include <vector>
 
 namespace ondos::vision {
 
@@ -27,5 +31,23 @@ struct MazeGridConfig {
   double wall_height_mm = 0.0;
   double exit_marker_side_mm = 0.0;  // the exit marker is a square
 };
+
+// Contents of the Vision configuration file. camera_index is set at start (bus fix 6).
+struct VisionConfig {
+  double plate_width_mm = 0.0;
+  double plate_height_mm = 0.0;
+  std::string marker_dictionary;
+  double marker_size_mm = 0.0;
+  std::vector<MarkerConfig> markers;  // kMarkerCount markers with different IDs
+  int camera_index = 0;
+  int frame_width_px = 0;
+  int frame_height_px = 0;
+  double camera_fps_hz = 0.0;
+  MazeGridConfig maze_grid;
+};
+
+// Reads and checks the configuration file. Throws ConfigError (config_file.h) on a missing file, a missing, unknown or
+// wrong field, or markers that are not kMarkerCount markers with different IDs.
+VisionConfig load_vision_config(const std::filesystem::path& path);
 
 }  // namespace ondos::vision

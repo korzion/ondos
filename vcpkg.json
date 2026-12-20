@@ -11,6 +11,11 @@
       "features": [ "double-precision", "rtti" ]
     },
     "gtest",
+    {
+      "name": "imgui",
+      "features": ["docking-experimental", "glfw-binding", "opengl3-binding"]
+    },
+    "implot",
     "mosquitto",
     "nlohmann-json",
     {

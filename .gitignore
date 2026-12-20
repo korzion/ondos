@@ -15,6 +15,9 @@ venv/
 *.egg-info/
 .pytest_cache/
 
+# Launcher (#279): one log file per program
+logs/
+
 # Node
 node_modules/
 dist/

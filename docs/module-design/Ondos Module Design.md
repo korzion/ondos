@@ -39,14 +39,14 @@ Revision 1 is the version submitted on November 9, 2026. The port plan is in doc
 | 2 | 7 (D9), IF-08 | Training environment in C++ (Bullet), used from Python through pybind11 (option B, planned); fallback A keeps the training chain in Python, decided December 20. IF-08 is a library API |
 | 3 | D.5 | The AI Controller computes the MLP in C++ from weights exported to JSON; no PyTorch at runtime. Code paths are auto-controller/ and auto-controller/ai/ |
 | 4 | 7 (D13), E.1, E.5, E.8, E.9, E.10, IF-07 | Control Station: one page with docking panels (Dear ImGui, ImPlot). StartTab, VariablesTab, PlotsTab, CameraTab become GamePanel, VariablesPanel, PlotsPanel, CameraPanel; TwinTab and ThreeTwinViewport become TwinPanel; the Tab base class is removed. The Camera panel is closed by default. TwinPanel shows the ball position and the plate tilt per axis as numbers |
-| 5 | 7 (D18), 5.3, C.1, C.2 (C-R4), C.5, C.6, C.8, C.9 (C-T4), D-R6, D.5, D-T6, E.1, E.5, E-T11, Words used, IF-04, IF-07, IF-09 | Target selection: cs/command set_target with target_cell, in setup and ready; vision/maze target_cell (null = exit marker); is_on_exit means on the target; a scan with a selected target does not need the exit marker, and without one the exit fields of vision/maze give the target; training rows are separated by target. A physical target change is open |
+| 5 | 7 (D18), 5.3, C.1, C.2 (C-R4), C.5, C.6, C.8, C.9 (C-T4), D-R6, D.5, D-T6, E.1, E.5, E-T11, Words used, IF-04, IF-07, IF-09 | Target selection: cs/command set_target with target_cell, in setup and ready; vision/maze target_cell (null = exit marker); is_on_exit means on the target; a scan with a selected target does not need the exit marker, and without one the exit fields of vision/maze give the target; training rows are separated by target. The physical target stays in one place |
 | 6 | 2.3, 2.4, 7 (D3), IF-03 | Topic ownership in the broker (ACL on the station broker only, one user name per program); the launcher (start order, log files, clears retained topics of an exited program); one event loop per program with helper threads for blocking work |
 | 7 | IF-03, IF-07 | Shared rules (variable type, range and default; commands allowed per state) come from shared/interfaces/ |
 | 8 | A.7, C.7, IF-02, IF-03 | serial_port and camera_index are set at start in the launcher configuration and leave the control variables; changing one restarts that program |
 | 9 | 6.2, E.5, IF-03, IF-07, IF-09 | In the C++ versions: every command and every variable change gets a reply (request_id; each acting program, or the owner of the key, replies rejected, accepted, done or failed on sys/reply/<program>, never replayed); without a first reply within the reply timeout (1 s) the app shows "no reply", and after accepted "in progress" until the last reply; cs/variables/<key> is not retained and each module keeps its own values in its configuration file |
 | 10 | IF-03 | Port 9001 (WebSocket) is removed after the Control Station switches to C++ |
 | 11 | 3, D.9 | Tests run with run_test <TEST-ID> |
-| 12 | 9 | The final day is 28 or 30 December (open) |
+| 12 | 9 | The final day is 30 December |
 | 13 | A.7 | max_tilt_deg is re-tested on the new platform (open) |
 | 14 | References | [4] Bullet, [5] Dear ImGui, [8] ImPlot |
 | 15 | B.3, C.3 (Figures 14, 15) | Diagram source aligned with the published figure |
@@ -356,7 +356,7 @@ IF-09 – Recordings and replay. One JSONL file per game with every message, the
 | D15 | Modules | Five modules A–E; each demonstrated alone with its own fixtures, which the instructor can edit | Decided |
 | D16 | Maze change during a game | Pause, rescan, new maze_id and route, explicit resume (section 5.5); mazes with at least one route on a removable plate | Decided |
 | D17 | Language of the laptop programs | C++17 for every laptop program (CMake + vcpkg); the firmware stays C++ (PlatformIO); only the learning step of training stays Python (D9) | Decided |
-| D18 | Target selection | The operator selects the target cell in the Control Station's 2D maze view in setup and ready (set_target, IF-07); without a selection the exit marker is the target | Decided; a physical target change is open |
+| D18 | Target selection | The operator selects the target cell in the Control Station's 2D maze view in setup and ready (set_target, IF-07); without a selection the exit marker is the target | Decided; the physical target stays in one place |
 
 ### 8. Budget and weight
 
@@ -372,7 +372,7 @@ Prices are November 2026 estimates from Turkish online shops, not final quotes. 
 
 ### 9. Demo plan and schedule
 
-December 4 demonstrates each module independently. The final on 28 or 30 December (open) validates the integrated physical system, including changed-maze scenarios.
+December 4 demonstrates each module independently. The final on 30 December validates the integrated physical system, including changed-maze scenarios.
 
 Dec 4 – each module on its own, 3–5 minutes:
 
@@ -1397,8 +1397,9 @@ The bridge accepts only commands for the active game maze and current mode, neve
 
 #### Launcher
 
-- One launcher program starts the broker and the programs in a fixed order. Per module the setting is cpp, python, stub or off. It waits for each program's sys/online/<program>, writes each program's output to its own log file and stops everything cleanly.
-- When a program exits, the launcher clears the retained topics that program owns, and again before restarting it.
+- One launcher program starts the broker and the programs in a fixed order: bridge, vision, auto_controller, game_manager, recorder, cs_app, replay (the Recorder before the app, so that no game starts before it listens). Per module the setting is cpp, python, stub or off. It waits for each program's sys/online/<program> (not for replay, which is online only while it plays), writes each program's output to its own log file and stops everything cleanly.
+- When a program exits on its own, the launcher reports it and does not restart it. It kills what the program started and clears the retained topics the program owns, except game/state (GameManager restores from it after a restart, 5.4), cs/variables/\* (the modules read their values from it while it is retained) and sys/online/<program> (its Last Will has already set it to false). It clears them again before restarting a program.
+- A clean stop clears nothing: the station broker keeps no retained messages once it stops. If the broker exits, the launcher stops the station.
 - Hardware settings (serial_port, camera_index) are in the launcher configuration; changing one restarts that program.
 - The safety checks (the bridge's gate, the ESP32's own checks, the E-stop path) do not depend on the launcher: they work if it is not used or crashes.
 
