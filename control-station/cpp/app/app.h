@@ -2,8 +2,10 @@
 // dockspace with the panels. Every panel is an ImGui window that can be closed and opened again from the View menu;
 // the default layout is built at every start (no layout file) and again by View > Reset layout.
 //
-// The panels of later issues (VariablesPanel #329, PlotsPanel and MazeView #328, TopicHealthMonitor #330,
-// ReplayController #331, TwinPanel #332) each add one ClosablePanel entry and one dock slot here.
+// The look is Arif's design on #327 (app/theme.h): the page in paper colour, the panels framed in dark lines, and a
+// default layout of three columns. The panels of later issues (VariablesPanel #329, PlotsPanel and MazeView #328,
+// TopicHealthMonitor #330, ReplayController #331, TwinPanel #332) each add one ClosablePanel entry and dock it in its
+// slot of that layout.
 #pragma once
 
 #include <string_view>

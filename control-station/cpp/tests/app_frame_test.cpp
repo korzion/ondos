@@ -28,10 +28,12 @@ constexpr int kLayoutFrames = 3;
 constexpr char kMenuBarWindow[] = "##MainMenuBar";  // ImGui's name for BeginMainMenuBar()
 constexpr float kViewMenuOffsetX = 20.0F;  // inside the word "View", the first menu of the bar
 constexpr char kStatusPanelTitle[] = "Status";
-constexpr ImVec2 kPanelOverlap{10.0F, 10.0F};  // the panel's corner above and left of the E-stop
-constexpr ImVec2 kInsidePanel{200.0F, 150.0F};  // a point of the panel away from the E-stop
+constexpr ImVec2 kPanelOverlap{100.0F, 10.0F};  // the panel's corner above and left of the E-stop's top left corner
+constexpr ImVec2 kPanelSize{600.0F, 400.0F};   // wider and taller than the E-stop, so it covers all of it
+constexpr ImVec2 kBesideEStop{-50.0F, 50.0F};  // a point of the panel left of the E-stop's top left corner
 constexpr char kListId[] = "##list_elsewhere";
-constexpr ImVec2 kListPlace{1000.0F, 600.0F};  // far from the E-stop
+constexpr ImVec2 kListPlace{100.0F, 600.0F};  // far from the E-stop
+constexpr char kMenuOverId[] = "##menu_over_e_stop";
 
 // An ImGui context for one test, set up as the null backend of Dear ImGui sets it.
 class HeadlessImGui {
@@ -115,6 +117,7 @@ class AppFrameTest : public ::testing::Test {
   }
 
   static ImVec2 e_stop_center() { return center_of(*window_named(kEStopWindow)); }
+  static ImVec2 e_stop_corner() { return window_named(kEStopWindow)->Pos; }
 
   static int e_stop_commands() {
     const std::vector<fakes::PublishedMessage> published = fakes::published();
@@ -143,9 +146,13 @@ TEST_F(AppFrameTest, TheEStopIsInFrontOfAFloatingPanelOverIt) {
   draw_frame();
   ASSERT_FALSE(status->DockIsActive);
   const ImVec2 e_stop = e_stop_center();
-  ImGui::SetWindowPos(status, {e_stop.x - kPanelOverlap.x, e_stop.y - kPanelOverlap.y});
+  const ImVec2 corner = e_stop_corner();
+  ImGui::SetWindowPos(status, {corner.x - kPanelOverlap.x, corner.y - kPanelOverlap.y});
+  ImGui::SetWindowSize(status, kPanelSize);
   draw_frame();
-  click({status->Pos.x + kInsidePanel.x, status->Pos.y + kInsidePanel.y});  // the operator works in the panel
+  const ImVec2 in_panel{corner.x + kBesideEStop.x, corner.y + kBesideEStop.y};
+  ASSERT_TRUE(covers(*status, in_panel));
+  click(in_panel);  // the operator works in the panel, which comes to the front
   ASSERT_TRUE(covers(*status, e_stop));
   ASSERT_EQ(e_stop_commands(), 0);
 
@@ -153,14 +160,36 @@ TEST_F(AppFrameTest, TheEStopIsInFrontOfAFloatingPanelOverIt) {
   EXPECT_EQ(e_stop_commands(), 1);
 }
 
-TEST_F(AppFrameTest, TheFirstClickReachesTheEStopWhileTheViewMenuIsOverIt) {
+// The review note on #405: the open View menu covered the Game label. In the design of #327 the E-stop is on the
+// right, away from the menu.
+TEST_F(AppFrameTest, TheOpenViewMenuLeavesTheEStopClear) {
   const ImGuiWindow* menu_bar = window_named(kMenuBarWindow);
   click({menu_bar->Pos.x + kViewMenuOffsetX, center_of(*menu_bar).y});
   ASSERT_EQ(open_popup_count(), 1);
   const ImGuiWindow* view_menu = ImGui::GetCurrentContext()->OpenPopupStack[0].Window;
   ASSERT_NE(view_menu, nullptr);
+  EXPECT_FALSE(view_menu->Rect().Overlaps(window_named(kEStopWindow)->Rect()));
+}
+
+TEST_F(AppFrameTest, TheFirstClickReachesTheEStopWhileAMenuIsOverIt) {
+  bool is_opened = false;
+  draw_before_app_ = [&is_opened] {
+    if (!is_opened) {
+      ImGui::OpenPopup(kMenuOverId);
+      is_opened = true;
+    }
+    const ImGuiWindow* e_stop = ImGui::FindWindowByName(kEStopWindow);
+    ImGui::SetNextWindowPos({e_stop->Pos.x - kPanelOverlap.x, e_stop->Pos.y - kPanelOverlap.y});
+    ImGui::SetNextWindowSize(kPanelSize);
+    if (ImGui::BeginPopup(kMenuOverId)) {
+      ImGui::TextUnformatted("a menu");
+      ImGui::EndPopup();
+    }
+  };
+  draw_frame();
+  ASSERT_EQ(open_popup_count(), 1);
   const ImVec2 e_stop = e_stop_center();
-  ASSERT_TRUE(covers(*view_menu, e_stop));
+  ASSERT_TRUE(covers(*ImGui::GetCurrentContext()->OpenPopupStack[0].Window, e_stop));
 
   click(e_stop);
   EXPECT_EQ(e_stop_commands(), 1);

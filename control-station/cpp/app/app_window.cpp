@@ -8,16 +8,24 @@
 #include <iostream>
 #include <stdexcept>
 
+#include "app/theme.h"
+
 namespace ondos::control_station {
 namespace {
 
+// The size when the window is restored; it opens maximized, the size the design is made for (#327).
 constexpr int kWindowWidth = 1280;  // as the Electron app
 constexpr int kWindowHeight = 800;
+// The smallest window the design still fits in (Arif's prototype on #327).
+constexpr int kMinWindowWidth = 1024;
+constexpr int kMinWindowHeight = 700;
 constexpr char kWindowTitle[] = "Ondos Control Station";
 constexpr int kOpenGlMajorVersion = 3;
 constexpr int kOpenGlMinorVersion = 3;
 constexpr char kGlslVersion[] = "#version 330 core";
-constexpr ImVec4 kBackgroundColor{0.10F, 0.10F, 0.10F, 1.00F};
+constexpr ImVec4 kBackgroundColor = theme::kPaper;
+// The fonts of the design (CMake: control-station/cpp/app/fonts).
+constexpr char kFontDir[] = ONDOS_CS_FONT_DIR;
 
 void print_glfw_error(int code, const char* description) {
   std::cerr << "cs_app: GLFW error " << code << ": " << description << std::endl;
@@ -27,10 +35,12 @@ GLFWwindow* create_window() {
   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, kOpenGlMajorVersion);
   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, kOpenGlMinorVersion);
   glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+  glfwWindowHint(GLFW_MAXIMIZED, GLFW_TRUE);
   GLFWwindow* window = glfwCreateWindow(kWindowWidth, kWindowHeight, kWindowTitle, nullptr, nullptr);
   if (window == nullptr) {
     throw std::runtime_error("cannot open the window with OpenGL 3.3");
   }
+  glfwSetWindowSizeLimits(window, kMinWindowWidth, kMinWindowHeight, GLFW_DONT_CARE, GLFW_DONT_CARE);
   glfwMakeContextCurrent(window);
   // Vsync off: the loop's frame timer sets the frame rate, and a buffer swap that waits for the screen would hold up
   // the bus messages and timers of the loop thread.
@@ -55,7 +65,8 @@ AppWindow::ImGuiSession::ImGuiSession(GLFWwindow* window) {
   ImGuiIO& io = ImGui::GetIO();
   io.IniFilename = nullptr;  // the default layout at every start, no layout file (#327)
   io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-  ImGui::StyleColorsDark();
+  theme::apply_style();
+  theme::load_fonts(kFontDir);
   ImGui_ImplGlfw_InitForOpenGL(window, true);
   if (!ImGui_ImplOpenGL3_Init(kGlslVersion)) {
     ImGui_ImplGlfw_Shutdown();
