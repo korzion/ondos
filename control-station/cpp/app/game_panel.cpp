@@ -47,6 +47,8 @@ constexpr char kLogTitle[] = "Log";
 // The buttons stand in columns of equal width, as many as fit (one column on a narrow panel), as in the prototype.
 constexpr float kMinButtonWidth = 168.0F;
 constexpr ImVec2 kLogLineSpacing{10.0F, 4.0F};
+// The log keeps room for this many lines; with less room left, the panel scrolls (review of #419).
+constexpr float kLogMinLines = 5.0F;
 constexpr char kLogChildId[] = "##log";
 
 // Every bus message carries these (IF-03); the log leaves them out.
@@ -325,7 +327,8 @@ void GamePanel::draw_log() const {
   }
   const theme::FontScope mono(theme::fonts().mono, theme::kLogSize);
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, kLogLineSpacing);
-  if (ImGui::BeginChild(kLogChildId)) {
+  const float min_height = ImGui::GetTextLineHeightWithSpacing() * kLogMinLines;
+  if (ImGui::BeginChild(kLogChildId, ImVec2(0.0F, std::max(ImGui::GetContentRegionAvail().y, min_height)))) {
     ImGui::PushTextWrapPos(0.0F);  // a long line wraps at the panel's edge
     for (const std::string& log_line : log_lines_) {
       ImGui::TextUnformatted(log_line.c_str());

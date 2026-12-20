@@ -9,6 +9,10 @@
 
 namespace ondos::control_station {
 
+inline ImVec2 add(ImVec2 a, ImVec2 b) { return {a.x + b.x, a.y + b.y}; }
+// A colour as the draw list takes it, with the style's alpha (pale inside BeginDisabled).
+inline ImU32 color_of(const ImVec4& color) { return ImGui::GetColorU32(color); }
+
 // A design button: yellow, in Archivo Black. One that can be pressed has a hard dark edge 3 px to the lower right;
 // one that cannot is pale (ImGui's disabled look). A size.x of 0 takes the text's width. True on the click that
 // presses it.

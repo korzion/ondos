@@ -12,8 +12,6 @@ namespace {
 ImVec2 at(ImVec2 top_left, float size, float x_fraction, float y_fraction) {
   return {top_left.x + size * x_fraction, top_left.y + size * y_fraction};
 }
-ImVec2 add(ImVec2 a, ImVec2 b) { return {a.x + b.x, a.y + b.y}; }
-ImU32 color_of(const ImVec4& color) { return ImGui::GetColorU32(color); }
 
 constexpr float kHalf = 0.5F;
 constexpr float kMinStroke = 1.5F;

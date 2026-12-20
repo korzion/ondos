@@ -7,8 +7,10 @@
 
 #include <algorithm>
 #include <functional>
+#include <string_view>
 
 #include "app/app.h"
+#include "app/theme.h"
 #include "app/top_bar.h"
 #include "cs_app_test_support.h"
 
@@ -34,6 +36,15 @@ constexpr ImVec2 kBesideEStop{-50.0F, 50.0F};  // a point of the panel left of t
 constexpr char kListId[] = "##list_elsewhere";
 constexpr ImVec2 kListPlace{100.0F, 600.0F};  // far from the E-stop
 constexpr char kMenuOverId[] = "##menu_over_e_stop";
+constexpr char kTopBarWindow[] = "##top_bar";
+// Longer than the E-stop's confirm timeout (1 s), so "E-stop not confirmed", the longest warning, is on.
+constexpr milliseconds kEStopUnconfirmed{1100};
+constexpr ImVec2 kInWarningCard{-100.0F, 50.0F};  // from the E-stop's top left corner
+constexpr float kPixel = 1.0F;
+// So short that the Game panel's buttons leave no room for the log.
+constexpr ImVec2 kShortDisplaySize{1280.0F, 400.0F};
+constexpr std::string_view kLogChildName = "##log_";  // ImGui names a child window "<parent>/<id>_<hash>"
+constexpr float kLogMinLines = 5.0F;
 
 // An ImGui context for one test, set up as the null backend of Dear ImGui sets it.
 class HeadlessImGui {
@@ -83,7 +94,7 @@ int open_popup_count() { return ImGui::GetCurrentContext()->OpenPopupStack.Size;
 
 class AppFrameTest : public ::testing::Test {
  protected:
-  AppFrameTest() {
+  explicit AppFrameTest(ImVec2 display_size = kDisplaySize) : display_size_(display_size) {
     app_.start();
     run_for(loop_, kBusSettle);
     for (int frame = 0; frame < kLayoutFrames; ++frame) {
@@ -93,7 +104,7 @@ class AppFrameTest : public ::testing::Test {
 
   void draw_frame() {
     ImGuiIO& io = ImGui::GetIO();
-    io.DisplaySize = kDisplaySize;
+    io.DisplaySize = display_size_;
     io.DeltaTime = kFrameTimeS;
     ImGui::NewFrame();
     if (draw_before_app_) {
@@ -127,6 +138,25 @@ class AppFrameTest : public ::testing::Test {
         }));
   }
 
+  // The right edge of what the top bar draws on its page: each vertex as far as its draw command's clip rectangle.
+  // The page itself, the window's background, is left out.
+  static float top_bar_right_edge() {
+    const ImDrawList* draw_list = window_named(kTopBarWindow)->DrawList;
+    const ImU32 page = ImGui::GetColorU32(ImGuiCol_WindowBg);
+    float right = 0.0F;
+    for (const ImDrawCmd& command : draw_list->CmdBuffer) {
+      for (unsigned int index = 0; index < command.ElemCount; ++index) {
+        const ImDrawIdx vertex = draw_list->IdxBuffer[static_cast<int>(command.IdxOffset + index)];
+        const ImDrawVert& point = draw_list->VtxBuffer[static_cast<int>(command.VtxOffset + vertex)];
+        if (point.col != page) {
+          right = std::max(right, std::min(point.pos.x, command.ClipRect.z));
+        }
+      }
+    }
+    return right;
+  }
+
+  ImVec2 display_size_ = kDisplaySize;
   FakeBrokerReset reset_;
   HeadlessImGui imgui_;
   EventLoop loop_;
@@ -215,6 +245,46 @@ TEST_F(AppFrameTest, TheFirstClickReachesTheEStopWhileAListIsOpenElsewhere) {
   click(e_stop_center());
   EXPECT_EQ(e_stop_commands(), 1);
   EXPECT_EQ(open_popup_count(), 0);
+}
+
+// Review of #419: a long warning ran under the E-STOP, and showed through it while it was pale.
+TEST_F(AppFrameTest, TheLongestWarningStaysInItsCard) {
+  click(e_stop_center());
+  run_for(loop_, kEStopUnconfirmed);
+  draw_frame();  // "E-stop not confirmed: use the E-stop button", the first of several warnings, and the reply
+
+  EXPECT_LE(top_bar_right_edge(), e_stop_corner().x - theme::kGap + kPixel);
+}
+
+// Review of #419: the pop-up took the top bar's padding (16, 0), so its first and last lines were cut.
+TEST_F(AppFrameTest, TheWarningsPopUpHasThePopUpPadding) {
+  click(e_stop_center());  // the E-stop's reply is something to show
+  const ImVec2 corner = e_stop_corner();
+  click({corner.x + kInWarningCard.x, corner.y + kInWarningCard.y});
+  ASSERT_EQ(open_popup_count(), 1);
+
+  const ImGuiWindow* popup = ImGui::GetCurrentContext()->OpenPopupStack.back().Window;
+  ASSERT_NE(popup, nullptr);
+  EXPECT_EQ(popup->WindowPadding.y, ImGui::GetStyle().WindowPadding.y);
+}
+
+// A window that is short from the start, as the app at 1280x800 with the later panels beside Game.
+class ShortWindowTest : public AppFrameTest {
+ protected:
+  ShortWindowTest() : AppFrameTest(kShortDisplaySize) {}
+};
+
+// Review of #419: in a short Game panel the buttons left the log 4 px.
+TEST_F(ShortWindowTest, TheLogKeepsItsHeightInAShortGamePanel) {
+  const ImGuiWindow* log = nullptr;
+  for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
+    if (std::string_view(window->Name).find(kLogChildName) != std::string_view::npos) {
+      log = window;
+    }
+  }
+  ASSERT_NE(log, nullptr);
+  // The log's lines are 20 px (the test has no fonts, so ImGui's font at the log's size) plus 4 px of spacing.
+  EXPECT_GE(log->Size.y, (theme::kLogSize + 4.0F) * kLogMinLines);
 }
 
 }  // namespace

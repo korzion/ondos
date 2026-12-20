@@ -221,12 +221,13 @@ void App::draw_top_bar() {
   // The cards sit on the page from edge margin to edge margin, right under the menu bar.
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme::kGap, 0.0F));
   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0F);
-  if (ImGui::BeginViewportSideBar(kTopBarWindow, ImGui::GetMainViewport(), ImGuiDir_Up, kTopBarHeight,
-                                  kTopBarFlags)) {
+  const bool is_visible =
+      ImGui::BeginViewportSideBar(kTopBarWindow, ImGui::GetMainViewport(), ImGuiDir_Up, kTopBarHeight, kTopBarFlags);
+  ImGui::PopStyleVar(kPageStyleVars);  // the warnings pop-up opened from the strip keeps the usual padding
+  if (is_visible) {
     top_bar_.draw();
   }
   ImGui::End();  // BeginViewportSideBar needs End() whatever it returned
-  ImGui::PopStyleVar(kPageStyleVars);
 }
 
 void App::draw_dockspace() {

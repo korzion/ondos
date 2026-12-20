@@ -3,6 +3,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <string_view>
@@ -48,13 +49,16 @@ constexpr float kDistanceRight = 375.0F;
 constexpr float kDistanceTop = 34.0F;
 constexpr ImVec2 kBarMin{25.0F, 66.0F};
 constexpr ImVec2 kBarMax{375.0F, 88.0F};
-// The warning card.
-constexpr float kWarningTextTop = (kTopBarHeight - theme::kStateSize) / 2.0F;
-constexpr ImVec2 kWarningIconPlace{25.0F, kWarningTextTop + 3.0F};
+// The warning card. Its text stays inside it (review of #419): it takes the largest of these sizes at which it fits
+// on one line, otherwise the smallest one, wrapped; and it is clipped to the card.
+constexpr float kCardTextInset = 25.0F;  // between the card's left and right border and its text
 constexpr float kWarningIconSize = 25.0F;
 constexpr float kWarningTextLeft = 60.0F;
-constexpr float kReplyTextLeft = 25.0F;
-constexpr ImVec2 kNoWarningsPlace{25.0F, (kTopBarHeight - theme::kBodySize) / 2.0F};
+constexpr std::array<float, 4> kWarningSizes{theme::kStateSize, 24.0F, theme::kHeadingSize, theme::kBodySize};
+constexpr std::array<float, 3> kReplySizes{theme::kBodySize, 16.0F, 14.0F};  // the E-stop's reply under a warning
+constexpr float kMoreGap = 12.0F;  // between the warning and "+N more"
+constexpr float kLineGap = 6.0F;   // between the warning and the E-stop's reply
+constexpr ImVec2 kNoWarningsPlace{kCardTextInset, (kTopBarHeight - theme::kBodySize) / 2.0F};
 // The progress row at the top of the Game panel.
 constexpr float kPanelBarHeight = 14.0F;
 
@@ -96,21 +100,49 @@ std::string two_digits(long long value) {
   return text.size() < 2 ? "0" + text : text;
 }
 
-ImU32 color_of(const ImVec4& color) { return ImGui::GetColorU32(color); }
-
 // The size of a text in a font and size.
 ImVec2 text_size(ImFont* font, float size, const std::string& text) {
   const theme::FontScope scope(font, size);
   return ImGui::CalcTextSize(text.c_str());
 }
 
-ImVec2 add(ImVec2 a, ImVec2 b) { return {a.x + b.x, a.y + b.y}; }
-
 // Draws a text with its top left at pos.
 void draw_text(ImDrawList* draw_list, ImVec2 pos, ImFont* font, float size, const ImVec4& color,
                const std::string& text) {
   const theme::FontScope scope(font, size);
   draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize(), pos, color_of(color), text.c_str());
+}
+
+// A text fitted to a width: the largest of the sizes at which it fits on one line, otherwise the last size, wrapped.
+struct FittedText {
+  ImFont* font = nullptr;
+  float size = 0.0F;
+  float wrap_width = 0.0F;  // 0: one line
+  ImVec2 extent;            // the width and height it takes
+};
+
+template <std::size_t kCount>
+FittedText fit_text(ImFont* font, const std::array<float, kCount>& sizes, float width, const std::string& text) {
+  FittedText fitted;
+  fitted.font = font;
+  for (const float size : sizes) {
+    fitted.size = size;
+    fitted.extent = text_size(font, size, text);
+    if (fitted.extent.x <= width) {
+      return fitted;
+    }
+  }
+  fitted.wrap_width = std::max(width, 1.0F);
+  const theme::FontScope scope(font, fitted.size);
+  fitted.extent = ImGui::CalcTextSize(text.c_str(), nullptr, false, fitted.wrap_width);
+  return fitted;
+}
+
+void draw_fitted(ImDrawList* draw_list, ImVec2 pos, const FittedText& fitted, const ImVec4& color,
+                 const std::string& text) {
+  const theme::FontScope scope(fitted.font, fitted.size);
+  draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize(), pos, color_of(color), text.c_str(), nullptr,
+                     fitted.wrap_width);
 }
 
 double percent_of(const std::optional<msg::GameState>& state) {
@@ -350,38 +382,55 @@ void TopBar::draw_progress_card(ImVec2 min, ImVec2 max) const {
   draw_progress_bar(draw_list, add(min, kBarMin), add(min, kBarMax), percent);
 }
 
-// Dark with the most urgent banner while any is on; white with the E-stop's reply, or "No warnings" in grey. A click
+// Dark with the most urgent banner while any is on, "+N more" when there are several, and the E-stop's reply under
+// it (as in #405, where both were shown). White with the E-stop's reply alone, or "No warnings" in grey. A click
 // shows every banner and the E-stop's reply in a pop-up ("details in pop-ups", #327).
 void TopBar::draw_warning_card(ImVec2 min, ImVec2 max) const {
   const float width = max.x - min.x;
   if (width <= 0.0F) {
     return;
   }
+  const float height = max.y - min.y;
   ImDrawList* draw_list = ImGui::GetWindowDrawList();
   const theme::Fonts& fonts = theme::fonts();
   const std::vector<std::string> warnings = warning_texts();
   const std::string reply = e_stop_reply_text();
+  const float right = max.x - kCardTextInset;
+  draw_card(draw_list, min, max, warnings.empty() ? theme::kWhite : theme::kInk);
+  draw_list->PushClipRect({min.x + theme::kLine, min.y + theme::kLine}, {max.x - theme::kLine, max.y - theme::kLine},
+                          true);
   if (!warnings.empty()) {
-    draw_card(draw_list, min, max, theme::kInk);
-    std::string text = warnings.front();
-    if (warnings.size() > 1) {
-      text += "   +" + std::to_string(warnings.size() - 1) + " more";
+    const float text_left = min.x + kWarningTextLeft;
+    const std::string more = warnings.size() > 1 ? "+" + std::to_string(warnings.size() - 1) + " more" : "";
+    const float more_width = more.empty() ? 0.0F : text_size(fonts.black, theme::kHeadingSize, more).x + kMoreGap;
+    const FittedText warning = fit_text(fonts.black, kWarningSizes, right - more_width - text_left, warnings.front());
+    const FittedText reply_line = fit_text(fonts.body, kReplySizes, right - text_left, reply);
+    const float block = warning.extent.y + (reply.empty() ? 0.0F : kLineGap + reply_line.extent.y);
+    const float top = min.y + std::max(theme::kLine, (height - block) / 2.0F);
+    // The icon and "+N more" are centred on the warning's first line.
+    draw_icon(draw_list, Icon::kWarning,
+              {min.x + kCardTextInset, top + std::ceil((warning.size - kWarningIconSize) / 2.0F)}, kWarningIconSize,
+              color_of(theme::kYellow), color_of(theme::kInk));
+    draw_fitted(draw_list, {text_left, top}, warning, theme::kYellow, warnings.front());
+    if (!more.empty()) {
+      draw_text(draw_list, {right - more_width + kMoreGap, top + (warning.size - theme::kHeadingSize) / 2.0F},
+                fonts.black, theme::kHeadingSize, theme::kYellow, more);
     }
-    draw_icon(draw_list, Icon::kWarning, add(min, kWarningIconPlace), kWarningIconSize, color_of(theme::kYellow),
-              color_of(theme::kInk));
-    draw_text(draw_list, {min.x + kWarningTextLeft, min.y + kWarningTextTop}, fonts.black, theme::kStateSize,
-              theme::kYellow, text);
+    if (!reply.empty()) {
+      draw_fitted(draw_list, {text_left, top + warning.extent.y + kLineGap}, reply_line, theme::kWhite, reply);
+    }
   } else if (!reply.empty()) {
-    draw_card(draw_list, min, max, theme::kWhite);
-    draw_text(draw_list, {min.x + kReplyTextLeft, min.y + kWarningTextTop}, fonts.black, theme::kStateSize,
-              theme::kInk, reply);
+    const float text_left = min.x + kCardTextInset;
+    const FittedText reply_text = fit_text(fonts.black, kWarningSizes, right - text_left, reply);
+    draw_fitted(draw_list, {text_left, min.y + std::max(theme::kLine, (height - reply_text.extent.y) / 2.0F)},
+                reply_text, theme::kInk, reply);
   } else {
-    draw_card(draw_list, min, max, theme::kWhite);
     draw_text(draw_list, add(min, kNoWarningsPlace), fonts.body, theme::kBodySize, theme::kMuted, kNoWarningsText);
   }
+  draw_list->PopClipRect();
 
   ImGui::SetCursorScreenPos(min);
-  if (ImGui::InvisibleButton(kWarningCardId, ImVec2(width, max.y - min.y)) && (!warnings.empty() || !reply.empty())) {
+  if (ImGui::InvisibleButton(kWarningCardId, ImVec2(width, height)) && (!warnings.empty() || !reply.empty())) {
     ImGui::OpenPopup(kWarningDetailsPopup);
   }
   draw_warning_details({min.x, max.y});
