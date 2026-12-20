@@ -14,6 +14,7 @@ namespace {
 constexpr char kGamePanelTitle[] = "Game";
 constexpr char kStatusPanelTitle[] = "Status";
 constexpr char kCameraPanelTitle[] = "Camera";
+constexpr char kVariablesPanelTitle[] = "Variables";
 
 constexpr char kViewMenu[] = "View";
 constexpr char kResetLayoutItem[] = "Reset layout";
@@ -25,7 +26,8 @@ constexpr float kTopBarRows = 2.0F;
 constexpr ImGuiWindowFlags kTopBarFlags =
     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoSavedSettings;
 
-// Default layout: GamePanel on the left; Status above Camera on the right.
+// Default layout: GamePanel on the left; on the right Status, and under it Variables with Camera (closed at start) as a
+// second tab.
 constexpr float kGameColumnRatio = 0.4F;
 constexpr float kStatusRowRatio = 0.3F;
 
@@ -42,11 +44,12 @@ void build_default_layout(ImGuiID dockspace_id, ImVec2 size) {
   ImGuiID right_node = 0;
   ImGui::DockBuilderSplitNode(dockspace_id, ImGuiDir_Left, kGameColumnRatio, &game_node, &right_node);
   ImGuiID status_node = 0;
-  ImGuiID camera_node = 0;
-  ImGui::DockBuilderSplitNode(right_node, ImGuiDir_Up, kStatusRowRatio, &status_node, &camera_node);
+  ImGuiID lower_right_node = 0;
+  ImGui::DockBuilderSplitNode(right_node, ImGuiDir_Up, kStatusRowRatio, &status_node, &lower_right_node);
   ImGui::DockBuilderDockWindow(kGamePanelTitle, game_node);
   ImGui::DockBuilderDockWindow(kStatusPanelTitle, status_node);
-  ImGui::DockBuilderDockWindow(kCameraPanelTitle, camera_node);
+  ImGui::DockBuilderDockWindow(kVariablesPanelTitle, lower_right_node);
+  ImGui::DockBuilderDockWindow(kCameraPanelTitle, lower_right_node);
   ImGui::DockBuilderFinish(dockspace_id);
 }
 
@@ -62,7 +65,8 @@ App::App(EventLoop& loop, Bus& bus)
       top_bar_(loop, bus, sender_, ui_log_),
       status_panel_(bus),
       game_panel_(bus, sender_, ui_log_),
-      camera_panel_(bus) {
+      camera_panel_(bus),
+      variables_panel_(bus, sender_, ui_log_) {
   ClosablePanel game;
   game.title = kGamePanelTitle;
   game.draw = [this] { game_panel_.draw(); };
@@ -74,6 +78,12 @@ App::App(EventLoop& loop, Bus& bus)
   status.draw = [this] { status_panel_.draw(); };
   status.controls = no_controls;
   panels_.push_back(std::move(status));
+
+  ClosablePanel variables;
+  variables.title = kVariablesPanelTitle;
+  variables.draw = [this] { variables_panel_.draw(); };
+  variables.controls = [this] { return variables_panel_.controls(); };
+  panels_.push_back(std::move(variables));
 
   // PORTING.md section 9: closed by default, subscribed to vision/image only while open.
   ClosablePanel camera;
@@ -108,6 +118,7 @@ void App::draw_frame() {
   draw_menu_bar();
   draw_top_bar();
   draw_dockspace();
+  variables_panel_.update();  // also while its panel is closed: the E-T5 lines follow the replies
   draw_panels();
   top_bar_.draw_e_stop();  // after the panels and the menus
   report_open_changes(panels_);

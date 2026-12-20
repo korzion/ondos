@@ -1,0 +1,127 @@
+// VariablesPanel (E.5, was VariablesTab): builds a control for every variable of every module's variables_spec and
+// sends the person's changes on cs/variables/<key>, one change per message with a request_id (IF-07, PORTING.md bus
+// fixes 2 and 3). Rows come from the specs alone (variable_row.h), so serial_port and camera_index, which left
+// variables.json with fix 6, are never shown.
+//
+// What a row shows: the value in the module's spec, except while the person holds or types in its control (their
+// value) and while the owner of the key has not given the last reply to the row's latest change (the value sent).
+// After the last reply the row shows the spec again, with the reply next to it unless it was a plain done.
+//
+// The TypeScript VariablesTab (control-station/src/renderer/variablesTab.ts) is the specification; the guards it
+// needed for retained cs/variables and for HTML controls are left out (listed in the PR of #329).
+#pragma once
+
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "app/command_sender.h"
+#include "app/ui_log.h"
+#include "ondos/bus.h"
+#include "ondos/generated/messages.h"
+#include "ondos/json.h"
+
+namespace ondos::control_station {
+
+// Where a control was drawn, in ImGui screen coordinates (tests).
+struct ScreenRect {
+  float left = 0.0F;
+  float top = 0.0F;
+  float right = 0.0F;
+  float bottom = 0.0F;
+};
+
+class VariablesPanel {
+ public:
+  // Subscribes to every <key>/variables_spec. Replayed specs are ignored: a replay must not change what the live
+  // controls offer and send.
+  VariablesPanel(Bus& bus, CommandSender& sender, UiLog& ui_log);
+  ~VariablesPanel();
+  VariablesPanel(const VariablesPanel&) = delete;
+  VariablesPanel& operator=(const VariablesPanel&) = delete;
+  VariablesPanel(VariablesPanel&&) = delete;
+  VariablesPanel& operator=(VariablesPanel&&) = delete;
+
+  // ---- E.5 methods
+  // A new spec of a key: rows are added, removed, or built again where their layout changed. A variable the panel
+  // cannot show is skipped and written to the log (E.8).
+  void render(const std::string& key, const msg::VariablesSpec& spec);
+  // Sends a change the person made, logged first (E-T5). A variable that has no row is not sent.
+  void apply(const std::string& key, const std::string& name, const Json& value);
+
+  // Not in the E.5 table (rule 9, noted on #329). Once per frame, before draw() and also while the panel is closed:
+  // a row whose change got its last reply shows the spec again, a row whose control was not drawn in the last frame
+  // (panel closed, section folded) is no longer edited, and every value a row shows that the person did not set is
+  // logged (E-T5).
+  void update();
+  // Not in the E.5 table (rule 9, noted on #327): every panel of the ImGui app draws itself once per frame.
+  void draw();
+
+  // The controls at start, for the UI log's layout line (E-T16): none, the rows come later with the specs (as in the
+  // TypeScript app; E-T5 checks them).
+  [[nodiscard]] std::vector<std::string> controls() const;
+
+  // ---- for the tests
+  // The variables with a row, in the order of the key's spec; empty for a key without one.
+  [[nodiscard]] std::vector<std::string> names(std::string_view key) const;
+  // What the row's control shows; empty when the variable has no row.
+  [[nodiscard]] std::optional<Json> shown_value(std::string_view key, std::string_view name) const;
+  // The reply to the row's latest change as the row shows it: empty before a change and after a plain done.
+  [[nodiscard]] std::string status(std::string_view key, std::string_view name) const;
+  // Where the row's control was last drawn; empty before it was drawn.
+  [[nodiscard]] std::optional<ScreenRect> control_rect(std::string_view key, std::string_view name) const;
+
+ private:
+  struct Row {
+    msg::VariableSpecEntry spec;
+    int generation = 0;  // in the control's ImGui id: a row built again is a new control, so its old drag ends
+    bool is_editing = false;  // the person holds the slider or types in the input
+    bool was_drawn = false;   // its control was drawn since the last update()
+    Json edit_value;          // the control's value while is_editing
+    std::string edit_text;    // the text input's buffer
+    std::optional<std::string> request_id;  // the latest change of this row
+    Json sent_value;                        // what it sent
+    bool is_unsent = false;                 // the latest change was not sent: the bus was not connected
+    double live_sent_s = 0.0;               // when a live slider last sent during this drag
+    Json drag_sent_value;                   // what it sent during this drag; null before the first send
+    Json logged_value;                      // the value of the last variable_value line (E-T5)
+    std::optional<ScreenRect> rect;         // where the control was last drawn (tests)
+  };
+
+  // A change made in a frame, sent after the rows are drawn.
+  struct Change {
+    std::string key;
+    std::string name;
+    Json value;
+  };
+
+  void on_spec(const ReceivedMessage& received);
+  // The variables of the spec the panel can show; the others are written to the log.
+  static std::vector<msg::VariableSpecEntry> shown_variables(const std::string& key, const msg::VariablesSpec& spec);
+  [[nodiscard]] const Row* find_row(std::string_view key, std::string_view name) const;
+  [[nodiscard]] Row* find_row(std::string_view key, std::string_view name);
+  [[nodiscard]] bool is_waiting(const Row& row) const;
+  [[nodiscard]] Json value_of(const Row& row) const;
+  [[nodiscard]] std::string status_of(const Row& row) const;
+  void log_shown_values(const std::string& key);
+
+  void draw_section(const std::string& key, std::vector<Row>& rows, std::vector<Change>& changes);
+  // The row's control; the value the person set in this frame, if any.
+  std::optional<Json> draw_control(Row& row);
+  std::optional<Json> draw_switch(const Row& row) const;
+  std::optional<Json> draw_choice(const Row& row) const;
+  std::optional<Json> draw_slider(Row& row);
+  std::optional<Json> draw_number(Row& row);
+  std::optional<Json> draw_text(Row& row);
+  void draw_note(const Row& row) const;
+
+  Bus& bus_;
+  CommandSender& sender_;
+  UiLog& ui_log_;
+  SubscriptionId subscription_;
+  std::map<std::string, std::vector<Row>, std::less<>> sections_;  // by key; the rows in the order of the spec
+};
+
+}  // namespace ondos::control_station

@@ -101,7 +101,9 @@ add_library(ondos_cs_app STATIC
   app/status_panel.cpp
   app/test_log.cpp
   app/top_bar.cpp
-  app/ui_log.cpp)
+  app/ui_log.cpp
+  app/variable_row.cpp
+  app/variables_panel.cpp)
 add_library(ondos::cs_app ALIAS ondos_cs_app)
 target_include_directories(ondos_cs_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(ondos_cs_app PUBLIC ondos::shared imgui::imgui)
@@ -119,7 +121,10 @@ ondos_add_gtest(ondos_cs_app_tests
   tests/reply_tracker_test.cpp
   tests/status_panel_test.cpp
   tests/test_log_test.cpp
-  tests/top_bar_test.cpp)
+  tests/top_bar_test.cpp
+  tests/variable_row_test.cpp
+  tests/variables_panel_frame_test.cpp
+  tests/variables_panel_test.cpp)
 target_link_libraries(ondos_cs_app_tests PRIVATE ondos::cs_app ondos::shared_fakes)
 
 # ondos_replay: the replay and listen modes of the playback tool (#326). It links ondos::shared only. The replay

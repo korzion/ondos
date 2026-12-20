@@ -10,6 +10,7 @@
 
 #include "app/app.h"
 #include "app/top_bar.h"
+#include "headless_imgui.h"
 #include "cs_app_test_support.h"
 
 namespace ondos::control_station {
@@ -17,8 +18,6 @@ namespace {
 
 using std::chrono::milliseconds;
 
-constexpr ImVec2 kDisplaySize{1280.0F, 800.0F};
-constexpr float kFrameTimeS = 1.0F / 60.0F;
 // Longer than the app's bus status check (250 ms), so the E-stop is enabled.
 constexpr milliseconds kBusSettle{300};
 constexpr milliseconds kSettle{10};
@@ -32,38 +31,6 @@ constexpr ImVec2 kPanelOverlap{10.0F, 10.0F};  // the panel's corner above and l
 constexpr ImVec2 kInsidePanel{200.0F, 150.0F};  // a point of the panel away from the E-stop
 constexpr char kListId[] = "##list_elsewhere";
 constexpr ImVec2 kListPlace{1000.0F, 600.0F};  // far from the E-stop
-
-// An ImGui context for one test, set up as the null backend of Dear ImGui sets it.
-class HeadlessImGui {
- public:
-  HeadlessImGui() {
-    ImGui::CreateContext();
-    ImGuiIO& io = ImGui::GetIO();
-    io.IniFilename = nullptr;
-    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset;
-  }
-  ~HeadlessImGui() { ImGui::DestroyContext(); }
-  HeadlessImGui(const HeadlessImGui&) = delete;
-  HeadlessImGui& operator=(const HeadlessImGui&) = delete;
-  HeadlessImGui(HeadlessImGui&&) = delete;
-  HeadlessImGui& operator=(HeadlessImGui&&) = delete;
-};
-
-// The font textures ImGui asked for are "made", as a renderer would make them.
-void make_textures(const ImDrawData* draw_data) {
-  if (draw_data->Textures == nullptr) {
-    return;
-  }
-  for (ImTextureData* texture : *draw_data->Textures) {
-    if (texture->Status == ImTextureStatus_WantDestroy) {
-      texture->SetTexID(ImTextureID_Invalid);
-      texture->SetStatus(ImTextureStatus_Destroyed);
-    } else if (texture->Status != ImTextureStatus_OK) {
-      texture->SetStatus(ImTextureStatus_OK);
-    }
-  }
-}
 
 ImGuiWindow* window_named(const char* name) {
   ImGuiWindow* window = ImGui::FindWindowByName(name);

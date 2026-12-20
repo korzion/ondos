@@ -1,14 +1,16 @@
-// Publishes the app's commands with a request_id and follows their replies (IF-07, PORTING.md bus fix 2). GamePanel
-// and the top bar's E-stop send through it; VariablesPanel (#329) adds the variable changes.
+// Publishes the app's commands and variable changes with a request_id and follows their replies (IF-07, PORTING.md
+// bus fixes 2 and 3). GamePanel and the top bar's E-stop send commands through it, VariablesPanel the variable changes.
 #pragma once
 
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "app/reply_tracker.h"
 #include "ondos/bus.h"
 #include "ondos/generated/messages.h"
+#include "ondos/json.h"
 
 namespace ondos::control_station {
 
@@ -26,6 +28,11 @@ class CommandSender {
   // that act on it. Returns the request_id. Sends nothing and returns no value while the bus is not connected:
   // cs/command is a live topic, which the bus would drop (bus.h).
   std::optional<std::string> send_command(msg::CsCommand command);
+
+  // Publishes one change on cs/variables/<key> with a new request_id and starts waiting for the owner of the key
+  // (config_key_owner). Returns the request_id; sends nothing and returns no value while the bus is not connected, as
+  // send_command. Bus fix 3: one change per message.
+  std::optional<std::string> send_variable_change(std::string_view key, std::string_view name, Json value);
 
   // Marks "no reply" where a first reply is late; the app calls it on a timer.
   void check_timeouts();
