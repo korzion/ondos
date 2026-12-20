@@ -18,7 +18,9 @@ add_library(ondos_shared STATIC
   src/planning.cpp
   src/recording.cpp
   src/recording_writer.cpp
+  src/variable_rules.cpp
   src/generated/messages.cpp
+  src/generated/rules.cpp
   src/generated/topics.cpp)
 add_library(ondos::shared ALIAS ondos_shared)
 target_include_directories(ondos_shared PUBLIC
@@ -63,10 +65,17 @@ add_library(ondos::testing ALIAS ondos_testing)
 target_link_libraries(ondos_testing PUBLIC ondos::shared)
 ondos_target_settings(ondos_testing)
 
+# ondos::fixture_player: the fixture mode of the playback tool (IF-09), for play_fixture and the replay program. It
+# links ondos::shared only; a program links ondos::shared_runtime after it, its unit test ondos::shared_fakes.
+add_library(ondos_fixture_player STATIC src/testing/fixture_player.cpp)
+add_library(ondos::fixture_player ALIAS ondos_fixture_player)
+target_link_libraries(ondos_fixture_player PUBLIC ondos::shared)
+ondos_target_settings(ondos_fixture_player)
+
 add_library(ondos_testing_bus STATIC src/testing/test_suite_bus.cpp)
 add_library(ondos::testing_bus ALIAS ondos_testing_bus)
 target_link_libraries(ondos_testing_bus
-  PUBLIC ondos::testing ondos::shared_runtime
+  PUBLIC ondos::testing ondos::fixture_player ondos::shared_runtime
   PRIVATE asio::asio unofficial::mosquitto::mosquitto)
 if(WIN32)
   target_compile_definitions(ondos_testing_bus PRIVATE _WIN32_WINNT=0x0A00)  # Windows 10, for Asio
@@ -103,6 +112,7 @@ ondos_add_gtest(ondos_shared_tests
   tests/generated_topics_test.cpp
   tests/freshness_test.cpp
   tests/fakes_test.cpp
+  tests/shared_rules_test.cpp
   tests/recording_test.cpp
   tests/recording_comparison_test.cpp)
 target_link_libraries(ondos_shared_tests PRIVATE ondos::shared ondos::shared_fakes)
@@ -177,3 +187,6 @@ endif()
 ondos_add_gtest(ondos_opencv_features_tests tests/opencv_features_test.cpp)
 target_link_libraries(ondos_opencv_features_tests PRIVATE
   opencv_core opencv_imgproc opencv_imgcodecs opencv_videoio opencv_calib3d opencv_objdetect)
+
+# The launcher (#279): starts the station broker and the programs. See launcher/README.md.
+add_subdirectory(launcher)

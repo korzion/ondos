@@ -23,3 +23,9 @@ function(ondos_add_gtest target)
   include(GoogleTest)
   gtest_discover_tests(${target} DISCOVERY_MODE PRE_TEST)
 endfunction()
+
+# A program the launcher starts (IF-03): built into build/<preset>/bin/<config>, the launcher's cpp_folder. Only for
+# these programs: every module's test program is called run_test, and in one folder they would overwrite each other.
+function(ondos_station_program target)
+  set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>")
+endfunction()

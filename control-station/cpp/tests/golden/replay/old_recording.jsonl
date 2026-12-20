@@ -1,0 +1,20 @@
+{"type": "header", "format_version": 1, "game_id": "20261204-140500", "maze_id": "demo", "mode": "ai", "start_time_s": 1764849600.0, "git_commit": null}
+{"t_recv_s": 1764849600.0, "topic": "vision/ball", "msg": {"x_mm": 1.0}}
+
+{"t_recv_s": 1764849600.1, "topic": "platform/variables_spec", "msg": {"timestamp_s": 1764849600.1, "seq": 0, "version": 1, "writer": "bridge", "variables": [{"name": "max_tilt_deg", "value": 5, "default": 5, "min": 0, "max": 10, "step": 1, "choices": null, "is_live": true, "description": "test"}, {"name": "serial_port", "value": 5, "default": 5, "min": 0, "max": 10, "step": 1, "choices": null, "is_live": true, "description": "test"}]}}
+{"t_recv_s": 1764849600.2, "topic": "vision/ball", "msg": {"timestamp_s": 1764849600.19, "seq": 5, "version": 1, "writer": "vision", "x_mm": 1.0, "y_mm": 2.0, "vx_mm_s": 0.0, "vy_mm_s": 0.0, "is_visible": true, "is_predicted": false, "is_on_exit": false, "frame_age_ms": 20.0, "meas_x_mm": 1.0, "meas_y_mm": 2.0}}
+{"t_recv_s": 1764849600.3, "topic": "vision/retired_topic", "msg": {"timestamp_s": 1764849600.3, "seq": 0, "version": 1, "writer": "vision"}}
+{"t_recv_s": 1764849600.4, "topic": "platform/variables_spec", "msg": {"timestamp_s": 1764849600.4, "seq": 1, "version": 1, "writer": "bridge", "variables": [{"name": "serial_port", "value": 5, "default": 5, "min": 0, "max": 10, "step": 1, "choices": null, "is_live": true, "description": "test"}]}}
+{"t_recv_s": 1764849600.5, "topic": "platform/variables_spec", "msg": {"timestamp_s": 1764849600.5, "seq": 2, "version": 1, "writer": "bridge", "variables": [{"name": "max_tilt_deg", "value": 5, "default": 5, "min": 0, "max": 10, "step": 1, "choices": null, "is_live": true, "description": "test"}]}}
+{"t_recv_s": 1764849600.6, "topic": "cs/command", "msg": {"cmd": "pause"}}
+{"t_recv_s": 1764849600.6, "topic": "cs/variables/game", "msg": {"x": 1}}
+{"t_recv_s": 1764849600.6, "topic": "sys/online/vision", "msg": true}
+{"t_recv_s": 1764849600.6, "topic": "sys/reply/vision", "msg": {"request_id": "cs-app-7"}}
+{"t_recv_s": 1764849600.6, "topic": "game/state", "msg": {"state": "playing"}}
+{"t_recv_s": 1764849600.6, "topic": "vision/image", "msg": "frame.jpg"}
+{"t_recv_s": 1764849600.6, "topic": "vision/ball", "msg": null}
+{"t_recv_s": 1764849600.7, "topic": "game/warning", "msg": {"timestamp_s": 1764849600.7, "seq": 0, "version": 1, "writer": "game_manager", "kind": "not_moving", "intensity_pct": 100}}
+{"t_recv_s": 1764849600.8, "topic": "game/warning", "msg": {"timestamp_s": 1764849600.8, "seq": 1, "version": 1, "writer": "game_manager", "kind": "not_moving", "intensity_pct": 101}}
+{"t_recv_s": 1764849601.0, "topic": "vision/ball", "msg": {"timestamp_s": 1764849600.98, "seq": 25, "version": 1, "writer": "vision", "x_mm": 3.5, "y_mm": 2.0, "vx_mm_s": 0.0, "vy_mm_s": 0.0, "is_visible": true, "is_predicted": false, "is_on_exit": false, "frame_age_ms": 20.0, "meas_x_mm": 1.0, "meas_y_mm": 2.0}}
+{"t_recv_s": 1764849601.6, "topic": "vision/ball", "msg": {"timestamp_s": 1764849601.57, "seq": 40, "version": 1, "writer": "vision", "x_mm": 4.5, "y_mm": 2.0, "vx_mm_s": 0.0, "vy_mm_s": 0.0, "is_visible": true, "is_predicted": false, "is_on_exit": false, "frame_age_ms": 20.0, "meas_x_mm": 1.0, "meas_y_mm": 2.0}}
+{"t_recv_s": 1764849601.7, "topic": "game/warning", "msg": {"timestamp_s": 1764849601.7, "seq": 2, "version": 1, "writer": "game_manager", "kind": "away_from_exit", "intensity_pct": 40}}

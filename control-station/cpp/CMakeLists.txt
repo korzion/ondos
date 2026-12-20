@@ -42,6 +42,7 @@ ondos_target_settings(ondos_recorder)
 add_executable(recorder recorder/main.cpp)
 target_link_libraries(recorder PRIVATE ondos::recorder ondos::program_support ondos::shared_runtime)
 ondos_target_settings(recorder)
+ondos_station_program(recorder)
 
 ondos_add_gtest(ondos_recorder_tests
   tests/recorder_test.cpp
@@ -71,6 +72,7 @@ ondos_target_settings(ondos_game_manager)
 add_executable(game_manager game_manager/main.cpp)
 target_link_libraries(game_manager PRIVATE ondos::game_manager ondos::shared_runtime)
 ondos_target_settings(game_manager)
+ondos_station_program(game_manager)
 
 ondos_add_gtest(ondos_game_manager_tests
   tests/game_id_test.cpp
@@ -80,3 +82,73 @@ ondos_add_gtest(ondos_game_manager_tests
 target_link_libraries(ondos_game_manager_tests PRIVATE ondos::game_manager)
 target_compile_definitions(ondos_game_manager_tests PRIVATE
   ONDOS_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden")
+
+# ondos_cs_app: the Control Station app's page and panels (#327). It links ondos::shared and Dear ImGui only. The
+# cs_app program adds the window (GLFW, OpenGL 3.3) and ondos::shared_runtime; the tests use ondos::shared_fakes and
+# never open a window. cs_app is a console program on Windows too (no WIN32), so the launcher's CTRL_BREAK reaches it.
+
+find_package(imgui CONFIG REQUIRED)
+find_package(glfw3 CONFIG REQUIRED)
+find_package(OpenGL REQUIRED)
+
+add_library(ondos_cs_app STATIC
+  app/app.cpp
+  app/camera_panel.cpp
+  app/closable_panel.cpp
+  app/command_sender.cpp
+  app/game_panel.cpp
+  app/reply_tracker.cpp
+  app/status_panel.cpp
+  app/test_log.cpp
+  app/top_bar.cpp
+  app/ui_log.cpp)
+add_library(ondos::cs_app ALIAS ondos_cs_app)
+target_include_directories(ondos_cs_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(ondos_cs_app PUBLIC ondos::shared imgui::imgui)
+ondos_target_settings(ondos_cs_app)
+
+add_executable(cs_app app/main.cpp app/app_window.cpp)
+target_link_libraries(cs_app PRIVATE
+  ondos::cs_app ondos::program_support ondos::shared_runtime glfw OpenGL::GL)
+ondos_target_settings(cs_app)
+
+ondos_add_gtest(ondos_cs_app_tests
+  tests/app_frame_test.cpp
+  tests/closable_panel_test.cpp
+  tests/game_panel_test.cpp
+  tests/reply_tracker_test.cpp
+  tests/status_panel_test.cpp
+  tests/test_log_test.cpp
+  tests/top_bar_test.cpp)
+target_link_libraries(ondos_cs_app_tests PRIVATE ondos::cs_app ondos::shared_fakes)
+
+# ondos_replay: the replay and listen modes of the playback tool (#326). It links ondos::shared only. The replay
+# program links ondos::shared_runtime, the tests ondos::shared_fakes. The fixture mode is ondos::fixture_player.
+
+add_library(ondos_replay STATIC
+  replay/replay_commands.cpp
+  replay/replay_options.cpp
+  replay/replay_rules.cpp
+  replay/replayer.cpp)
+add_library(ondos::replay ALIAS ondos_replay)
+target_include_directories(ondos_replay PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(ondos_replay PUBLIC ondos::program_support ondos::shared)
+ondos_target_settings(ondos_replay)
+
+add_executable(replay replay/main.cpp)
+target_link_libraries(replay PRIVATE ondos::replay ondos::fixture_player ondos::shared_runtime)
+ondos_target_settings(replay)
+ondos_station_program(replay)
+
+ondos_add_gtest(ondos_replay_tests
+  tests/replay_commands_test.cpp
+  tests/replay_comparison_test.cpp
+  tests/replay_options_test.cpp
+  tests/replay_rules_test.cpp
+  tests/replay_safety_test.cpp
+  tests/replayer_test.cpp)
+target_link_libraries(ondos_replay_tests PRIVATE
+  ondos::replay ondos::recorder ondos::game_manager ondos::fixture_player ondos::shared_fakes)
+target_compile_definitions(ondos_replay_tests PRIVATE
+  ONDOS_REPLAY_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/replay"
+  ONDOS_E_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../fixtures")

@@ -1,0 +1,2 @@
+{"format_version": 1, "game_id": "g1", "maze_id": "maze-1", "mode": "auto", "start_time_s": 1000.0, "git_commit": null}
+{"t_recv_s": 1000.05, "topic": "game/state", "msg": {"state": "playing"}}
