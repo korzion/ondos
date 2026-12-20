@@ -121,3 +121,34 @@ ondos_add_gtest(ondos_cs_app_tests
   tests/test_log_test.cpp
   tests/top_bar_test.cpp)
 target_link_libraries(ondos_cs_app_tests PRIVATE ondos::cs_app ondos::shared_fakes)
+
+# ondos_replay: the replay and listen modes of the playback tool (#326). It links ondos::shared only. The replay
+# program links ondos::shared_runtime, the tests ondos::shared_fakes. The fixture mode is ondos::fixture_player.
+
+add_library(ondos_replay STATIC
+  replay/replay_commands.cpp
+  replay/replay_options.cpp
+  replay/replay_rules.cpp
+  replay/replayer.cpp)
+add_library(ondos::replay ALIAS ondos_replay)
+target_include_directories(ondos_replay PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(ondos_replay PUBLIC ondos::program_support ondos::shared)
+ondos_target_settings(ondos_replay)
+
+add_executable(replay replay/main.cpp)
+target_link_libraries(replay PRIVATE ondos::replay ondos::fixture_player ondos::shared_runtime)
+ondos_target_settings(replay)
+ondos_station_program(replay)
+
+ondos_add_gtest(ondos_replay_tests
+  tests/replay_commands_test.cpp
+  tests/replay_comparison_test.cpp
+  tests/replay_options_test.cpp
+  tests/replay_rules_test.cpp
+  tests/replay_safety_test.cpp
+  tests/replayer_test.cpp)
+target_link_libraries(ondos_replay_tests PRIVATE
+  ondos::replay ondos::recorder ondos::game_manager ondos::fixture_player ondos::shared_fakes)
+target_compile_definitions(ondos_replay_tests PRIVATE
+  ONDOS_REPLAY_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/replay"
+  ONDOS_E_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../fixtures")

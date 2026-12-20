@@ -59,7 +59,7 @@ Modes:
 
 | Mode | Started as |
 | --- | --- |
-| `cpp` | The program's executable in `cpp_folder` (`.exe` on Windows): `platform_bridge` from `tilting-platform/`, `game_manager` and `recorder` from `control-station/`; the programs not ported yet under their program id |
+| `cpp` | The program's executable in `cpp_folder` (`.exe` on Windows): `platform_bridge` from `tilting-platform/`, `game_manager`, `recorder` and `replay` from `control-station/`; the programs not ported yet under their program id |
 | `python` | As before the port: the Python programs with `.venv` Python (`-m bridge` from `tilting-platform/`, `-m vision`, `auto-controller/auto_controller_app.py`, `-m shared.tools.replay listen`); the TypeScript programs of the Control Station with Node.js from `control-station/` (GameManager and the Recorder through tsx, the app through Electron, which needs `npm run build`) |
 | `stub` | The Python script `stub_script` (relative to the repository), with `.venv` Python, from the repository root |
 | `off` | Not started |
@@ -82,6 +82,19 @@ exist, and lists each problem with what to do.
   `sys/online/<program>` (its Last Will has set it to false). If the launcher is not connected to the broker at that
   moment, they are cleared once it is connected again.
 - If the broker exits, the launcher stops the station and exits with an error: nothing works without the broker.
+- While the station runs, saving the configuration file with a new `serial_port` or `camera_index` restarts the
+  program that gets it (#401): the bridge for `serial_port`, Vision for `camera_index`, in `cpp` or `python` mode (a
+  `stub` gets neither). The launcher reads the file once it has been left alone for 0.5 s, then stops that program
+  as at Ctrl+C, clears its retained topics with the same exceptions as on exit, starts it again and waits for its
+  `sys/online`. A program that had exited is started again too, for example a bridge that exited because the port
+  was wrong. Its log file is kept: the new output follows the line `[launcher] restarted with the saved settings`.
+  Every other key (a mode, `cpp_folder`) takes effect at the next start of the station, which the launcher says. A
+  file with problems (an empty `serial_port` too) is reported and changes nothing. A file that an editor or a virus
+  scanner holds while it is read is tried again for 5 s.
+  Change `serial_port` only when no game is playing: while the bridge is away, GameManager pauses, and in AI and PID
+  mode the plate levels, but in glove mode the ESP32 sees a lost laptop and keeps following the hand (IF-02) until
+  the new bridge sends the paused state. With a wrong port that does not end by itself, and the app's E-STOP cannot
+  reach the plate; the E-stop button still works.
 - Ctrl+C (or SIGTERM, or closing the terminal on Linux): stops the programs in reverse order, then the broker. Each
   program gets SIGTERM on Linux or CTRL_BREAK on Windows; whatever of it still runs after 5 s is killed. A program
   counts as stopped only when the processes it started have ended too. Nothing is cleared: the station broker keeps
@@ -94,4 +107,7 @@ exist, and lists each problem with what to do.
 
 `ondos_launcher_tests` (under `ctest`): the configuration checks, the commands of each mode, the retained topics of
 each program and the ones cleared on exit, starting, logging, stopping and killing real processes and the processes
-they start, and the launcher's broker client against a broker of its own (skipped without the mosquitto program).
+they start, noticing a saved configuration file and which programs it restarts, the launcher's broker client against
+a broker of its own, and the whole station with a broker of its own and stand-in programs (`tests/fake_program.cpp`):
+a program that exits and the process it started, a broker that exits, and saved settings (the broker tests are
+skipped without the mosquitto program).
