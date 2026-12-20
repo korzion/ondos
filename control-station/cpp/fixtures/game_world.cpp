@@ -35,7 +35,8 @@ Json checked_examples(Json examples) {
   return examples;
 }
 
-// A typo in a fixture file fails at once instead of adding a field nobody reads.
+// A typo in a fixture file fails here, at the line that caused it, instead of adding a field nobody reads or a value
+// that throws later inside the timer (#393 review).
 void check_changes(const Json& fields, const Json& changes) {
   if (!changes.is_object()) {
     throw std::invalid_argument("GameWorld::change needs a JSON object, got " + changes.dump());
@@ -44,6 +45,17 @@ void check_changes(const Json& fields, const Json& changes) {
     if (!fields.contains(item.key())) {
       throw std::invalid_argument("unknown world field: " + item.key());
     }
+    if (item.value().type() != fields.at(item.key()).type()) {
+      throw std::invalid_argument("world field " + item.key() + " needs a " + fields.at(item.key()).type_name() +
+                                  ", got " + item.value().dump());
+    }
+  }
+}
+
+// A distance without is_distance_given would be ignored, so a test could pass for the wrong reason (#393 review).
+void check_ball_frame(const BallFrame& frame) {
+  if (frame.distance_to_exit_cells && !frame.is_distance_given) {
+    throw std::invalid_argument("BallFrame has distance_to_exit_cells but is_distance_given is false");
   }
 }
 
@@ -70,7 +82,7 @@ Json healthy_world() {
 
 GameWorld::GameWorld(EventLoop& loop, const BusOptions& options, Json examples, double rate_hz)
     : loop_(loop),
-      period_ms_(period_from_rate(rate_hz)),
+      period_ms_(period_from_rate(rate_hz, "GameWorld")),
       vision_(loop, std::string(msg::to_string(msg::Writer::kVision)), options),
       bridge_(loop, std::string(msg::to_string(msg::Writer::kBridge)), options),
       examples_(checked_examples(std::move(examples))),
@@ -121,6 +133,7 @@ void GameWorld::publish_scan() {
 }
 
 void GameWorld::publish_ball_frame(const BallFrame& frame) {
+  check_ball_frame(frame);
   Json ball_changes = {{"is_on_exit", frame.is_on_exit}};
   if (frame.position_mm) {
     ball_changes["x_mm"] = frame.position_mm->x_mm;

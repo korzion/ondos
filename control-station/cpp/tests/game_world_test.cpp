@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstddef>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -296,6 +297,37 @@ TEST_F(GameWorldTest, AnUnknownFieldIsRefusedAndNothingChanges) {
   run_for(loop_, ticks(1));
 
   EXPECT_EQ(messages_on(topics::kPlatformState).back()["is_e_stop"], false);
+}
+
+TEST_F(GameWorldTest, AValueOfAnotherTypeIsRefusedAndNothingChanges) {
+  start_world();
+  EXPECT_THROW(world().change({{"is_e_stop", "true"}}), std::invalid_argument);
+  EXPECT_THROW(world().change({{"maze_id", 7}}), std::invalid_argument);
+  run_for(loop_, ticks(1));
+
+  EXPECT_EQ(messages_on(topics::kPlatformState).back()["is_e_stop"], false);
+  EXPECT_EQ(messages_on(topics::kVisionMaze).size(), 1U);  // no new scan
+  EXPECT_EQ(maze_id_of(messages_on(topics::kPlanRoute).back()), "demo");
+}
+
+TEST_F(GameWorldTest, ADistanceWithoutItsFlagIsRefusedAndNothingIsSent) {
+  start_world();
+  world().change({{"is_ball_publishing", false}});
+  run_for(loop_, ticks(1));
+  const std::size_t balls_before = messages_on(topics::kVisionBall).size();
+
+  EXPECT_THROW(world().publish_ball_frame(BallFrame{false, std::nullopt, false, 0, std::nullopt}),
+               std::invalid_argument);
+  EXPECT_EQ(messages_on(topics::kVisionBall).size(), balls_before);
+}
+
+TEST_F(GameWorldTest, ARefusedRateNamesGameWorld) {
+  try {
+    GameWorld world(loop_, BusOptions{}, examples_, 0.0);
+    FAIL() << "a rate of 0 Hz was accepted";
+  } catch (const std::invalid_argument& error) {
+    EXPECT_NE(std::string(error.what()).find("GameWorld"), std::string::npos) << error.what();
+  }
 }
 
 TEST_F(GameWorldTest, ResetBringsBackTheHealthyWorld) {

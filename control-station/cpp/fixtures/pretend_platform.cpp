@@ -16,7 +16,7 @@ constexpr const char* kWriterField = "writer";
 
 PretendPlatform::PretendPlatform(EventLoop& loop, BusOptions options, Json state_fields, double rate_hz)
     : loop_(loop),
-      period_ms_(period_from_rate(rate_hz)),
+      period_ms_(period_from_rate(rate_hz, "PretendPlatform")),
       bus_(loop, std::string(msg::to_string(msg::Writer::kBridge)), std::move(options)),
       state_fields_(std::move(state_fields)) {
   state_fields_[kIsEStopField] = false;

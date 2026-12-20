@@ -31,7 +31,7 @@ struct BallFrame {
   bool is_on_exit = false;
   std::optional<PositionMm> position_mm;  // none: the example's position
   // false: the route keeps the example's distance_to_exit_cells. true: it sends distance_to_exit_cells, where none is
-  // an unknown distance (null).
+  // an unknown distance (null). A distance with false is refused.
   bool is_distance_given = false;
   std::optional<int> distance_to_exit_cells;
   std::optional<bool> is_visible;  // none: the world's is_ball_visible
@@ -60,8 +60,8 @@ class GameWorld {
   void close();
 
   // Changes world fields (keys of healthy_world()). A new maze_id is published as a new scan; a change of edit_state or
-  // is_edit_state_publishing publishes the edit state at once. Throws std::invalid_argument for an unknown key, and
-  // changes nothing then.
+  // is_edit_state_publishing publishes the edit state at once. Throws std::invalid_argument for an unknown key or a
+  // value of another JSON type than its healthy value, and changes nothing then.
   void change(const Json& changes);
 
   // Back to the healthy world.
@@ -71,6 +71,7 @@ class GameWorld {
   void publish_scan();
 
   // One camera frame from the test. Needs a connected world: vision/ball is a live topic and is dropped otherwise.
+  // Throws std::invalid_argument for a distance_to_exit_cells without is_distance_given.
   void publish_ball_frame(const BallFrame& frame);
 
  private:
