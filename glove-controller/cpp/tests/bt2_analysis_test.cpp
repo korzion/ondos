@@ -80,7 +80,8 @@ TEST(Bt2Analysis, BadCasesFileIsRefusedWithReason) {
                               "duration_ms 0-65535");
   expect_parse_error_contains("pattern_id,intensity_pct,duration_ms,vibration_enabled\n1,100,0,maybe\n",
                               "must be 0 or 1");
-  expect_parse_error_contains("pattern_id,intensity_pct,duration_ms,vibration_enabled\nx,100,0,1\n", "line 2");
+  expect_parse_error_contains("pattern_id,intensity_pct,duration_ms,vibration_enabled\nx,100,0,1\n",
+                              "haptic_cases.csv line 2: invalid literal for int() with base 10: 'x'");
   expect_parse_error_contains("pattern_id,intensity_pct,duration_ms,vibration_enabled\n4294967297,100,0,1\n",
                               "disconnected");
 }

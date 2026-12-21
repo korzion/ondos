@@ -68,10 +68,10 @@ bool parse_bool_cell(std::string_view value) {
   throw std::invalid_argument("vibration_enabled must be 0 or 1, not '" + std::string(value) + "'");
 }
 
-std::int64_t parse_int_cell(std::string_view column, std::string_view value) {
+std::int64_t parse_int_cell(std::string_view value) {
   const auto parsed = detail::parse_int64(value);
   if (!parsed) {
-    throw std::invalid_argument("invalid integer for " + std::string(column) + ": '" + std::string(value) + "'");
+    throw std::invalid_argument("invalid literal for int() with base 10: '" + std::string(value) + "'");
   }
   return *parsed;
 }
@@ -158,9 +158,9 @@ std::vector<HapticCase> parse_cases(std::string_view text) {
     std::int64_t duration_ms = 0;
     bool is_vibration_enabled = false;
     try {
-      pattern_id = parse_int_cell("pattern_id", cell_at(row, col_pattern));
-      intensity_pct = parse_int_cell("intensity_pct", cell_at(row, col_intensity));
-      duration_ms = parse_int_cell("duration_ms", cell_at(row, col_duration));
+      pattern_id = parse_int_cell(cell_at(row, col_pattern));
+      intensity_pct = parse_int_cell(cell_at(row, col_intensity));
+      duration_ms = parse_int_cell(cell_at(row, col_duration));
       is_vibration_enabled = parse_bool_cell(cell_at(row, col_vibration));
     } catch (const std::invalid_argument& error) {
       throw std::invalid_argument("haptic_cases.csv line " + std::to_string(row_number) + ": " + error.what());

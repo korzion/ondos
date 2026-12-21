@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <iomanip>
 #include <sstream>
 #include <string>
@@ -134,6 +135,28 @@ TEST(Bt4Analysis, GarbledRxLinesAreSkipped) {
       {0.4, "pc", "phase_end"},
   };
   EXPECT_EQ(analyse(entries).readings.at("right").sample_count, 1U);
+}
+
+TEST(Bt4Analysis, NanAndInfSamplesAreKeptLikePythonFloat) {
+  std::vector<LogEntry> nan_entries = make_phase_lines("hold_a", 0.0, 0.0, 0.0);
+  nan_entries.insert(nan_entries.end() - 1, {0.35, "receiver", "rx,99,99000,nan,0.0,1"});
+  const PhaseReading nan_reading = analyse(nan_entries).readings.at("hold_a");
+  EXPECT_EQ(nan_reading.sample_count, static_cast<std::size_t>(kSamples + 1));
+  EXPECT_TRUE(std::isnan(nan_reading.mean_x_deg));
+  EXPECT_DOUBLE_EQ(nan_reading.mean_y_deg, 0.0);
+
+  const std::vector<LogEntry> inf_entries = {
+      {0.0, "pc", "phase,hold_a"},
+      {0.1, "receiver", "rx,1,1,inf,-inf,1"},
+      {0.2, "receiver", "rx,2,2,0.0,0.0,1"},
+      {0.3, "pc", "phase_end"},
+  };
+  const PhaseReading inf_reading = analyse(inf_entries).readings.at("hold_a");
+  EXPECT_EQ(inf_reading.sample_count, 2U);
+  EXPECT_TRUE(std::isinf(inf_reading.mean_x_deg) && inf_reading.mean_x_deg > 0.0);
+  EXPECT_TRUE(std::isinf(inf_reading.mean_y_deg) && inf_reading.mean_y_deg < 0.0);
+  EXPECT_TRUE(std::isinf(inf_reading.max_abs_x_deg) && inf_reading.max_abs_x_deg > 0.0);
+  EXPECT_TRUE(std::isinf(inf_reading.max_abs_y_deg) && inf_reading.max_abs_y_deg > 0.0);
 }
 
 TEST(Bt4Analysis, CalibrateAcksErrorsPositionBDifferenceAndMissingPhase) {

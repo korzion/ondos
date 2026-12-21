@@ -2,7 +2,6 @@
 #pragma once
 
 #include <charconv>
-#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -98,7 +97,8 @@ inline std::optional<std::int64_t> parse_int64(std::string_view raw) {
   return value;
 }
 
-// Parses a finite floating-point number in the classic "C" format after trimming ASCII whitespace.
+// Parses a floating-point number (including nan and inf, matching Python's float()) in the classic "C" format
+// after trimming ASCII whitespace.
 inline std::optional<double> parse_double(std::string_view raw) {
   std::string_view text = trim_ascii(raw);
   if (text.empty()) {
@@ -114,7 +114,7 @@ inline std::optional<double> parse_double(std::string_view raw) {
   const char* begin = text.data();
   const char* end = text.data() + text.size();
   const auto [ptr, ec] = std::from_chars(begin, end, value);
-  if (ec != std::errc{} || ptr != end || !std::isfinite(value)) {
+  if (ec != std::errc{} || ptr != end) {
     return std::nullopt;
   }
   return value;
