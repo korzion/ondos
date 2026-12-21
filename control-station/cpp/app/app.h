@@ -3,8 +3,8 @@
 // the default layout is built at every start (no layout file) and again by View > Reset layout.
 //
 // The look is Arif's design on #327 (app/theme.h): the page in paper colour, the panels framed in dark lines, and a
-// default layout of three columns. The panels of later issues (VariablesPanel #329, TopicHealthMonitor #330,
-// ReplayController #331, TwinPanel #332) each add one ClosablePanel entry and dock it in its slot of that layout.
+// default layout of three columns. The panels of later issues (VariablesPanel #329, ReplayController #331,
+// TwinPanel #332) each add one ClosablePanel entry and dock it in its slot of that layout.
 #pragma once
 
 #include <string_view>
@@ -18,6 +18,7 @@
 #include "app/plots_panel.h"
 #include "app/status_panel.h"
 #include "app/top_bar.h"
+#include "app/topic_health_monitor.h"
 #include "app/ui_log.h"
 #include "ondos/bus.h"
 #include "ondos/event_loop.h"
@@ -46,6 +47,8 @@ class App {
 
  private:
   void show_bus_status();
+  // What a missing topic turns on outside the health panel (E.8, IF-07 "What the app reads").
+  void show_missing_data(std::string_view topic, bool is_missing);
   void draw_menu_bar();
   void draw_top_bar();
   void draw_dockspace();
@@ -62,6 +65,7 @@ class App {
   MazeView maze_view_;
   PlotsPanel plots_panel_;
   CameraPanel camera_panel_;
+  TopicHealthMonitor topic_health_;
   std::vector<ClosablePanel> panels_;
   bool is_layout_reset_pending_ = true;  // at every start and after View > Reset layout
   std::vector<EventLoop::TimerId> timers_;

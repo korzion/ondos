@@ -113,6 +113,7 @@ add_library(ondos_cs_app STATIC
   app/test_log.cpp
   app/theme.cpp
   app/top_bar.cpp
+  app/topic_health_monitor.cpp
   app/ui_log.cpp
   app/widgets.cpp)
 add_library(ondos::cs_app ALIAS ondos_cs_app)
@@ -141,7 +142,9 @@ ondos_add_gtest(ondos_cs_app_tests
   tests/reply_tracker_test.cpp
   tests/status_panel_test.cpp
   tests/test_log_test.cpp
-  tests/top_bar_test.cpp)
+  tests/top_bar_test.cpp
+  tests/topic_health_comparison_test.cpp
+  tests/topic_health_monitor_test.cpp)
 target_link_libraries(ondos_cs_app_tests PRIVATE ondos::cs_app ondos::shared_fakes)
 target_compile_definitions(ondos_cs_app_tests PRIVATE
   ONDOS_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden")
