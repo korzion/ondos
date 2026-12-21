@@ -72,6 +72,15 @@ void CommandSender::check_timeouts() { tracker_.check_timeouts(now_s()); }
 
 const ReplyTracker& CommandSender::tracker() const { return tracker_; }
 
+std::string CommandSender::command_status(msg::Command cmd, const std::optional<std::string>& request_id) const {
+  const std::string name(msg::to_string(cmd));
+  if (!request_id) {
+    return name + ": not sent, bus not connected";
+  }
+  const TrackedRequest* request = tracker_.find(*request_id);
+  return request == nullptr ? std::string() : name + ": " + describe(*request);
+}
+
 std::string CommandSender::next_request_id() { return request_id_prefix_ + std::to_string(request_count_++); }
 
 }  // namespace ondos::control_station

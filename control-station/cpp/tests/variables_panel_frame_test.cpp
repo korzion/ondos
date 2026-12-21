@@ -20,7 +20,7 @@ using std::chrono::milliseconds;
 
 constexpr char kWindowTitle[] = "Variables";
 constexpr char kPlatform[] = "platform";
-// One frame of the app: the bus delivers and the clock moves on by about kFrameTimeS.
+// One frame of the app: the bus delivers and the clock moves on by about kTestFrameTimeS.
 constexpr milliseconds kFrame{17};
 constexpr int kFirstFrames = 3;
 constexpr int kDragFrames = 60;          // about one second
@@ -51,19 +51,15 @@ class VariablesPanelFrameTest : public CsAppTest {
 
   // One frame: the panel alone in a window that fills the display, as the app draws it in its dock slot.
   void draw_frame() {
-    ImGuiIO& io = ImGui::GetIO();
-    io.DisplaySize = kDisplaySize;
-    io.DeltaTime = kFrameTimeS;
-    ImGui::NewFrame();
-    panel_.update();
-    ImGui::SetNextWindowPos({0.0F, 0.0F});
-    ImGui::SetNextWindowSize(kDisplaySize);
-    if (ImGui::Begin(kWindowTitle)) {
-      panel_.draw();
-    }
-    ImGui::End();
-    ImGui::Render();
-    make_textures(ImGui::GetDrawData());
+    imgui_.draw_frame([this] {
+      panel_.update();
+      ImGui::SetNextWindowPos({0.0F, 0.0F});
+      ImGui::SetNextWindowSize(kTestDisplaySize);
+      if (ImGui::Begin(kWindowTitle)) {
+        panel_.draw();
+      }
+      ImGui::End();
+    });
     run_for(loop_, kFrame);
   }
 

@@ -63,7 +63,12 @@ std::string read_string(const Json& document, const std::string& key, std::strin
     problems.push_back("give \"" + key + "\": " + std::string(meaning));
     return {};
   }
-  return document[key].get<std::string>();
+  std::string text = document[key].get<std::string>();
+  // An empty serial_port would stop a working bridge and start one that exits at once (review of #401).
+  if (text.empty()) {
+    problems.push_back("\"" + key + "\" is empty: give " + std::string(meaning));
+  }
+  return text;
 }
 
 // A whole number from 0 to the largest int; the JSON parser keeps every number of 0 or more as unsigned.

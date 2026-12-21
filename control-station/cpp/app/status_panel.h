@@ -1,5 +1,6 @@
 // StatusPanel (E.5): Vision, glove and AI status, and vision/edit_state with its reason. The TypeScript StatusPanel
-// (control-station/src/renderer/statusPanel.ts) is the specification.
+// (control-station/src/renderer/statusPanel.ts) is the specification; the icon in front of every line is Arif's
+// design on #327.
 #pragma once
 
 #include <array>
@@ -8,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "app/widgets.h"
 #include "ondos/bus.h"
 #include "ondos/json.h"
 
@@ -35,6 +37,8 @@ class StatusPanel {
   // A line as shown; empty while it is hidden (ai/status while missing).
   [[nodiscard]] std::string line(std::string_view topic) const;
   [[nodiscard]] bool is_missing(std::string_view topic) const;
+  // The icon of a line (#327): a missing line is a fault.
+  [[nodiscard]] StatusLevel level(std::string_view topic) const;
 
   static constexpr std::size_t kLineCount = 4;
 
@@ -44,6 +48,7 @@ class StatusPanel {
     std::string text;
     bool is_missing = true;
     bool is_hidden = false;
+    StatusLevel level = StatusLevel::kFault;
   };
 
   [[nodiscard]] const StatusLine* find_line(std::string_view topic) const;

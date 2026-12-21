@@ -4,11 +4,14 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdio>
 #include <ctime>
 #include <utility>
 
 #include "app/replayed.h"
+#include "app/theme.h"
+#include "app/widgets.h"
 #include "ondos/clock.h"
 #include "ondos/command_rules.h"
 #include "ondos/generated/topics.h"
@@ -18,7 +21,7 @@ namespace {
 
 using msg::Command;
 
-// The game buttons in the order the panel shows them, one row each: game, then maze and calibration. Set mode has
+// The game buttons in the order the panel shows them, in two groups: game, then maze and calibration. Set mode has
 // its own row next to the mode choice.
 const std::vector<std::vector<Command>>& command_rows() {
   static const std::vector<std::vector<Command>> rows{
@@ -40,8 +43,12 @@ std::vector<Command> panel_buttons() {
 constexpr std::array<msg::Mode, 3> kModes{msg::Mode::kGlove, msg::Mode::kAi, msg::Mode::kSimple};
 constexpr char kModeChoiceControl[] = "<select>";  // as the TypeScript app logged a choice list (E-T16)
 constexpr char kModeChoiceId[] = "##mode";
-constexpr float kModeChoiceWidthEm = 8.0F;  // room for the longest mode name and the arrow
 constexpr char kLogTitle[] = "Log";
+// The buttons stand in columns of equal width, as many as fit (one column on a narrow panel), as in the prototype.
+constexpr float kMinButtonWidth = 168.0F;
+constexpr ImVec2 kLogLineSpacing{10.0F, 4.0F};
+// The log keeps room for this many lines; with less room left, the panel scrolls (review of #419).
+constexpr float kLogMinLines = 5.0F;
 constexpr char kLogChildId[] = "##log";
 
 // Every bus message carries these (IF-03); the log leaves them out.
@@ -215,14 +222,18 @@ void GamePanel::add_log(std::string_view topic, const Json& msg) {
 
 void GamePanel::draw() {
   draw_mode_row();
-  for (const std::vector<Command>& row : command_rows()) {
-    draw_command_row(row);
+  bool is_first_group = true;
+  for (const std::vector<Command>& group : command_rows()) {
+    if (!is_first_group) {
+      ImGui::Separator();  // the game buttons, then the maze and calibration buttons
+    }
+    is_first_group = false;
+    draw_command_grid(group);
   }
   const std::string status = last_command_status();
   if (!status.empty()) {
-    ImGui::TextUnformatted(status.c_str());
+    ImGui::TextDisabled("%s", status.c_str());
   }
-  ImGui::Separator();
   draw_log();
 }
 
@@ -237,15 +248,7 @@ std::vector<std::string> GamePanel::controls() const {
 const std::vector<Command>& GamePanel::enabled_commands() const { return enabled_; }
 
 std::string GamePanel::last_command_status() const {
-  if (!last_command_) {
-    return {};
-  }
-  const std::string cmd(msg::to_string(*last_command_));
-  if (!last_request_id_) {
-    return cmd + ": not sent, bus not connected";
-  }
-  const TrackedRequest* request = sender_.tracker().find(*last_request_id_);
-  return request == nullptr ? std::string() : cmd + ": " + describe(*request);
+  return last_command_ ? sender_.command_status(*last_command_, last_request_id_) : std::string();
 }
 
 const std::deque<std::string>& GamePanel::log_lines() const { return log_lines_; }
@@ -259,8 +262,10 @@ bool GamePanel::is_enabled(Command cmd) const {
 }
 
 void GamePanel::draw_mode_row() {
+  // The list takes the row's width beside the Set mode button.
+  const float button_width = action_button_width(button_label(Command::kSetMode));
   ImGui::BeginDisabled(!is_enabled(Command::kSetMode));
-  ImGui::SetNextItemWidth(ImGui::GetFontSize() * kModeChoiceWidthEm);
+  ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - button_width - ImGui::GetStyle().ItemSpacing.x);
   if (ImGui::BeginCombo(kModeChoiceId, std::string(msg::to_string(selected_mode_)).c_str())) {
     for (const msg::Mode mode : kModes) {
       if (ImGui::Selectable(std::string(msg::to_string(mode)).c_str(), mode == selected_mode_)) {
@@ -271,7 +276,7 @@ void GamePanel::draw_mode_row() {
   }
   ImGui::EndDisabled();
   ImGui::SameLine();
-  if (draw_command_button(Command::kSetMode)) {
+  if (draw_command_button(Command::kSetMode, button_width)) {
     msg::CsCommand command;
     command.cmd = Command::kSetMode;
     command.mode = selected_mode_;
@@ -279,14 +284,19 @@ void GamePanel::draw_mode_row() {
   }
 }
 
-void GamePanel::draw_command_row(const std::vector<Command>& commands) {
-  bool is_first = true;
+void GamePanel::draw_command_grid(const std::vector<Command>& commands) {
+  const float spacing = ImGui::GetStyle().ItemSpacing.x;
+  const float available = ImGui::GetContentRegionAvail().x;
+  const int columns = std::max(1, static_cast<int>((available + spacing) / (kMinButtonWidth + spacing)));
+  const float width =
+      std::floor((available - spacing * static_cast<float>(columns - 1)) / static_cast<float>(columns));
+  int column = 0;
   for (const Command cmd : commands) {
-    if (!is_first) {
+    if (column != 0) {
       ImGui::SameLine();
     }
-    is_first = false;
-    if (draw_command_button(cmd)) {
+    column = (column + 1) % columns;
+    if (draw_command_button(cmd, width)) {
       msg::CsCommand command;
       command.cmd = cmd;
       send_command(std::move(command));
@@ -294,10 +304,8 @@ void GamePanel::draw_command_row(const std::vector<Command>& commands) {
   }
 }
 
-bool GamePanel::draw_command_button(Command cmd) {
-  ImGui::BeginDisabled(!is_enabled(cmd));
-  const bool is_pressed = ImGui::Button(button_label(cmd));
-  ImGui::EndDisabled();
+bool GamePanel::draw_command_button(Command cmd, float width) {
+  const bool is_pressed = action_button(button_label(cmd), ImVec2(width, 0.0F), is_enabled(cmd));
   if (is_pressed) {
     ui_log_.log_click(msg::to_string(cmd));  // test E-T3: the click time, before the command is sent
   }
@@ -305,13 +313,22 @@ bool GamePanel::draw_command_button(Command cmd) {
 }
 
 void GamePanel::draw_log() const {
-  ImGui::TextUnformatted(kLogTitle);
-  if (ImGui::BeginChild(kLogChildId)) {
+  {
+    const theme::FontScope heading(theme::fonts().black, theme::kHeadingSize);
+    ImGui::TextUnformatted(kLogTitle);
+  }
+  const theme::FontScope mono(theme::fonts().mono, theme::kLogSize);
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, kLogLineSpacing);
+  const float min_height = ImGui::GetTextLineHeightWithSpacing() * kLogMinLines;
+  if (ImGui::BeginChild(kLogChildId, ImVec2(0.0F, std::max(ImGui::GetContentRegionAvail().y, min_height)))) {
+    ImGui::PushTextWrapPos(0.0F);  // a long line wraps at the panel's edge
     for (const std::string& log_line : log_lines_) {
       ImGui::TextUnformatted(log_line.c_str());
     }
+    ImGui::PopTextWrapPos();
   }
   ImGui::EndChild();
+  ImGui::PopStyleVar();
 }
 
 }  // namespace ondos::control_station
