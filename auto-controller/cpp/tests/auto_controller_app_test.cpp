@@ -325,13 +325,14 @@ TEST(AutoControllerAppTest, ValidatesVariablesRejectsUnknownModelAndDefersSwitch
   EXPECT_EQ(unknown_play->fields.at("result").get<std::string>(), "rejected");
   EXPECT_DOUBLE_EQ(h.app->ai_settings().at("tilt_scale_pct").get<double>(), prev_tilt_scale);
 
-  // Requesting a valid model mid-game defers switch until setup/ready and notes it in reply reason.
+  // Requesting a valid model mid-game replies accepted, then done when applied in setup/ready.
   const std::string alt_model = "bc-20261201-1";
   h.app->on_ai_variables(Json{{"request_id", "req-model-switch"}, {"model_version", alt_model}});
   EXPECT_EQ(h.app->model_version(), initial_model);
   const auto deferred_reply = h.last_on(topics::sys_reply("auto_controller"));
   ASSERT_TRUE(deferred_reply.has_value());
-  EXPECT_EQ(deferred_reply->fields.at("result").get<std::string>(), "done");
+  EXPECT_EQ(deferred_reply->fields.at("request_id").get<std::string>(), "req-model-switch");
+  EXPECT_EQ(deferred_reply->fields.at("result").get<std::string>(), "accepted");
   ASSERT_TRUE(deferred_reply->fields.contains("reason"));
   EXPECT_NE(deferred_reply->fields.at("reason").get<std::string>().find("applied at the next game"),
             std::string::npos);
@@ -340,6 +341,49 @@ TEST(AutoControllerAppTest, ValidatesVariablesRejectsUnknownModelAndDefersSwitch
   h.app->on_game_state(
       wrap_delivered(make_game_state(msg::State::kReady, msg::Mode::kAi, "g-2", "maze-1"), h.now_s));
   EXPECT_EQ(h.app->model_version(), std::optional<std::string>(alt_model));
+  const auto applied_reply = h.last_on(topics::sys_reply("auto_controller"));
+  ASSERT_TRUE(applied_reply.has_value());
+  EXPECT_EQ(applied_reply->fields.at("request_id").get<std::string>(), "req-model-switch");
+  EXPECT_EQ(applied_reply->fields.at("result").get<std::string>(), "done");
+}
+
+TEST(AutoControllerAppTest, DeferredModelSwitchRepliesFailedIfModelRemovedBeforeNextGame) {
+  const fs::path src_models(ONDOS_MODELS_DIR);
+  const fs::path tmp_models = make_temp_dir("deferred_removed");
+  for (const std::string_view name : {"ppo-20261201-2", "bc-20261201-1"}) {
+    fs::copy_file(src_models / (std::string(name) + ".json"),
+                  tmp_models / (std::string(name) + ".json"));
+    fs::copy_file(src_models / (std::string(name) + ".weights.json"),
+                  tmp_models / (std::string(name) + ".weights.json"));
+  }
+
+  AutoControllerApp::Options opts;
+  opts.models_dir = tmp_models;
+  opts.load_default_model = true;
+  AppHarness h(std::move(opts));
+  ASSERT_EQ(h.app->model_version(), std::optional<std::string>("ppo-20261201-2"));
+
+  h.feed_valid_setup(msg::Mode::kAi, "maze-1");
+  h.app->on_ai_variables(
+      Json{{"request_id", "req-deferred-fail"}, {"model_version", "bc-20261201-1"}});
+  const auto accepted = h.last_on(topics::sys_reply("auto_controller"));
+  ASSERT_TRUE(accepted.has_value());
+  EXPECT_EQ(accepted->fields.at("request_id").get<std::string>(), "req-deferred-fail");
+  EXPECT_EQ(accepted->fields.at("result").get<std::string>(), "accepted");
+
+  fs::remove(tmp_models / "bc-20261201-1.json");
+  h.now_s += 0.01;
+  h.app->on_game_state(
+      wrap_delivered(make_game_state(msg::State::kReady, msg::Mode::kAi, "g-2", "maze-1"), h.now_s));
+
+  EXPECT_EQ(h.app->model_version(), std::optional<std::string>("ppo-20261201-2"));
+  const auto failed = h.last_on(topics::sys_reply("auto_controller"));
+  ASSERT_TRUE(failed.has_value());
+  EXPECT_EQ(failed->fields.at("request_id").get<std::string>(), "req-deferred-fail");
+  EXPECT_EQ(failed->fields.at("result").get<std::string>(), "failed");
+  ASSERT_TRUE(failed->fields.contains("reason"));
+
+  fs::remove_all(tmp_models);
 }
 
 TEST(AutoControllerAppTest, CorruptListedModelRepliesFailedWithoutMutatingNumericSettings) {
