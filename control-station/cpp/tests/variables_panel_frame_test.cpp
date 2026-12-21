@@ -27,7 +27,9 @@ constexpr char kPlatform[] = "platform";
 constexpr milliseconds kFrame{17};
 constexpr int kFirstFrames = 3;
 constexpr int kDragFrames = 60;          // about one second
+constexpr int kLongDragFrames = 600;      // about ten seconds
 constexpr int kMaxLiveSendsPerSecond = 10;  // IF-07
+constexpr std::size_t kMaxTrackedRequests = 64;  // of ReplyTracker
 constexpr ImVec2 kNarrowPanel{260.0F, 800.0F};  // about the right column of the smallest window (1024 pixels)
 // One more than the rows of a section that starts open.
 constexpr std::array<std::string_view, 11> kLongSection{
@@ -176,6 +178,35 @@ TEST_F(VariablesPanelFrameTest, ALiveSliderSendsAtMostTenTimesASecondAndTheValue
   EXPECT_EQ(sent.back().at("max_tilt_deg"), 15);  // past the right end: max, a whole number with the default step
   EXPECT_LE(sent.size(), sent_while_held + 1);
   EXPECT_EQ(panel_.shown_value(kPlatform, "max_tilt_deg"), Json(15));
+}
+
+// Review of #427: every send of a drag was a request of its own in the ReplyTracker and pushed the E-stop out of it.
+TEST_F(VariablesPanelFrameTest, ALongLiveDragKeepsAnEStopThatWaits) {
+  publish_spec(bridge_, kPlatform, platform_variables());
+  msg::CsCommand e_stop;
+  e_stop.cmd = msg::Command::kEStop;
+  const std::optional<std::string> request_id = sender_.send_command(e_stop);
+  ASSERT_TRUE(request_id.has_value());
+  publish_reply(game_manager_, "game_manager", *request_id, msg::ReplyResult::kDone);
+  publish_reply(bridge_, "bridge", *request_id, msg::ReplyResult::kAccepted);
+
+  const ScreenRect rect = rect_of(kPlatform, "max_tilt_deg");
+  const float y = center_of(rect).y;
+  const float width = rect.right - rect.left - 2.0F * kInsideEdge;
+  move_mouse({rect.left + kInsideEdge, y});
+  set_mouse_button(true);
+  for (int frame = 1; frame <= kLongDragFrames; ++frame) {  // to the right end and back, again and again
+    const int phase = frame % (2 * kDragFrames);
+    const int step = phase <= kDragFrames ? phase : 2 * kDragFrames - phase;
+    move_mouse({rect.left + kInsideEdge + width * static_cast<float>(step) / kDragFrames, y});
+  }
+  ASSERT_GT(changes().size(), kMaxTrackedRequests);
+
+  EXPECT_EQ(sender_.command_status(msg::Command::kEStop, request_id),
+            "e_stop: game_manager: done; bridge: in progress");
+  publish_reply(bridge_, "bridge", *request_id, msg::ReplyResult::kFailed, "no answer from the platform");
+  EXPECT_EQ(sender_.command_status(msg::Command::kEStop, request_id),
+            "e_stop: game_manager: done; bridge: failed (no answer from the platform)");
 }
 
 TEST_F(VariablesPanelFrameTest, ASliderThatIsNotLiveSendsOnlyWhenLetGo) {

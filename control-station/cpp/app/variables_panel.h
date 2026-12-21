@@ -120,6 +120,9 @@ class VariablesPanel {
   [[nodiscard]] Json value_of(const Row& row) const;
   [[nodiscard]] std::string status_of(const Row& row) const;
   [[nodiscard]] StatusLevel level_of(const Row& row) const;
+  // The row's latest change no longer decides what it shows. The tracker drops it too: a long drag of a live slider
+  // would otherwise push the waiting commands, the E-stop among them, out of it.
+  void forget_change(Row& row);
   void log_shown_values(const std::string& key);
 
   // The layout for the panel's width of this frame.

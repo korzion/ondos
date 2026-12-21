@@ -239,6 +239,30 @@ TEST_F(VariablesPanelTest, NoReplyShowsTheSpecAgain) {
   EXPECT_EQ(panel_.status(kPlatform, "glove_gain"), "bridge: no reply");
 }
 
+TEST_F(VariablesPanelTest, AnOwnerThatGoesOfflineBeforeItAnswersIsShownAsNoReply) {
+  publish_spec(bridge_, kPlatform, platform_variables());
+  apply("glove_gain", false);
+  bridge_.close();
+  run_for(loop_, kSettle);
+  EXPECT_EQ(shown("glove_gain"), false);
+  EXPECT_EQ(panel_.status(kPlatform, "glove_gain"), "bridge: waiting");
+  run_past_reply_timeout();
+  EXPECT_EQ(shown("glove_gain"), true);
+  EXPECT_EQ(panel_.status(kPlatform, "glove_gain"), "bridge: no reply");
+}
+
+TEST_F(VariablesPanelTest, AnOwnerThatGoesOfflineAfterAcceptedEndsTheWait) {
+  publish_spec(bridge_, kPlatform, platform_variables());
+  apply("glove_gain", false);
+  publish_reply(bridge_, kBridge, last_request_id(kPlatform), msg::ReplyResult::kAccepted);
+  EXPECT_EQ(shown("glove_gain"), false);
+  EXPECT_EQ(panel_.status(kPlatform, "glove_gain"), "bridge: in progress");
+  bridge_.close();
+  run_for(loop_, kSettle);
+  EXPECT_EQ(shown("glove_gain"), true);
+  EXPECT_EQ(panel_.status(kPlatform, "glove_gain"), "bridge: went offline");
+}
+
 TEST_F(VariablesPanelTest, OnlyTheRowsLatestChangeDecidesWhatItShows) {
   publish_spec(bridge_, kPlatform, platform_variables());
   apply("max_tilt_deg", 11.0);

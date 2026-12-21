@@ -40,6 +40,8 @@ spec as the answer.
 
 - **One change per message** (bus fix 3): the TypeScript class sent all the values the person had set again with every
   change. The test compares the one that changed, and that the C++ message holds nothing else but its `request_id`.
+- **A live slider logs every value it sends**: during a drag the C++ class writes a line with `by` = `user` for each
+  change it sends; the TypeScript class wrote one when the slider was let go. E-T5 reads the last one.
 - **The order of log lines of different variables**: the TypeScript class logged a new row and its value together, the
   C++ class logs all new rows first.
 - **The order of the rows**: the C++ class follows the spec; the TypeScript class put a new variable last.

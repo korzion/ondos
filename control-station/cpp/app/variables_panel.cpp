@@ -91,10 +91,11 @@ VariablesPanel::~VariablesPanel() { bus_.unsubscribe(subscription_); }
 void VariablesPanel::render(const std::string& key, const msg::VariablesSpec& spec) {
   const std::vector<msg::VariableSpecEntry> entries = shown_variables(key, spec);
   std::vector<Row>& old_rows = sections_[key];
-  for (const Row& row : old_rows) {
+  for (Row& row : old_rows) {
     const auto has_name = [&row](const msg::VariableSpecEntry& entry) { return entry.name == row.spec.name; };
     const bool is_kept = std::any_of(entries.begin(), entries.end(), has_name);
     if (!is_kept) {
+      forget_change(row);
       ui_log_.log_variable_removed(key, row.spec.name);  // test E-T5
     }
   }
@@ -117,8 +118,7 @@ void VariablesPanel::render(const std::string& key, const msg::VariablesSpec& sp
       // A new control: the old one's drag or typing ends, and its change no longer decides what the row shows.
       ++row.generation;
       row.is_editing = false;
-      row.request_id.reset();
-      row.is_unsent = false;
+      forget_change(row);
       row.logged_value = nullptr;  // what the new control shows is logged, also when it is the same value
       ui_log_.log_variable_built(built_variable(key, entry));  // test E-T5
     }
@@ -135,6 +135,7 @@ void VariablesPanel::apply(const std::string& key, const std::string& name, cons
   }
   ui_log_.log_variable_value(key, name, ValueSetBy::kUser, logged_value(row->spec, value));  // test E-T5
   row->logged_value = nullptr;  // what the app shows after the reply is logged, also when it is the person's value
+  forget_change(*row);
   row->request_id = sender_.send_variable_change(key, name, value);
   row->is_unsent = !row->request_id;
   row->sent_value = value;
@@ -299,6 +300,14 @@ StatusLevel VariablesPanel::level_of(const Row& row) const {
            reply.state == ReplyState::kWentOffline;
   });
   return is_fault ? StatusLevel::kFault : StatusLevel::kWarning;
+}
+
+void VariablesPanel::forget_change(Row& row) {
+  if (row.request_id) {
+    sender_.forget(*row.request_id);
+  }
+  row.request_id.reset();
+  row.is_unsent = false;
 }
 
 void VariablesPanel::log_shown_values(const std::string& key) {

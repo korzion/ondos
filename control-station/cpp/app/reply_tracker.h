@@ -75,7 +75,10 @@ class ReplyTracker {
   // Marks "no reply" where the first reply is later than the reply timeout.
   void check_timeouts(double now_s);
 
-  // Empty for an unknown request_id or one that is too old to be kept.
+  // Drops a request nobody shows any more, so that it takes no place of the others. An unknown request_id is ignored.
+  void forget(std::string_view request_id);
+
+  // Empty for an unknown request_id, a forgotten one and one that is too old to be kept.
   [[nodiscard]] const TrackedRequest* find(std::string_view request_id) const;
 
  private:

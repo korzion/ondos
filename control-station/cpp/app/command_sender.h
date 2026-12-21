@@ -34,6 +34,9 @@ class CommandSender {
   // send_command. Bus fix 3: one change per message.
   std::optional<std::string> send_variable_change(std::string_view key, std::string_view name, Json value);
 
+  // Stops following a request whose sender no longer shows it: a newer change of the same variable replaced it.
+  void forget(std::string_view request_id);
+
   // Marks "no reply" where a first reply is late; the app calls it on a timer.
   void check_timeouts();
 

@@ -163,6 +163,11 @@ void ReplyTracker::check_timeouts(double now_s) {
   }
 }
 
+void ReplyTracker::forget(std::string_view request_id) {
+  const auto is_forgotten = [request_id](const TrackedRequest& request) { return request.request_id == request_id; };
+  requests_.erase(std::remove_if(requests_.begin(), requests_.end(), is_forgotten), requests_.end());
+}
+
 const TrackedRequest* ReplyTracker::find(std::string_view request_id) const {
   const auto found = std::find_if(requests_.begin(), requests_.end(),
                                   [request_id](const TrackedRequest& request) { return request.request_id == request_id; });

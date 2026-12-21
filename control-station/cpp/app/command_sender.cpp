@@ -68,6 +68,8 @@ std::optional<std::string> CommandSender::send_variable_change(std::string_view 
   return change.request_id;
 }
 
+void CommandSender::forget(std::string_view request_id) { tracker_.forget(request_id); }
+
 void CommandSender::check_timeouts() { tracker_.check_timeouts(now_s()); }
 
 const ReplyTracker& CommandSender::tracker() const { return tracker_; }
