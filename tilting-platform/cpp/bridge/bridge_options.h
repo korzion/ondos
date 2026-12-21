@@ -1,6 +1,7 @@
 // The command line of platform_bridge.
 #pragma once
 
+#include <cstddef>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -22,5 +23,9 @@ struct BridgeOptions {
 BridgeOptions parse_options(const std::vector<std::string>& args);
 
 std::string usage_text();
+
+// Option-parsing helpers shared with pretend_esp32.
+std::string value_after(const std::vector<std::string>& args, std::size_t option_index);
+int read_tcp_port(const std::string& option, const std::string& text);
 
 }  // namespace ondos::bridge

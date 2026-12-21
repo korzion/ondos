@@ -71,6 +71,7 @@ class PretendBoard {
 
   bool is_stopped_ = false;
   bool has_connection_ = false;
+  bool is_writing_ = false;
   std::uint64_t session_id_ = 0;
 };
 

@@ -4,7 +4,10 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <iostream>
 #include <limits>
+#include <sstream>
+#include <string>
 #include <vector>
 
 #include "ondos_packets.h"
@@ -225,6 +228,42 @@ TEST(PretendPlatform, LargeDtClampedAndInvalidPayloadsDropped) {
   platform.on_payload(target_tilt_payload(10.0F, 0.0F), 1.0);
   platform.step(1.05);  // dt = 1.05 > kMaxDtS (0.200) -> uses kDefaultDtS (0.020) -> 60 * 0.02 = 1.2 deg
   EXPECT_NEAR(platform.applied().x_deg, 1.2, 1e-9);
+}
+
+TEST(PretendPlatform, LogsImportantEventsAndDroppedPacketsWithoutVerbose) {
+  struct ClogCapture {
+    std::ostringstream stream;
+    std::streambuf* previous = std::clog.rdbuf(stream.rdbuf());
+    ~ClogCapture() { std::clog.rdbuf(previous); }
+  } capture;
+
+  PretendPlatform platform(false, false);  // verbose off
+  platform.step(0.0);
+  platform.on_payload(to_payload(make_settings(10.0F, 50.0F)), 0.0);
+  platform.on_payload(host_state_payload(ondos::State::Playing, ondos::Mode::Ai), 0.0);
+  platform.on_payload(target_tilt_payload(4.0F, 0.0F), 0.0);
+  platform.step(0.05);
+  platform.on_payload(command_payload(ondos::SerialCommand::EStop), 0.06);
+
+  serial::Warning warning{};
+  warning.kind = static_cast<std::uint8_t>(ondos::WarningKind::NotMoving);
+  warning.intensity_pct = 75;
+  platform.on_payload(to_payload(warning), 0.07);
+
+  platform.on_payload({}, 0.08);
+  platform.on_payload({0xFF, 0x01}, 0.08);
+  platform.on_payload({serial::MSG_HOST_STATE, 0x02}, 0.08);
+  platform.on_payload({serial::MSG_COMMAND, 0x99}, 0.08);
+
+  const std::string log = capture.stream.str();
+  EXPECT_NE(log.find("settings max_tilt_deg=10.0 max_tilt_speed_deg_s=50"), std::string::npos) << log;
+  EXPECT_NE(log.find("source none -> ai"), std::string::npos) << log;
+  EXPECT_NE(log.find("command e_stop"), std::string::npos) << log;
+  EXPECT_NE(log.find("warning not_moving 75%"), std::string::npos) << log;
+  EXPECT_NE(log.find("dropped a packet: empty payload"), std::string::npos) << log;
+  EXPECT_NE(log.find("dropped a packet: unknown message type 0xFF"), std::string::npos) << log;
+  EXPECT_NE(log.find("dropped a packet: bad size 2 for HostState"), std::string::npos) << log;
+  EXPECT_NE(log.find("dropped a packet: unknown Command code=153"), std::string::npos) << log;
 }
 
 }  // namespace

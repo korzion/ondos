@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstdint>
 #include <optional>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -166,6 +167,19 @@ TEST(PretendBoard, AcceptsNextBridgeAfterDisconnect) {
   board.stop();
   io.restart();
   io.run();
+}
+
+TEST(PretendBoard, RefusesSecondInstanceOnSamePort) {
+  asio::io_context io;
+  PretendOptions first_options;
+  first_options.port = 0;
+  PretendBoard first(io, first_options);
+
+  PretendOptions second_options;
+  second_options.port = first.local_port();
+  EXPECT_THROW(PretendBoard(io, second_options), std::system_error);
+
+  first.stop();
 }
 
 }  // namespace

@@ -6,6 +6,7 @@
 #include <asio/write.hpp>
 #include <cmath>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <system_error>
 #include <utility>
@@ -40,7 +41,10 @@ PretendBoard::PretendBoard(asio::io_context& io, const PretendOptions& options)
   period_ = std::max(Clock::duration{1}, duration_from_seconds(1.0 / options.rate_hz));
   const asio::ip::tcp::endpoint endpoint(asio::ip::address_v4::loopback(), options.port);
   acceptor_.open(endpoint.protocol());
+#ifndef _WIN32
+  // On Windows, SO_REUSEADDR lets a second instance bind a port already in use instead of failing.
   acceptor_.set_option(asio::ip::tcp::acceptor::reuse_address(true));
+#endif
   acceptor_.bind(endpoint);
   acceptor_.listen();
 }
@@ -60,6 +64,7 @@ void PretendBoard::stop() {
   is_stopped_ = true;
   ++session_id_;
   has_connection_ = false;
+  is_writing_ = false;
   send_timer_.cancel();
   std::error_code ignored;
   acceptor_.close(ignored);
@@ -96,6 +101,7 @@ void PretendBoard::begin_session() {
   const std::uint64_t id = ++session_id_;
   frame_reader_ = bridge::FrameReader{};
   write_queue_.clear();
+  is_writing_ = false;
   seq_ = 0;
 
   const Clock::time_point now = Clock::now();
@@ -116,6 +122,7 @@ void PretendBoard::end_session() {
     return;
   }
   has_connection_ = false;
+  is_writing_ = false;
   ++session_id_;
   send_timer_.cancel();
   std::error_code ignored;
@@ -138,9 +145,13 @@ void PretendBoard::start_read(std::uint64_t session_id) {
       end_session();
       return;
     }
+    const std::size_t before_broken = frame_reader_.broken_frames();
     const double now_s = elapsed_s(Clock::now());
     for (const bridge::Bytes& payload : frame_reader_.feed(read_buffer_.data(), n)) {
       platform_.on_payload(payload, now_s);
+    }
+    if (frame_reader_.broken_frames() > before_broken) {
+      std::clog << "pretend_esp32: broken frames so far: " << frame_reader_.broken_frames() << '\n';
     }
     start_read(session_id);
   });
@@ -200,24 +211,27 @@ void PretendBoard::enqueue_write(bridge::Bytes bytes, std::uint64_t session_id) 
     end_session();
     return;
   }
-  const bool was_idle = write_queue_.empty();
   write_queue_.push_back(std::move(bytes));
-  if (was_idle) {
+  if (!is_writing_) {
     do_write(session_id);
   }
 }
 
 void PretendBoard::do_write(std::uint64_t session_id) {
-  asio::async_write(socket_, asio::buffer(write_queue_.front()),
-                    [this, session_id](const std::error_code& error, std::size_t) {
+  // Move the front buffer into shared ownership so clear() in stop()/end_session() cannot free an active write buffer.
+  auto buffer = std::make_shared<bridge::Bytes>(std::move(write_queue_.front()));
+  write_queue_.pop_front();
+  is_writing_ = true;
+  asio::async_write(socket_, asio::buffer(*buffer),
+                    [this, session_id, buffer](const std::error_code& error, std::size_t) {
                       if (is_stopped_ || session_id != session_id_) {
                         return;
                       }
+                      is_writing_ = false;
                       if (error) {
                         end_session();
                         return;
                       }
-                      write_queue_.pop_front();
                       if (!write_queue_.empty()) {
                         do_write(session_id);
                       }

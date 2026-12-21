@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 #include <iomanip>
 #include <iostream>
+#include <sstream>
 #include <string_view>
+
+#include "packets.h"
 
 namespace ondos::pretend {
 namespace {
@@ -13,12 +15,12 @@ namespace {
 constexpr double kPi = 3.14159265358979323846;
 
 template <typename Packet>
-std::optional<Packet> unpack_packet(const std::vector<std::uint8_t>& payload) {
-  Packet packet{};
-  if (payload.size() != sizeof(Packet) || payload.front() != packet.msg_type) {
-    return std::nullopt;
+std::optional<Packet> read_or_log(const bridge::Bytes& payload, std::string_view name) {
+  const auto packet = bridge::read_packet<Packet>(payload);
+  if (!packet) {
+    std::clog << "pretend_esp32: dropped a packet: bad size " << payload.size() << " for " << name
+              << " (expected " << sizeof(Packet) << ")\n";
   }
-  std::memcpy(&packet, payload.data(), sizeof(Packet));
   return packet;
 }
 
@@ -108,111 +110,131 @@ PretendPlatform::PretendPlatform(bool is_glove_connected, bool is_verbose)
 
 void PretendPlatform::on_payload(const std::vector<std::uint8_t>& payload, double now_s) {
   if (payload.empty()) {
+    std::clog << "pretend_esp32: dropped a packet: empty payload\n";
     return;
   }
 
-  const std::uint8_t msg_type = payload.front();
-  if (msg_type == serial::MSG_HOST_STATE) {
-    const auto packet = unpack_packet<serial::HostState>(payload);
-    if (!packet) {
-      return;
-    }
-    const auto state = state_from_code(packet->state);
-    const auto mode = mode_from_code(packet->mode);
-    if (!state || !mode) {
-      return;
-    }
-    ++received_["HostState"];
-    if (is_verbose_) {
-      std::clog << "pretend_esp32: got HostState state=" << static_cast<int>(packet->state)
-                << " mode=" << static_cast<int>(packet->mode) << '\n';
-    }
-    host_state_ = HostStatePair{*state, *mode};
-    last_host_state_s_ = now_s;
+  switch (payload.front()) {
+    case serial::MSG_HOST_STATE:
+      on_host_state(payload, now_s);
+      break;
+    case serial::MSG_TARGET_TILT:
+      on_target_tilt(payload, now_s);
+      break;
+    case serial::MSG_SETTINGS:
+      on_settings(payload);
+      break;
+    case serial::MSG_COMMAND:
+      on_command(payload);
+      break;
+    case serial::MSG_WARNING:
+      on_warning(payload);
+      break;
+    case serial::MSG_INJECT_GLOVE_DATA:
+      on_inject_glove_data(payload);
+      break;
+    default:
+      std::clog << "pretend_esp32: dropped a packet: unknown message type 0x" << std::hex << std::uppercase
+                << static_cast<int>(payload.front()) << std::dec << '\n';
+      break;
+  }
+}
+
+void PretendPlatform::on_host_state(const std::vector<std::uint8_t>& payload, double now_s) {
+  const auto packet = read_or_log<serial::HostState>(payload, "HostState");
+  if (!packet) {
     return;
   }
-
-  if (msg_type == serial::MSG_TARGET_TILT) {
-    const auto packet = unpack_packet<serial::TargetTilt>(payload);
-    if (!packet) {
-      return;
-    }
-    ++received_["TargetTilt"];
-    const double x = static_cast<double>(packet->target_tilt_x_deg);
-    const double y = static_cast<double>(packet->target_tilt_y_deg);
-    if (is_verbose_) {
-      std::clog << "pretend_esp32: got TargetTilt x=" << x << " y=" << y << '\n';
-    }
-    if (!std::isfinite(x) || !std::isfinite(y)) {
-      ++rejected_targets_;  // does not restart the command timeout (SafetyManager::onTargetTilt)
-      return;
-    }
-    target_ = TiltPair{x, y};
-    last_target_s_ = now_s;
+  const auto state = state_from_code(packet->state);
+  const auto mode = mode_from_code(packet->mode);
+  if (!state || !mode) {
+    std::clog << "pretend_esp32: dropped a packet: unknown HostState state=" << static_cast<int>(packet->state)
+              << " mode=" << static_cast<int>(packet->mode) << '\n';
     return;
   }
+  ++received_["HostState"];
+  if (is_verbose_) {
+    std::clog << "pretend_esp32: got HostState state=" << static_cast<int>(packet->state)
+              << " mode=" << static_cast<int>(packet->mode) << '\n';
+  }
+  host_state_ = HostStatePair{*state, *mode};
+  last_host_state_s_ = now_s;
+}
 
-  if (msg_type == serial::MSG_SETTINGS) {
-    const auto packet = unpack_packet<serial::Settings>(payload);
-    if (!packet) {
-      return;
-    }
-    ++received_["Settings"];
-    if (is_verbose_) {
-      std::clog << "pretend_esp32: got Settings\n";
-    }
-    apply_settings(*packet);
+void PretendPlatform::on_target_tilt(const std::vector<std::uint8_t>& payload, double now_s) {
+  const auto packet = read_or_log<serial::TargetTilt>(payload, "TargetTilt");
+  if (!packet) {
     return;
   }
-
-  if (msg_type == serial::MSG_COMMAND) {
-    const auto packet = unpack_packet<serial::Command>(payload);
-    if (!packet) {
-      return;
-    }
-    const auto cmd = command_from_code(packet->cmd);
-    if (!cmd) {
-      return;
-    }
-    ++received_["Command"];
-    if (*cmd == ondos::SerialCommand::EStop) {
-      is_e_stop_ = true;
-    } else if (*cmd == ondos::SerialCommand::ClearEStop) {
-      is_e_stop_ = false;
-    }
-    if (is_verbose_) {
-      std::clog << "pretend_esp32: command " << command_name(*cmd) << '\n';
-    }
+  ++received_["TargetTilt"];
+  const double x = static_cast<double>(packet->target_tilt_x_deg);
+  const double y = static_cast<double>(packet->target_tilt_y_deg);
+  if (is_verbose_) {
+    std::clog << "pretend_esp32: got TargetTilt x=" << x << " y=" << y << '\n';
+  }
+  if (!std::isfinite(x) || !std::isfinite(y)) {
+    ++rejected_targets_;  // does not restart the command timeout (SafetyManager::onTargetTilt)
     return;
   }
+  target_ = TiltPair{x, y};
+  last_target_s_ = now_s;
+}
 
-  if (msg_type == serial::MSG_WARNING) {
-    const auto packet = unpack_packet<serial::Warning>(payload);
-    if (!packet) {
-      return;
-    }
-    const auto kind = warning_kind_from_code(packet->kind);
-    if (!kind) {
-      return;
-    }
-    ++received_["Warning"];
-    if (is_verbose_) {
-      std::clog << "pretend_esp32: warning " << warning_name(*kind) << ' '
-                << static_cast<int>(packet->intensity_pct) << "%\n";
-    }
+void PretendPlatform::on_settings(const std::vector<std::uint8_t>& payload) {
+  const auto packet = read_or_log<serial::Settings>(payload, "Settings");
+  if (!packet) {
     return;
   }
+  ++received_["Settings"];
+  if (is_verbose_) {
+    std::clog << "pretend_esp32: got Settings\n";
+  }
+  apply_settings(*packet);
+}
 
-  if (msg_type == serial::MSG_INJECT_GLOVE_DATA) {
-    const auto packet = unpack_packet<serial::InjectGloveData>(payload);
-    if (!packet) {
-      return;
-    }
-    ++received_["InjectGloveData"];
-    if (is_verbose_) {
-      std::clog << "pretend_esp32: got InjectGloveData seq=" << packet->seq << '\n';
-    }
+void PretendPlatform::on_command(const std::vector<std::uint8_t>& payload) {
+  const auto packet = read_or_log<serial::Command>(payload, "Command");
+  if (!packet) {
     return;
+  }
+  const auto cmd = command_from_code(packet->cmd);
+  if (!cmd) {
+    std::clog << "pretend_esp32: dropped a packet: unknown Command code=" << static_cast<int>(packet->cmd) << '\n';
+    return;
+  }
+  ++received_["Command"];
+  if (*cmd == ondos::SerialCommand::EStop) {
+    is_e_stop_ = true;
+  } else if (*cmd == ondos::SerialCommand::ClearEStop) {
+    is_e_stop_ = false;
+  }
+  std::clog << "pretend_esp32: command " << command_name(*cmd) << '\n';
+}
+
+void PretendPlatform::on_warning(const std::vector<std::uint8_t>& payload) {
+  const auto packet = read_or_log<serial::Warning>(payload, "Warning");
+  if (!packet) {
+    return;
+  }
+  const auto kind = warning_kind_from_code(packet->kind);
+  if (!kind) {
+    std::clog << "pretend_esp32: dropped a packet: unknown Warning kind=" << static_cast<int>(packet->kind) << '\n';
+    return;
+  }
+  ++received_["Warning"];
+  std::clog << "pretend_esp32: warning " << warning_name(*kind) << ' ' << static_cast<int>(packet->intensity_pct)
+            << "%\n";
+}
+
+void PretendPlatform::on_inject_glove_data(const std::vector<std::uint8_t>& payload) {
+  const auto packet = read_or_log<serial::InjectGloveData>(payload, "InjectGloveData");
+  if (!packet) {
+    return;
+  }
+  ++received_["InjectGloveData"];
+  if (is_verbose_) {
+    const std::uint16_t seq = packet->seq;
+    std::clog << "pretend_esp32: got InjectGloveData seq=" << seq << '\n';
   }
 }
 
@@ -241,9 +263,11 @@ void PretendPlatform::apply_settings(const serial::Settings& settings) {
   }
 
   const bool is_first_settings = received_["Settings"] == 1;
-  if (is_verbose_ && (max_tilt_deg_ != before_tilt || max_tilt_speed_deg_s_ != before_speed || is_first_settings)) {
-    std::clog << "pretend_esp32: settings max_tilt_deg=" << std::fixed << std::setprecision(1) << max_tilt_deg_
-              << " max_tilt_speed_deg_s=" << std::setprecision(0) << max_tilt_speed_deg_s_ << '\n';
+  if (max_tilt_deg_ != before_tilt || max_tilt_speed_deg_s_ != before_speed || is_first_settings) {
+    std::ostringstream line;
+    line << "pretend_esp32: settings max_tilt_deg=" << std::fixed << std::setprecision(1) << max_tilt_deg_
+         << " max_tilt_speed_deg_s=" << std::setprecision(0) << max_tilt_speed_deg_s_ << '\n';
+    std::clog << line.str();
   }
 }
 
@@ -275,7 +299,7 @@ void PretendPlatform::step(double now_s) {
   last_step_s_ = now_s;
 
   const ondos::PlatformSource next_source = decide_source(now_s);
-  if (is_verbose_ && next_source != source_) {
+  if (next_source != source_) {
     std::clog << "pretend_esp32: source " << source_name(source_) << " -> " << source_name(next_source) << '\n';
   }
   source_ = next_source;

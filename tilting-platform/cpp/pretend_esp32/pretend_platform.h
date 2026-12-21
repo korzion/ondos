@@ -79,6 +79,13 @@ class PretendPlatform {
   [[nodiscard]] const std::map<std::string, std::size_t>& received() const { return received_; }
 
  private:
+  void on_host_state(const std::vector<std::uint8_t>& payload, double now_s);
+  void on_target_tilt(const std::vector<std::uint8_t>& payload, double now_s);
+  void on_settings(const std::vector<std::uint8_t>& payload);
+  void on_command(const std::vector<std::uint8_t>& payload);
+  void on_warning(const std::vector<std::uint8_t>& payload);
+  void on_inject_glove_data(const std::vector<std::uint8_t>& payload);
+
   bool is_glove_connected_ = false;
   bool is_verbose_ = false;
 
