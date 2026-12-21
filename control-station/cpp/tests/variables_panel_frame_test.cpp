@@ -1,10 +1,13 @@
 // VariablesPanel drawn headless and used with the mouse and keyboard as the operator would: every kind of control is
 // drawn, a switch sends at once, a live slider sends at most 10 times a second while held and its final value when let
-// go (IF-07), a slider that is not live sends only when let go, and a number is sent on Enter.
+// go (IF-07), a slider that is not live sends only when let go, and a number is sent on Enter. Then the layout of the
+// design (#327): controls that line up, a narrow panel, a long section folded, and the reply under its row.
 #include <gtest/gtest.h>
 #include <imgui.h>
+#include <imgui_internal.h>  // FindWindowByName
 
 #include <algorithm>
+#include <array>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -25,6 +28,16 @@ constexpr milliseconds kFrame{17};
 constexpr int kFirstFrames = 3;
 constexpr int kDragFrames = 60;          // about one second
 constexpr int kMaxLiveSendsPerSecond = 10;  // IF-07
+constexpr ImVec2 kNarrowPanel{260.0F, 800.0F};  // about the right column of the smallest window (1024 pixels)
+// One more than the rows of a section that starts open.
+constexpr std::array<std::string_view, 11> kLongSection{
+    "ball_h_min", "ball_h_max", "ball_s_min", "ball_s_max", "ball_v_min", "ball_v_max",
+    "exit_h_min", "exit_h_max", "exit_s_min", "exit_s_max", "exit_v_min"};
+constexpr ImVec2 kInFirstBar{100.0F, 35.0F};    // a point of the first section's bar, under the window's title
+constexpr char kTooltipWindow[] = "##Tooltip_00";  // ImGui's name for the first tooltip
+constexpr int kHoverFrames = 60;                 // longer than ImGui's delay before a tooltip
+constexpr float kLeftOfControl = 30.0F;          // inside the longest name, which ends right before the control
+constexpr milliseconds kPastReplyTimeout{constants::kCommandReplyTimeoutMs + 100};
 constexpr float kInsideEdge = 2.0F;         // a point just inside the control
 
 Json variable(std::string_view name, Json value, Json min = nullptr, Json max = nullptr, Json choices = nullptr,
@@ -54,7 +67,7 @@ class VariablesPanelFrameTest : public CsAppTest {
     imgui_.draw_frame([this] {
       panel_.update();
       ImGui::SetNextWindowPos({0.0F, 0.0F});
-      ImGui::SetNextWindowSize(kTestDisplaySize);
+      ImGui::SetNextWindowSize(panel_size_);
       if (ImGui::Begin(kWindowTitle)) {
         panel_.draw();
       }
@@ -126,6 +139,7 @@ class VariablesPanelFrameTest : public CsAppTest {
     return values;
   }
 
+  ImVec2 panel_size_ = kTestDisplaySize;
   HeadlessImGui imgui_;
   VariablesPanel panel_{app_bus_, sender_, ui_log_};
 };
@@ -188,6 +202,62 @@ TEST_F(VariablesPanelFrameTest, ANumberIsSentOnEnter) {
   const std::vector<Json> sent = changes();
   ASSERT_EQ(sent.size(), 1U);
   EXPECT_EQ(sent[0].at("max_tilt_speed_deg_s"), 42.0);
+}
+
+TEST_F(VariablesPanelFrameTest, TheControlsOfEverySectionLineUp) {
+  publish_spec(bridge_, kPlatform, platform_variables());
+  publish_spec(vision_, "vision", Json::array({variable("gain", 0, 0, 255)}));  // a much shorter name
+  const ScreenRect platform = rect_of(kPlatform, "max_tilt_deg");
+  const ScreenRect vision = rect_of("vision", "gain");
+  EXPECT_FLOAT_EQ(platform.left, vision.left);
+  EXPECT_FLOAT_EQ(platform.right, vision.right);
+}
+
+TEST_F(VariablesPanelFrameTest, ANarrowPanelPutsTheNameAboveItsControl) {
+  publish_spec(bridge_, kPlatform, platform_variables());
+  const float left_beside_name = rect_of(kPlatform, "max_tilt_deg").left;
+  panel_size_ = kNarrowPanel;
+  draw_frames(kFirstFrames);
+  const ScreenRect rect = rect_of(kPlatform, "max_tilt_deg");
+  EXPECT_LT(rect.left, left_beside_name);
+  EXPECT_GT(rect.right - rect.left, kNarrowPanel.x / 2.0F);
+  EXPECT_LE(rect.right, kNarrowPanel.x);
+}
+
+TEST_F(VariablesPanelFrameTest, ALongSectionStartsFoldedAndOpensOnAClick) {
+  Json variables = Json::array();
+  for (const std::string_view name : kLongSection) {
+    variables.push_back(variable(name, 10, 0, 100));
+  }
+  publish_spec(vision_, "vision", variables);
+  EXPECT_FALSE(panel_.control_rect("vision", kLongSection.front()).has_value());
+  click(kInFirstBar);
+  draw_frame();
+  EXPECT_TRUE(panel_.control_rect("vision", kLongSection.front()).has_value());
+}
+
+TEST_F(VariablesPanelFrameTest, TheLastReplyStandsUnderItsRow) {
+  publish_spec(bridge_, kPlatform, platform_variables());
+  const float next_row_top = rect_of(kPlatform, "max_tilt_speed_deg_s").top;
+  panel_.apply(kPlatform, "max_tilt_deg", 7);
+  draw_frame();
+  EXPECT_FLOAT_EQ(rect_of(kPlatform, "max_tilt_speed_deg_s").top, next_row_top);  // waiting moves no row
+  run_for(loop_, kPastReplyTimeout);
+  sender_.check_timeouts();
+  draw_frame();
+  EXPECT_EQ(panel_.status(kPlatform, "max_tilt_deg"), "bridge: no reply");
+  EXPECT_GT(rect_of(kPlatform, "max_tilt_speed_deg_s").top, next_row_top);
+}
+
+TEST_F(VariablesPanelFrameTest, TheDescriptionIsTheTooltipOfTheName) {
+  publish_spec(bridge_, kPlatform, platform_variables());
+  const ScreenRect rect = rect_of(kPlatform, "max_tilt_speed_deg_s");
+  EXPECT_EQ(ImGui::FindWindowByName(kTooltipWindow), nullptr);
+  move_mouse({rect.left - kLeftOfControl, center_of(rect).y});
+  draw_frames(kHoverFrames);
+  const ImGuiWindow* tooltip = ImGui::FindWindowByName(kTooltipWindow);
+  ASSERT_NE(tooltip, nullptr);
+  EXPECT_TRUE(tooltip->WasActive || tooltip->Active);
 }
 
 }  // namespace

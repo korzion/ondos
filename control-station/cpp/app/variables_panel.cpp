@@ -3,11 +3,11 @@
 #include <imgui.h>
 
 #include <algorithm>
-#include <cfloat>
 #include <iostream>
 #include <set>
 #include <utility>
 
+#include "app/theme.h"
 #include "app/variable_row.h"
 #include "ondos/clock.h"
 #include "ondos/generated/topics.h"
@@ -20,12 +20,18 @@ constexpr double kMaxLiveSendsPerS = 10.0;
 constexpr double kLiveSendIntervalS = 1.0 / kMaxLiveSendsPerS;
 
 constexpr std::string_view kSpecSuffix = "/variables_spec";
-constexpr char kSectionTitlePrefix[] = "Variables for ";
-constexpr char kTableId[] = "##variables";
 constexpr char kControlId[] = "##value";
-constexpr int kColumnCount = 4;
-constexpr float kNameColumnWidthEm = 14.0F;  // room for the longest name of variables.json
-constexpr float kNoteColumnWidthEm = 10.0F;
+// A section with more rows starts folded (vision has 26), so the sections under it stay in reach.
+constexpr std::size_t kMaxRowsOpenAtStart = 10;
+// Tighter than the theme's, as in the prototype of #327: the panel has many rows.
+constexpr ImVec2 kRowFramePadding{8.0F, 5.0F};
+constexpr float kRowSpacingY = 6.0F;
+constexpr int kRowStyleVars = 3;            // frame padding, item spacing and the rule
+constexpr float kRowRule = 1.0F;            // the line between two rows
+constexpr float kMinControlWidth = 120.0F;  // with less room beside the name, the control goes under it
+constexpr float kTooltipWidthEm = 22.0F;
+// A reply usually comes within a few frames; "waiting" shown sooner would flicker while a live slider is dragged.
+constexpr double kWaitingShownAfterS = 0.25;
 constexpr char kNotLiveTag[] = "not live";
 // Section 6.3: "next" variables take effect at the next start, maze read or game, not at once.
 constexpr char kNotLiveTooltip[] = "Takes effect at the next start, maze read or game";
@@ -39,6 +45,27 @@ std::string key_of(std::string_view topic) { return std::string(topic.substr(0, 
 std::string slider_format(int decimals) { return "%." + std::to_string(decimals) + "f"; }
 
 double number_or(const Json& value, double fallback) { return value.is_number() ? value.get<double>() : fallback; }
+
+float text_width(std::string_view text) { return ImGui::CalcTextSize(text.data(), text.data() + text.size()).x; }
+
+// The bar of a section: the key, and the program that owns it on the right. In paper colour, since yellow is for
+// buttons (#327). True while the section is open.
+bool draw_section_bar(const std::string& key, bool is_open_at_start) {
+  ImGui::PushStyleColor(ImGuiCol_Header, theme::kPaper);
+  bool is_open = false;
+  {
+    const theme::FontScope heading(theme::fonts().black, theme::kHeadingSize);
+    is_open = ImGui::CollapsingHeader(key.c_str(), is_open_at_start ? ImGuiTreeNodeFlags_DefaultOpen : 0);
+  }
+  ImGui::PopStyleColor();
+  const std::string owner(config_key_owner(key));
+  const ImVec2 top_left = ImGui::GetItemRectMin();
+  const ImVec2 bottom_right = ImGui::GetItemRectMax();
+  const ImVec2 place{bottom_right.x - ImGui::GetStyle().FramePadding.x - text_width(owner),
+                     (top_left.y + bottom_right.y - ImGui::GetFontSize()) / 2.0F};
+  ImGui::GetWindowDrawList()->AddText(place, color_of(theme::kMuted), owner.c_str());
+  return is_open;
+}
 
 // ImGui's InputText writes into a char buffer; this lets it grow a std::string (as imgui_stdlib does).
 int resize_text(ImGuiInputTextCallbackData* data) {
@@ -124,18 +151,26 @@ void VariablesPanel::update() {
 }
 
 void VariablesPanel::draw() {
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, kRowFramePadding);
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, kRowSpacingY));
+  ImGui::PushStyleVar(ImGuiStyleVar_SeparatorSize, kRowRule);
+  const RowLayout layout = row_layout();
   std::vector<Change> changes;
   bool has_rows = false;
   for (auto& [key, rows] : sections_) {
     if (rows.empty()) {
       continue;  // IF-07: no spec, no sliders for that module
     }
+    if (has_rows) {
+      ImGui::Spacing();  // a little page above the next section's bar
+    }
     has_rows = true;
-    draw_section(key, rows, changes);
+    draw_section(key, rows, layout, changes);
   }
   if (!has_rows) {
     ImGui::TextDisabled("%s", kNoSpecsText);
   }
+  ImGui::PopStyleVar(kRowStyleVars);
   // Sent after drawing: a send may bring a new spec, which replaces the rows drawn above.
   for (const Change& change : changes) {
     apply(change.key, change.name, change.value);
@@ -248,6 +283,23 @@ std::string VariablesPanel::status_of(const Row& row) const {
   return text == "done" ? std::string() : text;  // a plain done shows only in the value
 }
 
+// A rejected or failed change, a program that went offline and a change that was not sent are faults; no reply and a
+// done with a note (a value limited to its range) need a look.
+StatusLevel VariablesPanel::level_of(const Row& row) const {
+  if (row.is_unsent) {
+    return StatusLevel::kFault;
+  }
+  const TrackedRequest* request = row.request_id ? sender_.tracker().find(*row.request_id) : nullptr;
+  if (request == nullptr) {
+    return StatusLevel::kOk;
+  }
+  const bool is_fault = std::any_of(request->replies.begin(), request->replies.end(), [](const ProgramReply& reply) {
+    return reply.state == ReplyState::kRejected || reply.state == ReplyState::kFailed ||
+           reply.state == ReplyState::kWentOffline;
+  });
+  return is_fault ? StatusLevel::kFault : StatusLevel::kWarning;
+}
+
 void VariablesPanel::log_shown_values(const std::string& key) {
   for (Row& row : sections_[key]) {
     if (row.is_editing) {
@@ -261,42 +313,80 @@ void VariablesPanel::log_shown_values(const std::string& key) {
   }
 }
 
-void VariablesPanel::draw_section(const std::string& key, std::vector<Row>& rows, std::vector<Change>& changes) {
-  const std::string title = kSectionTitlePrefix + key;
-  if (!ImGui::CollapsingHeader(title.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+VariablesPanel::RowLayout VariablesPanel::row_layout() const {
+  float name_width = 0.0F;
+  for (const auto& [key, rows] : sections_) {
+    for (const Row& row : rows) {
+      name_width = std::max(name_width, text_width(row.spec.name));
+    }
+  }
+  const float spacing = ImGui::GetStyle().ItemSpacing.x;
+  const float note_width =
+      std::max(text_width(kNotLiveTag), text_width(state_text(ReplyState::kInProgress)));  // the longest notes
+  RowLayout layout;
+  layout.note_left = ImGui::GetContentRegionAvail().x - note_width;
+  layout.control_left = name_width + spacing;
+  layout.control_width = layout.note_left - spacing - layout.control_left;
+  if (layout.control_width < kMinControlWidth) {
+    layout.is_stacked = true;
+    layout.control_left = 0.0F;
+    layout.control_width = ImGui::GetContentRegionAvail().x;
+  }
+  return layout;
+}
+
+void VariablesPanel::draw_section(const std::string& key, std::vector<Row>& rows, const RowLayout& layout,
+                                  std::vector<Change>& changes) {
+  if (!draw_section_bar(key, rows.size() <= kMaxRowsOpenAtStart)) {
     return;
   }
   ImGui::PushID(key.c_str());
-  if (ImGui::BeginTable(kTableId, kColumnCount, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV)) {
-    const float em = ImGui::GetFontSize();
-    ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, kNameColumnWidthEm * em);
-    ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
-    ImGui::TableSetupColumn("Note", ImGuiTableColumnFlags_WidthFixed, kNoteColumnWidthEm * em);
-    ImGui::TableSetupColumn("Description", ImGuiTableColumnFlags_WidthStretch);
-    for (Row& row : rows) {
-      ImGui::TableNextRow();
-      ImGui::TableNextColumn();
-      ImGui::AlignTextToFramePadding();
-      ImGui::TextUnformatted(row.spec.name.c_str());
-      ImGui::TableNextColumn();
-      if (std::optional<Json> value = draw_control(row)) {
-        changes.push_back(Change{key, row.spec.name, std::move(*value)});
-      }
-      ImGui::TableNextColumn();
-      draw_note(row);
-      ImGui::TableNextColumn();
-      ImGui::TextWrapped("%s", row.spec.description.c_str());
+  bool is_first = true;
+  for (Row& row : rows) {
+    if (!is_first) {
+      ImGui::Separator();
     }
-    ImGui::EndTable();
+    is_first = false;
+    if (std::optional<Json> value = draw_row(row, layout)) {
+      changes.push_back(Change{key, row.spec.name, std::move(*value)});
+    }
   }
   ImGui::PopID();
+}
+
+std::optional<Json> VariablesPanel::draw_row(Row& row, const RowLayout& layout) {
+  const float left = ImGui::GetCursorPosX();
+  if (!layout.is_stacked) {
+    ImGui::AlignTextToFramePadding();
+  }
+  ImGui::TextUnformatted(row.spec.name.c_str());
+  if (ImGui::BeginItemTooltip()) {
+    ImGui::PushTextWrapPos(kTooltipWidthEm * ImGui::GetFontSize());
+    ImGui::TextUnformatted(row.spec.description.c_str());
+    ImGui::PopTextWrapPos();
+    ImGui::EndTooltip();
+  }
+  if (layout.is_stacked) {
+    ImGui::SameLine(left + layout.note_left);
+    draw_note(row);
+  } else {
+    ImGui::SameLine(left + layout.control_left);
+  }
+  ImGui::SetNextItemWidth(layout.control_width);
+  std::optional<Json> value = draw_control(row);
+  if (!layout.is_stacked) {
+    ImGui::SameLine(left + layout.note_left);
+    ImGui::AlignTextToFramePadding();
+    draw_note(row);
+  }
+  draw_reply(row, left + layout.control_left);
+  return value;
 }
 
 std::optional<Json> VariablesPanel::draw_control(Row& row) {
   row.was_drawn = true;
   ImGui::PushID(row.spec.name.c_str());
   ImGui::PushID(row.generation);
-  ImGui::SetNextItemWidth(-FLT_MIN);  // the whole column
   std::optional<Json> value;
   switch (control_of(row.spec)) {
     case VariableControl::kSwitch:
@@ -422,16 +512,35 @@ std::optional<Json> VariablesPanel::draw_text(Row& row) {
   return std::nullopt;
 }
 
-// The "not live" tag and the reply to the row's latest change.
 void VariablesPanel::draw_note(const Row& row) const {
-  if (!row.spec.is_live) {
-    ImGui::AlignTextToFramePadding();
+  const TrackedRequest* request = is_waiting(row) ? sender_.tracker().find(*row.request_id) : nullptr;
+  if (request != nullptr && now_s() - request->sent_s >= kWaitingShownAfterS) {
+    // A key has one owner, named on the section's bar, so the state is enough here.
+    ImGui::TextDisabled("%s", std::string(state_text(request->replies.front().state)).c_str());
+  } else if (!row.spec.is_live) {
     ImGui::TextDisabled("%s", kNotLiveTag);
     ImGui::SetItemTooltip("%s", kNotLiveTooltip);
+  } else {
+    ImGui::NewLine();  // ends the line the caller began with SameLine
   }
+}
+
+void VariablesPanel::draw_reply(const Row& row, float left) const {
   const std::string text = status_of(row);
-  if (!text.empty()) {
-    ImGui::TextWrapped("%s", text.c_str());
+  if (text.empty() || is_waiting(row)) {
+    return;
+  }
+  const StatusLevel level = level_of(row);
+  ImGui::SetCursorPosX(left);
+  status_icon(level);
+  if (level == StatusLevel::kFault) {
+    ImGui::PushStyleColor(ImGuiCol_Text, theme::kFault);
+  }
+  ImGui::PushTextWrapPos(0.0F);  // a long reply wraps at the panel's edge
+  ImGui::TextUnformatted(text.c_str());
+  ImGui::PopTextWrapPos();
+  if (level == StatusLevel::kFault) {
+    ImGui::PopStyleColor();
   }
 }
 

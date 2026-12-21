@@ -5,7 +5,11 @@
 //
 // What a row shows: the value in the module's spec, except while the person holds or types in its control (their
 // value) and while the owner of the key has not given the last reply to the row's latest change (the value sent).
-// After the last reply the row shows the spec again, with the reply next to it unless it was a plain done.
+// After the last reply the row shows the spec again, with the reply under it unless it was a plain done.
+//
+// The look follows the design on #327: a section per key that folds, with the program that owns the key on its bar;
+// a row with the name, the control and a short note; the description as the name's tooltip. The controls of every
+// section line up. On a narrow panel the name stands above its control.
 //
 // The TypeScript VariablesTab (control-station/src/renderer/variablesTab.ts) is the specification; the guards it
 // needed for retained cs/variables and for HTML controls are left out (listed in the PR of #329).
@@ -19,6 +23,7 @@
 
 #include "app/command_sender.h"
 #include "app/ui_log.h"
+#include "app/widgets.h"
 #include "ondos/bus.h"
 #include "ondos/generated/messages.h"
 #include "ondos/json.h"
@@ -68,7 +73,7 @@ class VariablesPanel {
   [[nodiscard]] std::vector<std::string> names(std::string_view key) const;
   // What the row's control shows; empty when the variable has no row.
   [[nodiscard]] std::optional<Json> shown_value(std::string_view key, std::string_view name) const;
-  // The reply to the row's latest change as the row shows it: empty before a change and after a plain done.
+  // The reply to the row's latest change with its program: empty before a change and after a plain done.
   [[nodiscard]] std::string status(std::string_view key, std::string_view name) const;
   // Where the row's control was last drawn; empty before it was drawn.
   [[nodiscard]] std::optional<ScreenRect> control_rect(std::string_view key, std::string_view name) const;
@@ -90,6 +95,15 @@ class VariablesPanel {
     std::optional<ScreenRect> rect;         // where the control was last drawn (tests)
   };
 
+  // Where the parts of a row stand, the same for every section, so the controls line up. In pixels from the left edge
+  // of the row.
+  struct RowLayout {
+    bool is_stacked = false;  // the name above its control: the panel is too narrow for both side by side
+    float control_left = 0.0F;
+    float control_width = 0.0F;
+    float note_left = 0.0F;
+  };
+
   // A change made in a frame, sent after the rows are drawn.
   struct Change {
     std::string key;
@@ -105,9 +119,15 @@ class VariablesPanel {
   [[nodiscard]] bool is_waiting(const Row& row) const;
   [[nodiscard]] Json value_of(const Row& row) const;
   [[nodiscard]] std::string status_of(const Row& row) const;
+  [[nodiscard]] StatusLevel level_of(const Row& row) const;
   void log_shown_values(const std::string& key);
 
-  void draw_section(const std::string& key, std::vector<Row>& rows, std::vector<Change>& changes);
+  // The layout for the panel's width of this frame.
+  [[nodiscard]] RowLayout row_layout() const;
+  void draw_section(const std::string& key, std::vector<Row>& rows, const RowLayout& layout,
+                    std::vector<Change>& changes);
+  // The name, the control with its note, and the reply under them; the value the person set in this frame, if any.
+  std::optional<Json> draw_row(Row& row, const RowLayout& layout);
   // The row's control; the value the person set in this frame, if any.
   std::optional<Json> draw_control(Row& row);
   std::optional<Json> draw_switch(const Row& row) const;
@@ -115,7 +135,10 @@ class VariablesPanel {
   std::optional<Json> draw_slider(Row& row);
   std::optional<Json> draw_number(Row& row);
   std::optional<Json> draw_text(Row& row);
+  // The short text beside the control: the reply the row waits for, or the "not live" tag.
   void draw_note(const Row& row) const;
+  // The last reply to the row's latest change, unless it was a plain done.
+  void draw_reply(const Row& row, float left) const;
 
   Bus& bus_;
   CommandSender& sender_;

@@ -52,6 +52,9 @@ std::vector<std::string_view> answering_programs(msg::Command cmd);
 // True while the app still listens for a reply in this state.
 bool is_listening(ReplyState state);
 
+// A state in words, e.g. "no reply".
+std::string_view state_text(ReplyState state);
+
 // What the app shows for a request: "done" once every program answered done, otherwise each program with its
 // state and reason, e.g. "game_manager: done; bridge: no reply".
 std::string describe(const TrackedRequest& request);

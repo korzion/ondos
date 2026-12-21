@@ -20,28 +20,6 @@ constexpr double kReplyTimeoutS = constants::kCommandReplyTimeoutMs / kMsPerS;
 // The app keeps the latest requests only; a panel shows the state of its last one.
 constexpr std::size_t kMaxTrackedRequests = 64;
 
-std::string_view state_text(ReplyState state) {
-  switch (state) {
-    case ReplyState::kWaiting:
-      return "waiting";
-    case ReplyState::kInProgress:
-      return "in progress";
-    case ReplyState::kCalibrationRequested:
-      return "calibration requested";
-    case ReplyState::kDone:
-      return "done";
-    case ReplyState::kRejected:
-      return "rejected";
-    case ReplyState::kFailed:
-      return "failed";
-    case ReplyState::kNoReply:
-      return "no reply";
-    case ReplyState::kWentOffline:
-      return "went offline";
-  }
-  return "";
-}
-
 // The state a program is in after its reply; accepted keeps an earlier accepted as it is.
 ReplyState state_after(const TrackedRequest& request, msg::ReplyResult result) {
   switch (result) {
@@ -92,6 +70,28 @@ std::vector<std::string_view> answering_programs(msg::Command cmd) {
 bool is_listening(ReplyState state) {
   return state == ReplyState::kWaiting || state == ReplyState::kInProgress ||
          state == ReplyState::kCalibrationRequested;
+}
+
+std::string_view state_text(ReplyState state) {
+  switch (state) {
+    case ReplyState::kWaiting:
+      return "waiting";
+    case ReplyState::kInProgress:
+      return "in progress";
+    case ReplyState::kCalibrationRequested:
+      return "calibration requested";
+    case ReplyState::kDone:
+      return "done";
+    case ReplyState::kRejected:
+      return "rejected";
+    case ReplyState::kFailed:
+      return "failed";
+    case ReplyState::kNoReply:
+      return "no reply";
+    case ReplyState::kWentOffline:
+      return "went offline";
+  }
+  return "";
 }
 
 std::string describe(const TrackedRequest& request) {
