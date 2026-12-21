@@ -187,8 +187,15 @@ void test_target_is_limited_to_max_tilt() {
 
 void test_glove_uses_deadzone() {
   platform.onGloveData(1.0f, 6.5f);  // default deadzone: 1.5 degrees
-  online(500, State::Playing, Mode::Glove);
+  online(2000, State::Playing, Mode::Glove);  // long enough for the glove smoothing to settle
   assertTilt(0.0f, 5.0f);
+}
+
+void test_glove_is_smoothed() {
+  platform.onGloveData(0.0f, 6.5f);
+  online(100, State::Playing, Mode::Glove);
+  TEST_ASSERT_TRUE(platform.getAppliedTiltY() > 0.0f);
+  TEST_ASSERT_TRUE(platform.getAppliedTiltY() < 4.0f);  // not the full 5 degrees at once
 }
 
 // --- SafetyManager decides, PlatformController moves ---
@@ -289,6 +296,7 @@ int main() {
   RUN_TEST(test_slowest_speed_levels_within_1_s);
   RUN_TEST(test_target_is_limited_to_max_tilt);
   RUN_TEST(test_glove_uses_deadzone);
+  RUN_TEST(test_glove_is_smoothed);
   RUN_TEST(test_command_timeout_levels_within_1_s);
   RUN_TEST(test_old_ai_target_is_not_applied_in_simple_mode);
   RUN_TEST(test_e_stop_levels_at_once_and_keeps_pwm_on);

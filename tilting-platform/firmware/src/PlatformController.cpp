@@ -142,6 +142,11 @@ void PlatformController::update(const SafetyManager::Output& safety, uint32_t no
   has_updated_ = true;
   last_update_ms_ = now_ms;
 
+  // Runs in every state, so the filtered value is current when the glove takes over.
+  const float glove_weight = dt_s / (GLOVE_SMOOTHING_S + dt_s);
+  smooth_glove_x_deg_ += glove_weight * (raw_glove_x_deg_ - smooth_glove_x_deg_);
+  smooth_glove_y_deg_ += glove_weight * (raw_glove_y_deg_ - smooth_glove_y_deg_);
+
   // Immediate zero on E-stop or active fault (IF-02 / A.8)
   if (mustLevelAtOnce()) {
     applied_tilt_x_deg_ = 0.0f;
@@ -154,8 +159,8 @@ void PlatformController::update(const SafetyManager::Output& safety, uint32_t no
   float desired_y_deg = 0.0f;
   switch (safety_.source) {
     case PlatformSource::Glove:
-      desired_x_deg = applyDeadzoneAndGain(raw_glove_x_deg_);
-      desired_y_deg = applyDeadzoneAndGain(raw_glove_y_deg_);
+      desired_x_deg = applyDeadzoneAndGain(smooth_glove_x_deg_);
+      desired_y_deg = applyDeadzoneAndGain(smooth_glove_y_deg_);
       break;
     case PlatformSource::Ai:
     case PlatformSource::Simple:
