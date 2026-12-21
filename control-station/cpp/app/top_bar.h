@@ -2,18 +2,21 @@
 // menu bar, never a panel: it cannot be closed or moved, so the E-stop is always on screen. The TypeScript TopBar
 // (control-station/src/renderer/topBar.ts) is the specification.
 //
+// The look is Arif's design on #327: four cards in a row. Time and state (blue), progress to the exit (yellow), the
+// warnings (white, or dark while a banner is on; a click shows them all), and the E-stop (red) on the right, away
+// from the View menu on the left. On a narrow window the progress card moves to the top of the Game panel.
+//
 // The E-stop button is a small window of its own, drawn in the place the strip keeps for it and in front of every
-// other window, menus and lists included, so nothing can cover it (E-R2). Until the final design places the E-stop,
-// this keeps it clickable wherever it ends up (#327).
+// other window, menus and lists included, so nothing can cover it (E-R2).
 #pragma once
+
+#include <imgui.h>
 
 #include <array>
 #include <cstddef>
 #include <optional>
 #include <string>
 #include <vector>
-
-#include <imgui.h>
 
 #include "app/command_sender.h"
 #include "app/ui_log.h"
@@ -37,6 +40,9 @@ inline constexpr std::size_t kBannerCount = 7;
 // The ImGui window of the E-stop button; the app brings it to the front at the end of every frame.
 inline constexpr char kEStopWindow[] = "##e_stop";
 
+// The height of the cards, so the app can give the strip its room.
+inline constexpr float kTopBarHeight = 112.0F;
+
 // "MM:SS" of the game time.
 std::string format_elapsed(double elapsed_s);
 
@@ -56,10 +62,13 @@ class TopBar {
   void send_e_stop();
 
   // Not in the E.5 table (rule 9, noted on #327): every panel of the ImGui app draws itself once per frame. draw()
-  // draws the strip and keeps the place of the E-stop; draw_e_stop() draws the button there, after every other window
-  // of the frame.
+  // draws the cards and keeps the place of the E-stop; draw_e_stop() draws the button there, after every other window
+  // of the frame. Below a window width of 1600 px the progress card leaves the strip (is_progress_in_top_bar() false)
+  // and draw_progress_in_panel() draws it as one row at the top of the Game panel, as in Arif's prototype.
   void draw();
   void draw_e_stop();
+  void draw_progress_in_panel() const;
+  [[nodiscard]] bool is_progress_in_top_bar() const;
 
   // The controls of the strip, for the UI log's layout line (E-T16).
   [[nodiscard]] std::vector<std::string> controls() const;
@@ -68,14 +77,22 @@ class TopBar {
   // E-R2: enabled whenever the bus is connected, in every game state.
   [[nodiscard]] bool is_e_stop_enabled() const;
   [[nodiscard]] const std::string& state_text() const;
+  // The progress card's words: "11 cells to the exit", "No maze" or "Distance unknown". Empty before game/state.
+  [[nodiscard]] std::string progress_text() const;
+  // The banners that are on, the most urgent first (the E-stop warning before all others), as the warning card and
+  // its details show them.
+  [[nodiscard]] std::vector<std::string> warning_texts() const;
 
  private:
   void on_edit_state(const msg::VisionEditState& msg);
   void on_platform_state(const msg::PlatformState& msg);
   void cancel_e_stop_timer();
   [[nodiscard]] std::string banner_text(Banner kind) const;
-  void draw_state_row();
-  void draw_banner_row();
+  [[nodiscard]] std::string e_stop_reply_text() const;
+  void draw_state_card(ImVec2 min, ImVec2 max) const;
+  void draw_progress_card(ImVec2 min, ImVec2 max) const;
+  void draw_warning_card(ImVec2 min, ImVec2 max) const;
+  void draw_warning_details(ImVec2 top_left) const;
   [[nodiscard]] bool draw_e_stop_button() const;
 
   EventLoop& loop_;
@@ -86,11 +103,13 @@ class TopBar {
   std::array<bool, kBannerCount> banners_{};
   bool is_e_stop_enabled_ = false;  // until the app reports the bus status
   std::string state_text_;
-  std::optional<msg::State> current_state_;
+  std::optional<msg::GameState> game_state_;
   std::string maze_change_reason_;
   std::optional<EventLoop::TimerId> e_stop_timer_;
   std::optional<std::string> e_stop_request_id_;
-  ImVec2 e_stop_place_{};  // top left of the E-stop's place in the strip, in screen coordinates
+  bool is_progress_in_top_bar_ = true;
+  ImVec2 e_stop_place_{};  // top left of the E-stop's card, in screen coordinates
+  ImVec2 e_stop_size_{};
 };
 
 }  // namespace ondos::control_station

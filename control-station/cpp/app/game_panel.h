@@ -58,9 +58,10 @@ class GamePanel {
   [[nodiscard]] bool has_valid_route() const;
   [[nodiscard]] bool is_enabled(msg::Command cmd) const;
   void draw_mode_row();
-  void draw_command_row(const std::vector<msg::Command>& commands);
-  // Draws the button; true when it was pressed (the click is logged).
-  bool draw_command_button(msg::Command cmd);
+  // The buttons in equal columns, as many as fit the panel's width (the prototype on #327).
+  void draw_command_grid(const std::vector<msg::Command>& commands);
+  // Draws the button width pixels wide; true when it was pressed (the click is logged).
+  bool draw_command_button(msg::Command cmd, float width);
   void draw_log() const;
 
   Bus& bus_;

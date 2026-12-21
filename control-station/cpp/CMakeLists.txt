@@ -111,8 +111,10 @@ add_library(ondos_cs_app STATIC
   app/reply_tracker.cpp
   app/status_panel.cpp
   app/test_log.cpp
+  app/theme.cpp
   app/top_bar.cpp
-  app/ui_log.cpp)
+  app/ui_log.cpp
+  app/widgets.cpp)
 add_library(ondos::cs_app ALIAS ondos_cs_app)
 target_include_directories(ondos_cs_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(ondos_cs_app PUBLIC ondos::shared imgui::imgui implot::implot)
@@ -121,6 +123,8 @@ ondos_target_settings(ondos_cs_app)
 add_executable(cs_app app/main.cpp app/app_window.cpp)
 target_link_libraries(cs_app PRIVATE
   ondos::cs_app ondos::program_support ondos::shared_runtime glfw OpenGL::GL)
+# The fonts of the design (#327), read from the repository at start: Archivo and JetBrains Mono, both SIL OFL 1.1.
+target_compile_definitions(cs_app PRIVATE ONDOS_CS_FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/app/fonts")
 ondos_target_settings(cs_app)
 
 ondos_add_gtest(ondos_cs_app_tests

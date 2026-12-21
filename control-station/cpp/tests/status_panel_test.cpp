@@ -1,4 +1,5 @@
-// StatusPanel on the fake broker: the texts of the TypeScript panel, missing lines, and replayed messages marked.
+// StatusPanel on the fake broker: the texts of the TypeScript panel, missing lines, replayed messages marked, and the
+// icon of every line (#327).
 #include "app/status_panel.h"
 
 #include <gtest/gtest.h>
@@ -24,6 +25,7 @@ TEST_F(StatusPanelTest, EveryLineStartsMissingAndAiIsHidden) {
   EXPECT_EQ(panel_.line(topics::kVisionEditState), "Maze: not clear");
   EXPECT_EQ(panel_.line(topics::kAiStatus), "");
   EXPECT_TRUE(panel_.is_missing(topics::kVisionStatus));
+  EXPECT_EQ(panel_.level(topics::kVisionStatus), StatusLevel::kFault);
 }
 
 TEST_F(StatusPanelTest, VisionStatusIsShownAndEndsTheMissingState) {
@@ -36,6 +38,18 @@ TEST_F(StatusPanelTest, VisionStatusIsShownAndEndsTheMissingState) {
   run_for(loop_, kSettle);
   EXPECT_EQ(panel_.line(topics::kVisionStatus), "Vision: camera OK, not calibrated, markers 3/4, 30 fps");
   EXPECT_FALSE(panel_.is_missing(topics::kVisionStatus));
+  EXPECT_EQ(panel_.level(topics::kVisionStatus), StatusLevel::kWarning);
+
+  status.is_calibrated = true;
+  status.markers_found = 4;
+  vision_.publish(status);
+  run_for(loop_, kSettle);
+  EXPECT_EQ(panel_.level(topics::kVisionStatus), StatusLevel::kOk);
+
+  status.is_camera_ok = false;
+  vision_.publish(status);
+  run_for(loop_, kSettle);
+  EXPECT_EQ(panel_.level(topics::kVisionStatus), StatusLevel::kFault);
 
   panel_.set_missing(topics::kVisionStatus);  // TopicHealthMonitor (#330)
   EXPECT_EQ(panel_.line(topics::kVisionStatus), "Vision: no status");
@@ -49,6 +63,17 @@ TEST_F(StatusPanelTest, GloveDetailsOnlyWhileConnected) {
   bridge_.publish(glove);
   run_for(loop_, kSettle);
   EXPECT_EQ(panel_.line(topics::kGloveState), "Glove: connected, calibrated, battery 80%");
+  EXPECT_EQ(panel_.level(topics::kGloveState), StatusLevel::kOk);
+
+  glove.is_calibrated = false;
+  bridge_.publish(glove);
+  run_for(loop_, kSettle);
+  EXPECT_EQ(panel_.level(topics::kGloveState), StatusLevel::kWarning);
+
+  glove.is_connected = false;
+  bridge_.publish(glove);
+  run_for(loop_, kSettle);
+  EXPECT_EQ(panel_.level(topics::kGloveState), StatusLevel::kFault);
 }
 
 TEST_F(StatusPanelTest, EditStateTexts) {
@@ -56,15 +81,18 @@ TEST_F(StatusPanelTest, EditStateTexts) {
   edit.state = msg::EditState::kClear;
   publish_edit_state(edit);
   EXPECT_EQ(panel_.line(topics::kVisionEditState), "Maze OK");
+  EXPECT_EQ(panel_.level(topics::kVisionEditState), StatusLevel::kOk);
 
   edit.reason = msg::EditReason::kNoPath;
   publish_edit_state(edit);
   EXPECT_EQ(panel_.line(topics::kVisionEditState), "No path to the exit");
+  EXPECT_EQ(panel_.level(topics::kVisionEditState), StatusLevel::kFault);
 
   edit.state = msg::EditState::kHandPresent;
   edit.reason = msg::EditReason::kHand;
   publish_edit_state(edit);
   EXPECT_EQ(panel_.line(topics::kVisionEditState), "Maze: hand");
+  EXPECT_EQ(panel_.level(topics::kVisionEditState), StatusLevel::kWarning);
 }
 
 TEST_F(StatusPanelTest, AiStatusWithItsPolicy) {
@@ -77,6 +105,17 @@ TEST_F(StatusPanelTest, AiStatusWithItsPolicy) {
   auto_controller.publish(ai);
   run_for(loop_, kSettle);
   EXPECT_EQ(panel_.line(topics::kAiStatus), "AI: ai controller, active (rl)");
+  EXPECT_EQ(panel_.level(topics::kAiStatus), StatusLevel::kOk);
+
+  ai.status = msg::AiStatus::kBallLost;
+  auto_controller.publish(ai);
+  run_for(loop_, kSettle);
+  EXPECT_EQ(panel_.level(topics::kAiStatus), StatusLevel::kWarning);
+
+  ai.status = msg::AiStatus::kFault;
+  auto_controller.publish(ai);
+  run_for(loop_, kSettle);
+  EXPECT_EQ(panel_.level(topics::kAiStatus), StatusLevel::kFault);
 
   panel_.set_missing(topics::kAiStatus);
   EXPECT_EQ(panel_.line(topics::kAiStatus), "");
