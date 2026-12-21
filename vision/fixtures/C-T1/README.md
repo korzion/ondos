@@ -45,7 +45,7 @@ Fields of `simulation` (all are needed):
 | `seconds_between_positions` | How long the ball is absent between two positions (a hand carries it). |
 | `placement_error_mm` | The ball is put this far from the cross in +x. 0 is exact. |
 | `noise_sigma` | Noise on every pixel value. |
-| `seed` | Seed of the noise; the same seed gives the same clip. |
+| `seed` | Seed of the noise, 0 … 4294967295; the same seed gives the same clip (in C++ on any machine: Python's `random.gauss` on `random.Random(seed)`). |
 
 `sheet.json`: the printed sheet.
 
@@ -61,9 +61,9 @@ The board frame has its origin at the page centre, +x to the right and +y to the
 
 The markers and the positions give both the drawing and the expected value. A simulated run is drawn from them, so changing them in a simulation does not make the test FAIL: the drawing changes too. For a recorded clip, `sheet.json` must describe the sheet that was printed.
 
-- `make_sheet.py` draws the sheet: `python vision/fixtures/C-T1/make_sheet.py` (from the repository root) writes `sheet_a4.png` again.
+- `make_sheet.py` draws the sheet: `python vision/fixtures/C-T1/make_sheet.py` (from the repository root) writes `sheet_a4.png` again. The C++ version writes the same file: `build/<preset>/vision/cpp/vision_make_sheet [--sheet PATH] [--out PATH] [--dpi N]` (`vision/cpp/tests/c_t1_sheet.cpp`).
 - `sheet_a4.png`: the sheet to print on A4 at 100 % scale (300 dpi, with a 100 mm line to check the scale).
-- `simulate_clips.py` writes the simulated clips to a folder: `python vision/fixtures/C-T1/simulate_clips.py OUT_DIR` (from the repository root) gives `run_1`, `run_2`, ... and prints the frames of every position, ready for `placements`.
+- `simulate_clips.py` writes the simulated clips to a folder: `python vision/fixtures/C-T1/simulate_clips.py OUT_DIR` (from the repository root) gives `run_1`, `run_2`, ... and prints the frames of every position, ready for `placements`. Its C++ version (`vision/cpp/tests/c_t1_simulation.cpp`) draws the same frames for the C++ test; its noise is Python's `random.Random(seed).gauss`, not numpy's, so it is the same on Windows and Linux.
 
 ## What the test does
 

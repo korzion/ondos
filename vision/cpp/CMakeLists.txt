@@ -2,7 +2,8 @@
 #
 # ondos_vision: the parts of Vision, as they are ported: the configuration file, the control variables and their file,
 # the command rules (#300), the ArUco dictionary of the configuration, BoardCalibrator, FrameGrabber with the clip
-# files (#299), BallState and PathPlanner (#303), and EditDetector, EditStateFlow and EditMonitor (#305).
+# files (#299), BallState, PathPlanner and BallTracker with the HSV colour range (#303), and EditDetector,
+# EditStateFlow and EditMonitor (#305).
 # Public headers in include/ondos/vision/, included as "ondos/vision/<name>.h". It links neither the real runtime nor
 # the fakes: the program or test chooses (shared/cpp/CMakeLists.txt).
 
@@ -22,6 +23,8 @@ add_library(ondos_vision STATIC
   src/frame_grabber.cpp
   src/usb_camera.cpp
   src/path_planner.cpp
+  src/hsv_range.cpp
+  src/ball_tracker.cpp
   src/edit_detector.cpp
   src/edit_monitor.cpp
   src/edit_state_flow.cpp)
@@ -47,21 +50,26 @@ ondos_target_settings(ondos_vision_header_check)
 
 # ondos_vision_test_helpers: what the C tests share (#298): the input checks of params.json (input_fields), the maze
 # layouts and top-down scenes (maze_layouts), the synthetic camera frames (camera_frames), Python's random numbers for
-# inputs made from a seed (python_random, #301), the clip folders of the clip tests (clip_helpers, #299) and, until the
-# VisionConfig of #300, the synthetic plate of vision/tests/synthetic_plate_config.json (plate_config.h). Tests only.
+# inputs made from a seed (python_random, #301), the clip folders of the clip tests (clip_helpers, #299), the C-T1
+# sheet and its simulated clips (c_t1_sheet, c_t1_simulation, #307) and, until the VisionConfig of #300, the synthetic
+# plate of vision/tests/synthetic_plate_config.json (plate_config.h). Tests only.
 
 add_library(ondos_vision_test_helpers STATIC
   tests/input_fields.cpp
   tests/maze_layouts.cpp
   tests/camera_frames.cpp
   tests/python_random.cpp
-  tests/clip_helpers.cpp)
+  tests/clip_helpers.cpp
+  tests/c_t1_sheet.cpp
+  tests/c_t1_simulation.cpp)
 add_library(ondos::vision_test_helpers ALIAS ondos_vision_test_helpers)
 target_include_directories(ondos_vision_test_helpers PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/tests")
-target_link_libraries(ondos_vision_test_helpers PUBLIC ondos::vision opencv_core opencv_imgproc)
+target_link_libraries(ondos_vision_test_helpers PUBLIC ondos::vision opencv_core opencv_imgproc opencv_imgcodecs)
 target_compile_definitions(ondos_vision_test_helpers INTERFACE
   ONDOS_SYNTHETIC_PLATE_CONFIG="${PROJECT_SOURCE_DIR}/vision/tests/synthetic_plate_config.json")
 ondos_target_settings(ondos_vision_test_helpers)
+# The C-T6 game simulation and its synthetic clip (#307).
+target_sources(ondos_vision_test_helpers PRIVATE tests/c_t6_simulation.cpp)
 
 # The C requirement tests (run_test/), one function each, used by run_test and by their comparison tests.
 add_library(ondos_vision_requirement_tests STATIC
@@ -80,6 +88,15 @@ ondos_add_run_test(vision_run_test
   TESTS C-T2 C-T7)
 target_link_libraries(vision_run_test PRIVATE ondos_vision_requirement_tests)
 
+# vision_make_sheet: the printed sheet of C-T1 as an A4 PNG, from sheet.json (#307). A dev tool: it links the test
+# helpers, so nothing of the Vision program links it.
+add_executable(vision_make_sheet tools/make_sheet.cpp)
+target_link_libraries(vision_make_sheet PRIVATE ondos::vision_test_helpers)
+target_compile_definitions(vision_make_sheet PRIVATE
+  ONDOS_C_T1_SHEET_FILE="${PROJECT_SOURCE_DIR}/vision/fixtures/C-T1/sheet.json"
+  ONDOS_C_T1_SHEET_PNG="${PROJECT_SOURCE_DIR}/vision/fixtures/C-T1/sheet_a4.png")
+ondos_target_settings(vision_make_sheet)
+
 ondos_add_gtest(ondos_vision_requirement_test_tests
   run_test/c_t2_comparison_test.cpp)
 target_link_libraries(ondos_vision_requirement_test_tests PRIVATE ondos_vision_requirement_tests)
@@ -88,15 +105,24 @@ target_compile_definitions(ondos_vision_requirement_test_tests PRIVATE
   ONDOS_MODULE_DIR="${PROJECT_SOURCE_DIR}/vision")
 
 ondos_add_gtest(ondos_vision_test_helper_tests
+  tests/c_t6_simulation_test.cpp
+  tests/c_t6_simulation_comparison_test.cpp
   tests/input_fields_test.cpp
   tests/input_fields_comparison_test.cpp
   tests/python_random_test.cpp
+  tests/c_t1_generators_test.cpp
+  tests/c_t1_generators_comparison_test.cpp
   tests/test_frames_test.cpp
   tests/test_frames_comparison_test.cpp)
 target_link_libraries(ondos_vision_test_helper_tests PRIVATE ondos::vision_test_helpers opencv_imgcodecs)
 target_compile_definitions(ondos_vision_test_helper_tests PRIVATE
+  ONDOS_C_T6_MAZE_FILE="${PROJECT_SOURCE_DIR}/vision/fixtures/C-T6/maze.json")
+target_compile_definitions(ondos_vision_test_helper_tests PRIVATE
   ONDOS_VISION_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden"
-  ONDOS_DEMO_MAZE_FILE="${PROJECT_SOURCE_DIR}/shared/mazes/demo.json")
+  ONDOS_DEMO_MAZE_FILE="${PROJECT_SOURCE_DIR}/shared/mazes/demo.json"
+  ONDOS_C_T1_SHEET_FILE="${PROJECT_SOURCE_DIR}/vision/fixtures/C-T1/sheet.json"
+  ONDOS_C_T1_SHEET_PNG="${PROJECT_SOURCE_DIR}/vision/fixtures/C-T1/sheet_a4.png"
+  ONDOS_C_T1_PARAMS_FILE="${PROJECT_SOURCE_DIR}/vision/fixtures/C-T1/params.json")
 
 # Unit tests and the comparison tests of the Vision parts against the Python classes (tests/golden/<part>/README.md).
 ondos_add_gtest(ondos_vision_tests
@@ -111,13 +137,16 @@ ondos_add_gtest(ondos_vision_tests
   tests/board_calibrator_comparison_test.cpp
   tests/path_planner_test.cpp
   tests/path_planner_comparison_test.cpp
+  tests/hsv_range_test.cpp
+  tests/ball_tracker_test.cpp
+  tests/ball_tracker_comparison_test.cpp
   tests/edit_detector_test.cpp
   tests/edit_detector_comparison_test.cpp
   tests/edit_monitor_test.cpp
   tests/edit_monitor_comparison_test.cpp
   tests/edit_state_flow_test.cpp)
 target_include_directories(ondos_vision_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
-target_link_libraries(ondos_vision_tests PRIVATE ondos::vision opencv_imgproc opencv_imgcodecs)
+target_link_libraries(ondos_vision_tests PRIVATE ondos::vision_test_helpers opencv_imgproc opencv_imgcodecs)
 target_compile_definitions(ondos_vision_tests PRIVATE
   ONDOS_VISION_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden"
   ONDOS_VISION_CONFIG="${PROJECT_SOURCE_DIR}/vision/config/vision_config.json"

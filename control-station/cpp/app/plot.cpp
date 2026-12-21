@@ -8,17 +8,19 @@
 #include <limits>
 #include <utility>
 
+#include "app/theme.h"
+
 namespace ondos::control_station {
 namespace {
 
 constexpr double kNoValue = std::numeric_limits<double>::quiet_NaN();
-constexpr float kLineWidthPx = 1.5F;
+constexpr float kLineWidthPx = 2.5F;  // as the prototype on #327
 constexpr ImPlotFlags kPlotFlags = ImPlotFlags_NoMenus | ImPlotFlags_NoBoxSelect;
 
-// The line colours of the TypeScript app, until the design of #327 is chosen.
-constexpr std::array<ImU32, 6> kSeriesColors{IM_COL32(0x4F, 0xC3, 0xF7, 0xFF), IM_COL32(0xFF, 0xB7, 0x4D, 0xFF),
-                                             IM_COL32(0x81, 0xC7, 0x84, 0xFF), IM_COL32(0xE5, 0x73, 0x73, 0xFF),
-                                             IM_COL32(0xBA, 0x68, 0xC8, 0xFF), IM_COL32(0xFF, 0xF1, 0x76, 0xFF)};
+// The line colours of the design on #327: blue and amber, the prototype's two lines of a plot; then the other
+// colours of the design that are not red (red is for the E-stop and faults only).
+const std::array<ImVec4, 6> kSeriesColors{theme::kBlue,  theme::kAmber, theme::kRoute,
+                                          theme::kGreen, theme::kInk,   theme::kMuted};
 
 std::vector<PlotSeries>::iterator find_series(std::vector<PlotSeries>& series, std::string_view field) {
   return std::find_if(series.begin(), series.end(), [field](const PlotSeries& s) { return s.field == field; });
@@ -77,14 +79,18 @@ void Plot::renew() {
 }
 
 void Plot::draw(ImVec2 size) {
-  if (!ImPlot::BeginPlot(title_.c_str(), size, kPlotFlags)) {
+  const theme::FontScope font(theme::fonts().mono, theme::kPlotTextSize);  // as the prototype's plots
+  ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0F);                 // ImPlot draws its own border
+  const bool is_visible = ImPlot::BeginPlot(title_.c_str(), size, kPlotFlags);
+  ImGui::PopStyleVar();
+  if (!is_visible) {
     return;  // scrolled out of view: not drawn, so not in the draw log either
   }
   set_up_axes();
   for (std::size_t i = 0; i < shown_.series.size(); ++i) {
     const PlotSeries& series = shown_.series[i];
     ImPlotSpec spec;
-    spec.LineColor = ImGui::ColorConvertU32ToFloat4(kSeriesColors[i % kSeriesColors.size()]);
+    spec.LineColor = kSeriesColors[i % kSeriesColors.size()];
     spec.LineWeight = kLineWidthPx;
     ImPlot::PlotLine(series.field.c_str(), shown_.times_s.data(), series.values.data(),
                      static_cast<int>(shown_.times_s.size()), spec);
