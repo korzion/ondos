@@ -91,6 +91,7 @@ TEST(VariableRowTest, SliderValuesSnapToTheStepFromMin) {
   EXPECT_EQ(snap_to_step(4.0, 1.0, 10.0, 2.0), 5.0);   // 1, 3, 5, ...
   EXPECT_EQ(snap_to_step(14.9, 0.0, 15.0, 2.0), 14.0);
   EXPECT_EQ(snap_to_step(20.0, 0.0, 15.0, 1.0), 15.0);
+  EXPECT_EQ(snap_to_step(15.0, 0.0, 15.0, 2.0), 14.0);  // 15 is not on a step
 }
 
 TEST(VariableRowTest, WholeNumbersAreSentWithoutDecimals) {

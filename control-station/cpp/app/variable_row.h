@@ -35,7 +35,8 @@ double step_of(const msg::VariableSpecEntry& spec);
 // How many decimals a slider shows: as many as its step has (0.05 -> 2, 1 -> 0).
 int decimals_of(double step);
 
-// A slider value rounded to its step, counted from min, and kept inside min..max.
+// A slider value rounded to its step, counted from min, and kept inside min..max. When max is not on a
+// step, the last step below it is the highest value (as the TypeScript app's slider).
 double snap_to_step(double value, double min, double max, double step);
 
 // A number as the bus sends it: a whole number when the control shows no decimals, so an int variable gets 12, not

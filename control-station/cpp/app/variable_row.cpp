@@ -65,7 +65,9 @@ int decimals_of(double step) {
 double snap_to_step(double value, double min, double max, double step) {
   double snapped = value;
   if (step > 0.0) {
-    snapped = min + std::round((value - min) / step) * step;
+    // The last step at or below max: max itself is no value of the slider when it is not on a step.
+    const double last_step = std::floor((max - min) / step + kWholeNumberTolerance);
+    snapped = min + std::min(std::round((value - min) / step), last_step) * step;
     // min + n * step is not exact in binary (0.1 * 3 = 0.30000000000000004): keep the decimals of the step only.
     const double scale = std::pow(kDecimalBase, decimals_of(step));
     snapped = std::round(snapped * scale) / scale;

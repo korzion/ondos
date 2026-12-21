@@ -91,7 +91,7 @@ class VariablesPanel {
     bool is_unsent = false;                 // the latest change was not sent: the bus was not connected
     double live_sent_s = 0.0;               // when a live slider last sent during this drag
     Json drag_sent_value;                   // what it sent during this drag; null before the first send
-    Json logged_value;                      // the value of the last variable_value line (E-T5)
+    Json logged_value;  // the last value logged as shown by the app (E-T5); null: the next one is logged in any case
     std::optional<ScreenRect> rect;         // where the control was last drawn (tests)
   };
 

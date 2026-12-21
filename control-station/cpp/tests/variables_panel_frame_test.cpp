@@ -186,6 +186,21 @@ TEST_F(VariablesPanelFrameTest, ASliderThatIsNotLiveSendsOnlyWhenLetGo) {
   EXPECT_EQ(sent[0].at("max_tilt_deg"), 15);
 }
 
+TEST_F(VariablesPanelFrameTest, ANewSpecDoesNotMoveASliderThePersonHolds) {
+  publish_spec(bridge_, kPlatform, platform_variables(false));
+  const ScreenRect rect = rect_of(kPlatform, "max_tilt_deg");
+  move_mouse(center_of(rect));
+  set_mouse_button(true);
+  move_mouse({rect.right - kInsideEdge, center_of(rect).y});
+  Json variables = platform_variables(false);
+  variables[0]["value"] = 3.0;
+  publish_spec(bridge_, kPlatform, variables);
+  EXPECT_EQ(panel_.shown_value(kPlatform, "max_tilt_deg"), Json(15));
+  set_mouse_button(false);
+  ASSERT_EQ(changes().size(), 1U);
+  EXPECT_EQ(changes()[0].at("max_tilt_deg"), 15);
+}
+
 TEST_F(VariablesPanelFrameTest, ANumberIsSentOnEnter) {
   publish_spec(bridge_, kPlatform, platform_variables());
   click(center_of(rect_of(kPlatform, "max_tilt_speed_deg_s")));

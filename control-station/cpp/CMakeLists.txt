@@ -145,6 +145,7 @@ ondos_add_gtest(ondos_cs_app_tests
   tests/test_log_test.cpp
   tests/top_bar_test.cpp
   tests/variable_row_test.cpp
+  tests/variables_panel_comparison_test.cpp
   tests/variables_panel_frame_test.cpp
   tests/variables_panel_test.cpp)
 target_link_libraries(ondos_cs_app_tests PRIVATE ondos::cs_app ondos::shared_fakes)

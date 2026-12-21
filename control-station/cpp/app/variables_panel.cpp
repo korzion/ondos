@@ -119,6 +119,7 @@ void VariablesPanel::render(const std::string& key, const msg::VariablesSpec& sp
       row.is_editing = false;
       row.request_id.reset();
       row.is_unsent = false;
+      row.logged_value = nullptr;  // what the new control shows is logged, also when it is the same value
       ui_log_.log_variable_built(built_variable(key, entry));  // test E-T5
     }
     rows.push_back(std::move(row));
@@ -132,8 +133,8 @@ void VariablesPanel::apply(const std::string& key, const std::string& name, cons
   if (row == nullptr) {
     return;
   }
-  row->logged_value = logged_value(row->spec, value);
-  ui_log_.log_variable_value(key, name, ValueSetBy::kUser, row->logged_value);  // test E-T5
+  ui_log_.log_variable_value(key, name, ValueSetBy::kUser, logged_value(row->spec, value));  // test E-T5
+  row->logged_value = nullptr;  // what the app shows after the reply is logged, also when it is the person's value
   row->request_id = sender_.send_variable_change(key, name, value);
   row->is_unsent = !row->request_id;
   row->sent_value = value;
@@ -302,8 +303,8 @@ StatusLevel VariablesPanel::level_of(const Row& row) const {
 
 void VariablesPanel::log_shown_values(const std::string& key) {
   for (Row& row : sections_[key]) {
-    if (row.is_editing) {
-      continue;  // the person's value, logged when they let go (apply)
+    if (row.is_editing || is_waiting(row)) {
+      continue;  // the person's value, logged by apply when it was sent
     }
     const Json shown = logged_value(row.spec, value_of(row));
     if (shown != row.logged_value) {
