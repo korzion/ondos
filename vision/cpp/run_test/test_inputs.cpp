@@ -1,9 +1,17 @@
 #include "test_inputs.h"
 
+#include <array>
+#include <cstddef>
+#include <cstdio>
 #include <fstream>
 #include <sstream>
 
 namespace ondos::vision::requirement_tests {
+namespace {
+
+constexpr std::size_t kNumberTextSize = 64;
+
+}  // namespace
 
 namespace fs = std::filesystem;
 
@@ -26,6 +34,36 @@ std::vector<Json> read_jsonl(const fs::path& path) {
     }
   }
   return lines;
+}
+
+VisionVariables vision_variables(const Json& changes) {
+  if (!changes.is_object()) {
+    throw tests::InputError("variables must be an object of Vision variables, got " + tests::python_repr(changes));
+  }
+  VisionVariables variables;
+  for (const auto& [name, requested] : changes.items()) {
+    // One by one: apply() takes nothing of a message with one value of the wrong type.
+    variables.apply({{name, requested}});
+    if (!variables.values().contains(name)) {
+      throw tests::InputError("variables: " + tests::python_repr(Json(name)) + " is not a Vision variable");
+    }
+    const Json& used = variables.get(name);
+    if (used != requested) {
+      throw tests::InputError("variables: " + name + " = " + tests::python_repr(requested) +
+                              " is not taken, Vision uses " + tests::python_repr(used));
+    }
+  }
+  return variables;
+}
+
+std::string plain_text(const Json& value) {
+  return value.is_string() ? value.get<std::string>() : tests::python_repr(value);
+}
+
+std::string number_text(const char* spec, double value) {
+  std::array<char, kNumberTextSize> text{};
+  std::snprintf(text.data(), text.size(), spec, value);
+  return text.data();
 }
 
 std::string input_problem(const std::exception& error) {
