@@ -7,6 +7,8 @@ Requirement: B-R3
 **Pass if:** The held position reads 0 ± 1°; each tilt changes the right axis with the right sign; after the second calibration the new position reads 0 ± 1°.
 
 Run: `python run_test.py B-T4` (from `glove-controller/`), or with a new capture: `python run_test.py B-T4 --input DIR`.
+The C++ version has the same test, with the same inputs, checks and output (`cpp/run_test/b_t4.cpp`):
+`build/<preset>/glove-controller/cpp/run_test B-T4`, or `... B-T4 --input DIR`.
 
 ## Inputs
 

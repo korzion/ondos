@@ -7,6 +7,8 @@ Requirement: B-R2
 **Pass if:** ≤ 100 ms from arrival to motor on; with is_vibration_enabled = false the motor stays off.
 
 Run: `python run_test.py B-T2` (from `glove-controller/`), or with a new capture: `python run_test.py B-T2 --input DIR`.
+The C++ version has the same test, with the same inputs, checks and output (`cpp/run_test/b_t2.cpp`):
+`build/<preset>/glove-controller/cpp/run_test B-T2`, or `... B-T2 --input DIR`.
 
 ## Inputs
 

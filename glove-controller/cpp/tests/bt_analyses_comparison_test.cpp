@@ -2,21 +2,19 @@
 // analyses and checks every output field against the Python golden data (tests/golden/bt_analyses/README.md).
 #include <gtest/gtest.h>
 
-#include <algorithm>
-#include <charconv>
 #include <cstddef>
 #include <fstream>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "ondos/glove_controller/bt1_analysis.h"
 #include "ondos/glove_controller/bt2_analysis.h"
 #include "ondos/glove_controller/bt3_analysis.h"
 #include "ondos/glove_controller/bt4_analysis.h"
+#include "ondos/glove_controller/session_log.h"
 #include "ondos/json.h"
 
 namespace ondos::glove_controller {
@@ -48,65 +46,9 @@ Json load_golden() {
   return Json::parse(file);
 }
 
-std::string trim_ascii(std::string_view text) {
-  auto is_space = [](char ch) {
-    return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == '\v' || ch == '\f';
-  };
-  while (!text.empty() && is_space(text.front())) {
-    text.remove_prefix(1);
-  }
-  while (!text.empty() && is_space(text.back())) {
-    text.remove_suffix(1);
-  }
-  return std::string(text);
-}
-
-// Minimal test-only reader for committed capture.log files (session_log itself is ported in #295).
-std::vector<LogEntry> parse_fixture_capture_log(const std::string& text) {
-  std::vector<LogEntry> entries;
-  std::size_t pos = 0;
-  while (pos < text.size()) {
-    std::size_t end = text.find('\n', pos);
-    if (end == std::string::npos) {
-      end = text.size();
-    }
-    std::string_view line(text.data() + pos, end - pos);
-    if (!line.empty() && line.back() == '\r') {
-      line.remove_suffix(1);
-    }
-    pos = (end < text.size()) ? end + 1 : end;
-
-    const std::size_t tab1 = line.find('\t');
-    if (tab1 == std::string_view::npos) {
-      continue;
-    }
-    const std::size_t tab2 = line.find('\t', tab1 + 1);
-    if (tab2 == std::string_view::npos) {
-      continue;
-    }
-
-    const std::string_view t_str = line.substr(0, tab1);
-    const std::string_view source = line.substr(tab1 + 1, tab2 - tab1 - 1);
-    const std::string_view body = line.substr(tab2 + 1);
-    if (source != kSourceGlove && source != kSourceReceiver && source != kSourcePc) {
-      continue;
-    }
-
-    double t_s = 0.0;
-    const auto [ptr, ec] = std::from_chars(t_str.data(), t_str.data() + t_str.size(), t_s);
-    if (ec != std::errc{} || ptr != t_str.data() + t_str.size()) {
-      continue;
-    }
-    entries.push_back(LogEntry{t_s, std::string(source), trim_ascii(body)});
-  }
-  std::stable_sort(entries.begin(), entries.end(),
-                   [](const LogEntry& lhs, const LogEntry& rhs) { return lhs.t_s < rhs.t_s; });
-  return entries;
-}
-
 std::vector<LogEntry> load_entries(const Json& item) {
   if (item.contains("capture_file")) {
-    return parse_fixture_capture_log(read_text_file(fixture_path(item.at("capture_file").get<std::string>())));
+    return parse_log(read_text_file(fixture_path(item.at("capture_file").get<std::string>())));
   }
   std::vector<LogEntry> entries;
   for (const Json& raw : item.at("entries")) {
