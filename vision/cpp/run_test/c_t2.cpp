@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <iostream>
 #include <iterator>
 #include <string>
@@ -30,7 +29,6 @@ using tests::whole_number;
 
 constexpr const char* kLiveVisionWriter = "vision";  // a replayed line has the writer replay (IF-09): it does not count
 constexpr double kPercentile95 = 0.95;
-constexpr std::size_t kNumberTextSize = 64;
 // ASSUMPTION (#54): until a game is recorded with the camera (#229), the recording is synthetic: vision/ball at
 // fps_hz for duration_s with frame_age_ms drawn from a range, made at test time from the seed, with Python's random
 // numbers (the same samples as vision/run_test.py).
@@ -52,15 +50,8 @@ struct Inputs {
   double min_duration_s = 0.0;
 };
 
-// Python's format(value, spec) for the float specs the test prints (".1f", "g").
-std::string formatted(const char* spec, double value) {
-  char text[kNumberTextSize];
-  std::snprintf(text, sizeof(text), spec, value);
-  return text;
-}
-
-std::string one_decimal(double value) { return formatted("%.1f", value); }
-std::string short_number(double value) { return formatted("%g", value); }
+std::string one_decimal(double value) { return number_text("%.1f", value); }
+std::string short_number(double value) { return number_text("%g", value); }
 
 // A recording line of vision/ball (the header line has no topic).
 bool is_vision_ball(const Json& line) {

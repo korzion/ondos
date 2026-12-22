@@ -13,6 +13,15 @@ python run_test.py C-T1 --input <folder with your own params.json and sheet.json
 
 The clips play in real time: the default input takes under a minute (two clips of 11.7 s each, plus the time to write them).
 
+The C++ version has the same test, with the same inputs and checks (`vision/cpp/run_test/c_t1.cpp`):
+
+```
+build/<preset>/vision/cpp/run_test C-T1
+build/<preset>/vision/cpp/run_test C-T1 --input <folder with your own params.json and sheet.json>
+```
+
+Use a Release build: the test measures the speed of the processing. `ctest` runs it in the builds without sanitizers. In C++ the errors of the default input are a few hundredths of a mm larger than the ones named below (0.11 mm flat, 1.26 mm on the wedge), because the clip is written with OpenCV's own MJPEG code (`clip_format.h`) and has other noise. An unreadable arrival time in a recorded clip fails `the clip can be opened` in C++, which reads all times first.
+
 ## Inputs
 
 `params.json`
