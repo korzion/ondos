@@ -76,11 +76,13 @@ TEST(CT1Comparison, SameOutputAsPython) {
   const Json data = golden();
   ASSERT_FALSE(data.at("cases").empty());
   const tests::TempFolder folder;
+  // The runner prints the canonical path; on Windows the temporary folder can have a short name (RUNNER~1) instead.
+  const std::filesystem::path printed_dir = std::filesystem::weakly_canonical(folder.path());
   for (const Json& expected : data.at("cases")) {
     const std::string name = expected.at("name").get<std::string>();
     write_inputs(folder.path(), expected.at("params"), expected.value("sheet", data.at("sheet")));
     const RunResult run = run_c_t1(folder.path());
-    expect_same_output(with_input_placeholder(run.out, folder.path()), expected.at("stdout").get<std::string>(), name);
+    expect_same_output(with_input_placeholder(run.out, printed_dir), expected.at("stdout").get<std::string>(), name);
     EXPECT_EQ(run.exit_code, expected.at("exit_code").get<int>()) << name;
   }
 }
