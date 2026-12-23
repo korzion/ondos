@@ -386,6 +386,42 @@ TEST(AutoControllerAppTest, DeferredModelSwitchRepliesFailedIfModelRemovedBefore
   fs::remove_all(tmp_models);
 }
 
+TEST(AutoControllerAppTest, SupersededDeferredModelRequestRepliesFailedThenSecondDone) {
+  AutoControllerApp::Options opts;
+  opts.load_default_model = true;
+  AppHarness h(std::move(opts));
+  const auto initial_model = h.app->model_version();
+  ASSERT_TRUE(initial_model.has_value());
+
+  h.feed_valid_setup(msg::Mode::kAi, "maze-1");
+
+  h.app->on_ai_variables(
+      Json{{"request_id", "req-first"}, {"model_version", "bc-20261201-1"}});
+  h.app->on_ai_variables(
+      Json{{"request_id", "req-second"}, {"model_version", "ppo-20261201-2"}});
+
+  EXPECT_EQ(h.app->model_version(), initial_model);
+
+  const auto replies_mid = h.events_on(topics::sys_reply("auto_controller"));
+  ASSERT_EQ(replies_mid.size(), 3U);
+  EXPECT_EQ(replies_mid[0].fields.at("request_id").get<std::string>(), "req-first");
+  EXPECT_EQ(replies_mid[0].fields.at("result").get<std::string>(), "accepted");
+  EXPECT_EQ(replies_mid[1].fields.at("request_id").get<std::string>(), "req-first");
+  EXPECT_EQ(replies_mid[1].fields.at("result").get<std::string>(), "failed");
+  EXPECT_EQ(replies_mid[2].fields.at("request_id").get<std::string>(), "req-second");
+  EXPECT_EQ(replies_mid[2].fields.at("result").get<std::string>(), "accepted");
+
+  h.now_s += 0.01;
+  h.app->on_game_state(
+      wrap_delivered(make_game_state(msg::State::kReady, msg::Mode::kAi, "g-2", "maze-1"), h.now_s));
+
+  const auto replies_after = h.events_on(topics::sys_reply("auto_controller"));
+  ASSERT_EQ(replies_after.size(), 4U);
+  EXPECT_EQ(replies_after[3].fields.at("request_id").get<std::string>(), "req-second");
+  EXPECT_EQ(replies_after[3].fields.at("result").get<std::string>(), "done");
+  EXPECT_EQ(h.app->model_version(), std::optional<std::string>("ppo-20261201-2"));
+}
+
 TEST(AutoControllerAppTest, CorruptListedModelRepliesFailedWithoutMutatingNumericSettings) {
   const fs::path tmp_models = make_temp_dir("corrupt_models");
   {

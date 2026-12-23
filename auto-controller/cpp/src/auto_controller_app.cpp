@@ -265,14 +265,9 @@ void AutoControllerApp::on_ai_variables(const Json& msg) {
         publish_reply(request_id, msg::ReplyResult::kFailed, load_error);
         return;
       }
-      if (pending_model_switch_.has_value()) {
-        publish_reply(pending_model_switch_->request_id, msg::ReplyResult::kRejected,
-                      std::string("superseded by newer model_version request"));
-        pending_model_switch_.reset();
-      }
     } else {
       if (pending_model_switch_.has_value()) {
-        publish_reply(pending_model_switch_->request_id, msg::ReplyResult::kRejected,
+        publish_reply(pending_model_switch_->request_id, msg::ReplyResult::kFailed,
                       std::string("superseded by newer model_version request"));
       }
       pending_model_switch_ = PendingModelSwitch{*requested_model, request_id};
