@@ -19,6 +19,7 @@ constexpr char kStatusPanelTitle[] = "Status";
 constexpr char kMazeViewTitle[] = "Maze";
 constexpr char kPlotsPanelTitle[] = "Plots";
 constexpr char kCameraPanelTitle[] = "Camera";
+constexpr char kVariablesPanelTitle[] = "Variables";
 
 constexpr char kViewMenu[] = "View";
 constexpr char kResetLayoutItem[] = "Reset layout";
@@ -81,6 +82,7 @@ void build_default_layout(ImGuiID dockspace_id, ImVec2 size) {
   ImGui::DockBuilderDockWindow(kStatusPanelTitle, status_slot);
   ImGui::DockBuilderDockWindow(kMazeViewTitle, maze_slot);
   ImGui::DockBuilderDockWindow(kPlotsPanelTitle, plots_slot);
+  ImGui::DockBuilderDockWindow(kVariablesPanelTitle, plots_slot);
   ImGui::DockBuilderDockWindow(kCameraPanelTitle, plots_slot);
   ImGui::DockBuilderFinish(dockspace_id);
 }
@@ -133,7 +135,8 @@ App::App(EventLoop& loop, Bus& bus)
       game_panel_(bus, sender_, ui_log_),
       maze_view_(bus, sender_, ui_log_),
       plots_panel_(bus, DrawLog(TestLog::from_environment(kDrawLogEnvironment))),
-      camera_panel_(bus) {
+      camera_panel_(bus),
+      variables_panel_(bus, sender_, ui_log_) {
   ClosablePanel game;
   game.title = kGamePanelTitle;
   game.draw = [this] {
@@ -162,6 +165,12 @@ App::App(EventLoop& loop, Bus& bus)
   plots.draw = [this] { plots_panel_.draw(); };
   plots.controls = no_controls;
   panels_.push_back(std::move(plots));
+
+  ClosablePanel variables;
+  variables.title = kVariablesPanelTitle;
+  variables.draw = [this] { variables_panel_.draw(); };
+  variables.controls = [this] { return variables_panel_.controls(); };
+  panels_.push_back(std::move(variables));
 
   // PORTING.md section 9: closed by default, subscribed to vision/image only while open.
   ClosablePanel camera;
@@ -196,6 +205,7 @@ void App::draw_frame() {
   draw_menu_bar();
   draw_top_bar();
   draw_dockspace();
+  variables_panel_.update();  // also while its panel is closed: the E-T5 lines follow the replies
   draw_panels();
   top_bar_.draw_e_stop();  // after the panels and the menus
   report_open_changes(panels_);
