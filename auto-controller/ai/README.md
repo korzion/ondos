@@ -148,6 +148,15 @@ build/linux-gcc-release/auto-controller/cpp/train_models    # trains and evaluat
 
 **Every cell is a target.** The operator can select the target (set_target, IF-07), so the model is trained on every cell but the start cell: PPO draws a random target for each episode, the demonstrations take the targets in turn. `extra_targets` in `config/training.json` makes a target come up more often.
 
+**The committed model.** `ppo-20261223-2` was trained with the committed `config/training.json` and `config/train_env.json` (20 000 000 PPO steps, about 20 minutes on a laptop). Its start model, a bc model, is much weaker and is not committed. Measured in the C++ TrainEnv:
+
+| | `ppo-20261223-2` | `ppo-20261201-2` (trained with one exit) | PID |
+| --- | --- | --- | --- |
+| Every target of the demo maze, 10 runs each | 628 of 630 | 332 of 630 | 315 of 315 (5 runs each) |
+| Exit, 100 runs (D-R1): reached, median time | 100, 12.10 s | 100, 10.94 s | – |
+| Exit, 20 cases (D-R2): reached, median time | 20, 11.85 s | 20, 10.75 s | 20, 27.90 s |
+| `maze-1` to `maze-5`, which no model was trained on: every target, 5 runs each | 1575 of 1575 | 1095 of 1575 | 1575 of 1575 |
+
 **The formulas are those of Stable-Baselines3.** `cpp/tests/golden/training/` compares the network, the advantages, the PPO updates and behaviour cloning with it. A whole training cannot be compared number by number, because the random numbers differ.
 
 **The same seed gives the same model** with the same build, on any number of threads: every environment has its own random numbers, and the gradients are added in a fixed order. Another compiler rounds differently and gives another model.

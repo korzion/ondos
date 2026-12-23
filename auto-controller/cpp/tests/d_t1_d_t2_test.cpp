@@ -28,8 +28,9 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// A target in the demo maze that the PID reaches and the saved model misses (5 of 300 seeds reach it, not the first
-// seeds of the fixtures).
+// A model that was trained with one exit only, and a target in the demo maze that it misses and the PID reaches (the
+// model reaches it with 5 of 300 seeds, not with the first ones of the fixtures).
+constexpr char kOneExitModel[] = "ppo-20261201-2";
 constexpr Cell kMissedCell{1, 0};
 
 fs::path demo_maze_file() { return fs::path(ONDOS_REPO_DIR) / "shared" / "mazes" / "demo.json"; }
@@ -143,7 +144,9 @@ TEST_F(ModelTests, DT1FailsWhenTooFewRunsReachTheExit) {
 }
 
 TEST_F(ModelTests, DT1ReportsOtherTargetsWithoutJudgingThem) {
-  const Outcome outcome = run(run_d_t1, d_t1_params_with_target(cell_json(kMissedCell)));
+  Json params = d_t1_params_with_target(cell_json(kMissedCell));
+  params["model_version"] = kOneExitModel;
+  const Outcome outcome = run(run_d_t1, params);
   EXPECT_TRUE(outcome.passed) << outcome.out;
   expect_line(outcome, "target (1, 0): AI success rate 0.00 (0/1), median time 120.00 s");
   expect_line(outcome, "PID success rate 1.00 (1/1), median time ");
@@ -188,6 +191,7 @@ TEST_F(ModelTests, DT2FailsWhenTheAiReachesTheExitLessOften) {
   std::ofstream(folder_ / "maze.json") << maze;
   Json params = d_t2_params(1);
   params["maze_file"] = "maze.json";
+  params["model_version"] = kOneExitModel;
   const Outcome outcome = run(run_d_t2, params);
   EXPECT_FALSE(outcome.passed);
   expect_line(outcome, "FAIL  AI success rate >= PID success rate  (AI 0.00 (0/1), PID 1.00 (1/1))");
