@@ -1,16 +1,20 @@
 // Unit tests for C++ AutoControllerApp (#314).
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
+#include "ondos/auto_controller/action_scaling.h"
 #include "ondos/auto_controller/ai_controller.h"
 #include "ondos/auto_controller/auto_controller_app.h"
 #include "ondos/generated/messages.h"
@@ -634,6 +638,95 @@ TEST(AutoControllerAppTest, PauseResetsPidIntegralAndAiPreviousAction) {
     EXPECT_DOUBLE_EQ(resumed[1].fields.at("target_tilt_x_deg").get<double>(), first_x);
     EXPECT_DOUBLE_EQ(resumed[1].fields.at("target_tilt_y_deg").get<double>(), first_y);
   }
+}
+
+// Plays 2.5 s with a ball that does not move and returns the x tilts that were published on the topic.
+std::vector<double> tilts_x_with_a_stuck_ball(AppHarness& h, msg::Mode mode, std::string_view topic) {
+  constexpr double kFrameS = 0.05;
+  h.published.clear();
+  for (std::int64_t seq = 1; seq <= 50; ++seq) {
+    h.now_s += kFrameS;
+    h.feed_valid_setup(mode, "maze-1");
+    h.send_pair(seq, "maze-1");
+  }
+  std::vector<double> tilts;
+  for (const Published& item : h.events_on(topic)) {
+    tilts.push_back(item.fields.at("target_tilt_x_deg").get<double>());
+  }
+  return tilts;
+}
+
+TEST(AutoControllerAppTest, ShakesThePlateForAStuckBallOnlyWhenAsked) {
+  const std::vector<std::pair<msg::Mode, std::string_view>> controllers = {
+      {msg::Mode::kAi, topics::kAiTargetTilt}, {msg::Mode::kSimple, topics::kControlTargetTilt}};
+  for (const auto& [mode, topic] : controllers) {
+    AppHarness normal;
+    AutoControllerApp::Options opts;
+    opts.rescue_stuck_ball = true;
+    AppHarness rescuing(std::move(opts));
+    const std::vector<double> normal_x = tilts_x_with_a_stuck_ball(normal, mode, topic);
+    const std::vector<double> rescuing_x = tilts_x_with_a_stuck_ball(rescuing, mode, topic);
+    ASSERT_EQ(normal_x.size(), 50U);
+    ASSERT_EQ(rescuing_x.size(), 50U);
+
+    // The same commands for 2 s, then 4 deg to one side and to the other. The route goes to +x, so -x comes first.
+    const std::vector<double> before(rescuing_x.begin(), rescuing_x.begin() + 40);
+    EXPECT_EQ(before, std::vector<double>(normal_x.begin(), normal_x.begin() + 40)) << topic;
+    EXPECT_DOUBLE_EQ(rescuing_x.at(42), -4.0) << topic;
+    EXPECT_EQ(std::count(rescuing_x.begin(), rescuing_x.end(), -4.0) +
+                  std::count(rescuing_x.begin(), rescuing_x.end(), 4.0),
+              std::distance(std::find(rescuing_x.begin(), rescuing_x.end(), -4.0), rescuing_x.end()))
+        << topic;
+    EXPECT_GT(std::count(rescuing_x.begin(), rescuing_x.end(), 4.0), 0) << topic;
+    EXPECT_EQ(std::count(normal_x.begin(), normal_x.end(), -4.0), 0) << topic;
+  }
+}
+
+TEST(AutoControllerAppTest, TheAiSeesTheTiltOfTheShakeAsItsPreviousCommand) {
+  AutoControllerApp::Options opts;
+  opts.rescue_stuck_ball = true;
+  AppHarness h(std::move(opts));
+  constexpr double kTiltLimitDeg = 10.0;  // of feed_valid_setup()
+  std::vector<TargetTiltDeg> tilts;
+  for (std::int64_t seq = 1; seq <= 80; ++seq) {  // 4 s: the shake is over after 3.4 s
+    h.now_s += 0.05;
+    h.feed_valid_setup(msg::Mode::kAi, "maze-1");
+    h.send_pair(seq, "maze-1");
+    const Json fields = h.last_on(topics::kAiTargetTilt)->fields;
+    tilts.push_back({fields.at("target_tilt_x_deg").get<double>(), fields.at("target_tilt_y_deg").get<double>()});
+  }
+  const auto is_shake = [](const TargetTiltDeg& tilt) {
+    return std::abs(tilt.target_tilt_x_deg) == 4.0 && std::abs(tilt.target_tilt_y_deg) == 4.0;
+  };
+  const auto first_shake = std::find_if(tilts.begin(), tilts.end(), is_shake);
+  const auto after_shake = std::find_if_not(first_shake, tilts.end(), is_shake);
+  ASSERT_NE(after_shake, tilts.end());
+
+  AIController ai(fs::path(ONDOS_MODELS_DIR));
+  ai.load(h.app->model_version());
+  const Observation observation = ai.observation_builder().build(
+      make_ball(5.0, 5.0), make_platform_state(), *std::prev(after_shake), make_route(1, "maze-1").target_points_mm);
+  const TargetTiltDeg expected = to_target_tilt_deg(ai.act(observation), kTiltLimitDeg, 100.0);
+  EXPECT_DOUBLE_EQ(after_shake->target_tilt_x_deg, expected.target_tilt_x_deg);
+  EXPECT_DOUBLE_EQ(after_shake->target_tilt_y_deg, expected.target_tilt_y_deg);
+}
+
+TEST(AutoControllerAppTest, PauseStopsTheShake) {
+  AutoControllerApp::Options opts;
+  opts.rescue_stuck_ball = true;
+  AppHarness h(std::move(opts));
+  const std::vector<double> tilts_x =
+      tilts_x_with_a_stuck_ball(h, msg::Mode::kSimple, topics::kControlTargetTilt);
+  ASSERT_EQ(std::abs(tilts_x.back()), 4.0);
+
+  h.app->on_game_state(
+      wrap_delivered(make_game_state(msg::State::kPaused, msg::Mode::kSimple, "g-1", "maze-1"),
+                     h.now_s));
+  h.now_s += 0.05;
+  h.feed_valid_setup(msg::Mode::kSimple, "maze-1");
+  h.send_pair(51, "maze-1");
+  EXPECT_DOUBLE_EQ(h.last_on(topics::kControlTargetTilt)->fields.at("target_tilt_x_deg").get<double>(),
+                   tilts_x.front());
 }
 
 }  // namespace
