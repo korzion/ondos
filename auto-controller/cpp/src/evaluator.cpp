@@ -5,31 +5,11 @@
 #include <stdexcept>
 #include <utility>
 
+#include "ondos/auto_controller/maze_target.h"
 #include "ondos/auto_controller/train_env.h"
-#include "ondos/json.h"
 
 namespace ondos::auto_controller {
 namespace {
-
-// The maze with its exit in the centre of the target cell. TrainEnv uses the exit only as the target (route, reward,
-// end of the episode), so this is the same episode as with a selected target (IF-04, vision/maze target_cell).
-MazeGrid with_target(const MazeGrid& maze, std::optional<Cell> target_cell) {
-  if (!target_cell) {
-    return maze;  // the exit marker, which need not be in the centre of its cell
-  }
-  const Cell target = *target_cell;
-  if (target.row < 0 || target.row >= maze.rows() || target.col < 0 || target.col >= maze.cols() ||
-      target == maze.start_cell()) {
-    throw std::invalid_argument("target cell (" + std::to_string(target.row) + ", " + std::to_string(target.col) +
-                                ") is outside maze " + maze.maze_id() + " or its start cell");
-  }
-  const BoardPoint centre_mm = maze.cell_centre_mm(target);
-  Json fields = maze.to_json();
-  fields["exit_cell"] = {{"row", target.row}, {"col", target.col}};
-  fields["exit_x_mm"] = centre_mm.x_mm;
-  fields["exit_y_mm"] = centre_mm.y_mm;
-  return MazeGrid::from_json(fields);
-}
 
 double median(std::vector<double> values) {
   std::sort(values.begin(), values.end());
@@ -59,11 +39,11 @@ std::vector<RunResult> Evaluator::play(const EpisodeController& controller,
   TrainEnv env(config_, {});  // every scenario has its maze, so there is no mazes folder
   std::vector<RunResult> runs;
   for (const Scenario& scenario : scenarios) {
-    TrainResetOptions options;
-    options.maze = with_target(scenario.maze, scenario.target_cell);
-    const TrainResetResult reset = env.reset(scenario.seed, options);
+    // Without a target the ball goes to the exit marker, which need not be in the centre of its cell.
+    const MazeGrid maze = scenario.target_cell ? with_target(scenario.maze, *scenario.target_cell) : scenario.maze;
     const EpisodeSummary episode = play_episode(
-        reset, [&env](const std::array<double, 2>& action_deg) { return env.step(action_deg); }, controller);
+        start_episode(env, maze, scenario.seed),
+        [&env](const std::array<double, 2>& action_deg) { return env.step(action_deg); }, controller);
     RunResult run;
     run.maze_id = scenario.maze.maze_id();
     run.seed = scenario.seed;
