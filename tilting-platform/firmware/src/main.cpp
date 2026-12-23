@@ -429,9 +429,11 @@ void setup() {
   setServoPower(false);
 
   Serial.begin(SERIAL_BAUD);
+#if ARDUINO_USB_CDC_ON_BOOT
   // A USB write waits when the laptop stops reading, long enough to trip the
   // watchdog. Never wait: the bridge rejects a cut-off frame by its CRC.
   Serial.setTxTimeoutMs(0);
+#endif  // the UART port has no such wait
 
   pinMode(E_STOP_PIN, INPUT_PULLUP);
 #ifdef ONDOS_ENABLE_LED_PANEL
