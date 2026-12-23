@@ -17,6 +17,10 @@ from .variables import VARIABLES_range, PYTHON_TYPES, fits_type, SERIAL_BAUD, SE
 log = logging.getLogger("ondos.bridge")
 
 RECONNECT_INTERVAL_S = 1.0  # A.8: after a serial connection loss, retry the port about once a second
+# The USB of the ESP32 can stop sending while the port stays open and no read or write fails, so the bridge opens
+# the port again after this long without a complete packet. The board sends 50 packets a second. The time is longer
+# than a start of the board, because opening the port may restart it.
+SILENT_PORT_TIMEOUT_S = 3.0
 # The ESP32 goes back to its default settings when it restarts and doesn't report the restart,
 # so Settings is sent again this often: after a restart, the wrong limits last at most this long.
 SETTINGS_RESEND_INTERVAL_S = 1.0
@@ -55,6 +59,7 @@ class PlatformBridge:
         self.running = False
         self.stop_event = threading.Event()  # wakes the reader and the Settings resend when the bridge stops
         self.port_lost = False
+        self.last_packet_s = None            # monotonic time of the last complete packet; None until the board sent one
         self.serial_thread = None
         self.settings_thread = None
         self.inject_path = inject_path
@@ -335,6 +340,10 @@ class PlatformBridge:
             self.port_lost = False
             log.info("serial port %s reconnected", self.serial_port.port)
 
+    def _is_port_silent(self) -> bool:
+        """True if the board sent packets before, but none for SILENT_PORT_TIMEOUT_S. Reader thread only."""
+        return self.last_packet_s is not None and time.monotonic() - self.last_packet_s >= SILENT_PORT_TIMEOUT_S
+
     def _read_loop(self) -> None:
         """Reconnect a failed port, otherwise read from the port, feed the frame reader and handle complete frames."""
         while self.running:
@@ -355,7 +364,16 @@ class PlatformBridge:
                 continue
 
             # FrameReader yields only complete, CRC-checked payloads
-            for payload in frame_reader.feed(data):
+            payloads = list(frame_reader.feed(data))
+            if payloads:
+                self.last_packet_s = time.monotonic()
+            elif self._is_port_silent():
+                log.warning("no packet from the ESP32 for %.0f s, opening the port again", SILENT_PORT_TIMEOUT_S)
+                self.last_packet_s = time.monotonic()  # the new port gets the full time
+                self.failed_port = port
+                continue
+
+            for payload in payloads:
                 try:
                     self.handle_serial_message(payload)
                 except Exception:

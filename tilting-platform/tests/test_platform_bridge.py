@@ -26,6 +26,7 @@ from shared.protocol.framing import FrameReader  # noqa: E402
 from shared.protocol.packets import unpack  # noqa: E402
 
 FAST_RECONNECT_S = 0.02
+FAST_SILENCE_S = 0.1
 WAIT_S = 2.0
 BLOCKED_SEND_WAIT_S = 0.1  # how long a packet is given to show that it waits for the port swap
 SLIDER_INTERVAL_S = 0.005  # a slider being moved sends its values this often
@@ -40,6 +41,7 @@ class FakePort:
         self.is_open = True
         self.write_error = None
         self.in_waiting_error = None
+        self.received = b""  # every read returns these bytes from the board; empty = the board is silent
         self.read_s = 0.005
         self.is_reading = False
         self.closed_during_read = False
@@ -67,7 +69,7 @@ class FakePort:
         self.is_reading = True
         time.sleep(self.read_s)
         self.is_reading = False
-        return b""
+        return self.received
 
     def close(self):
         self.closed_during_read |= self.is_reading
@@ -224,6 +226,57 @@ class TestSerialConnection(BridgeTestCase):
         self.assertTrue(wait_until(lambda: "Command:e_stop" in new_port.names()))
         self.assertEqual(new_port.names()[0], "Command:e_stop")
         self.assertFalse(self.bridge.is_e_stop_pending)
+
+
+class TestSilentPort(BridgeTestCase):
+    """The USB of the ESP32 can stop sending while the port stays open: no read or write fails (21 Dec)."""
+
+    # HostState(ready, glove) with its CRC, framed: any complete packet shows that the board still sends.
+    PACKET = bytes((0x03, 0x1E, 0x02, 0x03, 0x9C, 0xF2, 0x00))
+
+    def setUp(self):
+        super().setUp()
+        patch = mock.patch.object(pb, "SILENT_PORT_TIMEOUT_S", FAST_SILENCE_S)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.bridge.handle_serial_message = lambda payload: None
+
+    def open_count(self):
+        return self.ports.events.count(("open", "COM5"))
+
+    def test_a_port_that_goes_silent_is_opened_again(self):
+        self.port.received = self.PACKET
+        self.start_reader()
+        self.assertTrue(wait_until(lambda: self.bridge.last_packet_s is not None))
+        with self.assertLogs("ondos.bridge", "WARNING") as logs:
+            self.port.received = b""
+            self.assertTrue(wait_until(lambda: self.bridge.serial_port is not self.port), "the port stayed silent")
+        self.assertIn("no packet", logs.output[0])
+
+    def test_a_port_that_stays_silent_is_opened_again_and_again(self):
+        self.port.received = self.PACKET
+        self.start_reader()
+        self.assertTrue(wait_until(lambda: self.bridge.last_packet_s is not None))
+        self.port.received = b""
+        self.assertTrue(wait_until(lambda: self.open_count() >= 3), "only one try")
+
+    def test_a_board_that_sends_keeps_its_port(self):
+        self.port.received = self.PACKET
+        self.start_reader()
+        time.sleep(4 * FAST_SILENCE_S)
+        self.assertIs(self.bridge.serial_port, self.port)
+
+    def test_bytes_without_a_complete_packet_do_not_count(self):
+        self.port.received = self.PACKET
+        self.start_reader()
+        self.assertTrue(wait_until(lambda: self.bridge.last_packet_s is not None))
+        self.port.received = b"\x05\x01\x02\x00"
+        self.assertTrue(wait_until(lambda: self.bridge.serial_port is not self.port))
+
+    def test_a_board_that_never_sent_a_packet_is_left_alone(self):
+        self.start_reader()
+        time.sleep(4 * FAST_SILENCE_S)
+        self.assertIs(self.bridge.serial_port, self.port)
 
 
 class TestPortSetAtStart(BridgeTestCase):
