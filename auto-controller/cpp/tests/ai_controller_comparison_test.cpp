@@ -87,7 +87,7 @@ TEST(AIControllerComparison, PpoModelMatchesPythonGoldenVectors) {
 }
 
 TEST(AIControllerComparison, ModelTrainedInCppMatchesPyTorchGoldenVectors) {
-  verify_model_against_golden("ppo-20261223-2", msg::Policy::kRl);
+  verify_model_against_golden("ppo-20261223-4", msg::Policy::kRl);
 }
 
 }  // namespace

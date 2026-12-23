@@ -715,6 +715,8 @@ TEST(PPOTrainer, NeedsAMazeAndAModel) {
 
 TEST(EvaluateModel, ReportsTheExitThePidAndEveryTarget) {
   Json data = to_json(load_training_config(config_dir() / "training.json"));
+  data["demonstration_episodes"] = 1;  // not used here, but the evaluation seeds must be above theirs
+  data["mazes"] = {{{"file", "shared/mazes/demo.json"}, {"extra_targets", Json::array()}}};
   data["evaluation"] = {{"first_seed", 1000}, {"exit_runs", 2}, {"comparison_runs", 1}, {"runs_per_target", 1}};
   TrainEnvConfig config = env_config();
   config.time_limit_s = 6.0;  // enough for some of the targets

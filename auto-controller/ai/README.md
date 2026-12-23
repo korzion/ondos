@@ -146,16 +146,20 @@ build/linux-gcc-release/auto-controller/cpp/train_models    # trains and evaluat
 | `Mlp`, `Adam` | The network with its gradient, and the optimizer; written by hand, as the network of the AIController |
 | `evaluate_model` | Runs to the exit (D-R1), the comparison with the PID (D-R2) and runs to every possible target |
 
-**Every cell is a target.** The operator can select the target (set_target, IF-07), so the model is trained on every cell but the start cell: PPO draws a random target for each episode, the demonstrations take the targets in turn. `extra_targets` in `config/training.json` makes a target come up more often.
+**Every cell is a target.** The operator can select the target (set_target, IF-07), so the model is trained on every cell but the start cell: PPO draws a random target for each episode, the demonstrations take the targets in turn, one for each episode. `extra_targets` in `config/training.json` makes a target come up more often. With fewer demonstrations than targets only the first ones of the list are used: the 1200 demonstrations of the committed settings are all in the first 20 random mazes, and PPO plays all the mazes.
 
-**The committed model.** `ppo-20261223-2` was trained with the committed `config/training.json` and `config/train_env.json` (20 000 000 PPO steps, about 20 minutes on a laptop). Its start model, a bc model, is much weaker and is not committed. Measured in the C++ TrainEnv:
+**Random mazes.** `config/training_mazes/` has 100 mazes with random walls, start and exit cells and the grid of the demo maze (8 x 8 cells of 25 mm). Each was made as a maze without loops, and then every inner wall was taken away with the same chance, which was between 0 and 30 % for each maze. They are not in `shared/mazes/`, because the Python training plays every maze of that folder.
 
-| | `ppo-20261223-2` | `ppo-20261201-2` (trained with one exit) | PID |
+**The committed model.** `ppo-20261223-4` was trained with the committed `config/training.json` and `config/train_env.json`: the random mazes and the demo maze, 30 000 000 PPO steps, about 30 minutes on a laptop. Its start model, a bc model, is much weaker and is not committed. Measured in the C++ TrainEnv:
+
+| | `ppo-20261223-4` | `ppo-20261201-2` (trained with one exit) | PID |
 | --- | --- | --- | --- |
-| Every target of the demo maze, 10 runs each | 628 of 630 | 332 of 630 | 315 of 315 (5 runs each) |
-| Exit, 100 runs (D-R1): reached, median time | 100, 12.10 s | 100, 10.94 s | – |
-| Exit, 20 cases (D-R2): reached, median time | 20, 11.85 s | 20, 10.75 s | 20, 27.90 s |
+| Every target of the demo maze, 10 runs each | 630 of 630 | 332 of 630 | 315 of 315 (5 runs each) |
+| Exit, 100 runs (D-R1): reached, median time | 100, 12.67 s | 100, 10.94 s | – |
+| Exit, 20 cases (D-R2): reached, median time | 20, 12.38 s | 20, 10.75 s | 20, 27.90 s |
 | `maze-1` to `maze-5`, which no model was trained on: every target, 5 runs each | 1575 of 1575 | 1095 of 1575 | 1575 of 1575 |
+| 60 other random mazes, which no model was trained on: every target, 2 runs each | 7560 of 7560 | – | 7560 of 7560 |
+| The same runs: median time of a target, mean of all targets | 3.9 s | – | 8.3 s |
 
 **The formulas are those of Stable-Baselines3.** `cpp/tests/golden/training/` compares the network, the advantages, the PPO updates and behaviour cloning with it. A whole training cannot be compared number by number, because the random numbers differ.
 
