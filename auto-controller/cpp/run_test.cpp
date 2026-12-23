@@ -25,6 +25,7 @@
 #include "pid_test_inputs.h"
 #include "run_test/d_t1_d_t2.h"
 #include "run_test/d_t3.h"
+#include "run_test/d_t4.h"
 
 namespace {
 
@@ -641,6 +642,8 @@ int main(int argc, char** argv) {
 #endif
   suite.add("D-T3", "Decision time", "D-R3",
             [host, port](TestContext& t) { ondos::auto_controller::test_runner::run_d_t3(t, host, port); });
+  suite.add("D-T4", "Only valid commands", "D-R4",
+            [host, port](TestContext& t) { ondos::auto_controller::test_runner::run_d_t4(t, host, port); });
   suite.add("D-T5", "PID output", "D-R5", d_t5);
   suite.add("D-T6", "Training rows", "D-R6", d_t6);
   return suite.main(argc, argv);
