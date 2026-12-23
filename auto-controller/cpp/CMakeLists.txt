@@ -17,9 +17,9 @@ ondos_target_settings(ondos_auto_controller)
 
 # TrainEnv (IF-08, issue #317): only for training and offline evaluation, so Bullet stays out of the runtime library.
 # vcpkg builds Bullet with double precision (vcpkg.json), as PyBullet; only plate_world.cpp includes Bullet.
-# ONDOS_BUILD_TRAIN_ENV=OFF leaves TrainEnv, the Evaluator and their tests (also D-T1 and D-T2) out, for a build of the
-# runtime programs only; vcpkg still installs Bullet, as it installs everything in vcpkg.json.
-option(ONDOS_BUILD_TRAIN_ENV "Build ondos::train_env (TrainEnv with Bullet), ondos::evaluator and their tests" ON)
+# ONDOS_BUILD_TRAIN_ENV=OFF leaves TrainEnv, the Evaluator, the training and their tests (also D-T1 and D-T2) out, for a
+# build of the runtime programs only; vcpkg still installs Bullet, as it installs everything in vcpkg.json.
+option(ONDOS_BUILD_TRAIN_ENV "Build TrainEnv (with Bullet), the Evaluator, train_models and their tests" ON)
 if(ONDOS_BUILD_TRAIN_ENV)
 find_package(Bullet CONFIG REQUIRED)
 add_library(ondos_train_env STATIC
@@ -41,10 +41,41 @@ ondos_target_settings(ondos_train_env)
 # Evaluator (D.5, issue #320): the AI and the PID Controller in TrainEnv, so it needs both libraries.
 add_library(ondos_evaluator STATIC
   src/episode_player.cpp
-  src/evaluator.cpp)
+  src/episode_stepper.cpp
+  src/evaluator.cpp
+  src/maze_target.cpp)
 add_library(ondos::evaluator ALIAS ondos_evaluator)
 target_link_libraries(ondos_evaluator PUBLIC ondos::auto_controller ondos::train_env)
 ondos_target_settings(ondos_evaluator)
+
+# Learning (D.5): BCTrainer and PPOTrainer with their own small network code, so the training needs no library that the
+# runtime programs do not have, except Bullet. The threads play the environments and calculate the gradients.
+find_package(Threads REQUIRED)
+add_library(ondos_training STATIC
+  src/actor_critic.cpp
+  src/adam.cpp
+  src/bc_trainer.cpp
+  src/behaviour_cloning.cpp
+  src/mlp.cpp
+  src/model_saving.cpp
+  src/parallel.cpp
+  src/ppo_player.cpp
+  src/ppo_trainer.cpp
+  src/ppo_updater.cpp
+  src/row_batches.cpp
+  src/training_config.cpp
+  src/training_evaluation.cpp)
+add_library(ondos::training ALIAS ondos_training)
+target_link_libraries(ondos_training PUBLIC ondos::evaluator PRIVATE Threads::Threads)
+ondos_target_settings(ondos_training)
+
+# The training program; it runs offline, never during a game (auto-controller/ai/README.md, Training in C++).
+add_executable(train_models train_models.cpp)
+target_link_libraries(train_models PRIVATE ondos::training)
+target_compile_definitions(train_models PRIVATE
+  ONDOS_MODELS_DIR="${PROJECT_SOURCE_DIR}/auto-controller/ai/models"
+  ONDOS_REPO_DIR="${PROJECT_SOURCE_DIR}")
+ondos_target_settings(train_models)
 endif()
 
 # Every public header must compile on its own with our warning settings.
@@ -122,6 +153,15 @@ target_compile_definitions(ondos_evaluator_tests PRIVATE
   ONDOS_MODELS_DIR="${PROJECT_SOURCE_DIR}/auto-controller/ai/models"
   ONDOS_MODULE_DIR="${PROJECT_SOURCE_DIR}/auto-controller"
   ONDOS_REPO_DIR="${PROJECT_SOURCE_DIR}")
+
+# Learning: unit tests and the comparison test with Stable-Baselines3 and BCTrainer (tests/golden/training/README.md).
+ondos_add_gtest(ondos_training_tests
+  tests/training_comparison_test.cpp
+  tests/training_test.cpp)
+target_link_libraries(ondos_training_tests PRIVATE ondos::training)
+target_compile_definitions(ondos_training_tests PRIVATE
+  ONDOS_REPO_DIR="${PROJECT_SOURCE_DIR}"
+  ONDOS_TRAINING_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/training")
 endif()
 
 # run_test <TEST-ID>; the inputs are in auto-controller/fixtures/<TEST-ID>/.
