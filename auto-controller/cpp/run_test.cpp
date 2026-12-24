@@ -1,5 +1,5 @@
 // run_test of D · Auto Controller (CONTRIBUTING rule 7): `run_test <TEST-ID>`.
-// The other D tests are still in run_test.py until they are ported (#314, #320).
+// D-T4 and D-T7 are still in run_test.py (D-T7 until #318).
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -23,6 +23,7 @@
 #include "ondos/test_suite.h"
 #include "ondos/topic_info.h"
 #include "pid_test_inputs.h"
+#include "run_test/d_t1_d_t2.h"
 #include "run_test/d_t3.h"
 
 namespace {
@@ -634,6 +635,10 @@ int main(int argc, char** argv) {
   }
 
   ondos::TestSuite suite(ONDOS_MODULE_DIR);
+#ifdef ONDOS_HAS_EVALUATOR  // not in a build of the runtime programs only (ONDOS_BUILD_TRAIN_ENV=OFF)
+  suite.add("D-T1", "AI in training environment", "D-R1", ondos::auto_controller::test_runner::run_d_t1);
+  suite.add("D-T2", "AI vs PID", "D-R2", ondos::auto_controller::test_runner::run_d_t2);
+#endif
   suite.add("D-T3", "Decision time", "D-R3",
             [host, port](TestContext& t) { ondos::auto_controller::test_runner::run_d_t3(t, host, port); });
   suite.add("D-T5", "PID output", "D-R5", d_t5);

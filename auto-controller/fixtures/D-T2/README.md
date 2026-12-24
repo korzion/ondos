@@ -11,6 +11,15 @@ python run_test.py D-T2
 python run_test.py D-T2 --input <folder with your own params.json>
 ```
 
+The C++ version has the same test, with the same inputs and checks (`auto-controller/cpp/run_test/d_t1_d_t2.cpp`):
+
+```
+build/<preset>/auto-controller/cpp/run_test D-T2
+build/<preset>/auto-controller/cpp/run_test D-T2 --input <folder with your own params.json>
+```
+
+It needs no Python, torch or PyBullet. Use a Release build: it takes about 8 s, and more than a minute with the sanitizers, so `ctest` runs it only in the builds without them.
+
 ## Inputs
 
 `params.json`
@@ -30,6 +39,8 @@ The test loads the saved model and builds the PID Controller from `pid_settings`
 The output shows a report for each controller: success rate, median time, mean wall hits and mean tilt change, with the model version, the maze and the seeds that were used, so an edited `params.json` can be seen in the result.
 
 The numbers differ a little between machines (measured: an AI median time of 11.27 s, 11.19 s and 10.40 s on three machines, with the PID at 27.87 s, 27.70 s and 27.87 s), so they need not equal the report in the model's JSON, which has the numbers of the machine that trained the model.
+
+**C++ and Python.** The same seed gives another episode in C++, because its random numbers are not numpy's (`cpp/tests/golden/train_env/README.md`), so single cases differ and only the totals can be compared (measured in C++: AI 10.75 s, PID 27.90 s, both 20 of 20). In C++ the time and the PID's `dt` also count dropped frames, as at runtime; Python does not see them (1 % of the frames).
 
 ASSUMPTION (#68): D-T2 says "same 20 maze/seed cases" but not which. The seeds count up from `first_seed`. With the default values they are the first 20 seeds of the evaluation that `ai/train_models.py` saves in the JSON of the models (`ai/README.md`, "Training script"). `first_seed` is 1000, above every seed that the training uses.
 

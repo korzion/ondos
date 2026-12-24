@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <exception>
 #include <initializer_list>
 #include <limits>
@@ -27,6 +26,7 @@
 #include "ondos/test_suite.h"
 #include "ondos/vision/ball_state.h"
 #include "ondos/vision/path_planner.h"
+#include "test_inputs.h"
 
 namespace ondos::vision::requirement_tests {
 namespace {
@@ -37,7 +37,6 @@ using tests::python_repr;
 constexpr double kPositionToleranceMm = 1e-6;  // the expected points are written with a few decimals
 constexpr int kNoPathSteps = -1;                // plan/distance_map: no path from this cell to the exit
 constexpr std::size_t kPointSize = 2;           // [x, y]
-constexpr std::size_t kNumberTextSize = 32;
 
 // The wall flags of the maze file format, written here so that the fit check does not depend on the planning code.
 struct Side {
@@ -88,11 +87,7 @@ std::string point_text(BoardPoint point) {
 }
 
 // Python's '{:g}' of a coordinate (6 significant digits).
-std::string short_number(double value) {
-  char text[kNumberTextSize];
-  std::snprintf(text, sizeof(text), "%g", value);
-  return text;
-}
+std::string short_number(double value) { return number_text("%g", value); }
 
 std::string position_text(BoardPoint ball_mm) {
   return "(" + short_number(ball_mm.x_mm) + ", " + short_number(ball_mm.y_mm) + ") mm";
@@ -100,11 +95,6 @@ std::string position_text(BoardPoint ball_mm) {
 
 // A text as Python's repr() shows it: 'valid'.
 std::string text_repr(std::string_view text) { return python_repr(Json(std::string(text))); }
-
-// Python's str() of a value: a text without quotes, everything else as python_repr.
-std::string plain_text(const Json& value) {
-  return value.is_string() ? value.get<std::string>() : python_repr(value);
-}
 
 std::string route_text(const RouteFields& route) {
   std::string points;

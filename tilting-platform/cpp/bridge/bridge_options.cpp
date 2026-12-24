@@ -15,6 +15,8 @@ namespace {
 
 constexpr int kMaxTcpPort = 65535;
 
+}  // namespace
+
 std::string value_after(const std::vector<std::string>& args, std::size_t option_index) {
   if (option_index + 1 >= args.size()) {
     throw std::runtime_error("option " + args[option_index] + " needs a value");
@@ -31,8 +33,6 @@ int read_tcp_port(const std::string& option, const std::string& text) {
   }
   return port;
 }
-
-}  // namespace
 
 BridgeOptions parse_options(const std::vector<std::string>& args) {
   BridgeOptions options;

@@ -17,9 +17,9 @@ ondos_target_settings(ondos_auto_controller)
 
 # TrainEnv (IF-08, issue #317): only for training and offline evaluation, so Bullet stays out of the runtime library.
 # vcpkg builds Bullet with double precision (vcpkg.json), as PyBullet; only plate_world.cpp includes Bullet.
-# ONDOS_BUILD_TRAIN_ENV=OFF leaves TrainEnv and its tests out, for a build of the runtime programs only; vcpkg still
-# installs Bullet, as it installs everything in vcpkg.json.
-option(ONDOS_BUILD_TRAIN_ENV "Build ondos::train_env (TrainEnv with Bullet) and its tests" ON)
+# ONDOS_BUILD_TRAIN_ENV=OFF leaves TrainEnv, the Evaluator, the training and their tests (also D-T1 and D-T2) out, for a
+# build of the runtime programs only; vcpkg still installs Bullet, as it installs everything in vcpkg.json.
+option(ONDOS_BUILD_TRAIN_ENV "Build TrainEnv (with Bullet), the Evaluator, train_models and their tests" ON)
 if(ONDOS_BUILD_TRAIN_ENV)
 find_package(Bullet CONFIG REQUIRED)
 add_library(ondos_train_env STATIC
@@ -37,6 +37,45 @@ target_include_directories(ondos_train_env PUBLIC
 target_link_libraries(ondos_train_env PUBLIC ondos::shared PRIVATE BulletDynamics BulletCollision LinearMath)
 target_compile_definitions(ondos_train_env PRIVATE BT_USE_DOUBLE_PRECISION)
 ondos_target_settings(ondos_train_env)
+
+# Evaluator (D.5, issue #320): the AI and the PID Controller in TrainEnv, so it needs both libraries.
+add_library(ondos_evaluator STATIC
+  src/episode_player.cpp
+  src/episode_stepper.cpp
+  src/evaluator.cpp
+  src/maze_target.cpp)
+add_library(ondos::evaluator ALIAS ondos_evaluator)
+target_link_libraries(ondos_evaluator PUBLIC ondos::auto_controller ondos::train_env)
+ondos_target_settings(ondos_evaluator)
+
+# Learning (D.5): BCTrainer and PPOTrainer with their own small network code, so the training needs no library that the
+# runtime programs do not have, except Bullet. The threads play the environments and calculate the gradients.
+find_package(Threads REQUIRED)
+add_library(ondos_training STATIC
+  src/actor_critic.cpp
+  src/adam.cpp
+  src/bc_trainer.cpp
+  src/behaviour_cloning.cpp
+  src/mlp.cpp
+  src/model_saving.cpp
+  src/parallel.cpp
+  src/ppo_player.cpp
+  src/ppo_trainer.cpp
+  src/ppo_updater.cpp
+  src/row_batches.cpp
+  src/training_config.cpp
+  src/training_evaluation.cpp)
+add_library(ondos::training ALIAS ondos_training)
+target_link_libraries(ondos_training PUBLIC ondos::evaluator PRIVATE Threads::Threads)
+ondos_target_settings(ondos_training)
+
+# The training program; it runs offline, never during a game (auto-controller/ai/README.md, Training in C++).
+add_executable(train_models train_models.cpp)
+target_link_libraries(train_models PRIVATE ondos::training)
+target_compile_definitions(train_models PRIVATE
+  ONDOS_MODELS_DIR="${PROJECT_SOURCE_DIR}/auto-controller/ai/models"
+  ONDOS_REPO_DIR="${PROJECT_SOURCE_DIR}")
+ondos_target_settings(train_models)
 endif()
 
 # Every public header must compile on its own with our warning settings.
@@ -98,19 +137,56 @@ target_link_libraries(ondos_train_env_tests PRIVATE ondos::train_env)
 target_compile_definitions(ondos_train_env_tests PRIVATE
   ONDOS_TRAIN_ENV_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/train_env"
   ONDOS_REPO_DIR="${PROJECT_SOURCE_DIR}")
+
+# Evaluator: unit tests, the comparison test with Python (tests/golden/evaluator/README.md) and tests of D-T1 and D-T2.
+ondos_add_gtest(ondos_evaluator_tests
+  run_test/d_t1_d_t2.cpp
+  tests/d_t1_d_t2_test.cpp
+  tests/evaluator_test.cpp
+  tests/evaluator_comparison_test.cpp)
+target_include_directories(ondos_evaluator_tests PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}"
+  "${CMAKE_CURRENT_SOURCE_DIR}/tests")
+target_link_libraries(ondos_evaluator_tests PRIVATE ondos::evaluator ondos::testing)
+target_compile_definitions(ondos_evaluator_tests PRIVATE
+  ONDOS_EVALUATOR_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/evaluator"
+  ONDOS_MODELS_DIR="${PROJECT_SOURCE_DIR}/auto-controller/ai/models"
+  ONDOS_MODULE_DIR="${PROJECT_SOURCE_DIR}/auto-controller"
+  ONDOS_REPO_DIR="${PROJECT_SOURCE_DIR}")
+
+# Learning: unit tests and the comparison test with Stable-Baselines3 and BCTrainer (tests/golden/training/README.md).
+ondos_add_gtest(ondos_training_tests
+  tests/training_comparison_test.cpp
+  tests/training_test.cpp)
+target_link_libraries(ondos_training_tests PRIVATE ondos::training)
+target_compile_definitions(ondos_training_tests PRIVATE
+  ONDOS_REPO_DIR="${PROJECT_SOURCE_DIR}"
+  ONDOS_TRAINING_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/training")
 endif()
 
 # run_test <TEST-ID>; the inputs are in auto-controller/fixtures/<TEST-ID>/.
+set(ONDOS_AUTO_CONTROLLER_RUN_TEST_SOURCES run_test.cpp run_test/d_t3.cpp)
+set(ONDOS_AUTO_CONTROLLER_CTEST_IDS D-T5 D-T6)
+if(ONDOS_BUILD_TRAIN_ENV)
+  list(APPEND ONDOS_AUTO_CONTROLLER_RUN_TEST_SOURCES run_test/d_t1_d_t2.cpp)
+  if(NOT ONDOS_SANITIZE)
+    # Half a minute in a Release build, but several minutes with the sanitizers: ctest leaves them out there, and
+    # ondos_evaluator_tests runs their code in every build.
+    list(APPEND ONDOS_AUTO_CONTROLLER_CTEST_IDS D-T1 D-T2)
+  endif()
+endif()
 ondos_add_run_test(auto_controller_run_test
   MODULE_DIR "${PROJECT_SOURCE_DIR}/auto-controller"
-  SOURCES
-    run_test.cpp
-    run_test/d_t3.cpp
+  SOURCES ${ONDOS_AUTO_CONTROLLER_RUN_TEST_SOURCES}
   BUS
-  TESTS D-T5 D-T6)
+  TESTS ${ONDOS_AUTO_CONTROLLER_CTEST_IDS})
 target_include_directories(auto_controller_run_test PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}"
   "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(auto_controller_run_test PRIVATE ondos::auto_controller)
+if(ONDOS_BUILD_TRAIN_ENV)
+  target_link_libraries(auto_controller_run_test PRIVATE ondos::evaluator)
+  target_compile_definitions(auto_controller_run_test PRIVATE ONDOS_HAS_EVALUATOR)
+endif()
 target_compile_definitions(auto_controller_run_test PRIVATE
   ONDOS_MODELS_DIR="${PROJECT_SOURCE_DIR}/auto-controller/ai/models")
