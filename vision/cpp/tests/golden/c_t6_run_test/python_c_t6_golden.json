@@ -55,6 +55,12 @@
    "stderr": false
   },
   {
+   "name": "one-bad-variable-of-two",
+   "stdout": "C-T6 Wall hits (C-R6)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: variables: wall_hit_margin_mm = 'x' is not taken, Vision uses 2.0)\nC-T6: FAIL  (0/1 checks)\n",
+   "exit_code": 1,
+   "stderr": true
+  },
+  {
    "name": "bad-wall-side",
    "stdout": "C-T6 Wall hits (C-R6)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: each hit needs a wall_side out of n, e, s, w, got {'t_s': 1.0, 'wall_side': 'up'})\nC-T6: FAIL  (0/1 checks)\n",
    "exit_code": 1,

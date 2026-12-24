@@ -75,27 +75,6 @@ struct Inputs {
   double max_false_hits_per_min = 0.0;
 };
 
-// Vision's control variables with the changes of the input. Every change must be taken as given: VisionVariables
-// ignores an unknown name and clamps a value, so a typo or a value out of range would go unseen.
-void apply_variables(VisionVariables& variables, const Json& changes) {
-  if (!changes.is_object()) {
-    throw tests::InputError("variables must be an object of Vision variables, got " + python_repr(changes));
-  }
-  variables.apply(changes);
-  for (const auto& [name, requested] : changes.items()) {
-    const Json* used = nullptr;
-    try {
-      used = &variables.get(name);
-    } catch (const std::out_of_range&) {
-      throw tests::InputError("variables: " + python_repr(Json(name)) + " is not a Vision variable");
-    }
-    if (*used != requested) {
-      throw tests::InputError("variables: " + name + " = " + python_repr(requested) + " is not taken, Vision uses " +
-                              python_repr(*used));
-    }
-  }
-}
-
 // The hits of a labels file; each hit has time_field (t_s, or frame for a clip) and a wall_side.
 std::vector<Hit> label_list(const Json& labels, const std::string& time_field) {
   if (!labels.is_object() || !labels.contains("hits") || !labels.at("hits").is_array()) {
@@ -177,8 +156,7 @@ Inputs read_inputs(const TestContext& t) {
     inputs.games.push_back(read_game(t, game));
   }
   inputs.changed = field(params, "variables");
-  VisionVariables variables;
-  apply_variables(variables, inputs.changed);
+  vision_variables(inputs.changed);  // throws InputError for a change that is not taken
   inputs.match_window_s = number(params, "match_window_s", 0.0);
   inputs.min_found_fraction = number(params, "min_found_fraction", 0.0);
   inputs.max_false_hits_per_min = number(params, "max_false_hits_per_min", 0.0);
@@ -292,8 +270,7 @@ void c_t6(TestContext& t) {
   if (!inputs->changed.empty()) {
     std::cout << "  Vision variables changed from their defaults: " << python_repr(inputs->changed) << std::endl;
   }
-  VisionVariables variables;
-  apply_variables(variables, inputs->changed);
+  const VisionVariables variables = vision_variables(inputs->changed);
   std::size_t labelled_total = 0;
   std::size_t found_total = 0;
   std::size_t false_total = 0;

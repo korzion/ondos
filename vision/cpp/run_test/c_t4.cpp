@@ -7,9 +7,13 @@
 #include <cstddef>
 #include <cstdio>
 #include <exception>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <optional>
+#include <stdexcept>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "c_tests.h"
@@ -165,6 +169,89 @@ void check_roll(TestContext& t, const MazeGrid& maze, double outside_distance_mm
           detail);
 }
 
+// The placements of a clip; InputError when they cannot be used.
+void check_placements(const Json& placements, bool needs_frames) {
+  if (!placements.is_array() || placements.empty()) {
+    throw tests::InputError("placements must be a list of at least one placement, got " +
+                            tests::python_repr(placements));
+  }
+  for (const Json& placement : placements) {
+    if (!placement.is_object() || !placement.contains("name") || !placement.at("name").is_string()) {
+      throw tests::InputError("each placement needs a name, got " + tests::python_repr(placement));
+    }
+    number(placement, "distance_mm", 0.0);
+    number(placement, "direction_deg");
+    if (needs_frames) {
+      const int first = whole_number(placement, "first_frame", 0);
+      whole_number(placement, "last_frame", first);
+    }
+  }
+}
+
+// One clip of params.json, checked as vision/run_test.py checks it (_c_t4_read_clip); gives its name. The frame count
+// of a clip folder is not checked: the clip is not played here.
+std::string clip_name(const TestContext& t, const Json& clip) {
+  std::vector<std::string> kinds;
+  for (const char* kind : {"clip", "synthetic_clip"}) {
+    if (clip.is_object() && clip.contains(kind)) {
+      kinds.emplace_back(kind);
+    }
+  }
+  if (kinds.size() != 1) {
+    throw tests::InputError("a clip needs exactly one of clip, synthetic_clip, got " + tests::python_repr(clip));
+  }
+  if (kinds[0] == "synthetic_clip") {
+    const Json& synthetic = clip.at("synthetic_clip");
+    if (!synthetic.is_object()) {
+      throw tests::InputError("synthetic_clip must be an object, got " + tests::python_repr(synthetic));
+    }
+    for (const char* name : {"still_s", "rest_s", "noise_sigma"}) {
+      number(synthetic, name, 0.0);
+    }
+    const int seed = whole_number(synthetic, "seed", 0);
+    check_placements(synthetic.contains("placements") ? synthetic.at("placements") : Json(), false);
+    return "synthetic clip (seed " + std::to_string(seed) + ")";
+  }
+  if (!clip.at("clip").is_string() || !clip.contains("placements") || !clip.at("placements").is_string()) {
+    throw tests::InputError("clip and placements must be folder and file names, got " + tests::python_repr(clip));
+  }
+  const std::string folder = clip.at("clip").get<std::string>();
+  std::error_code error;
+  if (!std::filesystem::is_directory(input_path(t, folder), error)) {
+    throw tests::InputError("clip folder " + folder + " not found");
+  }
+  std::ifstream placements_file(input_path(t, clip.at("placements").get<std::string>()), std::ios::binary);
+  if (!placements_file) {
+    throw std::runtime_error(clip.at("placements").get<std::string>() + ": cannot be read");
+  }
+  const Json placed = Json::parse(placements_file);
+  if (!placed.is_object()) {
+    throw tests::InputError("a placements file must be an object with a list of placements");
+  }
+  check_placements(placed.contains("placements") ? placed.at("placements") : Json(), true);
+  number(placed, "exit_radius_mm", 0.0);
+  return folder;
+}
+
+// The clips of params.json and the fields that playing them needs (_c_t4_clip_inputs); gives the clip names.
+std::vector<std::string> clip_names(const TestContext& t, const Json& params) {
+  const Json& clips = params.at("clips");
+  if (!clips.is_array()) {
+    throw tests::InputError("clips must be a list, got " + tests::python_repr(clips));
+  }
+  std::vector<std::string> names;
+  for (const Json& clip : clips) {
+    names.push_back(clip_name(t, clip));
+  }
+  whole_number(params, "read_maze_after_frames", 0);
+  const double min_seen = number(params, "min_seen_fraction", 0.0);
+  if (min_seen > 1.0) {
+    throw tests::InputError("min_seen_fraction must be a share from 0 to 1, got " +
+                            tests::python_repr(params.at("min_seen_fraction")));
+  }
+  return names;
+}
+
 std::vector<double> distances_from(const Json& params) {
   const Json values = field(params, "distances_mm");  // a copy: gcc sees a dangling reference in field()
   if (!values.is_array()) {
@@ -228,12 +315,26 @@ void c_t4(TestContext& t) {
   t.check("predicted ball on the marker: is_on_exit false",
           !is_on_exit(*maze, ball_sample(*maze, 0.0, 0.0, true, true)));
   t.check("lost ball on the marker: is_on_exit false", !is_on_exit(*maze, ball_sample(*maze, 0.0, 0.0, false)));
-  if (params.contains("clips")) {
-    // ASSUMPTION (#304): playing a clip through Vision needs the C++ VisionNode with BallTracker and the maze scan,
-    // which are not ported yet. Until then vision/run_test.py C-T4 plays the clips; this runner names them only.
-    std::cout << "  clips: not played here yet; Vision does not run as C++ (#309), vision/run_test.py C-T4 plays them"
-              << std::endl;
+  if (!params.contains("clips")) {
+    return;
   }
+  // The clip fields are checked as in vision/run_test.py, so a broken clips entry fails here too.
+  const std::optional<std::vector<std::string>> names = checked_inputs(
+      t, [&] { return clip_names(t, params); },
+      [](const std::vector<std::string>& read) {
+        std::string text;
+        for (const std::string& name : read) {
+          text += (text.empty() ? "" : ", ") + name;
+        }
+        return "clips: " + text;
+      });
+  if (!names) {
+    return;
+  }
+  // ASSUMPTION (#304): playing a clip through Vision needs the C++ VisionNode with the maze scan, which is not ported
+  // yet. Until then vision/run_test.py C-T4 plays the clips (#309); this runner checks their inputs only.
+  std::cout << "  clips: not played here yet; Vision does not run as C++ (#309), vision/run_test.py C-T4 plays them"
+            << std::endl;
 }
 
 }  // namespace ondos::vision::requirement_tests
