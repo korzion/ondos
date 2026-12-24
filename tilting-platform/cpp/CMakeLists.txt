@@ -55,3 +55,29 @@ target_compile_definitions(ondos_bridge_tests PRIVATE
   ONDOS_BRIDGE_DEFAULT_CONFIG="${ONDOS_BRIDGE_DEFAULT_CONFIG}"
   ONDOS_BRIDGE_FIXTURES_DIR="${ONDOS_BRIDGE_FIXTURES_DIR}"
   ONDOS_BRIDGE_GOLDEN_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/bridge/python_bridge_golden.json")
+
+# pretend_esp32 (#291): dev tool standing in for the platform ESP32 over TCP (IF-02 frames).
+add_library(ondos_pretend_esp32_core STATIC
+  pretend_esp32/pretend_board.cpp
+  pretend_esp32/pretend_options.cpp
+  pretend_esp32/pretend_platform.cpp)
+add_library(ondos::pretend_esp32_core ALIAS ondos_pretend_esp32_core)
+target_include_directories(ondos_pretend_esp32_core PUBLIC pretend_esp32)
+target_link_libraries(ondos_pretend_esp32_core PUBLIC ondos::bridge_core asio::asio)
+if(WIN32)
+  target_compile_definitions(ondos_pretend_esp32_core PUBLIC _WIN32_WINNT=0x0A00)  # Windows 10, for Asio
+endif()
+ondos_target_settings(ondos_pretend_esp32_core)
+
+add_executable(pretend_esp32 pretend_esp32/main.cpp)
+target_link_libraries(pretend_esp32 PRIVATE ondos::pretend_esp32_core)
+ondos_target_settings(pretend_esp32)
+
+ondos_add_gtest(ondos_pretend_esp32_tests
+  tests/pretend_board_test.cpp
+  tests/pretend_esp32_comparison_test.cpp
+  tests/pretend_options_test.cpp
+  tests/pretend_platform_test.cpp)
+target_link_libraries(ondos_pretend_esp32_tests PRIVATE ondos::pretend_esp32_core)
+target_compile_definitions(ondos_pretend_esp32_tests PRIVATE
+  ONDOS_PRETEND_ESP32_GOLDEN_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/pretend_esp32/python_pretend_esp32_golden.json")

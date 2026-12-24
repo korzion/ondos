@@ -21,6 +21,7 @@ constexpr char kMazeViewTitle[] = "Maze";
 constexpr char kPlotsPanelTitle[] = "Plots";
 constexpr char kCameraPanelTitle[] = "Camera";
 constexpr char kTwinPanelTitle[] = "Twin";
+constexpr char kVariablesPanelTitle[] = "Variables";
 
 constexpr char kViewMenu[] = "View";
 constexpr char kResetLayoutItem[] = "Reset layout";
@@ -83,6 +84,7 @@ void build_default_layout(ImGuiID dockspace_id, ImVec2 size) {
   ImGui::DockBuilderDockWindow(kStatusPanelTitle, status_slot);
   ImGui::DockBuilderDockWindow(kMazeViewTitle, maze_slot);
   ImGui::DockBuilderDockWindow(kPlotsPanelTitle, plots_slot);
+  ImGui::DockBuilderDockWindow(kVariablesPanelTitle, plots_slot);
   ImGui::DockBuilderDockWindow(kCameraPanelTitle, plots_slot);
   ImGui::DockBuilderDockWindow(kTwinPanelTitle, twin_slot);
   ImGui::DockBuilderFinish(dockspace_id);
@@ -137,6 +139,7 @@ App::App(EventLoop& loop, Bus& bus, std::unique_ptr<CameraTexture> camera_textur
       maze_view_(bus, sender_, ui_log_),
       plots_panel_(bus, DrawLog(TestLog::from_environment(kDrawLogEnvironment))),
       camera_panel_(bus, TestLog::from_environment(kCameraLogEnvironment), std::move(camera_texture)),
+      variables_panel_(bus, sender_, ui_log_),
       twin_panel_(bus, TestLog::from_environment(kTwinLogEnvironment)) {
   ClosablePanel game;
   game.title = kGamePanelTitle;
@@ -167,6 +170,11 @@ App::App(EventLoop& loop, Bus& bus, std::unique_ptr<CameraTexture> camera_textur
   plots.controls = no_controls;
   panels_.push_back(std::move(plots));
 
+  ClosablePanel variables;
+  variables.title = kVariablesPanelTitle;
+  variables.draw = [this] { variables_panel_.draw(); };
+  variables.controls = [this] { return variables_panel_.controls(); };
+  panels_.push_back(std::move(variables));
   // E.10: the Twin receives messages only while it is open and draws only while it is shown.
   ClosablePanel twin;
   twin.title = kTwinPanelTitle;
@@ -210,6 +218,7 @@ void App::draw_frame() {
   draw_menu_bar();
   draw_top_bar();
   draw_dockspace();
+  variables_panel_.update();  // also while its panel is closed: the E-T5 lines follow the replies
   draw_panels();
   top_bar_.draw_e_stop();  // after the panels and the menus
   report_open_changes(panels_);

@@ -48,6 +48,7 @@ TEST(FrameReader, EmptyFramesAreSkipped) {
   FrameReader reader;
   const auto payloads = feed(reader, joined(Bytes{0x00, 0x00, 0x00}, kHostStateFrame));
   ASSERT_EQ(payloads.size(), 1U);
+  EXPECT_EQ(reader.broken_frames(), 0U);
 }
 
 TEST(FrameReader, AFrameWithABrokenCrcIsDroppedAndTheNextOneIsRead) {
@@ -57,12 +58,14 @@ TEST(FrameReader, AFrameWithABrokenCrcIsDroppedAndTheNextOneIsRead) {
   const auto payloads = feed(reader, joined(broken, kHostStateFrame));
   ASSERT_EQ(payloads.size(), 1U);
   EXPECT_EQ(payloads[0], kHostStatePayload);
+  EXPECT_EQ(reader.broken_frames(), 1U);
 }
 
 TEST(FrameReader, AFrameThatIsTooShortIsDropped) {
   FrameReader reader;
   EXPECT_TRUE(feed(reader, Bytes{0x02, 0x01, 0x00}).empty());
   EXPECT_TRUE(feed(reader, Bytes{0x01, 0x00}).empty());
+  EXPECT_EQ(reader.broken_frames(), 2U);
 }
 
 TEST(FrameReader, TextWithoutZeroBytesIsBoundedAndDroppedUpToTheNextDelimiter) {
@@ -74,6 +77,7 @@ TEST(FrameReader, TextWithoutZeroBytesIsBoundedAndDroppedUpToTheNextDelimiter) {
   const auto payloads = feed(reader, kHostStateFrame);
   ASSERT_EQ(payloads.size(), 1U);
   EXPECT_EQ(payloads[0], kHostStatePayload);
+  EXPECT_EQ(reader.broken_frames(), 1U);
 }
 
 }  // namespace

@@ -154,6 +154,15 @@ TEST_F(ReplyTrackerTest, RepliesOfOtherRequestsAndOtherProgramsAreIgnored) {
   EXPECT_EQ(shown(), "game_manager: waiting");
 }
 
+TEST_F(ReplyTrackerTest, AForgottenRequestIsGoneAndTheOthersStay) {
+  send(Command::kStart);
+  tracker_.track("cs-1-1", std::nullopt, {"bridge"}, kSentS);
+  tracker_.forget("cs-1-1");
+  tracker_.forget("cs-1-2");  // unknown
+  EXPECT_EQ(tracker_.find("cs-1-1"), nullptr);
+  EXPECT_EQ(shown(), "game_manager: waiting");
+}
+
 TEST_F(ReplyTrackerTest, KeepsOnlyTheLatestRequests) {
   send(Command::kStart);
   for (int index = 1; index <= 64; ++index) {

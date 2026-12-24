@@ -1,0 +1,1416 @@
+{
+  "bt1_cases": [
+    {
+      "name": "fixture_bt1",
+      "glove_file": "B-T1/glove.log",
+      "receiver_file": "B-T1/receiver.log",
+      "expected": {
+        "sent_count": 3278,
+        "received_count": 3271,
+        "loss_percent": 0.21354484441732763,
+        "duration_s": 65.520951,
+        "rate_hz": 49.907700515519075,
+        "delay_ms": [
+          2.1085,
+          1.821,
+          1.555,
+          8.788,
+          6.8575,
+          12.2835,
+          1.629,
+          4.7915,
+          4.954,
+          2.0355,
+          1.9985,
+          1.559,
+          1.472,
+          7.037,
+          1.5285,
+          3.4395,
+          1.649,
+          4.679,
+          3.4265,
+          4.4905,
+          1.515,
+          14.932,
+          1.9175,
+          1.5445,
+          1.555,
+          4.0735,
+          1.905,
+          4.558,
+          7.5735,
+          4.2335,
+          4.494,
+          1.546,
+          1.5855,
+          1.4945,
+          6.744,
+          1.479,
+          2.101,
+          4.878,
+          16.477,
+          1.4925,
+          1.4755,
+          1.541,
+          4.5845,
+          1.6005,
+          2.909,
+          1.818,
+          2.7335,
+          4.444,
+          2.1095,
+          2.8795,
+          1.682,
+          2.3285,
+          1.991,
+          2.9665,
+          5.2035,
+          1.4595,
+          1.909,
+          1.5955,
+          7.8265,
+          7.9325,
+          12.3345,
+          3.839,
+          5.9365,
+          1.4665,
+          4.463,
+          1.983,
+          3.9045,
+          2.049,
+          1.7515,
+          3.2765,
+          4.6575,
+          1.5515,
+          3.7605,
+          1.458,
+          2.621,
+          5.2955,
+          1.5435,
+          1.4705,
+          2.7845,
+          2.0795,
+          1.664,
+          1.638,
+          2.432,
+          1.5035,
+          12.2825,
+          2.296,
+          6.6485,
+          8.8305,
+          16.195,
+          3.5595,
+          9.35,
+          8.2275,
+          10.021,
+          2.568,
+          15.857,
+          2.514,
+          1.545,
+          5.708,
+          2.308,
+          5.8385,
+          10.615,
+          9.423,
+          2.8155,
+          1.5035,
+          3.182,
+          1.552,
+          3.0835,
+          1.563,
+          2.242,
+          4.7375,
+          2.8655,
+          8.287,
+          2.562,
+          8.1475,
+          16.655,
+          5.167,
+          9.4055,
+          4.9725,
+          6.7465,
+          80.826,
+          17.646,
+          1.554,
+          2.021,
+          3.485,
+          4.6245,
+          6.718,
+          9.189,
+          4.5945,
+          1.506,
+          1.599,
+          1.4685,
+          24.572,
+          3.576,
+          1.6335,
+          8.291,
+          3.0775,
+          2.9265,
+          3.292,
+          2.275,
+          1.496,
+          1.851,
+          2.3075,
+          11.5795,
+          4.2445,
+          4.2265,
+          8.82,
+          1.5655,
+          8.644,
+          11.4635,
+          2.5725,
+          1.4725,
+          3.765,
+          12.493,
+          1.451,
+          2.184,
+          4.026,
+          2.496,
+          4.805,
+          1.645,
+          1.5065,
+          1.533,
+          1.7665,
+          6.5885,
+          3.578,
+          24.0345,
+          3.9245,
+          4.74,
+          18.1475,
+          7.7805,
+          5.652,
+          2.555,
+          7.9375,
+          2.152,
+          12.045,
+          5.796,
+          2.8315,
+          3.231,
+          2.2345,
+          2.908,
+          7.316,
+          3.919,
+          2.831,
+          1.54,
+          1.6115,
+          4.035,
+          1.4675,
+          2.8745,
+          2.742,
+          2.506,
+          3.9375,
+          1.865,
+          2.4465,
+          2.0805,
+          5.21,
+          2.0135,
+          4.493,
+          1.893,
+          3.058,
+          2.372,
+          1.4715,
+          3.6,
+          2.32,
+          4.272,
+          2.4685,
+          1.488,
+          1.453,
+          2.4915,
+          9.252,
+          4.3535,
+          1.5,
+          1.485,
+          3.3995,
+          1.5435,
+          2.4905,
+          3.901,
+          1.5495,
+          3.5285,
+          9.167,
+          1.9805,
+          1.472,
+          5.2795,
+          3.944,
+          4.874,
+          2.3075,
+          1.6075,
+          2.7645,
+          1.535,
+          7.0445,
+          9.062,
+          2.1755,
+          5.269,
+          1.536,
+          2.974,
+          5.4465,
+          4.1705,
+          9.2975,
+          6.2925,
+          2.18,
+          3.595,
+          2.6595,
+          1.629,
+          1.7215,
+          1.465,
+          2.7385,
+          1.499,
+          1.5365,
+          3.6835,
+          2.4935,
+          1.6015,
+          12.388,
+          1.6085,
+          6.4635,
+          3.5185,
+          2.705,
+          4.313,
+          1.8675,
+          1.5485,
+          1.47,
+          1.479,
+          2.5425,
+          1.4615,
+          4.483,
+          2.531,
+          1.449,
+          1.504,
+          1.4725,
+          1.5485,
+          4.8775,
+          9.587,
+          4.0595,
+          3.2045,
+          1.536,
+          1.4935,
+          1.4645,
+          2.349,
+          1.635,
+          1.5545,
+          2.4695,
+          1.8235,
+          3.288,
+          5.32,
+          1.524,
+          2.4475,
+          3.06,
+          1.469,
+          1.565,
+          4.2125,
+          1.501,
+          5.38,
+          2.2935,
+          1.5155,
+          4.46,
+          1.6995,
+          1.4985,
+          1.4705,
+          1.4845,
+          1.57,
+          1.624,
+          5.7095,
+          3.642,
+          1.4655,
+          1.535,
+          7.148,
+          2.807,
+          3.7995,
+          1.5885,
+          2.8035,
+          2.4245,
+          2.174,
+          5.1615,
+          1.4665,
+          2.52,
+          1.5995,
+          1.4755,
+          1.6075,
+          1.748,
+          1.555,
+          1.466,
+          1.459,
+          1.6565,
+          1.4765,
+          1.5825,
+          1.6205,
+          2.5315,
+          1.464,
+          3.799,
+          3.5805,
+          1.487
+        ],
+        "delay_p95_ms": 11.5795,
+        "unmatched_echo_count": 0,
+        "duplicate_count": 0,
+        "errors": []
+      }
+    },
+    {
+      "name": "synthetic_wrap_txfail_dup_errors",
+      "glove_text": "ready,20:50:0D:2A:11:1C\ntx,abc,5\ntx,70000,5\ntx,0,4294942296\ntx,1,4294962296\ntx,2,15000\ntx,2,25000\ntxfail,3,45000\ntx,4,65000\necho,0,5000\necho,2,33000\necho,99,50000\nerr,echo_queue_full\n",
+      "receiver_text": "rx,bad,10,0,0,1\nrx,0,4294957296,0.0,0.0,1\nrx,1,10000,0.0,0.0,1\nrx,2,30000,0.0,0.0,1\nrx,1,999999,0.0,0.0,1\nrx,500,50000,0.0,0.0,1\nerr,echo_send\n",
+      "expected": {
+        "sent_count": 5,
+        "received_count": 3,
+        "loss_percent": 40.0,
+        "duration_s": 0.06,
+        "rate_hz": 50.0,
+        "delay_ms": [
+          15.0,
+          4.0
+        ],
+        "delay_p95_ms": 15.0,
+        "unmatched_echo_count": 1,
+        "duplicate_count": 1,
+        "errors": [
+          "glove: echo_queue_full",
+          "receiver: echo_send"
+        ]
+      }
+    },
+    {
+      "name": "synthetic_empty",
+      "glove_text": "",
+      "receiver_text": "",
+      "expected": {
+        "sent_count": 0,
+        "received_count": 0,
+        "loss_percent": 100.0,
+        "duration_s": 0.0,
+        "rate_hz": null,
+        "delay_ms": [],
+        "delay_p95_ms": null,
+        "unmatched_echo_count": 0,
+        "duplicate_count": 0,
+        "errors": []
+      }
+    }
+  ],
+  "bt2_cases": [
+    {
+      "name": "fixture_bt2",
+      "cases_file": "B-T2/haptic_cases.csv",
+      "capture_file": "B-T2/capture.log",
+      "expected": [
+        {
+          "index": 0,
+          "case": {
+            "pattern_id": 1,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": true,
+            "expects_motor": true
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 1,
+          "delay_ms": 0.566,
+          "error_lines": []
+        },
+        {
+          "index": 1,
+          "case": {
+            "pattern_id": 2,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": true,
+            "expects_motor": true
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 1,
+          "delay_ms": 0.409,
+          "error_lines": []
+        },
+        {
+          "index": 2,
+          "case": {
+            "pattern_id": 3,
+            "intensity_pct": 60,
+            "duration_ms": 300,
+            "is_vibration_enabled": true,
+            "expects_motor": true
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 1,
+          "delay_ms": 0.368,
+          "error_lines": []
+        },
+        {
+          "index": 3,
+          "case": {
+            "pattern_id": 4,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": true,
+            "expects_motor": true
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 1,
+          "delay_ms": 0.427,
+          "error_lines": []
+        },
+        {
+          "index": 4,
+          "case": {
+            "pattern_id": 1,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": false,
+            "expects_motor": false
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 0,
+          "delay_ms": null,
+          "error_lines": []
+        },
+        {
+          "index": 5,
+          "case": {
+            "pattern_id": 3,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": false,
+            "expects_motor": false
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 0,
+          "delay_ms": null,
+          "error_lines": []
+        },
+        {
+          "index": 6,
+          "case": {
+            "pattern_id": 2,
+            "intensity_pct": 0,
+            "duration_ms": 0,
+            "is_vibration_enabled": true,
+            "expects_motor": false
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 0,
+          "delay_ms": null,
+          "error_lines": []
+        },
+        {
+          "index": 7,
+          "case": {
+            "pattern_id": 9,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": true,
+            "expects_motor": false
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 0,
+          "delay_ms": null,
+          "error_lines": []
+        },
+        {
+          "index": 8,
+          "case": {
+            "pattern_id": 4,
+            "intensity_pct": 50,
+            "duration_ms": 500,
+            "is_vibration_enabled": true,
+            "expects_motor": true
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 1,
+          "delay_ms": 0.397,
+          "error_lines": []
+        },
+        {
+          "index": 9,
+          "case": {
+            "pattern_id": 2,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": false,
+            "expects_motor": false
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 0,
+          "delay_ms": null,
+          "error_lines": []
+        }
+      ]
+    },
+    {
+      "name": "fixture_bt2_run1",
+      "cases_file": "B-T2/haptic_cases.csv",
+      "capture_file": "B-T2/other-runs/run1-capture.log",
+      "expected": [
+        {
+          "index": 0,
+          "case": {
+            "pattern_id": 1,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": true,
+            "expects_motor": true
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 1,
+          "delay_ms": 0.344,
+          "error_lines": []
+        },
+        {
+          "index": 1,
+          "case": {
+            "pattern_id": 2,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": true,
+            "expects_motor": true
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 1,
+          "delay_ms": 0.422,
+          "error_lines": []
+        },
+        {
+          "index": 2,
+          "case": {
+            "pattern_id": 3,
+            "intensity_pct": 60,
+            "duration_ms": 300,
+            "is_vibration_enabled": true,
+            "expects_motor": true
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 1,
+          "delay_ms": 0.453,
+          "error_lines": []
+        },
+        {
+          "index": 3,
+          "case": {
+            "pattern_id": 4,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": true,
+            "expects_motor": true
+          },
+          "haptic_rx_count": 0,
+          "motor_on_count": 0,
+          "delay_ms": null,
+          "error_lines": []
+        },
+        {
+          "index": 4,
+          "case": {
+            "pattern_id": 1,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": false,
+            "expects_motor": false
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 0,
+          "delay_ms": null,
+          "error_lines": []
+        },
+        {
+          "index": 5,
+          "case": {
+            "pattern_id": 3,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": false,
+            "expects_motor": false
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 0,
+          "delay_ms": null,
+          "error_lines": []
+        },
+        {
+          "index": 6,
+          "case": {
+            "pattern_id": 2,
+            "intensity_pct": 0,
+            "duration_ms": 0,
+            "is_vibration_enabled": true,
+            "expects_motor": false
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 0,
+          "delay_ms": null,
+          "error_lines": []
+        },
+        {
+          "index": 7,
+          "case": {
+            "pattern_id": 9,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": true,
+            "expects_motor": false
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 0,
+          "delay_ms": null,
+          "error_lines": []
+        },
+        {
+          "index": 8,
+          "case": {
+            "pattern_id": 4,
+            "intensity_pct": 50,
+            "duration_ms": 500,
+            "is_vibration_enabled": true,
+            "expects_motor": true
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 1,
+          "delay_ms": 0.955,
+          "error_lines": []
+        },
+        {
+          "index": 9,
+          "case": {
+            "pattern_id": 2,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": false,
+            "expects_motor": false
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 0,
+          "delay_ms": null,
+          "error_lines": []
+        }
+      ]
+    },
+    {
+      "name": "fixture_bt2_run3",
+      "cases_file": "B-T2/haptic_cases.csv",
+      "capture_file": "B-T2/other-runs/run3-capture.log",
+      "expected": [
+        {
+          "index": 0,
+          "case": {
+            "pattern_id": 1,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": true,
+            "expects_motor": true
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 1,
+          "delay_ms": 0.397,
+          "error_lines": []
+        },
+        {
+          "index": 1,
+          "case": {
+            "pattern_id": 2,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": true,
+            "expects_motor": true
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 1,
+          "delay_ms": 0.385,
+          "error_lines": []
+        },
+        {
+          "index": 2,
+          "case": {
+            "pattern_id": 3,
+            "intensity_pct": 60,
+            "duration_ms": 300,
+            "is_vibration_enabled": true,
+            "expects_motor": true
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 1,
+          "delay_ms": 0.397,
+          "error_lines": []
+        },
+        {
+          "index": 3,
+          "case": {
+            "pattern_id": 4,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": true,
+            "expects_motor": true
+          },
+          "haptic_rx_count": 0,
+          "motor_on_count": 0,
+          "delay_ms": null,
+          "error_lines": []
+        },
+        {
+          "index": 4,
+          "case": {
+            "pattern_id": 1,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": false,
+            "expects_motor": false
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 0,
+          "delay_ms": null,
+          "error_lines": []
+        },
+        {
+          "index": 5,
+          "case": {
+            "pattern_id": 3,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": false,
+            "expects_motor": false
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 0,
+          "delay_ms": null,
+          "error_lines": []
+        },
+        {
+          "index": 6,
+          "case": {
+            "pattern_id": 2,
+            "intensity_pct": 0,
+            "duration_ms": 0,
+            "is_vibration_enabled": true,
+            "expects_motor": false
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 0,
+          "delay_ms": null,
+          "error_lines": []
+        },
+        {
+          "index": 7,
+          "case": {
+            "pattern_id": 9,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": true,
+            "expects_motor": false
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 0,
+          "delay_ms": null,
+          "error_lines": []
+        },
+        {
+          "index": 8,
+          "case": {
+            "pattern_id": 4,
+            "intensity_pct": 50,
+            "duration_ms": 500,
+            "is_vibration_enabled": true,
+            "expects_motor": true
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 1,
+          "delay_ms": 0.401,
+          "error_lines": []
+        },
+        {
+          "index": 9,
+          "case": {
+            "pattern_id": 2,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": false,
+            "expects_motor": false
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 0,
+          "delay_ms": null,
+          "error_lines": []
+        }
+      ]
+    },
+    {
+      "name": "synthetic_bt2_edges",
+      "cases_csv": "pattern_id,intensity_pct,duration_ms,vibration_enabled\n1,100,0,true\n2,80,250,no\n9,100,0,yes\n4,0,0,1\n",
+      "entries": [
+        {
+          "t_s": 0.0,
+          "source": "pc",
+          "text": "case,0,1,100,0,1"
+        },
+        {
+          "t_s": 0.05,
+          "source": "glove",
+          "text": "haptic_rx,3,500"
+        },
+        {
+          "t_s": 0.1,
+          "source": "glove",
+          "text": "haptic_rx,1,4294967096"
+        },
+        {
+          "t_s": 0.12,
+          "source": "glove",
+          "text": "haptic_rx,1,100"
+        },
+        {
+          "t_s": 0.15,
+          "source": "glove",
+          "text": "motor_on,1,400"
+        },
+        {
+          "t_s": 0.2,
+          "source": "glove",
+          "text": "motor_on,1,900"
+        },
+        {
+          "t_s": 0.25,
+          "source": "receiver",
+          "text": "err,haptic_send"
+        },
+        {
+          "t_s": 1.0,
+          "source": "pc",
+          "text": "case,1,2,80,250,0"
+        },
+        {
+          "t_s": 1.1,
+          "source": "glove",
+          "text": "haptic_rx,2,5000"
+        },
+        {
+          "t_s": 1.2,
+          "source": "glove",
+          "text": "motor_on,3,9000"
+        },
+        {
+          "t_s": 1.3,
+          "source": "receiver",
+          "text": "motor_on,2,9100"
+        },
+        {
+          "t_s": 1.4,
+          "source": "glove",
+          "text": "err,echo_queue_full"
+        },
+        {
+          "t_s": 2.0,
+          "source": "pc",
+          "text": "case,99,1,100,0,1"
+        },
+        {
+          "t_s": 2.1,
+          "source": "glove",
+          "text": "err,ignored_outside"
+        }
+      ],
+      "expected": [
+        {
+          "index": 0,
+          "case": {
+            "pattern_id": 1,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": true,
+            "expects_motor": true
+          },
+          "haptic_rx_count": 2,
+          "motor_on_count": 2,
+          "delay_ms": 0.6,
+          "error_lines": [
+            "receiver: err,haptic_send"
+          ]
+        },
+        {
+          "index": 1,
+          "case": {
+            "pattern_id": 2,
+            "intensity_pct": 80,
+            "duration_ms": 250,
+            "is_vibration_enabled": false,
+            "expects_motor": false
+          },
+          "haptic_rx_count": 1,
+          "motor_on_count": 1,
+          "delay_ms": null,
+          "error_lines": [
+            "glove: err,echo_queue_full"
+          ]
+        },
+        {
+          "index": 2,
+          "case": {
+            "pattern_id": 9,
+            "intensity_pct": 100,
+            "duration_ms": 0,
+            "is_vibration_enabled": true,
+            "expects_motor": false
+          },
+          "haptic_rx_count": 0,
+          "motor_on_count": 0,
+          "delay_ms": null,
+          "error_lines": []
+        },
+        {
+          "index": 3,
+          "case": {
+            "pattern_id": 4,
+            "intensity_pct": 0,
+            "duration_ms": 0,
+            "is_vibration_enabled": true,
+            "expects_motor": false
+          },
+          "haptic_rx_count": 0,
+          "motor_on_count": 0,
+          "delay_ms": null,
+          "error_lines": []
+        }
+      ]
+    }
+  ],
+  "bt3_cases": [
+    {
+      "name": "fixture_bt3",
+      "capture_file": "B-T3/capture.log",
+      "expected": {
+        "has_gameinfo_off": true,
+        "off_t_s": 3.0,
+        "pattern_delay_s": 0.875,
+        "is_pattern_played_before_off": false,
+        "has_ok_for_off": true,
+        "max_gap_s": 0.06199999999999939,
+        "rx_after_pattern_count": 133,
+        "time_after_pattern_s": 2.6399999999999997,
+        "errors": []
+      }
+    },
+    {
+      "name": "synthetic_bt3_edges",
+      "entries": [
+        {
+          "t_s": 0.1,
+          "source": "pc",
+          "text": "gameinfo on"
+        },
+        {
+          "t_s": 0.5,
+          "source": "glove",
+          "text": "motor_on,0,100"
+        },
+        {
+          "t_s": 2.0,
+          "source": "glove",
+          "text": "motor_on,0,200"
+        },
+        {
+          "t_s": 2.5,
+          "source": "glove",
+          "text": "err,esp_now_init"
+        },
+        {
+          "t_s": 3.0,
+          "source": "pc",
+          "text": "gameinfo off"
+        },
+        {
+          "t_s": 3.01,
+          "source": "receiver",
+          "text": "ok,gameinfo_off,1"
+        },
+        {
+          "t_s": 3.05,
+          "source": "receiver",
+          "text": "rx,1,3050000,0,0,1"
+        },
+        {
+          "t_s": 3.5,
+          "source": "glove",
+          "text": "motor_on,2,350000"
+        },
+        {
+          "t_s": 3.9,
+          "source": "glove",
+          "text": "motor_on,0,390000"
+        },
+        {
+          "t_s": 4.1,
+          "source": "glove",
+          "text": "motor_on,0,410000"
+        },
+        {
+          "t_s": 4.5,
+          "source": "receiver",
+          "text": "rx,2,4500000,0,0,1"
+        },
+        {
+          "t_s": 4.6,
+          "source": "receiver",
+          "text": "err,rx_queue_full"
+        },
+        {
+          "t_s": 5.0,
+          "source": "pc",
+          "text": "gameinfo on"
+        }
+      ],
+      "expected": {
+        "has_gameinfo_off": true,
+        "off_t_s": 3.0,
+        "pattern_delay_s": 0.8999999999999999,
+        "is_pattern_played_before_off": true,
+        "has_ok_for_off": true,
+        "max_gap_s": 1.4500000000000002,
+        "rx_after_pattern_count": 1,
+        "time_after_pattern_s": 1.1,
+        "errors": [
+          "glove: err,esp_now_init",
+          "receiver: err,rx_queue_full"
+        ]
+      }
+    },
+    {
+      "name": "synthetic_bt3_no_off",
+      "entries": [
+        {
+          "t_s": 0.1,
+          "source": "receiver",
+          "text": "rx,0,1000,0,0,1"
+        },
+        {
+          "t_s": 0.2,
+          "source": "glove",
+          "text": "err,imu_fault"
+        }
+      ],
+      "expected": {
+        "has_gameinfo_off": false,
+        "off_t_s": 0.0,
+        "pattern_delay_s": null,
+        "is_pattern_played_before_off": false,
+        "has_ok_for_off": false,
+        "max_gap_s": null,
+        "rx_after_pattern_count": 0,
+        "time_after_pattern_s": 0.0,
+        "errors": [
+          "glove: err,imu_fault"
+        ]
+      }
+    }
+  ],
+  "bt4_cases": [
+    {
+      "name": "fixture_bt4",
+      "capture_file": "B-T4/capture.log",
+      "expected": {
+        "readings": {
+          "back": {
+            "sample_count": 100,
+            "mean_x_deg": 1.2798,
+            "mean_y_deg": -32.3904,
+            "max_abs_x_deg": 2.61,
+            "max_abs_y_deg": 35.12,
+            "is_calibrated_always": true,
+            "position_b_difference_deg": 32.3904
+          },
+          "forward": {
+            "sample_count": 100,
+            "mean_x_deg": -4.088,
+            "mean_y_deg": 24.8796,
+            "max_abs_x_deg": 4.51,
+            "max_abs_y_deg": 25.12,
+            "is_calibrated_always": true,
+            "position_b_difference_deg": 24.8796
+          },
+          "hold_a": {
+            "sample_count": 150,
+            "mean_x_deg": 0.4270666666666667,
+            "mean_y_deg": 0.0662,
+            "max_abs_x_deg": 1.62,
+            "max_abs_y_deg": 2.18,
+            "is_calibrated_always": true,
+            "position_b_difference_deg": 0.4270666666666667
+          },
+          "hold_b": {
+            "sample_count": 151,
+            "mean_x_deg": 0.38317880794701986,
+            "mean_y_deg": 0.2523841059602649,
+            "max_abs_x_deg": 1.01,
+            "max_abs_y_deg": 0.99,
+            "is_calibrated_always": true,
+            "position_b_difference_deg": 0.38317880794701986
+          },
+          "left": {
+            "sample_count": 100,
+            "mean_x_deg": -31.8843,
+            "mean_y_deg": -1.2825,
+            "max_abs_x_deg": 32.79,
+            "max_abs_y_deg": 2.29,
+            "is_calibrated_always": true,
+            "position_b_difference_deg": 31.8843
+          },
+          "position_b": {
+            "sample_count": 100,
+            "mean_x_deg": -11.089500000000001,
+            "mean_y_deg": 10.2454,
+            "max_abs_x_deg": 11.79,
+            "max_abs_y_deg": 10.78,
+            "is_calibrated_always": true,
+            "position_b_difference_deg": 11.089500000000001
+          },
+          "right": {
+            "sample_count": 100,
+            "mean_x_deg": 32.2504,
+            "mean_y_deg": 0.9823000000000001,
+            "max_abs_x_deg": 33.03,
+            "max_abs_y_deg": 1.7,
+            "is_calibrated_always": true,
+            "position_b_difference_deg": 32.2504
+          }
+        },
+        "calibrate_ack_count": 2,
+        "calibrate_motor_on": [
+          true,
+          true
+        ],
+        "errors": []
+      }
+    },
+    {
+      "name": "fixture_bt4_run1",
+      "capture_file": "B-T4/other-runs/run1-capture.log",
+      "expected": {
+        "readings": {
+          "back": {
+            "sample_count": 100,
+            "mean_x_deg": -0.6722,
+            "mean_y_deg": -32.119299999999996,
+            "max_abs_x_deg": 2.8,
+            "max_abs_y_deg": 33.29,
+            "is_calibrated_always": true,
+            "position_b_difference_deg": 32.119299999999996
+          },
+          "forward": {
+            "sample_count": 100,
+            "mean_x_deg": 4.9094999999999995,
+            "mean_y_deg": 14.3063,
+            "max_abs_x_deg": 5.91,
+            "max_abs_y_deg": 14.8,
+            "is_calibrated_always": true,
+            "position_b_difference_deg": 14.3063
+          },
+          "hold_a": {
+            "sample_count": 150,
+            "mean_x_deg": -0.295,
+            "mean_y_deg": 0.5625333333333333,
+            "max_abs_x_deg": 0.6,
+            "max_abs_y_deg": 0.99,
+            "is_calibrated_always": true,
+            "position_b_difference_deg": 0.5625333333333333
+          },
+          "hold_b": {
+            "sample_count": 150,
+            "mean_x_deg": -0.8498666666666667,
+            "mean_y_deg": 1.1473333333333333,
+            "max_abs_x_deg": 1.22,
+            "max_abs_y_deg": 1.47,
+            "is_calibrated_always": true,
+            "position_b_difference_deg": 1.1473333333333333
+          },
+          "left": {
+            "sample_count": 100,
+            "mean_x_deg": -17.057000000000002,
+            "mean_y_deg": -7.7183,
+            "max_abs_x_deg": 17.75,
+            "max_abs_y_deg": 8.34,
+            "is_calibrated_always": true,
+            "position_b_difference_deg": 17.057000000000002
+          },
+          "position_b": {
+            "sample_count": 100,
+            "mean_x_deg": -22.852199999999996,
+            "mean_y_deg": 27.124200000000002,
+            "max_abs_x_deg": 23.34,
+            "max_abs_y_deg": 27.65,
+            "is_calibrated_always": true,
+            "position_b_difference_deg": 27.124200000000002
+          },
+          "right": {
+            "sample_count": 100,
+            "mean_x_deg": 29.1828,
+            "mean_y_deg": -2.6611000000000002,
+            "max_abs_x_deg": 30.04,
+            "max_abs_y_deg": 3.12,
+            "is_calibrated_always": true,
+            "position_b_difference_deg": 29.1828
+          }
+        },
+        "calibrate_ack_count": 2,
+        "calibrate_motor_on": [
+          true,
+          true
+        ],
+        "errors": []
+      }
+    },
+    {
+      "name": "synthetic_bt4_edges",
+      "entries": [
+        {
+          "t_s": 0.05,
+          "source": "glove",
+          "text": "motor_on,4,10"
+        },
+        {
+          "t_s": 0.1,
+          "source": "pc",
+          "text": "calibrate"
+        },
+        {
+          "t_s": 0.12,
+          "source": "receiver",
+          "text": "ok,calibrate,100"
+        },
+        {
+          "t_s": 0.2,
+          "source": "glove",
+          "text": "motor_on,1,200"
+        },
+        {
+          "t_s": 0.3,
+          "source": "receiver",
+          "text": "motor_on,4,300"
+        },
+        {
+          "t_s": 1.0,
+          "source": "pc",
+          "text": "phase,hold_a"
+        },
+        {
+          "t_s": 1.05,
+          "source": "glove",
+          "text": "motor_on,4,400"
+        },
+        {
+          "t_s": 1.1,
+          "source": "receiver",
+          "text": "rx,1,100,0.5,-0.5,1"
+        },
+        {
+          "t_s": 1.2,
+          "source": "receiver",
+          "text": "rx,2,200,-0.1,0.3,0"
+        },
+        {
+          "t_s": 1.25,
+          "source": "receiver",
+          "text": "rx,3,300,abc,0.0,1"
+        },
+        {
+          "t_s": 1.26,
+          "source": "glove",
+          "text": "rx,4,400,99.0,99.0,1"
+        },
+        {
+          "t_s": 1.3,
+          "source": "pc",
+          "text": "phase_end"
+        },
+        {
+          "t_s": 2.0,
+          "source": "pc",
+          "text": "calibrate"
+        },
+        {
+          "t_s": 2.02,
+          "source": "receiver",
+          "text": "ok,calibrate,200"
+        },
+        {
+          "t_s": 2.1,
+          "source": "glove",
+          "text": "motor_on,4,500"
+        },
+        {
+          "t_s": 2.5,
+          "source": "pc",
+          "text": "phase,right"
+        },
+        {
+          "t_s": 2.6,
+          "source": "receiver",
+          "text": "rx,5,500,10.0,2.0,1"
+        },
+        {
+          "t_s": 2.7,
+          "source": "receiver",
+          "text": "rx,6,600,14.0,-4.0,1"
+        },
+        {
+          "t_s": 2.8,
+          "source": "pc",
+          "text": "phase_end"
+        },
+        {
+          "t_s": 3.0,
+          "source": "pc",
+          "text": "phase,empty_phase"
+        },
+        {
+          "t_s": 3.1,
+          "source": "pc",
+          "text": "phase_end"
+        },
+        {
+          "t_s": 3.2,
+          "source": "receiver",
+          "text": "err,rx_queue_full"
+        },
+        {
+          "t_s": 3.3,
+          "source": "glove",
+          "text": "err,imu_timeout"
+        }
+      ],
+      "expected": {
+        "readings": {
+          "empty_phase": {
+            "sample_count": 0,
+            "mean_x_deg": 0.0,
+            "mean_y_deg": 0.0,
+            "max_abs_x_deg": 0.0,
+            "max_abs_y_deg": 0.0,
+            "is_calibrated_always": false,
+            "position_b_difference_deg": 0.0
+          },
+          "hold_a": {
+            "sample_count": 2,
+            "mean_x_deg": 0.2,
+            "mean_y_deg": -0.1,
+            "max_abs_x_deg": 0.5,
+            "max_abs_y_deg": 0.5,
+            "is_calibrated_always": false,
+            "position_b_difference_deg": 0.2
+          },
+          "right": {
+            "sample_count": 2,
+            "mean_x_deg": 12.0,
+            "mean_y_deg": -1.0,
+            "max_abs_x_deg": 14.0,
+            "max_abs_y_deg": 4.0,
+            "is_calibrated_always": true,
+            "position_b_difference_deg": 12.0
+          }
+        },
+        "calibrate_ack_count": 2,
+        "calibrate_motor_on": [
+          false,
+          true
+        ],
+        "errors": [
+          "receiver: err,rx_queue_full",
+          "glove: err,imu_timeout"
+        ]
+      }
+    }
+  ]
+}

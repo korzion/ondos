@@ -1,0 +1,28 @@
+{
+  "$comment": "What train_models trains with (auto-controller/ai/README.md, Training in C++). The environment is in train_env.json. Every cell but the start cell is a target; copies makes a target come up more often, because it is hard or because it is the one of the final.",
+
+  "seed": 0,
+  "demonstration_episodes": 300,
+  "ppo_steps": 3000000,
+
+  "mazes": [
+    {
+      "file": "shared/mazes/demo.json",
+      "extra_targets": []
+    }
+  ],
+
+  "pid_settings": {
+    "pid_kp_deg_per_mm": 0.05,
+    "pid_ki_deg_per_mm_per_s": 0.05,
+    "pid_kd_deg_per_mm_s": 0.02,
+    "pid_integral_limit_deg": 2.0
+  },
+
+  "evaluation": {
+    "first_seed": 1000,
+    "exit_runs": 100,
+    "comparison_runs": 20,
+    "runs_per_target": 10
+  }
+}

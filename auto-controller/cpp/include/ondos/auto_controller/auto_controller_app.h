@@ -126,8 +126,13 @@ class AutoControllerApp {
   OutputShaper ai_shaper_;
   OutputShaper pid_shaper_;
 
+  struct PendingModelSwitch {
+    std::string version;
+    std::optional<std::string> request_id;
+  };
+
   std::optional<AIController> ai_controller_;
-  std::optional<std::string> pending_model_version_;
+  std::optional<PendingModelSwitch> pending_model_switch_;
 
   std::optional<msg::GameState> game_state_;
   Freshness game_freshness_{static_cast<double>(constants::kGameStateMaxAgeMs)};

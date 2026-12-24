@@ -19,11 +19,15 @@ class FrameReader {
   // COBS code are dropped. A frame that is not complete yet stays for the next call.
   std::vector<Bytes> feed(const std::uint8_t* data, std::size_t size);
 
+  // Number of frames dropped because they were too long or failed COBS/CRC decoding.
+  [[nodiscard]] std::size_t broken_frames() const { return broken_frames_; }
+
  private:
   void end_frame(std::vector<Bytes>& payloads);
 
   Bytes frame_;
   bool is_skipping_ = false;  // the frame in progress was too long: drop it up to the next 0x00
+  std::size_t broken_frames_ = 0;
 };
 
 }  // namespace ondos::bridge
