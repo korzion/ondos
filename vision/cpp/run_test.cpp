@@ -8,6 +8,8 @@ int main(int argc, char** argv) {
   ondos::TestSuite suite(ONDOS_MODULE_DIR);
   suite.add("C-T1", "Position accuracy", "C-R1", c::c_t1);
   suite.add("C-T2", "Delay", "C-R2", c::c_t2);
+  suite.add("C-T4", "Exit detection", "C-R4", c::c_t4);
+  suite.add("C-T6", "Wall hits", "C-R6", c::c_t6);
   suite.add("C-T7", "Route", "C-R7", c::c_t7);
   return suite.main(argc, argv);
 }

@@ -11,6 +11,13 @@ python run_test.py C-T6
 python run_test.py C-T6 --input <folder with your own params.json, recordings, clips and hit files>
 ```
 
+The C++ version (`vision/cpp/run_test/c_t6.cpp`) checks the recorded games the same way, with the same inputs and output. It does not play the clips yet: until Vision runs as C++ (#309) it prints `<game>: not played here yet` for a clip and leaves it out of the two checks; only `run_test.py` plays them.
+
+```
+build/<preset>/vision/cpp/run_test C-T6
+build/<preset>/vision/cpp/run_test C-T6 --input <folder with your own params.json, recordings and hit files>
+```
+
 ## Inputs
 
 `params.json`

@@ -2,8 +2,8 @@
 #
 # ondos_vision: the parts of Vision, as they are ported: the configuration file, the control variables and their file,
 # the command rules (#300), the ArUco dictionary of the configuration, BoardCalibrator, FrameGrabber with the clip
-# files (#299), BallState, PathPlanner and BallTracker with the HSV colour range (#303), and EditDetector,
-# EditStateFlow and EditMonitor (#305).
+# files (#299), BallState, PathPlanner, BallTracker with the HSV colour range and EventDetector (#303, #304), and
+# EditDetector, EditStateFlow and EditMonitor (#305).
 # Public headers in include/ondos/vision/, included as "ondos/vision/<name>.h". It links neither the real runtime nor
 # the fakes: the program or test chooses (shared/cpp/CMakeLists.txt).
 
@@ -23,6 +23,7 @@ add_library(ondos_vision STATIC
   src/frame_grabber.cpp
   src/usb_camera.cpp
   src/path_planner.cpp
+  src/event_detector.cpp
   src/hsv_range.cpp
   src/ball_tracker.cpp
   src/edit_detector.cpp
@@ -76,6 +77,8 @@ add_library(ondos_vision_requirement_tests STATIC
   run_test/test_inputs.cpp
   run_test/c_t1.cpp
   run_test/c_t2.cpp
+  run_test/c_t4.cpp
+  run_test/c_t6.cpp
   run_test/c_t7.cpp)
 target_include_directories(ondos_vision_requirement_tests PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/run_test")
 target_link_libraries(ondos_vision_requirement_tests PUBLIC ondos::vision_test_helpers ondos::testing)
@@ -83,7 +86,7 @@ target_compile_definitions(ondos_vision_requirement_tests PRIVATE ONDOS_REPO_DIR
 ondos_target_settings(ondos_vision_requirement_tests)
 
 # run_test <TEST-ID>; the inputs are in vision/fixtures/<TEST-ID>/.
-set(ONDOS_VISION_CTEST_IDS C-T2 C-T7)
+set(ONDOS_VISION_CTEST_IDS C-T2 C-T4 C-T6 C-T7)
 if(NOT ONDOS_SANITIZE)
   # C-T1 also measures how fast the frames are processed. The sanitizers slow that down several times, so ctest runs
   # it in the builds without them; the CT1 tests below run its code in every build.
@@ -112,7 +115,8 @@ ondos_target_settings(vision_make_sheet)
 ondos_add_gtest(ondos_vision_requirement_test_tests
   run_test/c_t1_test.cpp
   run_test/c_t1_comparison_test.cpp
-  run_test/c_t2_comparison_test.cpp)
+  run_test/c_t2_comparison_test.cpp
+  run_test/c_t4_c_t6_comparison_test.cpp)
 target_link_libraries(ondos_vision_requirement_test_tests PRIVATE ondos_vision_requirement_tests ondos::shared_fakes)
 target_compile_definitions(ondos_vision_requirement_test_tests PRIVATE
   ONDOS_VISION_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden"
@@ -151,6 +155,8 @@ ondos_add_gtest(ondos_vision_tests
   tests/board_calibrator_comparison_test.cpp
   tests/path_planner_test.cpp
   tests/path_planner_comparison_test.cpp
+  tests/event_detector_test.cpp
+  tests/event_detector_comparison_test.cpp
   tests/hsv_range_test.cpp
   tests/ball_tracker_test.cpp
   tests/ball_tracker_comparison_test.cpp
