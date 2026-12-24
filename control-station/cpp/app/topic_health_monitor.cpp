@@ -62,7 +62,7 @@ constexpr char kNoDataText[] = "No data yet";
 
 constexpr char kTableId[] = "##topics";
 constexpr char kDetailsPopup[] = "##topic_details";
-constexpr int kColumnCount = 4;
+constexpr int kColumnCount = 3;
 
 std::string format_age(const std::optional<double>& last_t_recv_s, double now_s) {
   if (!last_t_recv_s) {
@@ -106,15 +106,19 @@ void draw_status(const TopicRow& row) {
   } else {
     status_icon(level_of(row));
   }
+  ImGui::PushTextWrapPos(0.0F);  // the two-writer warning is longer than the column of a small window
   ImGui::TextUnformatted(row.status.c_str());
+  ImGui::PopTextWrapPos();
 }
 
-// "Details in pop-ups" (#327): what the table has no column for.
+// "Details in pop-ups" (#327): what the table has no column for, and the status on one line.
 void draw_details(const TopicRow& row) {
   if (!ImGui::BeginPopup(kDetailsPopup)) {
     return;
   }
   ImGui::TextUnformatted(std::string(row.topic).c_str());
+  ImGui::TextUnformatted(("Status: " + row.status).c_str());
+  ImGui::TextUnformatted(("Writer: " + row.writer).c_str());
   ImGui::TextUnformatted(("Max delay: " + row.max_delay).c_str());
   ImGui::TextUnformatted(("seq: " + row.seq).c_str());
   ImGui::EndPopup();
@@ -253,7 +257,6 @@ void TopicHealthMonitor::draw_table() const {
     return;
   }
   ImGui::TableSetupColumn("Topic");
-  ImGui::TableSetupColumn("Writer");
   ImGui::TableSetupColumn("Age");
   ImGui::TableSetupColumn("Status", ImGuiTableColumnFlags_WidthStretch);
   ImGui::TableHeadersRow();
@@ -265,8 +268,6 @@ void TopicHealthMonitor::draw_table() const {
     ImGui::TableNextColumn();
     const bool is_clicked =
         ImGui::Selectable(std::string(row.topic).c_str(), false, ImGuiSelectableFlags_SpanAllColumns);
-    ImGui::TableNextColumn();
-    ImGui::TextUnformatted(row.writer.c_str());
     ImGui::TableNextColumn();
     ImGui::TextUnformatted(row.age.c_str());
     ImGui::TableNextColumn();
