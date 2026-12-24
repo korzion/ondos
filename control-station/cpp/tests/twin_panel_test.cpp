@@ -4,14 +4,18 @@
 #include <imgui.h>
 
 #include <cmath>
+#include <cstddef>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "app/maze_scene.h"
 #include "app/test_log.h"
 #include "app/twin_panel.h"
 #include "app/twin_scene.h"
 #include "cs_app_test_support.h"
+#include "headless_imgui.h"
 #include "ondos/generated/messages.h"
 #include "ondos/generated/topics.h"
 #include "ondos/json.h"
@@ -47,6 +51,15 @@ msg::VisionMaze small_maze() {
 
 Json maze_message(const msg::VisionMaze& maze) { return message_fields(maze); }
 
+// The maze as the panel reads it (read_maze, as MazeView).
+MazeGrid grid(const msg::VisionMaze& maze) {
+  std::optional<MazeGrid> read = read_maze(maze);
+  if (!read) {
+    throw std::runtime_error("the test maze cannot be read");
+  }
+  return *read;
+}
+
 // ------------------------------------------------------------------ scene
 
 TEST(TwinScene, PositiveTiltXLowersThePlusXSideAndTiltYThePlusYSide) {
@@ -60,7 +73,7 @@ TEST(TwinScene, PositiveTiltXLowersThePlusXSideAndTiltYThePlusYSide) {
 }
 
 TEST(TwinScene, EveryWallOnceAndOuterWallsAreThicker) {
-  const TwinMazeParts parts = twin_maze_parts(small_maze());
+  const TwinMazeParts parts = twin_maze_parts(grid(small_maze()), std::nullopt);
   // Outer walls: 3 + 3 + 2 + 2; the flags of the inner walls are left out of this maze.
   ASSERT_EQ(parts.walls.size(), 10U);
   for (const TwinBox& wall : parts.walls) {
@@ -70,10 +83,9 @@ TEST(TwinScene, EveryWallOnceAndOuterWallsAreThicker) {
 }
 
 TEST(TwinScene, TheTargetIsTheSelectedCellOrTheExitMarker) {
-  msg::VisionMaze maze = small_maze();
-  EXPECT_DOUBLE_EQ(twin_maze_parts(maze).target_mm.x_mm, 40.0);
-  maze.target_cell = Cell{0, 1};  // PORTING.md section 8
-  const TwinMazeParts parts = twin_maze_parts(maze);
+  const MazeGrid maze = grid(small_maze());
+  EXPECT_DOUBLE_EQ(twin_maze_parts(maze, std::nullopt).target_mm.x_mm, 40.0);
+  const TwinMazeParts parts = twin_maze_parts(maze, Cell{0, 1});  // the selected cell, PORTING.md section 8
   EXPECT_DOUBLE_EQ(parts.target_mm.x_mm, 0.0);
   EXPECT_DOUBLE_EQ(parts.target_mm.y_mm, -20.0);
   EXPECT_DOUBLE_EQ(parts.target_radius_mm, 10.0);
@@ -83,10 +95,10 @@ TEST(TwinScene, TheCameraStartsWhereTheExitIsFarAndTheStartNear) {
   msg::VisionMaze maze = small_maze();  // start cell {0, 0}, centre (-40, -20)
   maze.exit_x_mm = -40.0;  // the exit straight +y of the start: the camera stands at the -y side
   maze.exit_y_mm = 20.0;
-  EXPECT_DOUBLE_EQ(view_turn_rad(maze), 0.0);
+  EXPECT_DOUBLE_EQ(view_turn_rad(grid(maze)), 0.0);
   maze.exit_x_mm = 40.0;  // the exit straight +x of the start: the camera stands at the -x side
   maze.exit_y_mm = -20.0;
-  EXPECT_NEAR(view_turn_rad(maze), -kPi / 2.0, kTolerance);
+  EXPECT_NEAR(view_turn_rad(grid(maze)), -kPi / 2.0, kTolerance);
 }
 
 TEST(TwinScene, TheViewCentreIsInTheMiddleOfTheView) {
@@ -118,13 +130,13 @@ TEST(TwinScene, TheCameraStaysAboveThePlateAndWithinItsZoomLimits) {
 TEST(TwinScene, TheOperatorsViewIsKeptForTheSameMazeAndResetForAnother) {
   TwinScene scene;
   msg::VisionMaze maze = small_maze();
-  scene.set_maze(maze);
+  scene.set_maze(grid(maze), std::nullopt);
   const double start_turn_rad = scene.camera().turn_rad;
   turn_camera(scene.camera(), 1.0, 0.0);
-  scene.set_maze(maze);  // the retained maze again, when the panel opens again
+  scene.set_maze(grid(maze), std::nullopt);  // the retained maze again, when the panel opens again
   EXPECT_NEAR(scene.camera().turn_rad, start_turn_rad + 1.0, kTolerance);
   maze.maze_id = "other";
-  scene.set_maze(maze);
+  scene.set_maze(grid(maze), std::nullopt);
   EXPECT_NEAR(scene.camera().turn_rad, start_turn_rad, kTolerance);
 }
 
@@ -207,6 +219,36 @@ TEST_F(TwinPanelTest, EveryFrameIsLoggedWithTheSendTimesOfItsNewMessages) {
   EXPECT_GE(lines[0].at("drawn_s").get<double>(), lines[0].at("sent_s").at(1).get<double>());
 }
 
+TEST_F(TwinPanelTest, TheFrameIsLoggedAfterItIsDrawn) {
+  panel_.on_open();
+  publish_ball(1.0, 1.0, vision_);
+  std::size_t lines_while_drawing = 1;
+  panel_.run_frame([this, &lines_while_drawing] { lines_while_drawing = log_file_.json_lines().size(); });
+  EXPECT_EQ(lines_while_drawing, 0U);  // E-T14: drawn_s is the end of the frame
+  EXPECT_EQ(log_file_.json_lines().size(), 1U);
+}
+
+TEST_F(TwinPanelTest, AMazeThatCannotBeDrawnKeepsTheOldOne) {
+  panel_.on_open();
+  vision_.publish(std::string(topics::kVisionMaze), maze_message(small_maze()));
+  run_for(loop_, kSettle);
+  ASSERT_TRUE(panel_.scene().maze().has_value());
+  const std::size_t wall_count = panel_.scene().maze()->walls.size();
+  msg::VisionMaze broken = small_maze();
+  broken.maze_id = "broken";
+  broken.walls = {{12, 4}};  // 1 x 2 walls for a 2 x 3 maze: the TypeScript Twin kept the old maze
+  vision_.publish(std::string(topics::kVisionMaze), maze_message(broken));
+  msg::VisionMaze outside = small_maze();
+  outside.maze_id = "target-outside";
+  outside.target_cell = Cell{5, 5};
+  vision_.publish(std::string(topics::kVisionMaze), maze_message(outside));
+  run_for(loop_, kSettle);
+  panel_.run_frame();
+  ASSERT_TRUE(panel_.scene().maze().has_value());
+  EXPECT_EQ(panel_.scene().maze()->walls.size(), wall_count);
+  EXPECT_EQ(panel_.status_text().find("No maze"), std::string::npos);
+}
+
 TEST_F(TwinPanelTest, MessagesThatCameWhileHiddenAreNotCountedAsDrawn) {
   panel_.on_open();
   publish_ball(1.0, 1.0, vision_);
@@ -249,62 +291,28 @@ TEST_F(TwinPanelTest, WithoutABallTheNumbersSayItIsMissing) {
 
 // ------------------------------------------------------------------ drawing, headless
 
-class HeadlessFrame {
- public:
-  HeadlessFrame() {
-    ImGui::CreateContext();
-    ImGuiIO& io = ImGui::GetIO();
-    io.IniFilename = nullptr;
-    io.DisplaySize = ImVec2{800.0F, 600.0F};
-    io.DeltaTime = 1.0F / 60.0F;
-    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset;
-  }
-  ~HeadlessFrame() { ImGui::DestroyContext(); }
-  HeadlessFrame(const HeadlessFrame&) = delete;
-  HeadlessFrame& operator=(const HeadlessFrame&) = delete;
-  HeadlessFrame(HeadlessFrame&&) = delete;
-  HeadlessFrame& operator=(HeadlessFrame&&) = delete;
-
-  // One frame with the panel in a window; the number of triangle corners the window drew.
-  int draw(TwinPanel& panel) {
-    ImGui::NewFrame();
+// One frame with the panel in a window, as the app draws it; the number of triangle corners the window drew.
+int draw_in_window(HeadlessImGui& imgui, TwinPanel& panel) {
+  int corners = 0;
+  imgui.draw_frame([&panel, &corners] {
     ImGui::SetNextWindowPos(ImVec2{0.0F, 0.0F});
     ImGui::SetNextWindowSize(ImVec2{640.0F, 480.0F});
     ImGui::Begin("Twin");
     panel.draw();
-    const int corners = ImGui::GetWindowDrawList()->VtxBuffer.Size;
+    corners = ImGui::GetWindowDrawList()->VtxBuffer.Size;
     ImGui::End();
-    ImGui::Render();
-    make_textures();
-    return corners;
-  }
-
- private:
-  static void make_textures() {
-    const ImDrawData* draw_data = ImGui::GetDrawData();
-    if (draw_data->Textures == nullptr) {
-      return;
-    }
-    for (ImTextureData* texture : *draw_data->Textures) {
-      if (texture->Status == ImTextureStatus_WantDestroy) {
-        texture->SetTexID(ImTextureID_Invalid);
-        texture->SetStatus(ImTextureStatus_Destroyed);
-      } else if (texture->Status != ImTextureStatus_OK) {
-        texture->SetTexID(static_cast<ImTextureID>(1));
-        texture->SetStatus(ImTextureStatus_OK);
-      }
-    }
-  }
-};
+  });
+  return corners;
+}
 
 TEST_F(TwinPanelTest, DrawsTheSceneWithAMazeAndABallInsideItsWindow) {
-  HeadlessFrame frame;
+  HeadlessImGui imgui;
   panel_.on_open();
-  const int empty_corners = frame.draw(panel_);  // no maze: the background and the texts
+  const int empty_corners = draw_in_window(imgui, panel_);  // no maze: the background and the texts
   vision_.publish(std::string(topics::kVisionMaze), maze_message(small_maze()));
   publish_ball(0.0, 0.0, vision_);
-  frame.draw(panel_);
-  const int scene_corners = frame.draw(panel_);
+  draw_in_window(imgui, panel_);
+  const int scene_corners = draw_in_window(imgui, panel_);
   EXPECT_GT(scene_corners, empty_corners + 100);  // plate, walls, marker and ball
   EXPECT_EQ(log_file_.json_lines().size(), 3U);  // one log line per drawn frame
 }

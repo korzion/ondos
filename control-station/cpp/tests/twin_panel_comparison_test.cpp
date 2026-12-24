@@ -5,9 +5,12 @@
 #include <cmath>
 #include <cstddef>
 #include <fstream>
+#include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "app/maze_scene.h"
 #include "app/test_log.h"
 #include "app/twin_panel.h"
 #include "app/twin_scene.h"
@@ -54,9 +57,11 @@ TEST(TwinSceneComparison, SameMazePartsAndFirstViewAsTheTypeScriptViewport) {
   const Json& cases = golden().at("mazes");
   ASSERT_EQ(cases.size(), kGoldenMazeCount);
   for (const Json& item : cases) {
-    const msg::VisionMaze maze = parse_maze(item.at("maze"));
-    const std::string where = maze.maze_id;
-    const TwinMazeParts parts = twin_maze_parts(maze);
+    const msg::VisionMaze message = parse_maze(item.at("maze"));
+    const std::string where = message.maze_id;
+    const std::optional<MazeGrid> maze = read_maze(message);
+    ASSERT_TRUE(maze.has_value()) << where;
+    const TwinMazeParts parts = twin_maze_parts(*maze, message.target_cell);
 
     const Json& walls = item.at("walls");
     ASSERT_EQ(parts.walls.size(), walls.size()) << where;

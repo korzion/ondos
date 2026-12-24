@@ -67,8 +67,9 @@ class TwinPanel {
   // The E-T14 screen line: the window was shown, or moved to a screen with this refresh rate (0 when unknown).
   void log_display(double display_hz);
 
-  // ---- for the tests: one frame without ImGui, as draw() runs it, and what it showed.
-  void run_frame();
+  // ---- for the tests: one frame without ImGui, as draw() runs it, and what it showed. draw_view draws the frame;
+  // the frame is logged as drawn after it (E-T14: the end of the frame).
+  void run_frame(const std::function<void()>& draw_view = {});
   [[nodiscard]] bool is_subscribed() const;
   [[nodiscard]] const TwinScene& scene() const { return scene_; }
   // The frame the last run_frame() built and gave to update(), before the stale view kept its old values.

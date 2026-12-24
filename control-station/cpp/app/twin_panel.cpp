@@ -9,6 +9,8 @@
 #include <cstdio>
 #include <utility>
 
+#include "app/maze_scene.h"
+#include "app/theme.h"
 #include "ondos/clock.h"
 #include "ondos/generated/messages.h"
 #include "ondos/generated/topics.h"
@@ -63,11 +65,17 @@ TwinPanel::~TwinPanel() { on_close(); }
 
 void TwinPanel::set_maze(const Json& message) {
   CheckLog log;
-  const std::optional<msg::VisionMaze> maze = parse_message<msg::VisionMaze>(message, log);
-  if (!maze) {
+  const std::optional<msg::VisionMaze> vision_maze = parse_message<msg::VisionMaze>(message, log);
+  if (!vision_maze) {
     return;  // the bus has checked the message already; a maze the struct cannot read changes nothing
   }
-  scene_.set_maze(*maze);
+  // A maze that cannot be drawn (walls of another size than rows x cols, a target outside it) keeps the old one, as
+  // the TypeScript Twin did; read_maze checks it as MazeView does.
+  const std::optional<MazeGrid> maze = read_maze(*vision_maze);
+  if (!maze) {
+    return;
+  }
+  scene_.set_maze(*maze, vision_maze->target_cell);
   has_maze_ = true;  // only once the maze is built
 }
 
@@ -129,16 +137,19 @@ std::optional<TwinPanel::LatestMessage> TwinPanel::receive(const ReceivedMessage
 
 // ------------------------------------------------------------------ one frame
 
-void TwinPanel::run_frame() {
+void TwinPanel::run_frame(const std::function<void()>& draw_view) {
   const double now_s = clocks_.bus_now_s();
   const std::vector<std::string_view> stale = stale_topics(now_s);
   set_stale(!stale.empty());
   const TwinFrame frame = build_frame(now_s, stale);
   built_frame_ = frame;
   update(frame);
+  show_status(stale, frame.ball_look);
+  if (draw_view) {
+    draw_view();
+  }
   end_frame(clocks_.bus_now_s());
   count_frame(now_s);
-  show_status(stale, frame.ball_look);
 }
 
 std::optional<double> TwinPanel::t_recv_of(const std::optional<LatestMessage>& latest) {
@@ -216,7 +227,7 @@ void TwinPanel::show_status(const std::vector<std::string_view>& stale, BallLook
 
 // ASSUMPTION (agreed in #101): E-R6 "from message to screen" is the time from a message's envelope timestamp_s to the
 // end of the frame that first draws it. Every message counts, not only the latest one per frame. Called right after
-// the frame is built: the corner shows the largest delay, and the E-T14 log gets the send times, so the test computes
+// the frame is drawn: the corner shows the largest delay, and the E-T14 log gets the send times, so the test computes
 // the delays itself. ImGui puts the frame on the screen a moment later, in the same tick of the loop, as the browser
 // did after render().
 void TwinPanel::end_frame(double drawn_s) {
@@ -282,17 +293,18 @@ std::string TwinPanel::numbers_text() const {
 // ------------------------------------------------------------------ drawing
 
 void TwinPanel::draw() {
-  run_frame();
-  ImGui::TextUnformatted(numbers_text().c_str());
-  const ImVec2 view_min = ImGui::GetCursorScreenPos();
-  const ImVec2 available = ImGui::GetContentRegionAvail();
-  const ImVec2 view_size{std::max(available.x, 1.0F), std::max(available.y, 1.0F)};
-  // The view takes the mouse for turning and zooming; the buttons over it are allowed to overlap it.
-  ImGui::SetNextItemAllowOverlap();
-  ImGui::InvisibleButton(kViewId, view_size);
-  handle_mouse(view_size);
-  scene_.draw(*ImGui::GetWindowDrawList(), view_min, view_size);
-  draw_overlays(view_min, view_size);
+  run_frame([this] {
+    ImGui::TextUnformatted(numbers_text().c_str());
+    const ImVec2 view_min = ImGui::GetCursorScreenPos();
+    const ImVec2 available = ImGui::GetContentRegionAvail();
+    const ImVec2 view_size{std::max(available.x, 1.0F), std::max(available.y, 1.0F)};
+    // The view takes the mouse for turning and zooming; the buttons over it are allowed to overlap it.
+    ImGui::SetNextItemAllowOverlap();
+    ImGui::InvisibleButton(kViewId, view_size);
+    handle_mouse(view_size);
+    scene_.draw(*ImGui::GetWindowDrawList(), view_min, view_size);
+    draw_overlays(view_min, view_size);
+  });
 }
 
 // OrbitControls of the TypeScript view: a drag turns the camera (a drag across the view's height turns it once
@@ -310,15 +322,18 @@ void TwinPanel::handle_mouse(ImVec2 view_size) {
 
 void TwinPanel::draw_overlays(ImVec2 view_min, ImVec2 view_size) {
   ImDrawList& draw_list = *ImGui::GetWindowDrawList();
-  const ImU32 text_colour = ImGui::GetColorU32(ImGuiCol_Text);
-  if (!status_text_.empty()) {
-    draw_list.AddText(ImVec2{view_min.x + kOverlayMarginPx, view_min.y + kOverlayMarginPx}, text_colour,
-                      status_text_.c_str());
-  }
-  // "Reset view" in the top right corner.
+  // Light text on the dark view (#424 review: the ink of the page could not be read there).
+  const ImU32 text_colour = ImGui::GetColorU32(theme::kTwinText);
   const ImVec2 button_size = ImGui::CalcTextSize(kResetViewText);
   const ImGuiStyle& style = ImGui::GetStyle();
   const float button_width = button_size.x + 2.0F * style.FramePadding.x;
+  if (!status_text_.empty()) {
+    // Wrapped left of "Reset view", so the warning is never under the button (IF-02: a visible stale warning).
+    const float wrap_width = std::max(view_size.x - button_width - 3.0F * kOverlayMarginPx, 1.0F);
+    draw_list.AddText(nullptr, 0.0F, ImVec2{view_min.x + kOverlayMarginPx, view_min.y + kOverlayMarginPx}, text_colour,
+                      status_text_.c_str(), nullptr, wrap_width);
+  }
+  // "Reset view" in the top right corner.
   ImGui::SetCursorScreenPos(ImVec2{view_min.x + view_size.x - button_width - kOverlayMarginPx,
                                    view_min.y + kOverlayMarginPx});
   if (ImGui::Button(kResetViewText)) {

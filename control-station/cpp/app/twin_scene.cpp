@@ -2,11 +2,12 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
 #include <functional>
 #include <limits>
 #include <map>
 #include <utility>
+
+#include "app/theme.h"
 
 namespace ondos::control_station {
 namespace {
@@ -15,17 +16,8 @@ constexpr double kPi = 3.14159265358979323846;
 constexpr double kRadPerDeg = kPi / 180.0;
 constexpr double kHalf = 0.5;
 
-// Colours of the real parts (mechanical design v4): black plate and outer wall, white inner walls, green exit marker.
-// The ball is drawn as a steel ball until its real colour is chosen (C).
-constexpr std::uint32_t kBackgroundColour = 0x2a3038;  // a little lighter than the app, so the black plate stands out
-constexpr std::uint32_t kPlateColour = 0x161616;
-constexpr std::uint32_t kOuterWallColour = 0x101010;
-constexpr std::uint32_t kInnerWallColour = 0xf2f2f2;
-constexpr std::uint32_t kTargetMarkerColour = 0x2ea043;
-constexpr std::uint32_t kBallColour = 0xb9c0c8;
-constexpr std::uint32_t kStaleBallColour = 0xe5484d;  // red is used only for "the ball data is stale"
-constexpr std::uint32_t kAiTargetColour = 0x3b82f6;
-constexpr std::uint32_t kSideLabelColour = 0xe6e8eb;
+// The colours are in theme.h (#327). The target marker has the colour of the exit and the chosen target in MazeView,
+// the AI points the blue of the design, and a stale ball the colour of a fault.
 
 // ASSUMPTION (as the TypeScript viewport): the document gives no ball looks. Here: see-through while predicted, faint
 // while lost.
@@ -36,7 +28,6 @@ constexpr double kLostBallOpacity = 0.15;
 constexpr double kPlateMarginMm = 4.0;  // the plate is 4 mm larger than the maze area on each side
 constexpr double kPlateThicknessMm = 4.0;
 constexpr double kOuterWallThicknessMm = 4.0;  // its inner face is where an inner wall's face would be
-constexpr double kCellCentreOffsetCells = 0.5;  // a cell centre is half a cell from the cell's origin corner (IF-04)
 constexpr double kTargetMarkerHeightMm = 0.3;   // just above the plate, so it is not hidden by it
 constexpr double kAiTargetRadiusMm = 2.5;
 constexpr double kSideLabelGapMm = 20.0;  // outside the plate edge; no label covers the plate from any side
@@ -68,11 +59,10 @@ constexpr double kDiffuseLight = 0.65;
 // The steel ball: a light spot towards the light.
 constexpr double kBallHighlightShare = 0.35;  // radius of the spot, as a share of the ball radius
 constexpr double kBallHighlightOffset = 0.35;  // how far the spot lies from the centre, as a share of the radius
-constexpr std::uint32_t kBallHighlightColour = 0xffffff;
 constexpr float kAiTargetLineThickness = 2.0F;
 
-// The TypeScript view used the minus sign U+2212; ImGui's built-in font has ASCII only, so a hyphen stands for it.
-const std::array<const char*, 4> kSideLabelNames = {"+x", "-x", "+y", "-y"};
+// With the minus sign U+2212, as the TypeScript view; Archivo (#419) has it.
+const std::array<const char*, 4> kSideLabelNames = {"+x", "\xE2\x88\x92x", "+y", "\xE2\x88\x92y"};
 
 double dot(const Vec3& a, const Vec3& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 Vec3 minus(const Vec3& a, const Vec3& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
@@ -82,11 +72,6 @@ Vec3 cross(const Vec3& a, const Vec3& b) {
 Vec3 normalised(const Vec3& v) {
   const double length = std::sqrt(dot(v, v));
   return {v[0] / length, v[1] / length, v[2] / length};
-}
-
-BoardPoint cell_centre_mm(const msg::VisionMaze& maze, Cell cell) {
-  return {maze.origin_x_mm + (cell.col + kCellCentreOffsetCells) * maze.cell_size_mm,
-          maze.origin_y_mm + (cell.row + kCellCentreOffsetCells) * maze.cell_size_mm};
 }
 
 // ------------------------------------------------------------------ walls
@@ -100,25 +85,26 @@ struct Side {
 // walls[row][col] bit flags (IF-04): N, E, S, W.
 constexpr std::array<Side, 4> kWallSides = {{{1, 0.0, 1.0}, {2, 1.0, 0.0}, {4, 0.0, -1.0}, {8, -1.0, 0.0}}};
 
-bool is_outer_wall(const msg::VisionMaze& maze, int row, int col, const Side& side) {
-  return (side.bit == 1 && row == maze.rows - 1) || (side.bit == 4 && row == 0) ||
-         (side.bit == 2 && col == maze.cols - 1) || (side.bit == 8 && col == 0);
+bool is_outer_wall(const MazeGrid& maze, int row, int col, const Side& side) {
+  return (side.bit == 1 && row == maze.rows() - 1) || (side.bit == 4 && row == 0) ||
+         (side.bit == 2 && col == maze.cols() - 1) || (side.bit == 8 && col == 0);
 }
 
 // A wall on a cell edge. A wall is one cell long plus its thickness, so walls meeting at a corner close it. An outer
 // wall is thicker, but its inner face is where an inner wall's face would be, so it grows outwards.
-TwinBox wall_box(const msg::VisionMaze& maze, int row, int col, const Side& side) {
+TwinBox wall_box(const MazeGrid& maze, int row, int col, const Side& side) {
   const bool is_outer = is_outer_wall(maze, row, col, side);
-  const double thickness_mm = is_outer ? kOuterWallThicknessMm : maze.wall_thickness_mm;
-  const double length_mm = maze.cell_size_mm + thickness_mm;
+  const double thickness_mm = is_outer ? kOuterWallThicknessMm : maze.wall_thickness_mm();
+  const double length_mm = maze.cell_size_mm() + thickness_mm;
   const bool is_along_x = side.bit == 1 || side.bit == 4;
-  const BoardPoint centre_mm = cell_centre_mm(maze, Cell{row, col});
-  const double outward_shift_mm = is_outer ? (kOuterWallThicknessMm - maze.wall_thickness_mm) / 2.0 : 0.0;
-  const double to_edge_mm = maze.cell_size_mm / 2.0 + outward_shift_mm;
+  const BoardPoint centre_mm = maze.cell_centre_mm(Cell{row, col});
+  const double outward_shift_mm = is_outer ? (kOuterWallThicknessMm - maze.wall_thickness_mm()) / 2.0 : 0.0;
+  const double to_edge_mm = maze.cell_size_mm() / 2.0 + outward_shift_mm;
   TwinBox box;
   box.centre_mm = {centre_mm.x_mm + side.offset_x * to_edge_mm, centre_mm.y_mm + side.offset_y * to_edge_mm,
-                   maze.wall_height_mm / 2.0};
-  box.size_mm = {is_along_x ? length_mm : thickness_mm, is_along_x ? thickness_mm : length_mm, maze.wall_height_mm};
+                   maze.wall_height_mm() / 2.0};
+  box.size_mm = {is_along_x ? length_mm : thickness_mm, is_along_x ? thickness_mm : length_mm,
+                 maze.wall_height_mm()};
   box.is_outer = is_outer;
   return box;
 }
@@ -129,12 +115,16 @@ long long wall_key(double position_mm) { return static_cast<long long>(std::floo
 
 // ------------------------------------------------------------------ drawing
 
-ImU32 colour(std::uint32_t rgb, double shade = 1.0, double opacity = 1.0) {
-  const auto channel = [shade](std::uint32_t value) {
-    return static_cast<int>(std::lround(std::clamp(static_cast<double>(value) * shade, 0.0, 255.0)));
+constexpr double kChannelMax = 255.0;
+
+// A colour of theme.h, shaded by the light and made see-through by opacity.
+ImU32 colour(const ImVec4& rgb, double shade = 1.0, double opacity = 1.0) {
+  const auto channel = [shade](float value) {
+    const double shaded = static_cast<double>(value) * kChannelMax * shade;
+    return static_cast<int>(std::lround(std::clamp(shaded, 0.0, kChannelMax)));
   };
-  return IM_COL32(channel((rgb >> 16U) & 0xffU), channel((rgb >> 8U) & 0xffU), channel(rgb & 0xffU),
-                  static_cast<int>(std::lround(std::clamp(opacity, 0.0, 1.0) * 255.0)));
+  return IM_COL32(channel(rgb.x), channel(rgb.y), channel(rgb.z),
+                  static_cast<int>(std::lround(std::clamp(opacity, 0.0, 1.0) * kChannelMax)));
 }
 
 double light_on(const Vec3& normal) {
@@ -178,7 +168,7 @@ class SceneDrawer {
   }
 
   // The faces of a box that face the camera, flat-shaded.
-  void draw_box(const TwinBox& box, std::uint32_t rgb) const {
+  void draw_box(const TwinBox& box, const ImVec4& rgb) const {
     const Vec3 camera_mm = camera_.position_mm();
     for (int axis = 0; axis < 3; ++axis) {
       for (const double sign : {-1.0, 1.0}) {
@@ -207,7 +197,7 @@ class SceneDrawer {
   }
 
   // A sphere as a disc of its projected size; a sphere looks the same from every side.
-  void draw_sphere(const Vec3& centre_mm, double radius_mm, std::uint32_t rgb, double opacity,
+  void draw_sphere(const Vec3& centre_mm, double radius_mm, const ImVec4& rgb, double opacity,
                    bool has_highlight) const {
     const std::optional<ScreenPoint> centre = screen(centre_mm);
     if (!centre) {
@@ -220,11 +210,11 @@ class SceneDrawer {
                                  -static_cast<float>(kBallHighlightOffset) * radius_px};
       draw_list_.AddCircleFilled(ImVec2{centre->position.x + towards_light.x, centre->position.y + towards_light.y},
                                  radius_px * static_cast<float>(kBallHighlightShare),
-                                 colour(kBallHighlightColour, 1.0, opacity * kBallHighlightShare));
+                                 colour(theme::kTwinBallHighlight, 1.0, opacity * kBallHighlightShare));
     }
   }
 
-  void draw_line(const std::vector<Vec3>& plate_points_mm, std::uint32_t rgb) const {
+  void draw_line(const std::vector<Vec3>& plate_points_mm, const ImVec4& rgb) const {
     std::vector<ImVec2> points;
     for (const Vec3& point : plate_points_mm) {
       if (const std::optional<ScreenPoint> on_screen = screen(point)) {
@@ -242,7 +232,7 @@ class SceneDrawer {
     }
     const ImVec2 size = ImGui::CalcTextSize(text);
     draw_list_.AddText(ImVec2{at->position.x - size.x / 2.0F, at->position.y - size.y / 2.0F},
-                       colour(kSideLabelColour), text);
+                       colour(theme::kTwinText), text);
   }
 
  private:
@@ -281,13 +271,13 @@ class SceneDrawer {
 
 // ------------------------------------------------------------------ maze
 
-double view_turn_rad(const msg::VisionMaze& maze) {
+double view_turn_rad(const MazeGrid& maze) {
   const BoardPoint start_mm =
-      maze.start_cell ? cell_centre_mm(maze, *maze.start_cell)
-                      : BoardPoint{maze.origin_x_mm + maze.cols * maze.cell_size_mm / 2.0,
-                                   maze.origin_y_mm + maze.rows * maze.cell_size_mm / 2.0};
-  const double to_exit_x_mm = maze.exit_x_mm - start_mm.x_mm;
-  const double to_exit_y_mm = maze.exit_y_mm - start_mm.y_mm;
+      maze.start_cell() ? maze.cell_centre_mm(*maze.start_cell())
+                        : BoardPoint{maze.origin_mm().x_mm + maze.cols() * maze.cell_size_mm() / 2.0,
+                                     maze.origin_mm().y_mm + maze.rows() * maze.cell_size_mm() / 2.0};
+  const double to_exit_x_mm = maze.exit_mm().x_mm - start_mm.x_mm;
+  const double to_exit_y_mm = maze.exit_mm().y_mm - start_mm.y_mm;
   double best_turn_rad = kViewTurnsRad[0];
   double best_depth_mm = -std::numeric_limits<double>::infinity();
   for (const double turn_rad : kViewTurnsRad) {
@@ -301,11 +291,11 @@ double view_turn_rad(const msg::VisionMaze& maze) {
   return best_turn_rad;
 }
 
-TwinMazeParts twin_maze_parts(const msg::VisionMaze& maze) {
+TwinMazeParts twin_maze_parts(const MazeGrid& maze, std::optional<Cell> target_cell) {
   TwinMazeParts parts;
-  const double width_mm = maze.cols * maze.cell_size_mm;
-  const double depth_mm = maze.rows * maze.cell_size_mm;
-  parts.maze_centre_mm = {maze.origin_x_mm + width_mm / 2.0, maze.origin_y_mm + depth_mm / 2.0};
+  const double width_mm = maze.cols() * maze.cell_size_mm();
+  const double depth_mm = maze.rows() * maze.cell_size_mm();
+  parts.maze_centre_mm = {maze.origin_mm().x_mm + width_mm / 2.0, maze.origin_mm().y_mm + depth_mm / 2.0};
   // Top face at z = 0, centred on the maze area.
   parts.plate.centre_mm = {parts.maze_centre_mm.x_mm, parts.maze_centre_mm.y_mm, -kPlateThicknessMm / 2.0};
   parts.plate.size_mm = {width_mm + 2.0 * kPlateMarginMm, depth_mm + 2.0 * kPlateMarginMm, kPlateThicknessMm};
@@ -313,9 +303,9 @@ TwinMazeParts twin_maze_parts(const msg::VisionMaze& maze) {
 
   // Every wall once, in the order of its first flag; a later flag of the same wall replaces it, as Map.set did.
   std::map<std::pair<long long, long long>, std::size_t> index_of;
-  for (int row = 0; row < maze.rows; ++row) {
-    for (int col = 0; col < maze.cols; ++col) {
-      const int flags = maze.walls[static_cast<std::size_t>(row)][static_cast<std::size_t>(col)];
+  for (int row = 0; row < maze.rows(); ++row) {
+    for (int col = 0; col < maze.cols(); ++col) {
+      const int flags = maze.walls(Cell{row, col});
       for (const Side& side : kWallSides) {
         if ((flags & side.bit) == 0) {
           continue;
@@ -333,9 +323,9 @@ TwinMazeParts twin_maze_parts(const msg::VisionMaze& maze) {
   }
 
   // PORTING.md section 8: the Twin shows the current target, the selected cell or the exit marker.
-  parts.target_mm = maze.target_cell ? cell_centre_mm(maze, *maze.target_cell) : BoardPoint{maze.exit_x_mm, maze.exit_y_mm};
-  parts.target_radius_mm = maze.exit_radius_mm;
-  parts.ball_radius_mm = maze.ball_diameter_mm / 2.0;
+  parts.target_mm = target_cell ? maze.cell_centre_mm(*target_cell) : maze.exit_mm();
+  parts.target_radius_mm = maze.exit_radius_mm();
+  parts.ball_radius_mm = maze.ball_diameter_mm() / 2.0;
   parts.view_size_mm = std::max(width_mm, depth_mm) + 2.0 * (kPlateMarginMm + kSideLabelGapMm);  // labels in view
   parts.view_turn_rad = view_turn_rad(maze);
 
@@ -415,12 +405,12 @@ std::optional<ScreenPoint> project(const TwinCamera& camera, const Vec3& point_m
 
 TwinScene::TwinScene() : camera_(default_camera(BoardPoint{0.0, 0.0}, kNoMazeViewMm, kViewTurnsRad[0])) {}
 
-void TwinScene::set_maze(const msg::VisionMaze& vision_maze) {
-  maze_ = twin_maze_parts(vision_maze);
-  if (maze_id_ != vision_maze.maze_id) {
+void TwinScene::set_maze(const MazeGrid& maze, std::optional<Cell> target_cell) {
+  maze_ = twin_maze_parts(maze, target_cell);
+  if (maze_id_ != maze.maze_id()) {
     reset_view();
   }
-  maze_id_ = vision_maze.maze_id;
+  maze_id_ = maze.maze_id();
 }
 
 void TwinScene::update(const TwinFrame& frame) {
@@ -448,7 +438,7 @@ void TwinScene::reset_view() {
 void TwinScene::draw(ImDrawList& draw_list, ImVec2 view_min, ImVec2 view_size) const {
   const ImVec2 view_max{view_min.x + view_size.x, view_min.y + view_size.y};
   draw_list.PushClipRect(view_min, view_max, true);
-  draw_list.AddRectFilled(view_min, view_max, colour(kBackgroundColour));
+  draw_list.AddRectFilled(view_min, view_max, colour(theme::kTwinView));
   if (!maze_) {
     draw_list.PopClipRect();
     return;  // without a maze there is no plate to put the ball and the AI points on
@@ -457,7 +447,7 @@ void TwinScene::draw(ImDrawList& draw_list, ImVec2 view_min, ImVec2 view_size) c
   const SceneDrawer drawer(draw_list, camera_, view_min, view_size, shown_);
 
   // The plate and the target marker lie under everything else.
-  drawer.draw_box(parts.plate, kPlateColour);
+  drawer.draw_box(parts.plate, theme::kTwinPlate);
   std::vector<Vec3> marker;
   for (int i = 0; i < kTargetMarkerSegments; ++i) {
     const double angle_rad = 2.0 * kPi * i / kTargetMarkerSegments;
@@ -465,13 +455,13 @@ void TwinScene::draw(ImDrawList& draw_list, ImVec2 view_min, ImVec2 view_size) c
                       parts.target_mm.y_mm + parts.target_radius_mm * std::sin(angle_rad), kTargetMarkerHeightMm});
   }
   const Vec3 plate_up = minus(tilted_point({0.0, 0.0, 1.0}, shown_.tilt_x_deg, shown_.tilt_y_deg), Vec3{0.0, 0.0, 0.0});
-  drawer.draw_polygon(marker, colour(kTargetMarkerColour, light_on(plate_up)));
+  drawer.draw_polygon(marker, colour(theme::kExit, light_on(plate_up)));
 
   // Walls, the ball and the AI points, back to front.
   std::vector<Drawable> drawables;
   for (const TwinBox& wall : parts.walls) {
     drawables.push_back({drawer.depth_of(wall.centre_mm), [&drawer, &wall] {
-                           drawer.draw_box(wall, wall.is_outer ? kOuterWallColour : kInnerWallColour);
+                           drawer.draw_box(wall, wall.is_outer ? theme::kTwinOuterWall : theme::kTwinInnerWall);
                          }});
   }
   if (shown_.ball_mm) {
@@ -479,7 +469,7 @@ void TwinScene::draw(ImDrawList& draw_list, ImVec2 view_min, ImVec2 view_size) c
     const BallLook look = shown_.ball_look;
     drawables.push_back({drawer.depth_of(ball_mm), [&drawer, ball_mm, &parts, look] {
                            drawer.draw_sphere(ball_mm, parts.ball_radius_mm,
-                                              look == BallLook::kStale ? kStaleBallColour : kBallColour,
+                                              look == BallLook::kStale ? theme::kFault : theme::kTwinBall,
                                               ball_opacity(look), true);
                          }});
   }
@@ -490,7 +480,7 @@ void TwinScene::draw(ImDrawList& draw_list, ImVec2 view_min, ImVec2 view_size) c
   }
   for (const Vec3& point : target_points) {
     drawables.push_back({drawer.depth_of(point), [&drawer, point] {
-                           drawer.draw_sphere(point, kAiTargetRadiusMm, kAiTargetColour, 1.0, false);
+                           drawer.draw_sphere(point, kAiTargetRadiusMm, theme::kBlue, 1.0, false);
                          }});
   }
   std::stable_sort(drawables.begin(), drawables.end(),
@@ -499,7 +489,7 @@ void TwinScene::draw(ImDrawList& draw_list, ImVec2 view_min, ImVec2 view_size) c
     drawable.draw();
   }
   if (target_points.size() > 1) {
-    drawer.draw_line(target_points, kAiTargetColour);
+    drawer.draw_line(target_points, theme::kBlue);
   }
   for (std::size_t i = 0; i < parts.side_label_mm.size(); ++i) {
     drawer.draw_text({parts.side_label_mm[i].x_mm, parts.side_label_mm[i].y_mm, 0.0}, kSideLabelNames[i]);

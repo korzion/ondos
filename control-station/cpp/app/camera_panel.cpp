@@ -63,7 +63,13 @@ void CameraPanel::decode_newest_image() {
   cv::Mat bgr;
   if (!newest_jpeg_.empty()) {
     const cv::Mat encoded(1, static_cast<int>(newest_jpeg_.size()), CV_8UC1, newest_jpeg_.data());
-    bgr = cv::imdecode(encoded, cv::IMREAD_COLOR);
+    try {
+      bgr = cv::imdecode(encoded, cv::IMREAD_COLOR);
+    } catch (const cv::Exception&) {
+      // OpenCV throws for some headers it will not read (e.g. over 2^30 pixels, its image size limit); such an image
+      // is broken like any other the browser could not show.
+      bgr.release();
+    }
   }
   if (bgr.empty()) {
     is_last_image_broken_ = true;

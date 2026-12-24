@@ -10,8 +10,10 @@
 // ASSUMPTION (#332): the scene is projected on the CPU and drawn into an ImGui draw list, which the app's OpenGL 3
 // backend renders. Own OpenGL drawing would need an OpenGL loader in vcpkg.json and a window in every test; this way
 // the scene draws the same on both systems and its geometry is tested headless. The parts are flat-shaded and sorted
-// back to front (each part is a convex box, disc or sphere, and the walls do not cut into each other), with no
-// shadows; that is all the Twin has to show (E-R6).
+// back to front by their centres (each part is a convex box, disc or sphere), with no shadows; that is all the Twin
+// has to show (E-R6). Without a depth buffer the order is not always right: an inner wall's end can be drawn over the
+// outer wall it meets, and from some low, turned views a wall can be drawn over the ball. The TypeScript view
+// (three.js) had a depth buffer for this.
 #pragma once
 
 #include <imgui.h>
@@ -22,7 +24,7 @@
 #include <vector>
 
 #include "ondos/board_point.h"
-#include "ondos/generated/messages.h"
+#include "ondos/maze_grid.h"
 
 namespace ondos::control_station {
 
@@ -61,12 +63,12 @@ struct TwinMazeParts {
   std::array<BoardPoint, 4> side_label_mm{};  // +x, -x, +y, -y, just outside the plate edges
 };
 
-// The parts of a vision/maze message.
-TwinMazeParts twin_maze_parts(const msg::VisionMaze& maze);
+// The parts of a maze, with the target marker on target_cell (the operator's choice) or else on the exit marker.
+TwinMazeParts twin_maze_parts(const MazeGrid& maze, std::optional<Cell> target_cell);
 
 // ASSUMPTION (as the TypeScript viewport): not in the document. The side of the plate the camera starts at: the one
 // where the exit is far and the start cell near. Without a start cell the maze centre stands in for it.
-double view_turn_rad(const msg::VisionMaze& maze);
+double view_turn_rad(const MazeGrid& maze);
 
 // A point of the plate frame in the board frame, with the plate tilted by tilt_x_deg and tilt_y_deg (D4).
 Vec3 tilted_point(const Vec3& plate_point_mm, double tilt_x_deg, double tilt_y_deg);
@@ -108,7 +110,7 @@ class TwinScene {
 
   // Builds the plate, the walls and the target marker of a maze. The retained maze comes again each time the panel
   // opens; the operator's view is kept for the same maze_id.
-  void set_maze(const msg::VisionMaze& vision_maze);
+  void set_maze(const MazeGrid& maze, std::optional<Cell> target_cell);
   // The frame to draw. While stale the view stays frozen; only the ball's look changes (IF-02, IF-04), and old AI
   // points (an empty list) are hidden even then (IF-06).
   void update(const TwinFrame& frame);

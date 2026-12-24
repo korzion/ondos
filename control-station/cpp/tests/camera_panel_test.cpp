@@ -2,10 +2,12 @@
 // tested in closable_panel_test.cpp.
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <opencv2/core.hpp>
 #include <opencv2/imgcodecs.hpp>
+#include <stdexcept>
 #include <vector>
 
 #include "app/camera_panel.h"
@@ -109,6 +111,37 @@ TEST_F(CameraImageTest, ABrokenImageKeepsTheLastGoodOne) {
   camera_->on_image(std::vector<std::uint8_t>{});
   show();
   EXPECT_TRUE(camera_->is_last_image_broken());
+}
+
+// A small JPEG whose frame header (SOF0) says 40000 x 40000 pixels: OpenCV throws for over 2^30 pixels.
+std::vector<std::uint8_t> jpeg_with_huge_header() {
+  constexpr std::uint8_t kMarker = 0xFF;
+  constexpr std::uint8_t kStartOfFrame = 0xC0;
+  constexpr std::size_t kHeightOffset = 5;  // marker (2), length (2), precision (1), then height (2) and width (2)
+  constexpr std::uint8_t kSizeHigh = 0x9C;  // 40000 = 0x9C40
+  constexpr std::uint8_t kSizeLow = 0x40;
+  std::vector<std::uint8_t> jpeg = test_jpeg(kImageWidth, kImageHeight);
+  for (std::size_t i = 0; i + kHeightOffset + 4 <= jpeg.size(); ++i) {
+    if (jpeg[i] == kMarker && jpeg[i + 1] == kStartOfFrame) {
+      jpeg[i + kHeightOffset] = kSizeHigh;
+      jpeg[i + kHeightOffset + 1] = kSizeLow;
+      jpeg[i + kHeightOffset + 2] = kSizeHigh;
+      jpeg[i + kHeightOffset + 3] = kSizeLow;
+      return jpeg;
+    }
+  }
+  throw std::runtime_error("the test JPEG has no SOF0 header");
+}
+
+TEST_F(CameraImageTest, AnImageOpenCvWillNotReadIsBrokenAndDoesNotStopTheApp) {
+  camera_->on_image(test_jpeg(kImageWidth, kImageHeight));
+  show();
+  camera_->on_image(jpeg_with_huge_header());
+  EXPECT_NO_THROW(show());
+  EXPECT_TRUE(camera_->is_last_image_broken());
+  EXPECT_EQ(texture_->uploads, 1);
+  ASSERT_TRUE(camera_->image_size().has_value());
+  EXPECT_FLOAT_EQ(camera_->image_size()->x, static_cast<float>(kImageWidth));
 }
 
 TEST_F(CameraImageTest, TheLastImageStaysWhenThePanelCloses) {
