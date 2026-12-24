@@ -332,11 +332,11 @@ void clear_d_t3_retained(const std::string& host, int port) {
       topics::cs_variables("ai"),
       topics::cs_variables("pid"),
       topics::sys_online("vision"),
-      topics::sys_online("auto_controller"),
   };
   for (const std::string& topic : retained) {
     bus.clear_retained(topic);
   }
+  // Keep sys/online/auto_controller until settle() reads our own retained entry; bus.close() sets it to false.
   settle(loop, bus, "auto_controller");
   bus.close();
 }

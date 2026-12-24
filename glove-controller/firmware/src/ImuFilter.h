@@ -27,6 +27,7 @@ class ImuFilter {
   static constexpr uint8_t DEFAULT_I2C_ADDR = 0x68;
 
   // Initializes I2C, verifies WHO_AM_I (0x68 or 0x70), and configures DLPF + +/-2g / +/-250 deg/s.
+  // Clears a stuck bus and resets the IMU first, and tries BEGIN_ATTEMPTS times.
   bool begin(int sda_pin = DEFAULT_SDA_PIN, int scl_pin = DEFAULT_SCL_PIN,
              uint8_t addr = DEFAULT_I2C_ADDR);
 
@@ -58,6 +59,8 @@ class ImuFilter {
     float gz_deg_s = 0.0f;
   };
 
+  static void clearBus(int sda_pin, int scl_pin);
+  bool configureDevice();
   bool writeRegister(uint8_t reg, uint8_t value);
   bool readRegisters(uint8_t start_reg, uint8_t* buf, uint8_t len);
   bool readRawSample(RawSample& out);
@@ -114,6 +117,11 @@ class ImuFilter {
 
   // MPU6050 / MPU6500 registers and configuration values
   static constexpr uint32_t I2C_CLOCK_HZ = 400000;
+  static constexpr uint8_t BEGIN_ATTEMPTS = 3;
+  static constexpr uint32_t BEGIN_RETRY_DELAY_MS = 10;
+  static constexpr uint32_t DEVICE_RESET_DELAY_MS = 100;  // the wait after DEVICE_RESET in the MPU register maps
+  static constexpr uint8_t BUS_CLEAR_PULSES = 9;
+  static constexpr uint32_t BUS_CLEAR_HALF_PERIOD_US = 5;  // 100 kHz
   static constexpr uint8_t REG_CONFIG = 0x1A;
   static constexpr uint8_t REG_GYRO_CONFIG = 0x1B;
   static constexpr uint8_t REG_ACCEL_CONFIG = 0x1C;
@@ -126,6 +134,7 @@ class ImuFilter {
   static constexpr uint8_t WHO_AM_I_MPU6500 = 0x70;
 
   static constexpr uint8_t PWR_WAKE = 0x00;
+  static constexpr uint8_t PWR_DEVICE_RESET = 0x80;
   static constexpr uint8_t DLPF_CFG_44HZ = 0x03;
   static constexpr uint8_t ACCEL_DLPF_CFG_41HZ = 0x03;
   static constexpr uint8_t GYRO_FS_250DPS = 0x00;

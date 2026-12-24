@@ -127,11 +127,44 @@ The defaults are 300 demonstration episodes, 3 000 000 PPO steps, 100 evaluation
 - **Evaluation results (#68):** D.5 says "evaluation results" for the model's JSON but not their form. Saved are TrainEnv's configuration, the PID settings, the runs of the AI for D-R1, and the AI and the PID on the same cases for D-R2.
 - **Evaluation scenarios (#68):** the mazes in turn, and the seeds count up from 1000 (D.5 says "fixed maze/seed pairs" but not which). These seeds are not used in training: the demonstrations seed their environment once with 0, PPO seeds its environments with 0, 1, ... (one per environment), and later episodes go on from those random generators.
 
+## Training in C++ (`cpp/train_models.cpp`)
+
+The same two steps in C++, with the C++ TrainEnv: no Python, PyTorch or Stable-Baselines3. It runs offline, never during a game. Build it with the Release preset; a Debug build with the sanitizers is far too slow for a whole training.
+
+```
+cmake --preset linux-gcc-release
+cmake --build --preset linux-gcc-release --target train_models
+build/linux-gcc-release/auto-controller/cpp/train_models    # trains and evaluates bc and ppo, saves them in ai/models/
+```
+
+`--models-dir DIR` saves the models somewhere else, `--training FILE` and `--train-env FILE` use other settings than `config/training.json` and `config/train_env.json`.
+
+| Part | What it does |
+| --- | --- |
+| `BCTrainer`, `collect_pid_demonstrations` | Step 1: the PID Controller plays, the network learns its commands |
+| `PPOTrainer` | Step 2: `PpoPlayer` plays episodes with the network, `PpoUpdater` improves the network with them |
+| `Mlp`, `Adam` | The network with its gradient, and the optimizer; written by hand, as the network of the AIController |
+| `evaluate_model` | Runs to the exit (D-R1), the comparison with the PID (D-R2) and runs to every possible target |
+
+**Every cell is a target.** The operator can select the target (set_target, IF-07), so the model is trained on every cell but the start cell: PPO draws a random target for each episode, the demonstrations take the targets in turn. `extra_targets` in `config/training.json` makes a target come up more often.
+
+**The formulas are those of Stable-Baselines3.** `cpp/tests/golden/training/` compares the network, the advantages, the PPO updates and behaviour cloning with it. A whole training cannot be compared number by number, because the random numbers differ.
+
+**The same seed gives the same model** with the same build, on any number of threads: every environment has its own random numbers, and the gradients are added in a fixed order. Another compiler rounds differently and gives another model.
+
+Differences from the Python training:
+- **A first frame without a route:** with bad luck the noise puts the ball of the first frame outside the grid. The Python training then stops with an error (`_model_env.py`); here another episode is started.
+- **Frame drops in the demonstrations:** they stay on, because the C++ TrainEnv reports how long a step lasted, so the PID's `dt` is right.
+- **Files:** only `<model_version>.weights.json` and `<model_version>.json` are written, no `.zip`. The C++ AI Controller needs no more; the Python AI Controller cannot load such a model.
+- **PPO starts from a saved model** as in Python, but the value network is new: only the policy is in the model file, and behaviour cloning does not train the value network.
+- **JSON of the models:** `training.source` holds `config/training.json` instead of a list of mazes. `evaluation` is `{"train_env", "first_seed", "mazes"}`; each maze has `d_r1` and `d_r2` as in Python, and `targets` with the runs and the median time for every target.
+- **Learning curve:** there is no `--curve`; the curve is printed during the training and saved in the model's JSON. `exit_rate` counts the episodes that ended on the target; Python counts those whose last frame was on it.
+
 ## Model files (`models/`)
 
 | File | Content |
 | --- | --- |
-| `<model_version>.zip` | Stable-Baselines3 PPO file (`MultiInputPolicy`, the spaces above). A BC model is saved the same way, since PPO starts from its weights (D.5) |
+| `<model_version>.zip` | Only for models trained in Python: Stable-Baselines3 PPO file (`MultiInputPolicy`, the spaces above). A BC model is saved the same way, since PPO starts from its weights (D.5) |
 | `<model_version>.json` | `{"model_version", "policy", "observation_scales", "training", "evaluation"}` (`ModelMetadata.to_dict()`); the first three are required |
 | `<model_version>.weights.json` | The policy network as JSON, for the C++ AI Controller (no PyTorch at runtime); see below |
 
@@ -145,7 +178,7 @@ A model that cannot be used is refused with `ModelLoadError`, and the AI Control
 python -m ai.weight_export [MODEL_VERSION ...]   # in auto-controller/; without a name: the newest model
 ```
 
-It writes `models/<model_version>.weights.json` and the golden vectors `cpp/tests/golden/mlp/<model_version>_golden.json` (the README there describes the cases). Run it for every new model; a test compares the committed files with what the exporter writes.
+It writes `models/<model_version>.weights.json` and the golden vectors `cpp/tests/golden/mlp/<model_version>_golden.json` (the README there describes the cases). Run it for every new model trained in Python; a test compares the committed files with what the exporter writes. `train_models` of the C++ training writes the weight file itself.
 
 | Field | Content |
 | --- | --- |

@@ -1,0 +1,2746 @@
+{
+ "cases": [
+  {
+   "exit_code": 0,
+   "name": "flat-and-wedge",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     },
+     {
+      "name": "10 degree wedge",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 10.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  PASS  flat: calibrate_camera on the first frame  (reprojection error 0.16 mm, camera height 300 mm)\n  PASS  flat: the 4 markers are seen while the ball rests  (27 of 27 frames)\n  PASS  flat: position error at the 9 positions  (worst 0.10 mm at right (at most 3 mm); back-left 0.03, back 0.04, back-right 0.04, left 0.07, centre 0.02, front-left 0.03, front 0.06, front-right 0.03)\n  PASS  flat: ball samples per second  (lowest 19.7 Hz at back-left (at least 5 Hz))\n  PASS  10 degree wedge: the 4 markers are seen while the ball rests  (27 of 27 frames)\n  PASS  10 degree wedge: position error at the 9 positions  (worst 1.24 mm at front (at most 3 mm); back-left 1.05, back 1.06, back-right 1.05, left 1.11, centre 1.13, right 1.10, front-left 1.20, front-right 1.17)\n  PASS  10 degree wedge: ball samples per second  (lowest 19.8 Hz at back-left (at least 5 Hz))\nC-T1: PASS  (7/7 checks)\n"
+  },
+  {
+   "exit_code": 0,
+   "name": "wedge-the-other-way",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     },
+     {
+      "name": "wedge",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": -10.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  PASS  flat: calibrate_camera on the first frame  (reprojection error 0.16 mm, camera height 300 mm)\n  PASS  flat: the 4 markers are seen while the ball rests  (27 of 27 frames)\n  PASS  flat: position error at the 9 positions  (worst 0.10 mm at right (at most 3 mm); back-left 0.03, back 0.04, back-right 0.04, left 0.07, centre 0.02, front-left 0.03, front 0.06, front-right 0.03)\n  PASS  flat: ball samples per second  (lowest 19.9 Hz at centre (at least 5 Hz))\n  PASS  wedge: the 4 markers are seen while the ball rests  (27 of 27 frames)\n  PASS  wedge: position error at the 9 positions  (worst 1.26 mm at left (at most 3 mm); back-left 1.21, back 1.10, back-right 1.04, centre 1.12, right 1.01, front-left 1.21, front 1.09, front-right 1.05)\n  PASS  wedge: ball samples per second  (lowest 19.3 Hz at front-right (at least 5 Hz))\nC-T1: PASS  (7/7 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "placement-error",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 5.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  PASS  flat: calibrate_camera on the first frame  (reprojection error 0.16 mm, camera height 300 mm)\n  PASS  flat: the 4 markers are seen while the ball rests  (27 of 27 frames)\n  FAIL  flat: position error at the 9 positions  (worst 5.02 mm at back-left (at most 3 mm); back 4.98, back-right 4.94, left 5.02, centre 4.95, right 4.97, front-left 5.02, front 4.97, front-right 4.96)\n  PASS  flat: ball samples per second  (lowest 19.5 Hz at front (at least 5 Hz))\nC-T1: FAIL  (3/4 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "limit-of-one-hundredth",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 0.01,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  PASS  flat: calibrate_camera on the first frame  (reprojection error 0.16 mm, camera height 300 mm)\n  PASS  flat: the 4 markers are seen while the ball rests  (27 of 27 frames)\n  FAIL  flat: position error at the 9 positions  (worst 0.10 mm at right (at most 0.01 mm); back-left 0.03, back 0.04, back-right 0.04, left 0.07, centre 0.02, front-left 0.03, front 0.06, front-right 0.03)\n  PASS  flat: ball samples per second  (lowest 19.9 Hz at front (at least 5 Hz))\nC-T1: FAIL  (3/4 checks)\n"
+  },
+  {
+   "exit_code": 0,
+   "name": "whole-number-limits",
+   "params": {
+    "ball_diameter_mm": 13,
+    "max_error_mm": 3,
+    "min_rate_hz": 5,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  PASS  flat: calibrate_camera on the first frame  (reprojection error 0.16 mm, camera height 300 mm)\n  PASS  flat: the 4 markers are seen while the ball rests  (27 of 27 frames)\n  PASS  flat: position error at the 9 positions  (worst 0.05 mm at back-right (at most 3 mm); back-left 0.02, back 0.03, left 0.01, centre 0.00, right 0.03, front-left 0.03, front 0.02, front-right 0.01)\n  PASS  flat: ball samples per second  (lowest 15.3 Hz at front (at least 5 Hz))\nC-T1: PASS  (4/4 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "rate-too-high",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 25.5,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  PASS  flat: calibrate_camera on the first frame  (reprojection error 0.16 mm, camera height 300 mm)\n  PASS  flat: the 4 markers are seen while the ball rests  (27 of 27 frames)\n  PASS  flat: position error at the 9 positions  (worst 0.10 mm at right (at most 3 mm); back-left 0.03, back 0.04, back-right 0.04, left 0.07, centre 0.02, front-left 0.03, front 0.06, front-right 0.03)\n  FAIL  flat: ball samples per second  (lowest 17.8 Hz at front (at least 25.5 Hz))\nC-T1: FAIL  (3/4 checks)\n"
+  },
+  {
+   "exit_code": 0,
+   "name": "camera-off-centre",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 30.0,
+       "camera_y_mm": 20.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  PASS  flat: calibrate_camera on the first frame  (reprojection error 0.13 mm, camera height 300 mm)\n  PASS  flat: the 4 markers are seen while the ball rests  (27 of 27 frames)\n  PASS  flat: position error at the 9 positions  (worst 0.81 mm at left (at most 3 mm); back-left 0.77, back 0.77, back-right 0.76, centre 0.76, right 0.77, front-left 0.77, front 0.80, front-right 0.71)\n  PASS  flat: ball samples per second  (lowest 19.7 Hz at front-right (at least 5 Hz))\nC-T1: PASS  (4/4 checks)\n"
+  },
+  {
+   "exit_code": 0,
+   "name": "wide-lens",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 90.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  PASS  flat: calibrate_camera on the first frame  (reprojection error 0.19 mm, camera height 519 mm)\n  PASS  flat: the 4 markers are seen while the ball rests  (27 of 27 frames)\n  PASS  flat: position error at the 9 positions  (worst 0.58 mm at front-left (at most 3 mm); back-left 0.56, back 0.42, back-right 0.56, left 0.40, centre 0.04, right 0.40, front 0.40, front-right 0.50)\n  PASS  flat: ball samples per second  (lowest 19.9 Hz at front-left (at least 5 Hz))\nC-T1: PASS  (4/4 checks)\n"
+  },
+  {
+   "exit_code": 0,
+   "name": "camera-far-off-centre",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 70.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  PASS  flat: calibrate_camera on the first frame  (reprojection error 0.16 mm, camera height 300 mm)\n  PASS  flat: the 4 markers are seen while the ball rests  (27 of 27 frames)\n  PASS  flat: position error at the 9 positions  (worst 1.52 mm at right (at most 3 mm); back-left 1.49, back 1.46, back-right 1.45, left 1.49, centre 1.50, front-left 1.51, front 1.46, front-right 1.46)\n  PASS  flat: ball samples per second  (lowest 18.2 Hz at front-right (at least 5 Hz))\nC-T1: PASS  (4/4 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "marker-out-of-view",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 120.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  flat: calibrate_camera on the first frame  (calibrate_camera needs 4 markers, 2 seen)\n  FAIL  flat: the 4 markers are seen while the ball rests  (0 of 27 frames)\n  FAIL  flat: position error at the 9 positions  (not seen at back-left (at most 3 mm); back not seen, back-right not seen, left not seen, centre not seen, right not seen, front-left not seen, front not seen, front-right not seen)\n  FAIL  flat: ball samples per second  (lowest 0.0 Hz at back-left (at least 5 Hz))\nC-T1: FAIL  (0/4 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "ball-never-seen",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {
+     "ball_v_min": 250
+    }
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  Vision variables changed from their defaults: {'ball_v_min': 250}\n  PASS  flat: calibrate_camera on the first frame  (reprojection error 0.16 mm, camera height 300 mm)\n  PASS  flat: the 4 markers are seen while the ball rests  (27 of 27 frames)\n  FAIL  flat: position error at the 9 positions  (not seen at back-left (at most 3 mm); back not seen, back-right not seen, left not seen, centre not seen, right not seen, front-left not seen, front not seen, front-right not seen)\n  FAIL  flat: ball samples per second  (lowest 0.0 Hz at back-left (at least 5 Hz))\nC-T1: FAIL  (2/4 checks)\n"
+  },
+  {
+   "exit_code": 0,
+   "name": "ball-of-another-size",
+   "params": {
+    "ball_diameter_mm": 20.0,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {
+     "ball_s_min": 200,
+     "ball_v_min": 150
+    }
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  Vision variables changed from their defaults: {'ball_s_min': 200, 'ball_v_min': 150}\n  PASS  flat: calibrate_camera on the first frame  (reprojection error 0.16 mm, camera height 300 mm)\n  PASS  flat: the 4 markers are seen while the ball rests  (27 of 27 frames)\n  PASS  flat: position error at the 9 positions  (worst 0.07 mm at back-left (at most 3 mm); back 0.06, back-right 0.05, left 0.04, centre 0.02, right 0.06, front-left 0.03, front 0.05, front-right 0.03)\n  PASS  flat: ball samples per second  (lowest 18.7 Hz at left (at least 5 Hz))\nC-T1: PASS  (4/4 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "one-frame-per-position",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.05,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  PASS  flat: calibrate_camera on the first frame  (reprojection error 0.16 mm, camera height 300 mm)\n  PASS  flat: the 4 markers are seen while the ball rests  (9 of 9 frames)\n  PASS  flat: position error at the 9 positions  (worst 0.10 mm at right (at most 3 mm); back-left 0.03, back 0.04, back-right 0.04, left 0.07, centre 0.02, front-left 0.03, front 0.06, front-right 0.03)\n  FAIL  flat: ball samples per second  (lowest 0.0 Hz at back-left (at least 5 Hz))\nC-T1: FAIL  (3/4 checks)\n"
+  },
+  {
+   "exit_code": 0,
+   "name": "run-without-a-name",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     },
+     {
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 5.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  PASS  run 1: calibrate_camera on the first frame  (reprojection error 0.16 mm, camera height 300 mm)\n  PASS  run 1: the 4 markers are seen while the ball rests  (27 of 27 frames)\n  PASS  run 1: position error at the 9 positions  (worst 0.10 mm at right (at most 3 mm); back-left 0.03, back 0.04, back-right 0.04, left 0.07, centre 0.02, front-left 0.03, front 0.06, front-right 0.03)\n  PASS  run 1: ball samples per second  (lowest 18.5 Hz at left (at least 5 Hz))\n  PASS  run 2: the 4 markers are seen while the ball rests  (27 of 27 frames)\n  PASS  run 2: position error at the 9 positions  (worst 0.46 mm at right (at most 3 mm); back-left 0.46, back 0.43, back-right 0.45, left 0.46, centre 0.46, front-left 0.40, front 0.41, front-right 0.43)\n  PASS  run 2: ball samples per second  (lowest 19.0 Hz at centre (at least 5 Hz))\nC-T1: PASS  (7/7 checks)\n"
+  },
+  {
+   "exit_code": 0,
+   "name": "run-name-is-a-number",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": 7,
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  PASS  7: calibrate_camera on the first frame  (reprojection error 0.16 mm, camera height 300 mm)\n  PASS  7: the 4 markers are seen while the ball rests  (27 of 27 frames)\n  PASS  7: position error at the 9 positions  (worst 0.10 mm at right (at most 3 mm); back-left 0.03, back 0.04, back-right 0.04, left 0.07, centre 0.02, front-left 0.03, front 0.06, front-right 0.03)\n  PASS  7: ball samples per second  (lowest 18.8 Hz at back-left (at least 5 Hz))\nC-T1: PASS  (4/4 checks)\n"
+  },
+  {
+   "exit_code": 0,
+   "name": "ten-positions",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "sheet": {
+    "crosshair_arm_mm": 10.0,
+    "marker_dictionary": "DICT_4X4_50",
+    "marker_size_mm": 30.0,
+    "markers": [
+     {
+      "centre_x_mm": -80.0,
+      "centre_y_mm": -80.0,
+      "id": 0
+     },
+     {
+      "centre_x_mm": 80.0,
+      "centre_y_mm": -80.0,
+      "id": 1
+     },
+     {
+      "centre_x_mm": 80.0,
+      "centre_y_mm": 80.0,
+      "id": 2
+     },
+     {
+      "centre_x_mm": -80.0,
+      "centre_y_mm": 80.0,
+      "id": 3
+     }
+    ],
+    "page_height_mm": 297.0,
+    "page_width_mm": 210.0,
+    "positions": [
+     {
+      "name": "back-left",
+      "x_mm": -50.0,
+      "y_mm": 50.0
+     },
+     {
+      "name": "back",
+      "x_mm": 0.0,
+      "y_mm": 50.0
+     },
+     {
+      "name": "back-right",
+      "x_mm": 50.0,
+      "y_mm": 50.0
+     },
+     {
+      "name": "left",
+      "x_mm": -50.0,
+      "y_mm": 0.0
+     },
+     {
+      "name": "centre",
+      "x_mm": 0.0,
+      "y_mm": 0.0
+     },
+     {
+      "name": "right",
+      "x_mm": 50.0,
+      "y_mm": 0.0
+     },
+     {
+      "name": "front-left",
+      "x_mm": -50.0,
+      "y_mm": -50.0
+     },
+     {
+      "name": "front",
+      "x_mm": 0.0,
+      "y_mm": -50.0
+     },
+     {
+      "name": "front-right",
+      "x_mm": 50.0,
+      "y_mm": -50.0
+     },
+     {
+      "name": "extra",
+      "x_mm": 25,
+      "y_mm": 25.5
+     }
+    ],
+    "ring_diameter_mm": 15.0
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  PASS  flat: calibrate_camera on the first frame  (reprojection error 0.16 mm, camera height 300 mm)\n  PASS  flat: the 4 markers are seen while the ball rests  (30 of 30 frames)\n  PASS  flat: position error at the 10 positions  (worst 0.10 mm at right (at most 3 mm); back-left 0.03, back 0.04, back-right 0.04, left 0.07, centre 0.02, front-left 0.03, front 0.06, front-right 0.03, extra 0.04)\n  PASS  flat: ball samples per second  (lowest 19.7 Hz at front (at least 5 Hz))\nC-T1: PASS  (4/4 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "broken-run-between-good-ones",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     },
+     5,
+     {
+      "name": "wedge",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 10.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  PASS  flat: calibrate_camera on the first frame  (reprojection error 0.16 mm, camera height 300 mm)\n  PASS  flat: the 4 markers are seen while the ball rests  (27 of 27 frames)\n  PASS  flat: position error at the 9 positions  (worst 0.10 mm at right (at most 3 mm); back-left 0.03, back 0.04, back-right 0.04, left 0.07, centre 0.02, front-left 0.03, front 0.06, front-right 0.03)\n  PASS  flat: ball samples per second  (lowest 17.9 Hz at centre (at least 5 Hz))\n  FAIL  run 2: the run can be read  (ValueError: a run must be a JSON object, got 5)\n  PASS  wedge: the 4 markers are seen while the ball rests  (27 of 27 frames)\n  PASS  wedge: position error at the 9 positions  (worst 1.24 mm at front (at most 3 mm); back-left 1.05, back 1.06, back-right 1.05, left 1.11, centre 1.13, right 1.10, front-left 1.20, front-right 1.17)\n  PASS  wedge: ball samples per second  (lowest 17.8 Hz at back-left (at least 5 Hz))\nC-T1: FAIL  (7/8 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "no-max_error_mm",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  params.json and sheet.json can be read  (KeyError: 'max_error_mm')\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "no-min_rate_hz",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  params.json and sheet.json can be read  (KeyError: 'min_rate_hz')\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "no-ball_diameter_mm",
+   "params": {
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  params.json and sheet.json can be read  (KeyError: 'ball_diameter_mm')\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "no-variables",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ]
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  params.json and sheet.json can be read  (KeyError: 'variables')\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "no-runs",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  params.json and sheet.json can be read  (KeyError: 'runs')\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "params-is-a-list",
+   "params": [
+    {
+     "ball_diameter_mm": 12.7,
+     "max_error_mm": 3.0,
+     "min_rate_hz": 5.0,
+     "runs": [
+      {
+       "name": "flat",
+       "simulation": {
+        "camera_height_mm": 300.0,
+        "camera_x_mm": 0.0,
+        "camera_y_mm": 0.0,
+        "fps_hz": 20.0,
+        "frame_height_px": 480,
+        "frame_width_px": 640,
+        "horizontal_fov_deg": 60.0,
+        "noise_sigma": 0.0,
+        "placement_error_mm": 0.0,
+        "seconds_between_positions": 0.05,
+        "seconds_per_position": 0.15,
+        "seed": 1,
+        "tilt_x_deg": 0.0,
+        "tilt_y_deg": 0.0
+       }
+      }
+     ],
+     "variables": {}
+    }
+   ],
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  params.json and sheet.json can be read  (ValueError: params.json must be a JSON object)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "zero-limit",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  params.json and sheet.json can be read  (ValueError: max_error_mm must be a number above 0, got 0)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "text-rate",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": "20",
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  params.json and sheet.json can be read  (ValueError: min_rate_hz must be a number above 0, got '20')\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "true-diameter",
+   "params": {
+    "ball_diameter_mm": true,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  params.json and sheet.json can be read  (ValueError: ball_diameter_mm must be a number above 0, got True)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "variables-is-a-list",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": []
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  params.json and sheet.json can be read  (ValueError: variables must be a JSON object)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "unknown-variable",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {
+     "ball_s_mim": 150
+    }
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  params.json and sheet.json can be read  (InputError: variables: 'ball_s_mim' is not a Vision variable)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "variable-out-of-range",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {
+     "ball_s_min": 300
+    }
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  params.json and sheet.json can be read  (InputError: variables: ball_s_min = 300 is not taken, Vision uses 255)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "variable-of-another-type",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {
+     "ball_s_min": "150"
+    }
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  params.json and sheet.json can be read  (InputError: variables: ball_s_min = '150' is not taken, Vision uses 120)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "second-variable-of-another-type",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {
+     "ball_s_min": 150,
+     "ball_v_min": "x"
+    }
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  params.json and sheet.json can be read  (InputError: variables: ball_v_min = 'x' is not taken, Vision uses 50)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "diameter-as-variable",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {
+     "ball_diameter_mm": 14.0
+    }
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  params.json and sheet.json can be read  (ValueError: ball_diameter_mm is set by the field of that name, not in variables)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "empty-runs",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  params.json and sheet.json can be read  (ValueError: runs must be a list with at least one run)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "runs-is-an-object",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": {},
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  params.json and sheet.json can be read  (ValueError: runs must be a list with at least one run)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "sheet-without-markers",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "sheet": {
+    "crosshair_arm_mm": 10.0,
+    "marker_dictionary": "DICT_4X4_50",
+    "marker_size_mm": 30.0,
+    "page_height_mm": 297.0,
+    "page_width_mm": 210.0,
+    "positions": [
+     {
+      "name": "back-left",
+      "x_mm": -50.0,
+      "y_mm": 50.0
+     },
+     {
+      "name": "back",
+      "x_mm": 0.0,
+      "y_mm": 50.0
+     },
+     {
+      "name": "back-right",
+      "x_mm": 50.0,
+      "y_mm": 50.0
+     },
+     {
+      "name": "left",
+      "x_mm": -50.0,
+      "y_mm": 0.0
+     },
+     {
+      "name": "centre",
+      "x_mm": 0.0,
+      "y_mm": 0.0
+     },
+     {
+      "name": "right",
+      "x_mm": 50.0,
+      "y_mm": 0.0
+     },
+     {
+      "name": "front-left",
+      "x_mm": -50.0,
+      "y_mm": -50.0
+     },
+     {
+      "name": "front",
+      "x_mm": 0.0,
+      "y_mm": -50.0
+     },
+     {
+      "name": "front-right",
+      "x_mm": 50.0,
+      "y_mm": -50.0
+     }
+    ],
+    "ring_diameter_mm": 15.0
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  params.json and sheet.json can be read  (ValueError: <INPUT>/sheet.json: missing field 'markers')\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "sheet-with-three-markers",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "sheet": {
+    "crosshair_arm_mm": 10.0,
+    "marker_dictionary": "DICT_4X4_50",
+    "marker_size_mm": 30.0,
+    "markers": [
+     {
+      "centre_x_mm": -80.0,
+      "centre_y_mm": -80.0,
+      "id": 0
+     },
+     {
+      "centre_x_mm": 80.0,
+      "centre_y_mm": -80.0,
+      "id": 1
+     },
+     {
+      "centre_x_mm": 80.0,
+      "centre_y_mm": 80.0,
+      "id": 2
+     }
+    ],
+    "page_height_mm": 297.0,
+    "page_width_mm": 210.0,
+    "positions": [
+     {
+      "name": "back-left",
+      "x_mm": -50.0,
+      "y_mm": 50.0
+     },
+     {
+      "name": "back",
+      "x_mm": 0.0,
+      "y_mm": 50.0
+     },
+     {
+      "name": "back-right",
+      "x_mm": 50.0,
+      "y_mm": 50.0
+     },
+     {
+      "name": "left",
+      "x_mm": -50.0,
+      "y_mm": 0.0
+     },
+     {
+      "name": "centre",
+      "x_mm": 0.0,
+      "y_mm": 0.0
+     },
+     {
+      "name": "right",
+      "x_mm": 50.0,
+      "y_mm": 0.0
+     },
+     {
+      "name": "front-left",
+      "x_mm": -50.0,
+      "y_mm": -50.0
+     },
+     {
+      "name": "front",
+      "x_mm": 0.0,
+      "y_mm": -50.0
+     },
+     {
+      "name": "front-right",
+      "x_mm": 50.0,
+      "y_mm": -50.0
+     }
+    ],
+    "ring_diameter_mm": 15.0
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  params.json and sheet.json can be read  (ValueError: <INPUT>/sheet.json: 'markers' must hold 4 markers, found 3)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "sheet-position-without-a-name",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "sheet": {
+    "crosshair_arm_mm": 10.0,
+    "marker_dictionary": "DICT_4X4_50",
+    "marker_size_mm": 30.0,
+    "markers": [
+     {
+      "centre_x_mm": -80.0,
+      "centre_y_mm": -80.0,
+      "id": 0
+     },
+     {
+      "centre_x_mm": 80.0,
+      "centre_y_mm": -80.0,
+      "id": 1
+     },
+     {
+      "centre_x_mm": 80.0,
+      "centre_y_mm": 80.0,
+      "id": 2
+     },
+     {
+      "centre_x_mm": -80.0,
+      "centre_y_mm": 80.0,
+      "id": 3
+     }
+    ],
+    "page_height_mm": 297.0,
+    "page_width_mm": 210.0,
+    "positions": [
+     {
+      "name": "back-left",
+      "x_mm": -50.0,
+      "y_mm": 50.0
+     },
+     {
+      "name": "back",
+      "x_mm": 0.0,
+      "y_mm": 50.0
+     },
+     {
+      "x_mm": 50.0,
+      "y_mm": 50.0
+     },
+     {
+      "name": "left",
+      "x_mm": -50.0,
+      "y_mm": 0.0
+     },
+     {
+      "name": "centre",
+      "x_mm": 0.0,
+      "y_mm": 0.0
+     },
+     {
+      "name": "right",
+      "x_mm": 50.0,
+      "y_mm": 0.0
+     },
+     {
+      "name": "front-left",
+      "x_mm": -50.0,
+      "y_mm": -50.0
+     },
+     {
+      "name": "front",
+      "x_mm": 0.0,
+      "y_mm": -50.0
+     },
+     {
+      "name": "front-right",
+      "x_mm": 50.0,
+      "y_mm": -50.0
+     }
+    ],
+    "ring_diameter_mm": 15.0
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  params.json and sheet.json can be read  (ValueError: <INPUT>/sheet.json: an entry of 'positions' is missing field 'name')\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "eight-positions",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "sheet": {
+    "crosshair_arm_mm": 10.0,
+    "marker_dictionary": "DICT_4X4_50",
+    "marker_size_mm": 30.0,
+    "markers": [
+     {
+      "centre_x_mm": -80.0,
+      "centre_y_mm": -80.0,
+      "id": 0
+     },
+     {
+      "centre_x_mm": 80.0,
+      "centre_y_mm": -80.0,
+      "id": 1
+     },
+     {
+      "centre_x_mm": 80.0,
+      "centre_y_mm": 80.0,
+      "id": 2
+     },
+     {
+      "centre_x_mm": -80.0,
+      "centre_y_mm": 80.0,
+      "id": 3
+     }
+    ],
+    "page_height_mm": 297.0,
+    "page_width_mm": 210.0,
+    "positions": [
+     {
+      "name": "back-left",
+      "x_mm": -50.0,
+      "y_mm": 50.0
+     },
+     {
+      "name": "back",
+      "x_mm": 0.0,
+      "y_mm": 50.0
+     },
+     {
+      "name": "back-right",
+      "x_mm": 50.0,
+      "y_mm": 50.0
+     },
+     {
+      "name": "left",
+      "x_mm": -50.0,
+      "y_mm": 0.0
+     },
+     {
+      "name": "centre",
+      "x_mm": 0.0,
+      "y_mm": 0.0
+     },
+     {
+      "name": "right",
+      "x_mm": 50.0,
+      "y_mm": 0.0
+     },
+     {
+      "name": "front-left",
+      "x_mm": -50.0,
+      "y_mm": -50.0
+     },
+     {
+      "name": "front",
+      "x_mm": 0.0,
+      "y_mm": -50.0
+     }
+    ],
+    "ring_diameter_mm": 15.0
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  params.json and sheet.json can be read  (ValueError: C-T1 needs at least 9 known positions, sheet.json has 8)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "position-name-twice",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "sheet": {
+    "crosshair_arm_mm": 10.0,
+    "marker_dictionary": "DICT_4X4_50",
+    "marker_size_mm": 30.0,
+    "markers": [
+     {
+      "centre_x_mm": -80.0,
+      "centre_y_mm": -80.0,
+      "id": 0
+     },
+     {
+      "centre_x_mm": 80.0,
+      "centre_y_mm": -80.0,
+      "id": 1
+     },
+     {
+      "centre_x_mm": 80.0,
+      "centre_y_mm": 80.0,
+      "id": 2
+     },
+     {
+      "centre_x_mm": -80.0,
+      "centre_y_mm": 80.0,
+      "id": 3
+     }
+    ],
+    "page_height_mm": 297.0,
+    "page_width_mm": 210.0,
+    "positions": [
+     {
+      "name": "back-left",
+      "x_mm": -50.0,
+      "y_mm": 50.0
+     },
+     {
+      "name": "back-left",
+      "x_mm": 0.0,
+      "y_mm": 50.0
+     },
+     {
+      "name": "back-right",
+      "x_mm": 50.0,
+      "y_mm": 50.0
+     },
+     {
+      "name": "left",
+      "x_mm": -50.0,
+      "y_mm": 0.0
+     },
+     {
+      "name": "centre",
+      "x_mm": 0.0,
+      "y_mm": 0.0
+     },
+     {
+      "name": "right",
+      "x_mm": 50.0,
+      "y_mm": 0.0
+     },
+     {
+      "name": "front-left",
+      "x_mm": -50.0,
+      "y_mm": -50.0
+     },
+     {
+      "name": "front",
+      "x_mm": 0.0,
+      "y_mm": -50.0
+     },
+     {
+      "name": "front-right",
+      "x_mm": 50.0,
+      "y_mm": -50.0
+     }
+    ],
+    "ring_diameter_mm": 15.0
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  params.json and sheet.json can be read  (ValueError: position name 'back-left' is used twice in sheet.json)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "run-with-both",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "clip": "clip",
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  flat: the run can be read  (ValueError: a run needs exactly one of 'simulation' and 'clip')\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "run-with-neither",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "nothing"
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  nothing: the run can be read  (ValueError: a run needs exactly one of 'simulation' and 'clip')\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "simulation-is-a-text",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": "flat"
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  flat: the run can be read  (ValueError: simulation must be a JSON object)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "simulation-without-seed",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  flat: the run can be read  (KeyError: \"simulation field 'seed' is missing\")\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "simulation-fps-zero",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  flat: the run can be read  (ValueError: simulation field 'fps_hz' must be > 0, got 0)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "simulation-width-fraction",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640.5,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 0.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  flat: the run can be read  (ValueError: simulation field 'frame_width_px' must be an integer, got 640.5)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "first-run-tilted",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "name": "flat",
+      "simulation": {
+       "camera_height_mm": 300.0,
+       "camera_x_mm": 0.0,
+       "camera_y_mm": 0.0,
+       "fps_hz": 20.0,
+       "frame_height_px": 480,
+       "frame_width_px": 640,
+       "horizontal_fov_deg": 60.0,
+       "noise_sigma": 0.0,
+       "placement_error_mm": 0.0,
+       "seconds_between_positions": 0.05,
+       "seconds_per_position": 0.15,
+       "seed": 1,
+       "tilt_x_deg": 0.0,
+       "tilt_y_deg": 1.0
+      }
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  flat: the run can be read  (ValueError: the first run must be the flat plate: calibrate_camera runs on its first frame)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "no-placements",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "clip": "clip",
+      "name": "recorded"
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  recorded: the run can be read  (KeyError: 'placements')\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "empty-placements",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "clip": "clip",
+      "name": "recorded",
+      "placements": []
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  recorded: the run can be read  (ValueError: placements must be a list with at least one placement)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "placement-is-a-number",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "clip": "clip",
+      "name": "recorded",
+      "placements": [
+       5
+      ]
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  recorded: the run can be read  (ValueError: a placement must be a JSON object, got 5)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "placement-of-an-unknown-position",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "clip": "clip",
+      "name": "recorded",
+      "placements": [
+       {
+        "first_frame": 1,
+        "last_frame": 3,
+        "position": "middle"
+       },
+       {
+        "first_frame": 5,
+        "last_frame": 7,
+        "position": "back"
+       },
+       {
+        "first_frame": 9,
+        "last_frame": 11,
+        "position": "back-right"
+       },
+       {
+        "first_frame": 13,
+        "last_frame": 15,
+        "position": "left"
+       },
+       {
+        "first_frame": 17,
+        "last_frame": 19,
+        "position": "centre"
+       },
+       {
+        "first_frame": 21,
+        "last_frame": 23,
+        "position": "right"
+       },
+       {
+        "first_frame": 25,
+        "last_frame": 27,
+        "position": "front-left"
+       },
+       {
+        "first_frame": 29,
+        "last_frame": 31,
+        "position": "front"
+       },
+       {
+        "first_frame": 33,
+        "last_frame": 35,
+        "position": "front-right"
+       }
+      ]
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  recorded: the run can be read  (ValueError: position 'middle' is not in sheet.json)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "placement-without-a-position",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "clip": "clip",
+      "name": "recorded",
+      "placements": [
+       {
+        "first_frame": 1,
+        "last_frame": 3
+       },
+       {
+        "first_frame": 5,
+        "last_frame": 7,
+        "position": "back"
+       },
+       {
+        "first_frame": 9,
+        "last_frame": 11,
+        "position": "back-right"
+       },
+       {
+        "first_frame": 13,
+        "last_frame": 15,
+        "position": "left"
+       },
+       {
+        "first_frame": 17,
+        "last_frame": 19,
+        "position": "centre"
+       },
+       {
+        "first_frame": 21,
+        "last_frame": 23,
+        "position": "right"
+       },
+       {
+        "first_frame": 25,
+        "last_frame": 27,
+        "position": "front-left"
+       },
+       {
+        "first_frame": 29,
+        "last_frame": 31,
+        "position": "front"
+       },
+       {
+        "first_frame": 33,
+        "last_frame": 35,
+        "position": "front-right"
+       }
+      ]
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  recorded: the run can be read  (KeyError: 'position')\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "placement-without-last-frame",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "clip": "clip",
+      "name": "recorded",
+      "placements": [
+       {
+        "first_frame": 1,
+        "position": "back-left"
+       },
+       {
+        "first_frame": 5,
+        "last_frame": 7,
+        "position": "back"
+       },
+       {
+        "first_frame": 9,
+        "last_frame": 11,
+        "position": "back-right"
+       },
+       {
+        "first_frame": 13,
+        "last_frame": 15,
+        "position": "left"
+       },
+       {
+        "first_frame": 17,
+        "last_frame": 19,
+        "position": "centre"
+       },
+       {
+        "first_frame": 21,
+        "last_frame": 23,
+        "position": "right"
+       },
+       {
+        "first_frame": 25,
+        "last_frame": 27,
+        "position": "front-left"
+       },
+       {
+        "first_frame": 29,
+        "last_frame": 31,
+        "position": "front"
+       },
+       {
+        "first_frame": 33,
+        "last_frame": 35,
+        "position": "front-right"
+       }
+      ]
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  recorded: the run can be read  (KeyError: 'last_frame')\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "placement-frame-negative",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "clip": "clip",
+      "name": "recorded",
+      "placements": [
+       {
+        "first_frame": -1,
+        "last_frame": 3,
+        "position": "back-left"
+       },
+       {
+        "first_frame": 5,
+        "last_frame": 7,
+        "position": "back"
+       },
+       {
+        "first_frame": 9,
+        "last_frame": 11,
+        "position": "back-right"
+       },
+       {
+        "first_frame": 13,
+        "last_frame": 15,
+        "position": "left"
+       },
+       {
+        "first_frame": 17,
+        "last_frame": 19,
+        "position": "centre"
+       },
+       {
+        "first_frame": 21,
+        "last_frame": 23,
+        "position": "right"
+       },
+       {
+        "first_frame": 25,
+        "last_frame": 27,
+        "position": "front-left"
+       },
+       {
+        "first_frame": 29,
+        "last_frame": 31,
+        "position": "front"
+       },
+       {
+        "first_frame": 33,
+        "last_frame": 35,
+        "position": "front-right"
+       }
+      ]
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  recorded: the run can be read  (ValueError: back-left: first_frame and last_frame must be integers of 0 or more)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "placement-frame-fraction",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "clip": "clip",
+      "name": "recorded",
+      "placements": [
+       {
+        "first_frame": 1.0,
+        "last_frame": 3,
+        "position": "back-left"
+       },
+       {
+        "first_frame": 5,
+        "last_frame": 7,
+        "position": "back"
+       },
+       {
+        "first_frame": 9,
+        "last_frame": 11,
+        "position": "back-right"
+       },
+       {
+        "first_frame": 13,
+        "last_frame": 15,
+        "position": "left"
+       },
+       {
+        "first_frame": 17,
+        "last_frame": 19,
+        "position": "centre"
+       },
+       {
+        "first_frame": 21,
+        "last_frame": 23,
+        "position": "right"
+       },
+       {
+        "first_frame": 25,
+        "last_frame": 27,
+        "position": "front-left"
+       },
+       {
+        "first_frame": 29,
+        "last_frame": 31,
+        "position": "front"
+       },
+       {
+        "first_frame": 33,
+        "last_frame": 35,
+        "position": "front-right"
+       }
+      ]
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  recorded: the run can be read  (ValueError: back-left: first_frame and last_frame must be integers of 0 or more)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "placement-frame-true",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "clip": "clip",
+      "name": "recorded",
+      "placements": [
+       {
+        "first_frame": true,
+        "last_frame": 3,
+        "position": "back-left"
+       },
+       {
+        "first_frame": 5,
+        "last_frame": 7,
+        "position": "back"
+       },
+       {
+        "first_frame": 9,
+        "last_frame": 11,
+        "position": "back-right"
+       },
+       {
+        "first_frame": 13,
+        "last_frame": 15,
+        "position": "left"
+       },
+       {
+        "first_frame": 17,
+        "last_frame": 19,
+        "position": "centre"
+       },
+       {
+        "first_frame": 21,
+        "last_frame": 23,
+        "position": "right"
+       },
+       {
+        "first_frame": 25,
+        "last_frame": 27,
+        "position": "front-left"
+       },
+       {
+        "first_frame": 29,
+        "last_frame": 31,
+        "position": "front"
+       },
+       {
+        "first_frame": 33,
+        "last_frame": 35,
+        "position": "front-right"
+       }
+      ]
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  recorded: the run can be read  (ValueError: back-left: first_frame and last_frame must be integers of 0 or more)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "placement-ends-before-it-starts",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "clip": "clip",
+      "name": "recorded",
+      "placements": [
+       {
+        "first_frame": 1,
+        "last_frame": 3,
+        "position": "back-left"
+       },
+       {
+        "first_frame": 5,
+        "last_frame": 7,
+        "position": "back"
+       },
+       {
+        "first_frame": 9,
+        "last_frame": 11,
+        "position": "back-right"
+       },
+       {
+        "first_frame": 16,
+        "last_frame": 15,
+        "position": "left"
+       },
+       {
+        "first_frame": 17,
+        "last_frame": 19,
+        "position": "centre"
+       },
+       {
+        "first_frame": 21,
+        "last_frame": 23,
+        "position": "right"
+       },
+       {
+        "first_frame": 25,
+        "last_frame": 27,
+        "position": "front-left"
+       },
+       {
+        "first_frame": 29,
+        "last_frame": 31,
+        "position": "front"
+       },
+       {
+        "first_frame": 33,
+        "last_frame": 35,
+        "position": "front-right"
+       }
+      ]
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  recorded: the run can be read  (ValueError: left: first_frame 16 is after last_frame 15)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "placement-missing",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "clip": "clip",
+      "name": "recorded",
+      "placements": [
+       {
+        "first_frame": 9,
+        "last_frame": 11,
+        "position": "back-right"
+       },
+       {
+        "first_frame": 13,
+        "last_frame": 15,
+        "position": "left"
+       },
+       {
+        "first_frame": 17,
+        "last_frame": 19,
+        "position": "centre"
+       },
+       {
+        "first_frame": 21,
+        "last_frame": 23,
+        "position": "right"
+       },
+       {
+        "first_frame": 25,
+        "last_frame": 27,
+        "position": "front-left"
+       },
+       {
+        "first_frame": 29,
+        "last_frame": 31,
+        "position": "front"
+       },
+       {
+        "first_frame": 33,
+        "last_frame": 35,
+        "position": "front-right"
+       }
+      ]
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  recorded: the run can be read  (ValueError: a run needs one placement for every position; missing: back-left, back; used more than once: none)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "placement-twice",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "clip": "clip",
+      "name": "recorded",
+      "placements": [
+       {
+        "first_frame": 1,
+        "last_frame": 3,
+        "position": "back-left"
+       },
+       {
+        "first_frame": 5,
+        "last_frame": 7,
+        "position": "back"
+       },
+       {
+        "first_frame": 9,
+        "last_frame": 11,
+        "position": "back-right"
+       },
+       {
+        "first_frame": 13,
+        "last_frame": 15,
+        "position": "left"
+       },
+       {
+        "first_frame": 17,
+        "last_frame": 19,
+        "position": "centre"
+       },
+       {
+        "first_frame": 21,
+        "last_frame": 23,
+        "position": "right"
+       },
+       {
+        "first_frame": 25,
+        "last_frame": 27,
+        "position": "front-left"
+       },
+       {
+        "first_frame": 29,
+        "last_frame": 31,
+        "position": "front"
+       },
+       {
+        "first_frame": 33,
+        "last_frame": 35,
+        "position": "front-right"
+       },
+       {
+        "first_frame": 17,
+        "last_frame": 19,
+        "position": "centre"
+       },
+       {
+        "first_frame": 1,
+        "last_frame": 3,
+        "position": "back-left"
+       },
+       {
+        "first_frame": 1,
+        "last_frame": 3,
+        "position": "back-left"
+       }
+      ]
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  recorded: the run can be read  (ValueError: a run needs one placement for every position; missing: none; used more than once: back-left, centre)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "placement-twice-and-missing",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "clip": "clip",
+      "name": "recorded",
+      "placements": [
+       {
+        "first_frame": 1,
+        "last_frame": 3,
+        "position": "front"
+       },
+       {
+        "first_frame": 5,
+        "last_frame": 7,
+        "position": "back"
+       },
+       {
+        "first_frame": 9,
+        "last_frame": 11,
+        "position": "back-right"
+       },
+       {
+        "first_frame": 13,
+        "last_frame": 15,
+        "position": "left"
+       },
+       {
+        "first_frame": 17,
+        "last_frame": 19,
+        "position": "centre"
+       },
+       {
+        "first_frame": 21,
+        "last_frame": 23,
+        "position": "right"
+       },
+       {
+        "first_frame": 25,
+        "last_frame": 27,
+        "position": "front-left"
+       },
+       {
+        "first_frame": 29,
+        "last_frame": 31,
+        "position": "front"
+       },
+       {
+        "first_frame": 33,
+        "last_frame": 35,
+        "position": "front-right"
+       }
+      ]
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  recorded: the run can be read  (ValueError: a run needs one placement for every position; missing: back-left; used more than once: front)\nC-T1: FAIL  (0/1 checks)\n"
+  },
+  {
+   "exit_code": 1,
+   "name": "clip-is-a-number",
+   "params": {
+    "ball_diameter_mm": 12.7,
+    "max_error_mm": 3.0,
+    "min_rate_hz": 5.0,
+    "runs": [
+     {
+      "clip": 5,
+      "name": "recorded",
+      "placements": [
+       {
+        "first_frame": 1,
+        "last_frame": 3,
+        "position": "back-left"
+       },
+       {
+        "first_frame": 5,
+        "last_frame": 7,
+        "position": "back"
+       },
+       {
+        "first_frame": 9,
+        "last_frame": 11,
+        "position": "back-right"
+       },
+       {
+        "first_frame": 13,
+        "last_frame": 15,
+        "position": "left"
+       },
+       {
+        "first_frame": 17,
+        "last_frame": 19,
+        "position": "centre"
+       },
+       {
+        "first_frame": 21,
+        "last_frame": 23,
+        "position": "right"
+       },
+       {
+        "first_frame": 25,
+        "last_frame": 27,
+        "position": "front-left"
+       },
+       {
+        "first_frame": 29,
+        "last_frame": 31,
+        "position": "front"
+       },
+       {
+        "first_frame": 33,
+        "last_frame": 35,
+        "position": "front-right"
+       }
+      ]
+     }
+    ],
+    "variables": {}
+   },
+   "stdout": "C-T1 Position accuracy (C-R1)  inputs: <INPUT>\n  FAIL  recorded: the run can be read  (ValueError: clip must be a folder name or path, got 5)\nC-T1: FAIL  (0/1 checks)\n"
+  }
+ ],
+ "sheet": {
+  "crosshair_arm_mm": 10.0,
+  "marker_dictionary": "DICT_4X4_50",
+  "marker_size_mm": 30.0,
+  "markers": [
+   {
+    "centre_x_mm": -80.0,
+    "centre_y_mm": -80.0,
+    "id": 0
+   },
+   {
+    "centre_x_mm": 80.0,
+    "centre_y_mm": -80.0,
+    "id": 1
+   },
+   {
+    "centre_x_mm": 80.0,
+    "centre_y_mm": 80.0,
+    "id": 2
+   },
+   {
+    "centre_x_mm": -80.0,
+    "centre_y_mm": 80.0,
+    "id": 3
+   }
+  ],
+  "page_height_mm": 297.0,
+  "page_width_mm": 210.0,
+  "positions": [
+   {
+    "name": "back-left",
+    "x_mm": -50.0,
+    "y_mm": 50.0
+   },
+   {
+    "name": "back",
+    "x_mm": 0.0,
+    "y_mm": 50.0
+   },
+   {
+    "name": "back-right",
+    "x_mm": 50.0,
+    "y_mm": 50.0
+   },
+   {
+    "name": "left",
+    "x_mm": -50.0,
+    "y_mm": 0.0
+   },
+   {
+    "name": "centre",
+    "x_mm": 0.0,
+    "y_mm": 0.0
+   },
+   {
+    "name": "right",
+    "x_mm": 50.0,
+    "y_mm": 0.0
+   },
+   {
+    "name": "front-left",
+    "x_mm": -50.0,
+    "y_mm": -50.0
+   },
+   {
+    "name": "front",
+    "x_mm": 0.0,
+    "y_mm": -50.0
+   },
+   {
+    "name": "front-right",
+    "x_mm": 50.0,
+    "y_mm": -50.0
+   }
+  ],
+  "ring_diameter_mm": 15.0
+ }
+}

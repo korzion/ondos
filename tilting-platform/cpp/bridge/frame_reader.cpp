@@ -14,6 +14,7 @@ std::vector<Bytes> FrameReader::feed(const std::uint8_t* data, std::size_t size)
     } else if (frame_.size() >= kMaxFrameBytes) {
       frame_.clear();
       is_skipping_ = true;
+      ++broken_frames_;
     } else {
       frame_.push_back(data[i]);
     }
@@ -28,6 +29,8 @@ void FrameReader::end_frame(std::vector<Bytes>& payloads) {
     if (payload_bytes > 0) {
       payload.resize(payload_bytes);
       payloads.push_back(std::move(payload));
+    } else {
+      ++broken_frames_;
     }
   }
   frame_.clear();

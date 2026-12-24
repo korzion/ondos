@@ -73,9 +73,54 @@ bool ImuFilter::begin(int sda_pin, int scl_pin, uint8_t addr) {
   last_cal_succeeded_ = false;
   sample_.is_calibrated = false;
 
-  Wire.begin(sda_pin, scl_pin);
-  Wire.setClock(I2C_CLOCK_HZ);
+  for (uint8_t attempt = 0; attempt < BEGIN_ATTEMPTS; ++attempt) {
+    if (attempt > 0) {
+      delay(BEGIN_RETRY_DELAY_MS);
+    }
+    Wire.end();
+    clearBus(sda_pin, scl_pin);
+    Wire.begin(sda_pin, scl_pin);
+    Wire.setClock(I2C_CLOCK_HZ);
+    if (configureDevice()) {
+      initialized_ = true;
+      fault_ = false;
+      consecutive_errors_ = 0;
+      last_read_us_ = micros();
+      return true;
+    }
+  }
+  return false;
+}
 
+// I2C bus clear (NXP UM10204, section 3.1.16). A reset of the ESP32 does not reset the IMU, which keeps its power.
+// When the reset comes in the middle of a read, the IMU still holds SDA low and waits for clock pulses, so every
+// transfer fails until the glove is switched off. Up to nine SCL pulses let it finish its byte and release SDA; a
+// STOP then ends the transfer.
+void ImuFilter::clearBus(int sda_pin, int scl_pin) {
+  pinMode(sda_pin, INPUT_PULLUP);
+  pinMode(scl_pin, OUTPUT_OPEN_DRAIN);
+  digitalWrite(scl_pin, HIGH);
+  delayMicroseconds(BUS_CLEAR_HALF_PERIOD_US);
+  for (uint8_t pulse = 0; pulse < BUS_CLEAR_PULSES && digitalRead(sda_pin) == LOW; ++pulse) {
+    digitalWrite(scl_pin, LOW);
+    delayMicroseconds(BUS_CLEAR_HALF_PERIOD_US);
+    digitalWrite(scl_pin, HIGH);
+    delayMicroseconds(BUS_CLEAR_HALF_PERIOD_US);
+  }
+  // STOP: SDA goes from low to high while SCL is high.
+  digitalWrite(scl_pin, LOW);
+  pinMode(sda_pin, OUTPUT_OPEN_DRAIN);
+  digitalWrite(sda_pin, LOW);
+  delayMicroseconds(BUS_CLEAR_HALF_PERIOD_US);
+  digitalWrite(scl_pin, HIGH);
+  delayMicroseconds(BUS_CLEAR_HALF_PERIOD_US);
+  digitalWrite(sda_pin, HIGH);
+  delayMicroseconds(BUS_CLEAR_HALF_PERIOD_US);
+  pinMode(sda_pin, INPUT);
+  pinMode(scl_pin, INPUT);
+}
+
+bool ImuFilter::configureDevice() {
   uint8_t who_am_i = 0;
   if (!readRegisters(REG_WHO_AM_I, &who_am_i, 1)) {
     return false;
@@ -83,6 +128,12 @@ bool ImuFilter::begin(int sda_pin, int scl_pin, uint8_t addr) {
   if (who_am_i != WHO_AM_I_MPU6050 && who_am_i != WHO_AM_I_MPU6500) {
     return false;
   }
+
+  // The IMU's registers survive an ESP32 reset too: start from its power-on state.
+  if (!writeRegister(REG_PWR_MGMT_1, PWR_DEVICE_RESET)) {
+    return false;
+  }
+  delay(DEVICE_RESET_DELAY_MS);
 
   if (!writeRegister(REG_PWR_MGMT_1, PWR_WAKE) ||
       !writeRegister(REG_CONFIG, DLPF_CFG_44HZ) ||
@@ -96,11 +147,6 @@ bool ImuFilter::begin(int sda_pin, int scl_pin, uint8_t addr) {
       return false;
     }
   }
-
-  initialized_ = true;
-  fault_ = false;
-  consecutive_errors_ = 0;
-  last_read_us_ = micros();
   return true;
 }
 

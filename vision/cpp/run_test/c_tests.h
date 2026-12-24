@@ -7,6 +7,10 @@
 
 namespace ondos::vision::requirement_tests {
 
+// C-T1 Position accuracy (C-R1): the ball is found within 3 mm of 9 known positions at 20 Hz or more, with the plate
+// flat and on a wedge. It plays its clips in real time, so the program links the real event loop and clock.
+void c_t1(TestContext& t);
+
 // C-T2 Delay (C-R2): every frame_age_ms of vision/ball in a recorded game is below the limit.
 void c_t2(TestContext& t);
 
