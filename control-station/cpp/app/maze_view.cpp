@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "app/replayed.h"
+#include "app/theme.h"
 #include "ondos/clock.h"
 #include "ondos/command_rules.h"
 #include "ondos/variable_rules.h"
@@ -30,17 +31,23 @@ constexpr char kStatusSeparator[] = "  |  ";
 constexpr float kNoteMarginPx = 12.0F;
 constexpr float kPathWidthPx = 3.0F;
 constexpr float kMinLineWidthPx = 2.0F;
+constexpr float kBallLineWidthPx = 3.0F;  // the dark ring around the ball, as the prototype on #327
 
-// The colours of the TypeScript app, until the design of #327 is chosen.
-constexpr ImU32 kBackgroundColor = IM_COL32(0x14, 0x18, 0x1D, 0xFF);
-constexpr ImU32 kStartCellColor = IM_COL32(0x24, 0x30, 0x3C, 0xFF);
-constexpr ImU32 kWallColor = IM_COL32(0xE6, 0xE6, 0xE6, 0xFF);
-constexpr ImU32 kWallHitColor = IM_COL32(0xFF, 0x52, 0x52, 0xFF);
-constexpr ImU32 kTargetColor = IM_COL32(0x4C, 0xAF, 0x50, 0xFF);
-constexpr ImU32 kPathColor = IM_COL32(0xFF, 0xCA, 0x28, 0xFF);
-constexpr ImU32 kBallColor = IM_COL32(0x4F, 0xC3, 0xF7, 0xFF);
-constexpr ImU32 kLostBallColor = IM_COL32(0x7A, 0x82, 0x8C, 0xFF);
-constexpr ImU32 kNoteColor = IM_COL32(0xB0, 0xB8, 0xC0, 0xFF);
+// The colours of the design on #327 (the prototype's maze): dark walls on the white panel, the start in sand, the
+// exit and the target in green, the route in pink, the ball in blue. A wall the ball hit is a fault colour.
+// Made before ImGui has a context, so without the style's alpha.
+ImU32 to_u32(const ImVec4& color) { return ImGui::ColorConvertFloat4ToU32(color); }
+const ImU32 kBackgroundColor = to_u32(theme::kWhite);
+const ImU32 kStartCellColor = to_u32(theme::kSand);
+const ImU32 kWallColor = to_u32(theme::kInk);
+const ImU32 kWallHitColor = to_u32(theme::kFault);
+const ImU32 kTargetColor = to_u32(theme::kExit);
+const ImU32 kCellFrameColor = to_u32(theme::kBlue);  // the cell under the mouse, the focus colour
+const ImU32 kPathColor = to_u32(theme::kRoute);
+const ImU32 kBallColor = to_u32(theme::kBlue);
+const ImU32 kBallLineColor = to_u32(theme::kInk);
+const ImU32 kLostBallColor = to_u32(theme::kMuted);
+const ImU32 kNoteColor = to_u32(theme::kInk);
 
 // The default until VariablesPanel (#329) gives the value of the cs key.
 double maze_view_rate_hz() { return default_variables(kAppVariablesKey).at(kRateVariable).get<double>(); }
@@ -64,7 +71,7 @@ class MazePainter {
 
   void draw_cell_frame(Cell cell) const {
     const CellBox box = cell_box(cell);
-    draw_list_.AddRect(box.top_left, box.bottom_right, kTargetColor, 0.0F, kMinLineWidthPx);
+    draw_list_.AddRect(box.top_left, box.bottom_right, kCellFrameColor, 0.0F, kMinLineWidthPx);
   }
 
   [[nodiscard]] std::optional<Cell> cell_at(ImVec2 screen) const {
@@ -130,8 +137,9 @@ class MazePainter {
     const float radius_px = length_px(scene_.maze.ball_diameter_mm() / 2.0);
     if (scene_.ball->is_live) {
       draw_list_.AddCircleFilled(centre, radius_px, kBallColor);
+      draw_list_.AddCircle(centre, radius_px, kBallLineColor, 0, kBallLineWidthPx);
     } else {
-      draw_list_.AddCircle(centre, radius_px, kLostBallColor, 0, kMinLineWidthPx);
+      draw_list_.AddCircle(centre, radius_px, kLostBallColor, 0, kBallLineWidthPx);
     }
   }
 

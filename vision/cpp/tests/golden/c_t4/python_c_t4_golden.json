@@ -1,0 +1,64 @@
+{
+ "cases": [
+  {
+   "name": "fixture",
+   "stdout": "C-T4 Exit detection (C-R4)  inputs: <INPUT>\n  maze c-t4-plate: exit marker at (87.5, -87.5) mm, radius 7.5 mm\n  PASS  ball placed (0 mm from the centre): is_on_exit true  (8 of 8 directions)\n  PASS  ball placed (3.5 mm from the centre): is_on_exit true  (8 of 8 directions)\n  PASS  ball placed (7 mm from the centre): is_on_exit true  (8 of 8 directions)\n  PASS  ball 5 mm outside the marker (12.5 mm from the centre): is_on_exit false  (8 of 8 directions)\n  PASS  ball rolled onto the marker and off again: is_on_exit true exactly while on the marker  (27 samples every 1 mm, from 12.5 mm)\n  PASS  predicted ball on the marker: is_on_exit false\n  PASS  lost ball on the marker: is_on_exit false\nC-T4: PASS  (7/7 checks)\n",
+   "exit_code": 0,
+   "stderr": false
+  },
+  {
+   "name": "maze-from-repository",
+   "stdout": "C-T4 Exit detection (C-R4)  inputs: <INPUT>\n  maze maze-3: exit marker at (87.5, -87.5) mm, radius 7.5 mm\n  PASS  ball placed (0 mm from the centre): is_on_exit true  (12 of 12 directions)\n  PASS  ball placed (3.5 mm from the centre): is_on_exit true  (12 of 12 directions)\n  PASS  ball placed (7 mm from the centre): is_on_exit true  (12 of 12 directions)\n  PASS  ball 5 mm outside the marker (12.5 mm from the centre): is_on_exit false  (12 of 12 directions)\n  PASS  ball rolled onto the marker and off again: is_on_exit true exactly while on the marker  (85 samples every 0.3 mm, from 12.5 mm)\n  PASS  predicted ball on the marker: is_on_exit false\n  PASS  lost ball on the marker: is_on_exit false\nC-T4: PASS  (7/7 checks)\n",
+   "exit_code": 0,
+   "stderr": false
+  },
+  {
+   "name": "on-the-edge",
+   "stdout": "C-T4 Exit detection (C-R4)  inputs: <INPUT>\n  maze c-t4-plate: exit marker at (87.5, -87.5) mm, radius 7.5 mm\n  PASS  ball placed (7.4 mm from the centre): is_on_exit true  (16 of 16 directions)\n  FAIL  ball placed (7.5 mm from the centre): is_on_exit true  (15 of 16 directions)\n  PASS  ball placed (7.6 mm from the centre): is_on_exit false  (16 of 16 directions)\n  PASS  ball 0.1 mm outside the marker (7.6 mm from the centre): is_on_exit false  (16 of 16 directions)\n  PASS  ball rolled onto the marker and off again: is_on_exit true exactly while on the marker  (23 samples every 0.7 mm, from 7.6 mm)\n  PASS  predicted ball on the marker: is_on_exit false\n  PASS  lost ball on the marker: is_on_exit false\nC-T4: FAIL  (6/7 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "example-maze",
+   "stdout": "C-T4 Exit detection (C-R4)  inputs: <INPUT>\n  maze example-2x2: exit marker at (20, -20) mm, radius 8 mm\n  PASS  ball 12 mm outside the marker (20 mm from the centre): is_on_exit false  (5 of 5 directions)\n  PASS  ball rolled onto the marker and off again: is_on_exit true exactly while on the marker  (17 samples every 2.5 mm, from 20 mm)\n  PASS  predicted ball on the marker: is_on_exit false\n  PASS  lost ball on the marker: is_on_exit false\nC-T4: PASS  (4/4 checks)\n",
+   "exit_code": 0,
+   "stderr": false
+  },
+  {
+   "name": "missing-maze-file",
+   "stdout": "C-T4 Exit detection (C-R4)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (maze_file cannot be used: KeyError: 'maze_file')\nC-T4: FAIL  (0/1 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "clips-not-a-list",
+   "stdout": "C-T4 Exit detection (C-R4)  inputs: <INPUT>\n  maze c-t4-plate: exit marker at (87.5, -87.5) mm, radius 7.5 mm\n  PASS  ball placed (0 mm from the centre): is_on_exit true  (8 of 8 directions)\n  PASS  ball placed (3.5 mm from the centre): is_on_exit true  (8 of 8 directions)\n  PASS  ball placed (7 mm from the centre): is_on_exit true  (8 of 8 directions)\n  PASS  ball 5 mm outside the marker (12.5 mm from the centre): is_on_exit false  (8 of 8 directions)\n  PASS  ball rolled onto the marker and off again: is_on_exit true exactly while on the marker  (27 samples every 1 mm, from 12.5 mm)\n  PASS  predicted ball on the marker: is_on_exit false\n  PASS  lost ball on the marker: is_on_exit false\n  FAIL  inputs: params.json and the files it names can be used  (InputError: clips must be a list, got {'synthetic_clip': {}})\nC-T4: FAIL  (7/8 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "clip-of-no-kind",
+   "stdout": "C-T4 Exit detection (C-R4)  inputs: <INPUT>\n  maze c-t4-plate: exit marker at (87.5, -87.5) mm, radius 7.5 mm\n  PASS  ball placed (0 mm from the centre): is_on_exit true  (8 of 8 directions)\n  PASS  ball placed (3.5 mm from the centre): is_on_exit true  (8 of 8 directions)\n  PASS  ball placed (7 mm from the centre): is_on_exit true  (8 of 8 directions)\n  PASS  ball 5 mm outside the marker (12.5 mm from the centre): is_on_exit false  (8 of 8 directions)\n  PASS  ball rolled onto the marker and off again: is_on_exit true exactly while on the marker  (27 samples every 1 mm, from 12.5 mm)\n  PASS  predicted ball on the marker: is_on_exit false\n  PASS  lost ball on the marker: is_on_exit false\n  FAIL  inputs: params.json and the files it names can be used  (InputError: a clip needs exactly one of clip, synthetic_clip, got {'placements': 'placements.json'})\nC-T4: FAIL  (7/8 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "synthetic-clip-without-placements",
+   "stdout": "C-T4 Exit detection (C-R4)  inputs: <INPUT>\n  maze c-t4-plate: exit marker at (87.5, -87.5) mm, radius 7.5 mm\n  PASS  ball placed (0 mm from the centre): is_on_exit true  (8 of 8 directions)\n  PASS  ball placed (3.5 mm from the centre): is_on_exit true  (8 of 8 directions)\n  PASS  ball placed (7 mm from the centre): is_on_exit true  (8 of 8 directions)\n  PASS  ball 5 mm outside the marker (12.5 mm from the centre): is_on_exit false  (8 of 8 directions)\n  PASS  ball rolled onto the marker and off again: is_on_exit true exactly while on the marker  (27 samples every 1 mm, from 12.5 mm)\n  PASS  predicted ball on the marker: is_on_exit false\n  PASS  lost ball on the marker: is_on_exit false\n  FAIL  inputs: params.json and the files it names can be used  (InputError: placements must be a list of at least one placement, got None)\nC-T4: FAIL  (7/8 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "clip-folder-missing",
+   "stdout": "C-T4 Exit detection (C-R4)  inputs: <INPUT>\n  maze c-t4-plate: exit marker at (87.5, -87.5) mm, radius 7.5 mm\n  PASS  ball placed (0 mm from the centre): is_on_exit true  (8 of 8 directions)\n  PASS  ball placed (3.5 mm from the centre): is_on_exit true  (8 of 8 directions)\n  PASS  ball placed (7 mm from the centre): is_on_exit true  (8 of 8 directions)\n  PASS  ball 5 mm outside the marker (12.5 mm from the centre): is_on_exit false  (8 of 8 directions)\n  PASS  ball rolled onto the marker and off again: is_on_exit true exactly while on the marker  (27 samples every 1 mm, from 12.5 mm)\n  PASS  predicted ball on the marker: is_on_exit false\n  PASS  lost ball on the marker: is_on_exit false\n  FAIL  inputs: params.json and the files it names can be used  (InputError: clip folder no-such-clip not found)\nC-T4: FAIL  (7/8 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "seen-share-above-one",
+   "stdout": "C-T4 Exit detection (C-R4)  inputs: <INPUT>\n  maze c-t4-plate: exit marker at (87.5, -87.5) mm, radius 7.5 mm\n  PASS  ball placed (0 mm from the centre): is_on_exit true  (8 of 8 directions)\n  PASS  ball placed (3.5 mm from the centre): is_on_exit true  (8 of 8 directions)\n  PASS  ball placed (7 mm from the centre): is_on_exit true  (8 of 8 directions)\n  PASS  ball 5 mm outside the marker (12.5 mm from the centre): is_on_exit false  (8 of 8 directions)\n  PASS  ball rolled onto the marker and off again: is_on_exit true exactly while on the marker  (27 samples every 1 mm, from 12.5 mm)\n  PASS  predicted ball on the marker: is_on_exit false\n  PASS  lost ball on the marker: is_on_exit false\n  FAIL  inputs: params.json and the files it names can be used  (InputError: min_seen_fraction must be a share from 0 to 1, got 1.5)\nC-T4: FAIL  (7/8 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  }
+ ]
+}

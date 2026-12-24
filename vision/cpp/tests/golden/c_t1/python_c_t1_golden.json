@@ -1,0 +1,980 @@
+{
+ "sheets": [
+  {
+   "name": "sheet-4px",
+   "sheet": "fixture",
+   "px_per_mm": 4.0,
+   "board_to_pixel": [
+    [
+     420.0,
+     594.0
+    ],
+    [
+     270.0,
+     545.0
+    ],
+    [
+     740.0,
+     1074.0
+    ]
+   ]
+  },
+  {
+   "name": "edited-sheet-2.5px",
+   "sheet": "edited",
+   "px_per_mm": 2.5,
+   "board_to_pixel": [
+    [
+     312.5,
+     250.0
+    ],
+    [
+     218.75,
+     219.375
+    ],
+    [
+     512.5,
+     550.0
+    ]
+   ]
+  }
+ ],
+ "simulations": [
+  {
+   "name": "flat",
+   "simulation": {
+    "tilt_x_deg": 0.0,
+    "tilt_y_deg": 0.0,
+    "camera_height_mm": 300.0,
+    "camera_x_mm": 0.0,
+    "camera_y_mm": 0.0,
+    "horizontal_fov_deg": 60.0,
+    "frame_width_px": 640,
+    "frame_height_px": 480,
+    "fps_hz": 30.0,
+    "seconds_per_position": 1.0,
+    "seconds_between_positions": 0.3,
+    "placement_error_mm": 0.0,
+    "noise_sigma": 3.0,
+    "seed": 1
+   },
+   "ball_diameter_mm": 12.7,
+   "tilt_matrix": [
+    [
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "focal_length_px": 554.2562584220408,
+   "projections": [
+    [
+     320.0,
+     240.0,
+     300.0
+    ],
+    [
+     225.62638201565795,
+     145.62638201565795,
+     293.65
+    ],
+    [
+     513.9896904477143,
+     514.3568479189103,
+     300.0
+    ]
+   ],
+   "placements": [
+    {
+     "position": "back-left",
+     "first_frame": 9,
+     "last_frame": 38
+    },
+    {
+     "position": "back",
+     "first_frame": 48,
+     "last_frame": 77
+    },
+    {
+     "position": "back-right",
+     "first_frame": 87,
+     "last_frame": 116
+    },
+    {
+     "position": "left",
+     "first_frame": 126,
+     "last_frame": 155
+    },
+    {
+     "position": "centre",
+     "first_frame": 165,
+     "last_frame": 194
+    },
+    {
+     "position": "right",
+     "first_frame": 204,
+     "last_frame": 233
+    },
+    {
+     "position": "front-left",
+     "first_frame": 243,
+     "last_frame": 272
+    },
+    {
+     "position": "front",
+     "first_frame": 282,
+     "last_frame": 311
+    },
+    {
+     "position": "front-right",
+     "first_frame": 321,
+     "last_frame": 350
+    }
+   ],
+   "background": "flat-background",
+   "ball_frames": {
+    "165": "flat-ball-centre"
+   }
+  },
+  {
+   "name": "wedge",
+   "simulation": {
+    "tilt_x_deg": 10.0,
+    "tilt_y_deg": 0.0,
+    "camera_height_mm": 300.0,
+    "camera_x_mm": 0.0,
+    "camera_y_mm": 0.0,
+    "horizontal_fov_deg": 60.0,
+    "frame_width_px": 640,
+    "frame_height_px": 480,
+    "fps_hz": 30.0,
+    "seconds_per_position": 1.0,
+    "seconds_between_positions": 0.3,
+    "placement_error_mm": 0.0,
+    "noise_sigma": 3.0,
+    "seed": 2
+   },
+   "ball_diameter_mm": 12.7,
+   "tilt_matrix": [
+    [
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.984807753012208,
+     -0.17364817766693033
+    ],
+    [
+     0.0,
+     0.17364817766693033,
+     0.984807753012208
+    ]
+   ],
+   "focal_length_px": 554.2562584220408,
+   "projections": [
+    [
+     320.0,
+     240.0,
+     300.0
+    ],
+    [
+     222.78391201666324,
+     146.40478019430623,
+     285.064061885026
+    ],
+    [
+     498.63497011852354,
+     488.80270356643973,
+     325.7867543835392
+    ]
+   ],
+   "placements": [
+    {
+     "position": "back-left",
+     "first_frame": 9,
+     "last_frame": 38
+    },
+    {
+     "position": "back",
+     "first_frame": 48,
+     "last_frame": 77
+    },
+    {
+     "position": "back-right",
+     "first_frame": 87,
+     "last_frame": 116
+    },
+    {
+     "position": "left",
+     "first_frame": 126,
+     "last_frame": 155
+    },
+    {
+     "position": "centre",
+     "first_frame": 165,
+     "last_frame": 194
+    },
+    {
+     "position": "right",
+     "first_frame": 204,
+     "last_frame": 233
+    },
+    {
+     "position": "front-left",
+     "first_frame": 243,
+     "last_frame": 272
+    },
+    {
+     "position": "front",
+     "first_frame": 282,
+     "last_frame": 311
+    },
+    {
+     "position": "front-right",
+     "first_frame": 321,
+     "last_frame": 350
+    }
+   ],
+   "background": "wedge-background",
+   "ball_frames": {
+    "9": "wedge-ball-back-left"
+   }
+  },
+  {
+   "name": "off-axis",
+   "simulation": {
+    "tilt_x_deg": -3.5,
+    "tilt_y_deg": 6.0,
+    "camera_height_mm": 300.0,
+    "camera_x_mm": 15.0,
+    "camera_y_mm": -10.0,
+    "horizontal_fov_deg": 70.0,
+    "frame_width_px": 800,
+    "frame_height_px": 600,
+    "fps_hz": 25.0,
+    "seconds_per_position": 0.5,
+    "seconds_between_positions": 0.0,
+    "placement_error_mm": 1.5,
+    "noise_sigma": 3.0,
+    "seed": 7
+   },
+   "ball_diameter_mm": 12.7,
+   "tilt_matrix": [
+    [
+     0.9945218953682733,
+     -0.006381310022313178,
+     0.10433349661300682
+    ],
+    [
+     0.0,
+     0.9981347984218669,
+     0.06104853953485687
+    ],
+    [
+     -0.10452846326765347,
+     -0.060714109247670824,
+     0.9926669115595445
+    ]
+   ],
+   "focal_length_px": 571.2592026968458,
+   "projections": [
+    [
+     371.4370398651577,
+     280.95802657677183,
+     300.0
+    ],
+    [
+     273.8303969320204,
+     181.84206211100178,
+     291.50584741059777
+    ],
+    [
+     570.9702403720141,
+     561.4959476499014,
+     301.9594434198245
+    ]
+   ],
+   "placements": [
+    {
+     "position": "back-left",
+     "first_frame": 0,
+     "last_frame": 11
+    },
+    {
+     "position": "back",
+     "first_frame": 12,
+     "last_frame": 23
+    },
+    {
+     "position": "back-right",
+     "first_frame": 24,
+     "last_frame": 35
+    },
+    {
+     "position": "left",
+     "first_frame": 36,
+     "last_frame": 47
+    },
+    {
+     "position": "centre",
+     "first_frame": 48,
+     "last_frame": 59
+    },
+    {
+     "position": "right",
+     "first_frame": 60,
+     "last_frame": 71
+    },
+    {
+     "position": "front-left",
+     "first_frame": 72,
+     "last_frame": 83
+    },
+    {
+     "position": "front",
+     "first_frame": 84,
+     "last_frame": 95
+    },
+    {
+     "position": "front-right",
+     "first_frame": 96,
+     "last_frame": 107
+    }
+   ],
+   "background": "off-axis-background",
+   "ball_frames": {
+    "96": "off-axis-ball-front-right"
+   }
+  }
+ ],
+ "sheet_errors": [
+  {
+   "file": "bad-missing-positions.json",
+   "error": "<PATH>: missing field 'positions'"
+  },
+  {
+   "file": "bad-three-markers.json",
+   "error": "<PATH>: 'markers' must hold 4 markers, found 3"
+  },
+  {
+   "file": "bad-no-positions.json",
+   "error": "<PATH>: 'positions' is empty"
+  },
+  {
+   "file": "bad-marker-without-id.json",
+   "error": "<PATH>: an entry of 'markers' is missing field 'id'"
+  },
+  {
+   "file": "bad-position-without-name.json",
+   "error": "<PATH>: an entry of 'positions' is missing field 'name'"
+  }
+ ],
+ "simulation_errors": [
+  {
+   "simulation": {
+    "tilt_x_deg": 0.0,
+    "tilt_y_deg": 0.0,
+    "camera_height_mm": 300.0,
+    "camera_x_mm": 0.0,
+    "camera_y_mm": 0.0,
+    "horizontal_fov_deg": 60.0,
+    "frame_width_px": 640,
+    "frame_height_px": 480,
+    "fps_hz": 30.0,
+    "seconds_per_position": 1.0,
+    "seconds_between_positions": 0.3,
+    "placement_error_mm": 0.0,
+    "noise_sigma": 3.0,
+    "seed": 1.5
+   },
+   "error": {
+    "type": "ValueError",
+    "text": "simulation field 'seed' must be an integer, got 1.5"
+   }
+  },
+  {
+   "simulation": {
+    "tilt_x_deg": 0.0,
+    "tilt_y_deg": 0.0,
+    "camera_height_mm": 300.0,
+    "camera_x_mm": 0.0,
+    "camera_y_mm": 0.0,
+    "horizontal_fov_deg": 60.0,
+    "frame_width_px": 640,
+    "frame_height_px": 480,
+    "fps_hz": 0,
+    "seconds_per_position": 1.0,
+    "seconds_between_positions": 0.3,
+    "placement_error_mm": 0.0,
+    "noise_sigma": 3.0,
+    "seed": 1
+   },
+   "error": {
+    "type": "ValueError",
+    "text": "simulation field 'fps_hz' must be > 0, got 0"
+   }
+  },
+  {
+   "simulation": {
+    "tilt_x_deg": 0.0,
+    "tilt_y_deg": 0.0,
+    "camera_height_mm": 300.0,
+    "camera_x_mm": 0.0,
+    "camera_y_mm": 0.0,
+    "horizontal_fov_deg": 180,
+    "frame_width_px": 640,
+    "frame_height_px": 480,
+    "fps_hz": 30.0,
+    "seconds_per_position": 1.0,
+    "seconds_between_positions": 0.3,
+    "placement_error_mm": 0.0,
+    "noise_sigma": 3.0,
+    "seed": 1
+   },
+   "error": {
+    "type": "ValueError",
+    "text": "simulation field 'horizontal_fov_deg' must be < 180, got 180"
+   }
+  },
+  {
+   "simulation": {
+    "tilt_x_deg": 0.0,
+    "tilt_y_deg": 0.0,
+    "camera_height_mm": 300.0,
+    "camera_x_mm": 0.0,
+    "camera_y_mm": 0.0,
+    "horizontal_fov_deg": 60.0,
+    "frame_width_px": true,
+    "frame_height_px": 480,
+    "fps_hz": 30.0,
+    "seconds_per_position": 1.0,
+    "seconds_between_positions": 0.3,
+    "placement_error_mm": 0.0,
+    "noise_sigma": 3.0,
+    "seed": 1
+   },
+   "error": {
+    "type": "ValueError",
+    "text": "simulation field 'frame_width_px' must be an integer, got True"
+   }
+  },
+  {
+   "simulation": {
+    "tilt_x_deg": 0.0,
+    "tilt_y_deg": 0.0,
+    "camera_height_mm": 300.0,
+    "camera_x_mm": 0.0,
+    "camera_y_mm": 0.0,
+    "horizontal_fov_deg": 60.0,
+    "frame_width_px": 640,
+    "frame_height_px": 480,
+    "fps_hz": 30.0,
+    "seconds_per_position": 1.0,
+    "seconds_between_positions": 0.3,
+    "placement_error_mm": 0.0,
+    "noise_sigma": -1,
+    "seed": 1
+   },
+   "error": {
+    "type": "ValueError",
+    "text": "simulation field 'noise_sigma' must be >= 0, got -1"
+   }
+  },
+  {
+   "simulation": {
+    "tilt_x_deg": 0.0,
+    "tilt_y_deg": 0.0,
+    "camera_height_mm": "a",
+    "camera_x_mm": 0.0,
+    "camera_y_mm": 0.0,
+    "horizontal_fov_deg": 60.0,
+    "frame_width_px": 640,
+    "frame_height_px": 480,
+    "fps_hz": 30.0,
+    "seconds_per_position": 1.0,
+    "seconds_between_positions": 0.3,
+    "placement_error_mm": 0.0,
+    "noise_sigma": 3.0,
+    "seed": 1
+   },
+   "error": {
+    "type": "ValueError",
+    "text": "simulation field 'camera_height_mm' must be a number, got 'a'"
+   }
+  },
+  {
+   "simulation": {
+    "tilt_x_deg": 0.0,
+    "tilt_y_deg": 0.0,
+    "camera_height_mm": 300.0,
+    "camera_x_mm": 0.0,
+    "camera_y_mm": 0.0,
+    "horizontal_fov_deg": 60.0,
+    "frame_width_px": 640,
+    "frame_height_px": 480,
+    "fps_hz": 30.0,
+    "seconds_per_position": 1.0,
+    "seconds_between_positions": -0.5,
+    "placement_error_mm": 0.0,
+    "noise_sigma": 3.0,
+    "seed": 1
+   },
+   "error": {
+    "type": "ValueError",
+    "text": "simulation field 'seconds_between_positions' must be >= 0, got -0.5"
+   }
+  },
+  {
+   "simulation": {
+    "tilt_x_deg": 0.0,
+    "tilt_y_deg": 0.0,
+    "camera_height_mm": 300.0,
+    "camera_x_mm": 0.0,
+    "camera_y_mm": 0.0,
+    "horizontal_fov_deg": 60.0,
+    "frame_width_px": 640,
+    "frame_height_px": 480.0,
+    "fps_hz": 30.0,
+    "seconds_per_position": 1.0,
+    "seconds_between_positions": 0.3,
+    "placement_error_mm": 0.0,
+    "noise_sigma": 3.0,
+    "seed": 1
+   },
+   "error": {
+    "type": "ValueError",
+    "text": "simulation field 'frame_height_px' must be an integer, got 480.0"
+   }
+  },
+  {
+   "simulation": {
+    "tilt_x_deg": null,
+    "tilt_y_deg": 0.0,
+    "camera_height_mm": 300.0,
+    "camera_x_mm": 0.0,
+    "camera_y_mm": 0.0,
+    "horizontal_fov_deg": 60.0,
+    "frame_width_px": 640,
+    "frame_height_px": 480,
+    "fps_hz": 30.0,
+    "seconds_per_position": 1.0,
+    "seconds_between_positions": 0.3,
+    "placement_error_mm": 0.0,
+    "noise_sigma": 3.0,
+    "seed": 1
+   },
+   "error": {
+    "type": "ValueError",
+    "text": "simulation field 'tilt_x_deg' must be a number, got None"
+   }
+  },
+  {
+   "simulation": {
+    "tilt_x_deg": 0.0,
+    "tilt_y_deg": 0.0,
+    "camera_height_mm": 300.0,
+    "camera_x_mm": 0.0,
+    "camera_y_mm": 0.0,
+    "horizontal_fov_deg": 60.0,
+    "frame_width_px": 640,
+    "frame_height_px": 480,
+    "fps_hz": 30.0,
+    "seconds_per_position": 1.0,
+    "seconds_between_positions": 0.3,
+    "placement_error_mm": 0.0,
+    "noise_sigma": 3.0
+   },
+   "error": {
+    "type": "KeyError",
+    "text": "\"simulation field 'seed' is missing\""
+   }
+  }
+ ],
+ "phys": [
+  {
+   "dpi": 300.0,
+   "png": [
+    137,
+    80,
+    78,
+    71,
+    13,
+    10,
+    26,
+    10,
+    0,
+    0,
+    0,
+    13,
+    73,
+    72,
+    68,
+    82,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    0,
+    2,
+    8,
+    2,
+    0,
+    0,
+    0,
+    18,
+    22,
+    241,
+    77,
+    0,
+    0,
+    0,
+    9,
+    112,
+    72,
+    89,
+    115,
+    0,
+    0,
+    46,
+    35,
+    0,
+    0,
+    46,
+    35,
+    1,
+    120,
+    165,
+    63,
+    118,
+    0,
+    0,
+    0,
+    15,
+    73,
+    68,
+    65,
+    84,
+    8,
+    29,
+    99,
+    100,
+    128,
+    1,
+    70,
+    6,
+    24,
+    0,
+    0,
+    0,
+    50,
+    0,
+    3,
+    161,
+    81,
+    203,
+    185,
+    0,
+    0,
+    0,
+    0,
+    73,
+    69,
+    78,
+    68,
+    174,
+    66,
+    96,
+    130
+   ]
+  },
+  {
+   "dpi": 150.0,
+   "png": [
+    137,
+    80,
+    78,
+    71,
+    13,
+    10,
+    26,
+    10,
+    0,
+    0,
+    0,
+    13,
+    73,
+    72,
+    68,
+    82,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    0,
+    2,
+    8,
+    2,
+    0,
+    0,
+    0,
+    18,
+    22,
+    241,
+    77,
+    0,
+    0,
+    0,
+    9,
+    112,
+    72,
+    89,
+    115,
+    0,
+    0,
+    23,
+    18,
+    0,
+    0,
+    23,
+    18,
+    1,
+    103,
+    159,
+    210,
+    82,
+    0,
+    0,
+    0,
+    15,
+    73,
+    68,
+    65,
+    84,
+    8,
+    29,
+    99,
+    100,
+    128,
+    1,
+    70,
+    6,
+    24,
+    0,
+    0,
+    0,
+    50,
+    0,
+    3,
+    161,
+    81,
+    203,
+    185,
+    0,
+    0,
+    0,
+    0,
+    73,
+    69,
+    78,
+    68,
+    174,
+    66,
+    96,
+    130
+   ]
+  },
+  {
+   "dpi": 72.5,
+   "png": [
+    137,
+    80,
+    78,
+    71,
+    13,
+    10,
+    26,
+    10,
+    0,
+    0,
+    0,
+    13,
+    73,
+    72,
+    68,
+    82,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    0,
+    2,
+    8,
+    2,
+    0,
+    0,
+    0,
+    18,
+    22,
+    241,
+    77,
+    0,
+    0,
+    0,
+    9,
+    112,
+    72,
+    89,
+    115,
+    0,
+    0,
+    11,
+    38,
+    0,
+    0,
+    11,
+    38,
+    1,
+    246,
+    28,
+    200,
+    176,
+    0,
+    0,
+    0,
+    15,
+    73,
+    68,
+    65,
+    84,
+    8,
+    29,
+    99,
+    100,
+    128,
+    1,
+    70,
+    6,
+    24,
+    0,
+    0,
+    0,
+    50,
+    0,
+    3,
+    161,
+    81,
+    203,
+    185,
+    0,
+    0,
+    0,
+    0,
+    73,
+    69,
+    78,
+    68,
+    174,
+    66,
+    96,
+    130
+   ]
+  }
+ ],
+ "tiny_png": [
+  137,
+  80,
+  78,
+  71,
+  13,
+  10,
+  26,
+  10,
+  0,
+  0,
+  0,
+  13,
+  73,
+  72,
+  68,
+  82,
+  0,
+  0,
+  0,
+  3,
+  0,
+  0,
+  0,
+  2,
+  8,
+  2,
+  0,
+  0,
+  0,
+  18,
+  22,
+  241,
+  77,
+  0,
+  0,
+  0,
+  15,
+  73,
+  68,
+  65,
+  84,
+  8,
+  29,
+  99,
+  100,
+  128,
+  1,
+  70,
+  6,
+  24,
+  0,
+  0,
+  0,
+  50,
+  0,
+  3,
+  161,
+  81,
+  203,
+  185,
+  0,
+  0,
+  0,
+  0,
+  73,
+  69,
+  78,
+  68,
+  174,
+  66,
+  96,
+  130
+ ],
+ "ball_colour_bgr": [
+  0,
+  0,
+  200
+ ]
+}

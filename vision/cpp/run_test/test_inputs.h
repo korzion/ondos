@@ -1,5 +1,5 @@
-// What the C requirement tests share for their inputs (vision/run_test.py): the inputs check and where an input file
-// is found.
+// What the C requirement tests share for their inputs (vision/run_test.py): the inputs check, where an input file is
+// found and the Vision variables an input changes.
 #pragma once
 
 #include <filesystem>
@@ -11,6 +11,7 @@
 #include "input_fields.h"
 #include "ondos/json.h"
 #include "ondos/test_suite.h"
+#include "ondos/vision/vision_variables.h"
 
 namespace ondos::vision::requirement_tests {
 
@@ -22,6 +23,16 @@ std::filesystem::path input_path(const TestContext& t, const std::string& name);
 // The lines of a .jsonl file (blank lines skipped). Throws std::runtime_error when the file cannot be read and a Json
 // error for a line that is not JSON.
 std::vector<Json> read_jsonl(const std::filesystem::path& path);
+
+// Vision's control variables with the changes of the input. Every change must be taken as given: VisionVariables skips
+// an unknown name and limits a value, so a typo or a value out of range would go unseen. Throws InputError.
+VisionVariables vision_variables(const Json& changes);
+
+// Python's str() of a value: a text without quotes, everything else as python_repr.
+std::string plain_text(const Json& value);
+
+// Python's format(value, spec) for the float specs the tests print, as printf writes them ("%.1f", "%g").
+std::string number_text(const char* spec, double value);
 
 // The detail of the failed inputs check for an input the test cannot use, as Python's _checked_inputs writes it for
 // a missing field ("missing field 'name'") and an InputError ("InputError: text"). Other errors (broken JSON, a file

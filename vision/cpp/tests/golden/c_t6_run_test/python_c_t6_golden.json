@@ -1,0 +1,76 @@
+{
+ "cases": [
+  {
+   "name": "fixture",
+   "stdout": "C-T6 Wall hits (C-R6)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (games: vision/fixtures/C-T6/simulated_game.jsonl)\n  vision/fixtures/C-T6/simulated_game.jsonl: 1.0 min, 40 labelled hits (simulate_game.py (simulated impacts, not labelled by hand)), 35 detected\n    missed: 3.71 s e, 9.98 s s, 10.02 s w, 24.00 s e, 54.09 s s\n  PASS  labelled hits found  (35 of 40 (88 %), at least 80 %)\n  PASS  false hits per minute  (0 in 1.0 min = 0.00, at most 1)\nC-T6: PASS  (3/3 checks)\n",
+   "exit_code": 0,
+   "stderr": false
+  },
+  {
+   "name": "two-games",
+   "stdout": "C-T6 Wall hits (C-R6)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (games: vision/fixtures/C-T6/simulated_game.jsonl, vision/fixtures/C-T6/simulated_game.jsonl)\n  vision/fixtures/C-T6/simulated_game.jsonl: 1.0 min, 40 labelled hits (simulate_game.py (simulated impacts, not labelled by hand)), 35 detected\n    missed: 3.71 s e, 9.98 s s, 10.02 s w, 24.00 s e, 54.09 s s\n  vision/fixtures/C-T6/simulated_game.jsonl: 1.0 min, 40 labelled hits (simulate_game.py (simulated impacts, not labelled by hand)), 35 detected\n    missed: 3.71 s e, 9.98 s s, 10.02 s w, 24.00 s e, 54.09 s s\n  PASS  labelled hits found  (70 of 80 (88 %), at least 80 %)\n  PASS  false hits per minute  (0 in 2.0 min = 0.00, at most 1)\nC-T6: PASS  (3/3 checks)\n",
+   "exit_code": 0,
+   "stderr": false
+  },
+  {
+   "name": "variables-changed",
+   "stdout": "C-T6 Wall hits (C-R6)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (games: vision/fixtures/C-T6/simulated_game.jsonl)\n  Vision variables changed from their defaults: {'wall_hit_margin_mm': 1.0, 'wall_hit_min_speed_mm_s': 60.0}\n  vision/fixtures/C-T6/simulated_game.jsonl: 1.0 min, 40 labelled hits (simulate_game.py (simulated impacts, not labelled by hand)), 27 detected\n    missed: 2.88 s s, 3.71 s e, 9.98 s s, 10.02 s w, 19.35 s w, 24.00 s e, 29.81 s s, 35.76 s w, 47.33 s n, 48.34 s e, 53.90 s s, 54.09 s s, 59.47 s w\n  FAIL  labelled hits found  (27 of 40 (68 %), at least 80 %)\n  PASS  false hits per minute  (0 in 1.0 min = 0.00, at most 1)\nC-T6: FAIL  (2/3 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "labels-with-mistakes",
+   "stdout": "C-T6 Wall hits (C-R6)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (games: vision/fixtures/C-T6/simulated_game.jsonl)\n  vision/fixtures/C-T6/simulated_game.jsonl: 1.0 min, 41 labelled hits (by hand, with mistakes), 35 detected\n    missed: 1.81 s s, 2.95 s s, 3.88 s e, 5.00 s n, 8.67 s w, 9.49 s w, 10.02 s w, 10.38 s s, 19.35 s n, 24.40 s e, 34.52 s n, 47.08 s n, 47.92 s s, 48.74 s e, 54.49 s s, 59.08 s n\n    false: 1.49 s s, 3.02 s e, 8.36 s w, 9.52 s s, 19.06 s w, 34.19 s w, 46.76 s n, 47.99 s e, 48.42 s e, 59.12 s w\n  FAIL  labelled hits found  (25 of 41 (61 %), at least 80 %)\n  FAIL  false hits per minute  (10 in 1.0 min = 10.01, at most 1)\nC-T6: FAIL  (1/3 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "narrow-window",
+   "stdout": "C-T6 Wall hits (C-R6)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (games: vision/fixtures/C-T6/simulated_game.jsonl)\n  vision/fixtures/C-T6/simulated_game.jsonl: 1.0 min, 40 labelled hits (simulate_game.py (simulated impacts, not labelled by hand)), 35 detected\n    missed: 1.41 s s, 2.42 s s, 2.88 s s, 2.95 s e, 3.48 s e, 3.71 s e, 4.88 s n, 6.05 s n, 8.27 s w, 8.28 s s, 9.46 s s, 9.49 s w, 9.98 s s, 10.02 s w, 16.83 s e, 18.11 s w, 19.00 s w, 19.35 s w, 22.18 s e, 23.44 s e, 24.00 s e, 28.78 s s, 29.49 s s, 29.81 s s, 34.12 s w, 35.26 s w, 35.76 s w, 41.26 s n, 46.68 s n, 46.99 s e, 47.33 s n, 47.92 s e, 48.34 s e, 52.85 s w, 53.49 s s, 53.90 s s, 54.09 s s, 58.22 s w, 59.08 s w, 59.47 s w\n    false: 1.49 s s, 2.49 s s, 2.96 s s, 3.02 s e, 3.56 s e, 4.96 s n, 6.12 s n, 8.36 s s, 8.36 s w, 9.52 s s, 9.56 s w, 16.89 s e, 18.19 s w, 19.06 s w, 19.46 s w, 22.26 s e, 23.52 s e, 28.86 s s, 29.56 s s, 29.86 s s, 34.19 s w, 35.36 s w, 35.82 s w, 41.32 s n, 46.76 s n, 47.06 s e, 47.42 s n, 47.99 s e, 48.42 s e, 52.92 s w, 53.56 s s, 53.99 s s, 58.29 s w, 59.12 s w, 59.52 s w\n  FAIL  labelled hits found  (0 of 40 (0 %), at least 80 %)\n  FAIL  false hits per minute  (35 in 1.0 min = 35.02, at most 0)\nC-T6: FAIL  (1/3 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "no-labelled-by",
+   "stdout": "C-T6 Wall hits (C-R6)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (games: vision/fixtures/C-T6/simulated_game.jsonl)\n  vision/fixtures/C-T6/simulated_game.jsonl: 1.0 min, 40 labelled hits (?), 35 detected\n    missed: 3.71 s e, 9.98 s s, 10.02 s w, 24.00 s e, 54.09 s s\n  PASS  labelled hits found  (35 of 40 (88 %), at least 80 %)\n  PASS  false hits per minute  (0 in 1.0 min = 0.00, at most 1)\nC-T6: PASS  (3/3 checks)\n",
+   "exit_code": 0,
+   "stderr": false
+  },
+  {
+   "name": "no-games",
+   "stdout": "C-T6 Wall hits (C-R6)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: games must be a list of at least one game)\nC-T6: FAIL  (0/1 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "unknown-variable",
+   "stdout": "C-T6 Wall hits (C-R6)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: variables: 'wall_margin' is not a Vision variable)\nC-T6: FAIL  (0/1 checks)\n",
+   "exit_code": 1,
+   "stderr": true
+  },
+  {
+   "name": "variable-limited",
+   "stdout": "C-T6 Wall hits (C-R6)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: variables: wall_hit_margin_mm = 1000.0 is not taken, Vision uses 10.0)\nC-T6: FAIL  (0/1 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "one-bad-variable-of-two",
+   "stdout": "C-T6 Wall hits (C-R6)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: variables: wall_hit_margin_mm = 'x' is not taken, Vision uses 2.0)\nC-T6: FAIL  (0/1 checks)\n",
+   "exit_code": 1,
+   "stderr": true
+  },
+  {
+   "name": "bad-wall-side",
+   "stdout": "C-T6 Wall hits (C-R6)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: each hit needs a wall_side out of n, e, s, w, got {'t_s': 1.0, 'wall_side': 'up'})\nC-T6: FAIL  (0/1 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  },
+  {
+   "name": "game-of-two-kinds",
+   "stdout": "C-T6 Wall hits (C-R6)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: a game needs exactly one of recording, clip, synthetic_clip, got {'clip': 'x', 'hits': 'hits.json', 'recording': 'vision/fixtures/C-T6/simulated_game.jsonl'})\nC-T6: FAIL  (0/1 checks)\n",
+   "exit_code": 1,
+   "stderr": false
+  }
+ ]
+}

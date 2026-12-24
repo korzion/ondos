@@ -31,14 +31,6 @@ msg::PlatformState tilt_from(const Json& tilt) {
   return state;
 }
 
-std::vector<BoardPoint> points_from(const Json& points) {
-  std::vector<BoardPoint> result;
-  for (const Json& point : points) {
-    result.push_back(point_from(point));
-  }
-  return result;
-}
-
 float expected(const Json& expected_observation, const char* key) {
   return static_cast<float>(expected_observation.at(key).get<double>());
 }

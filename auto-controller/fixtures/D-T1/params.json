@@ -3,5 +3,22 @@
   "model_version": null,
   "first_seed": 1000,
   "runs": 100,
-  "min_reached_exit": 95
+  "min_reached_exit": 95,
+  "other_targets": {
+    "runs_per_target": 5,
+    "target_cells": [
+      {"row": 0, "col": 0},
+      {"row": 7, "col": 7},
+      {"row": 3, "col": 3},
+      {"row": 3, "col": 4},
+      {"row": 4, "col": 3},
+      {"row": 4, "col": 4}
+    ],
+    "pid_settings": {
+      "pid_kp_deg_per_mm": 0.05,
+      "pid_ki_deg_per_mm_per_s": 0.05,
+      "pid_kd_deg_per_mm_s": 0.02,
+      "pid_integral_limit_deg": 2.0
+    }
+  }
 }

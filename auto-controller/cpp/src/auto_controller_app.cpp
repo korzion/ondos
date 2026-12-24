@@ -158,13 +158,17 @@ void AutoControllerApp::on_game_state(const Delivered<msg::GameState>& msg) {
     }
   }
 
-  if (pending_model_version_.has_value() &&
+  if (pending_model_switch_.has_value() &&
       (game_state_->state == msg::State::kSetup || game_state_->state == msg::State::kReady)) {
-    const std::string pending = *pending_model_version_;
-    pending_model_version_.reset();
-    if (apply_model_version(pending)) {
+    const PendingModelSwitch pending = std::move(*pending_model_switch_);
+    pending_model_switch_.reset();
+    std::string load_error;
+    if (apply_model_version(pending.version, &load_error)) {
       save_persisted_config();
       publish_ai_variables_spec();
+      publish_reply(pending.request_id, msg::ReplyResult::kDone);
+    } else {
+      publish_reply(pending.request_id, msg::ReplyResult::kFailed, load_error);
     }
   }
 }
@@ -261,9 +265,12 @@ void AutoControllerApp::on_ai_variables(const Json& msg) {
         publish_reply(request_id, msg::ReplyResult::kFailed, load_error);
         return;
       }
-      pending_model_version_.reset();
     } else {
-      pending_model_version_ = *requested_model;
+      if (pending_model_switch_.has_value()) {
+        publish_reply(pending_model_switch_->request_id, msg::ReplyResult::kFailed,
+                      std::string("superseded by newer model_version request"));
+      }
+      pending_model_switch_ = PendingModelSwitch{*requested_model, request_id};
       model_deferred = true;
     }
   }
@@ -284,8 +291,10 @@ void AutoControllerApp::on_ai_variables(const Json& msg) {
   std::vector<std::string> notes = changes.limited;
   if (model_deferred) {
     notes.emplace_back("model_version applied at the next game");
+    publish_reply(request_id, msg::ReplyResult::kAccepted, join_limited(notes));
+  } else {
+    publish_reply(request_id, msg::ReplyResult::kDone, join_limited(notes));
   }
-  publish_reply(request_id, msg::ReplyResult::kDone, join_limited(notes));
 }
 
 void AutoControllerApp::on_pid_variables(const Json& msg) {

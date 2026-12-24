@@ -19,7 +19,31 @@ std::string_view panel_name(ButtonPanel panel) {
 
 Json line_of_kind(std::string_view kind) { return Json{{"t_s", now_s()}, {"kind", kind}}; }
 
+// null when empty, as the TypeScript app logged a missing attribute.
+template <typename Value>
+Json value_or_null(const std::optional<Value>& value) {
+  return value ? Json(*value) : Json(nullptr);
+}
+
+std::string_view set_by_name(ValueSetBy by) { return by == ValueSetBy::kUser ? "user" : "app"; }
+
 }  // namespace
+
+std::string_view to_string(VariableControl control) {
+  switch (control) {
+    case VariableControl::kSwitch:
+      return "switch";
+    case VariableControl::kChoice:
+      return "choice";
+    case VariableControl::kSlider:
+      return "slider";
+    case VariableControl::kNumber:
+      return "number";
+    case VariableControl::kText:
+      return "text";
+  }
+  return "";
+}
 
 UiLog::UiLog(TestLog log) : log_(std::move(log)) {}
 
@@ -75,6 +99,45 @@ void UiLog::log_layout(const std::vector<std::string>& top_bar, const std::vecto
   Json line = line_of_kind("layout");
   line["top_bar"] = top_bar;
   line["panels"] = shown;
+  log_.write_line(line);
+}
+
+void UiLog::log_variable_built(const BuiltVariable& variable) {
+  if (!log_.is_on()) {
+    return;
+  }
+  Json line = line_of_kind("variable_built");
+  line["key"] = variable.key;
+  line["name"] = variable.name;
+  line["control"] = to_string(variable.control);
+  line["min"] = value_or_null(variable.min);
+  line["max"] = value_or_null(variable.max);
+  line["step"] = value_or_null(variable.step);
+  line["choices"] = value_or_null(variable.choices);
+  line["is_live"] = variable.is_live;
+  line["description"] = variable.description;
+  log_.write_line(line);
+}
+
+void UiLog::log_variable_value(std::string_view key, std::string_view name, ValueSetBy by, const Json& value) {
+  if (!log_.is_on()) {
+    return;
+  }
+  Json line = line_of_kind("variable_value");
+  line["key"] = key;
+  line["name"] = name;
+  line["by"] = set_by_name(by);
+  line["value"] = value;
+  log_.write_line(line);
+}
+
+void UiLog::log_variable_removed(std::string_view key, std::string_view name) {
+  if (!log_.is_on()) {
+    return;
+  }
+  Json line = line_of_kind("variable_removed");
+  line["key"] = key;
+  line["name"] = name;
   log_.write_line(line);
 }
 

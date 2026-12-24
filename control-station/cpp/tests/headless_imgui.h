@@ -32,9 +32,9 @@ class HeadlessImGui {
 
   // One frame: draw_content runs between ImGui::NewFrame() and ImGui::Render().
   template <typename DrawContent>
-  void draw_frame(DrawContent draw_content) {
+  void draw_frame(DrawContent draw_content, ImVec2 display_size = kTestDisplaySize) {
     ImGuiIO& io = ImGui::GetIO();
-    io.DisplaySize = kTestDisplaySize;
+    io.DisplaySize = display_size;
     io.DeltaTime = kTestFrameTimeS;
     ImGui::NewFrame();
     draw_content();
