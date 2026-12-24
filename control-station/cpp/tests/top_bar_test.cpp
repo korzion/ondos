@@ -1,5 +1,6 @@
 // TopBar on the fake broker: the E-stop is enabled with the bus (E-R2), an unconfirmed E-stop is warned after 1 s
-// (E-T4), and the state text and banners follow game/state, vision/ball and vision/edit_state.
+// (E-T4), and the state text, the progress text and the banners follow game/state, vision/ball and
+// vision/edit_state.
 #include "app/top_bar.h"
 
 #include <gtest/gtest.h>
@@ -83,6 +84,39 @@ TEST_F(TopBarTest, StateTextShowsStateModeAndTime) {
   EXPECT_EQ(top_bar_.state_text(), "playing · ai · 01:15");
 }
 
+TEST_F(TopBarTest, ProgressTextFollowsTheMazeAndTheDistance) {
+  EXPECT_EQ(top_bar_.progress_text(), "");
+  msg::GameState state;
+  state.state = msg::State::kPlaying;
+  game_manager_.publish(state);
+  run_for(loop_, kSettle);
+  EXPECT_EQ(top_bar_.progress_text(), "No maze");
+
+  state.maze_id = "maze-1";
+  game_manager_.publish(state);
+  run_for(loop_, kSettle);
+  EXPECT_EQ(top_bar_.progress_text(), "Distance unknown");
+
+  state.distance_to_exit_cells = 11;
+  game_manager_.publish(state);
+  run_for(loop_, kSettle);
+  EXPECT_EQ(top_bar_.progress_text(), "11 cells to the exit");
+
+  state.distance_to_exit_cells = 1;
+  game_manager_.publish(state);
+  run_for(loop_, kSettle);
+  EXPECT_EQ(top_bar_.progress_text(), "1 cell to the exit");
+}
+
+TEST_F(TopBarTest, WarningsPutTheEStopWarningFirst) {
+  EXPECT_TRUE(top_bar_.warning_texts().empty());
+  top_bar_.set_banner(Banner::kReplay, true);
+  top_bar_.set_banner(Banner::kEStopNotConfirmed, true);
+  top_bar_.set_banner(Banner::kNoGameManager, true);
+  EXPECT_EQ(top_bar_.warning_texts(), (std::vector<std::string>{"E-stop not confirmed: use the E-stop button",
+                                                                "No GameManager", "Replay"}));
+}
+
 TEST_F(TopBarTest, BallNotVisibleOnlyWhilePlaying) {
   msg::VisionBall ball;
   ball.is_visible = false;
@@ -106,6 +140,7 @@ TEST_F(TopBarTest, MazeChangeIsShownWhileTheEditStateIsNotClear) {
   vision_.publish(edit);
   run_for(loop_, kSettle);
   EXPECT_TRUE(top_bar_.is_banner_on(Banner::kMazeChange));
+  EXPECT_EQ(top_bar_.warning_texts(), std::vector<std::string>{"Maze change: hand"});
 
   edit.state = msg::EditState::kClear;
   edit.reason.reset();
