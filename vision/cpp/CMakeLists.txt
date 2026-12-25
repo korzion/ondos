@@ -28,7 +28,9 @@ add_library(ondos_vision STATIC
   src/ball_tracker.cpp
   src/edit_detector.cpp
   src/edit_monitor.cpp
-  src/edit_state_flow.cpp)
+  src/edit_state_flow.cpp
+  src/maze_reader.cpp
+  src/maze_scan_path.cpp)
 add_library(ondos::vision ALIAS ondos_vision)
 target_include_directories(ondos_vision PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(ondos_vision PUBLIC ondos::shared opencv_core opencv_objdetect opencv_videoio
@@ -164,7 +166,10 @@ ondos_add_gtest(ondos_vision_tests
   tests/edit_detector_comparison_test.cpp
   tests/edit_monitor_test.cpp
   tests/edit_monitor_comparison_test.cpp
-  tests/edit_state_flow_test.cpp)
+  tests/edit_state_flow_test.cpp
+  tests/maze_reader_test.cpp
+  tests/maze_reader_comparison_test.cpp
+  tests/maze_scan_path_test.cpp)
 target_include_directories(ondos_vision_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(ondos_vision_tests PRIVATE ondos::vision_test_helpers opencv_imgproc opencv_imgcodecs)
 target_compile_definitions(ondos_vision_tests PRIVATE
