@@ -3,7 +3,8 @@
 # ondos_vision: the parts of Vision, as they are ported: the configuration file, the control variables and their file,
 # the command rules (#300), the ArUco dictionary of the configuration, BoardCalibrator, FrameGrabber with the clip
 # files (#299), BallState, PathPlanner, BallTracker with the HSV colour range and EventDetector (#303, #304), and
-# EditDetector, EditStateFlow and EditMonitor (#305).
+# EditDetector, EditStateFlow and EditMonitor (#305), MazeReader and MazeScanPath (#302), and VisionNode with FrameStats,
+# CpuMeter and the command line of the program (#300).
 # Public headers in include/ondos/vision/, included as "ondos/vision/<name>.h". It links neither the real runtime nor
 # the fakes: the program or test chooses (shared/cpp/CMakeLists.txt).
 
@@ -30,7 +31,11 @@ add_library(ondos_vision STATIC
   src/edit_monitor.cpp
   src/edit_state_flow.cpp
   src/maze_reader.cpp
-  src/maze_scan_path.cpp)
+  src/maze_scan_path.cpp
+  src/frame_stats.cpp
+  src/cpu_meter.cpp
+  src/vision_node.cpp
+  src/command_line.cpp)
 add_library(ondos::vision ALIAS ondos_vision)
 target_include_directories(ondos_vision PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(ondos_vision PUBLIC ondos::shared opencv_core opencv_objdetect opencv_videoio
@@ -73,6 +78,14 @@ target_compile_definitions(ondos_vision_test_helpers INTERFACE
 ondos_target_settings(ondos_vision_test_helpers)
 # The C-T6 game simulation and its synthetic clip (#307).
 target_sources(ondos_vision_test_helpers PRIVATE tests/c_t6_simulation.cpp)
+
+# vision: the Vision program (main.cpp; python -m vision until the switch, #309).
+add_executable(vision main.cpp)
+target_link_libraries(vision PRIVATE ondos::vision ondos::shared_runtime)
+target_compile_definitions(vision PRIVATE
+  ONDOS_VISION_DEFAULT_CONFIG="${PROJECT_SOURCE_DIR}/vision/config/vision_config.json"
+  ONDOS_DEFAULT_MAZE_FILES_DIR="${PROJECT_SOURCE_DIR}/shared/mazes")
+ondos_target_settings(vision)
 
 # The C requirement tests (run_test/), one function each, used by run_test and by their comparison tests.
 add_library(ondos_vision_requirement_tests STATIC
@@ -169,7 +182,10 @@ ondos_add_gtest(ondos_vision_tests
   tests/edit_state_flow_test.cpp
   tests/maze_reader_test.cpp
   tests/maze_reader_comparison_test.cpp
-  tests/maze_scan_path_test.cpp)
+  tests/maze_scan_path_test.cpp
+  tests/frame_stats_test.cpp
+  tests/cpu_meter_test.cpp
+  tests/command_line_test.cpp)
 target_include_directories(ondos_vision_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(ondos_vision_tests PRIVATE ondos::vision_test_helpers opencv_imgproc opencv_imgcodecs)
 target_compile_definitions(ondos_vision_tests PRIVATE
@@ -186,6 +202,17 @@ ondos_add_gtest(ondos_vision_clip_tests
 target_link_libraries(ondos_vision_clip_tests PRIVATE ondos::vision_test_helpers ondos::shared_fakes opencv_imgcodecs)
 target_compile_definitions(ondos_vision_clip_tests PRIVATE
   ONDOS_VISION_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden")
+
+# VisionNode (#300) with the real parts on the fakes' EventLoop and broker: synthetic frames at chosen virtual times, and
+# what it publishes read back from the fake broker.
+ondos_add_gtest(ondos_vision_node_tests
+  tests/vision_node_test.cpp
+  tests/vision_node_comparison_test.cpp)
+target_include_directories(ondos_vision_node_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
+target_link_libraries(ondos_vision_node_tests PRIVATE ondos::vision_test_helpers ondos::shared_fakes opencv_imgcodecs)
+target_compile_definitions(ondos_vision_node_tests PRIVATE
+  ONDOS_VISION_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden"
+  ONDOS_SYNTHETIC_PLATE_CONFIG="${PROJECT_SOURCE_DIR}/vision/tests/synthetic_plate_config.json")
 
 # FrameGrabber's camera thread (#299) needs the real EventLoop and clock: threads do not work with the fakes' virtual
 # clock (shared/cpp fakes.h).
