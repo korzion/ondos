@@ -1,5 +1,6 @@
 #include "ondos/vision/hsv_range.h"
 
+#include <cstddef>
 #include <opencv2/imgproc.hpp>
 
 namespace ondos::vision {
@@ -11,6 +12,13 @@ constexpr int kSaturation = 1;
 constexpr int kValue = 2;
 
 }  // namespace
+
+cv::Vec3b colour_of(const VisionVariables& variables, const ColourVariables& names) {
+  const auto channel = [&](std::size_t index) {
+    return static_cast<unsigned char>(variables.get(names[index]).get<int>());
+  };
+  return {channel(0), channel(1), channel(2)};
+}
 
 cv::Mat in_hsv_range(const cv::Mat& hsv, const cv::Vec3b& lowest_hsv, const cv::Vec3b& highest_hsv) {
   cv::Mat mask;

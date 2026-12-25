@@ -1,27 +1,15 @@
 #include "ondos/vision/ball_tracker.h"
 
-#include <array>
 #include <cmath>
-#include <cstddef>
 #include <opencv2/imgproc.hpp>
-#include <string_view>
 
 #include "ondos/vision/hsv_range.h"
 
 namespace ondos::vision {
 namespace {
 
-using ColourVariables = std::array<std::string_view, 3>;  // hue, saturation, value
 constexpr ColourVariables kLowestColourVariables{"ball_h_min", "ball_s_min", "ball_v_min"};
 constexpr ColourVariables kHighestColourVariables{"ball_h_max", "ball_s_max", "ball_v_max"};
-
-// The (H, S, V) of three colour variables; their ranges (C.7) keep every value inside one byte.
-cv::Vec3b colour_of(const VisionVariables& variables, const ColourVariables& names) {
-  const auto channel = [&](std::size_t index) {
-    return static_cast<unsigned char>(variables.get(names[index]).get<int>());
-  };
-  return {channel(0), channel(1), channel(2)};
-}
 
 }  // namespace
 
