@@ -28,11 +28,14 @@ constexpr uint8_t E_STOP_PIN = 10;
 constexpr uint8_t SERVO_POWER_PIN = 11;
 constexpr uint32_t E_STOP_DEBOUNCE_MS = 20;
 
-// ASSUMPTION: bench value, not in the spec. Servo pulse per degree of plate tilt.
-// The default (1000 / 90 = 11.1) moves the real plate far less than commanded, so it is
-// raised. Raise it again until the IMU shows the commanded angle; the pulse range
-// (1000 to 2000 us) and max_mechanical_tilt_deg still limit the servos.
-constexpr float SERVO_US_PER_PLATE_DEG = 88.8f;
+// ASSUMPTION: bench values, not in the spec. Servo pulse per degree of plate tilt, from
+// the IMU on 25 Dec 2026: the plate moved about 0.0066 (x) and 0.0087 (y) degrees per us.
+constexpr float SERVO_X_US_PER_PLATE_DEG = 130.0f;
+constexpr float SERVO_Y_US_PER_PLATE_DEG = 110.0f;
+// Largest pulse change from the neutral 1500 us. The y side is smaller: its arm travel
+// ends at the marker towers.
+constexpr uint32_t SERVO_X_PULSE_RANGE_US = 750;
+constexpr uint32_t SERVO_Y_PULSE_RANGE_US = 650;
 
 // ASSUMPTION: not in the spec. The ESP32 restarts when loop() stops this long.
 constexpr uint32_t HW_WATCHDOG_TIMEOUT_MS = 1000;
@@ -424,6 +427,14 @@ void updateMotors(const ondos::SafetyManager::Output& decision) {
   setServoPower(decision.is_servo_power_allowed && isEStopReleased && isOutputSet);
 }
 
+ondos::ServoCalibration makeServoCalibration(float usPerDeg, uint32_t pulseRangeUs) {
+  ondos::ServoCalibration calibration;
+  calibration.us_per_deg = usPerDeg;
+  calibration.min_pulse_us = calibration.neutral_pulse_us - pulseRangeUs;
+  calibration.max_pulse_us = calibration.neutral_pulse_us + pulseRangeUs;
+  return calibration;
+}
+
 void setup() {
   pinMode(SERVO_POWER_PIN, OUTPUT);
   setServoPower(false);
@@ -444,12 +455,13 @@ void setup() {
 #endif
   // A failed begin() is reported by the first loop as fault = motor / imu.
   motors.begin();
-  ondos::ServoCalibration servoCalibration;
-  servoCalibration.us_per_deg = SERVO_US_PER_PLATE_DEG;
+  ondos::ServoCalibration servoXCalibration = makeServoCalibration(SERVO_X_US_PER_PLATE_DEG, SERVO_X_PULSE_RANGE_US);
+  ondos::ServoCalibration servoYCalibration = makeServoCalibration(SERVO_Y_US_PER_PLATE_DEG, SERVO_Y_PULSE_RANGE_US);
   // Board frame (D4): +x is the player's right edge, +y the far edge. On this platform both
   // servos are mounted the other way round, so both are inverted.
-  servoCalibration.is_inverted = true;
-  motors.setCalibration(servoCalibration, servoCalibration);
+  servoXCalibration.is_inverted = true;
+  servoYCalibration.is_inverted = true;
+  motors.setCalibration(servoXCalibration, servoYCalibration);
   imu.begin();
   if (!glove.begin()) {
     ESP_LOGE("ondos", "GloveHandler::begin() failed; ESP-NOW glove disabled");
