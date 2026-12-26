@@ -8,6 +8,7 @@
 #include <functional>
 #include <iostream>
 #include <map>
+#include <opencv2/core/utils/logger.hpp>
 #include <string>
 #include <utility>
 #include <vector>
@@ -42,6 +43,8 @@ inline RunResult run_test(const std::string& test_id, const std::string& title, 
   for (auto& argument : storage) {
     argv.push_back(argument.data());
   }
+  // A Debug build of OpenCV writes its INFO lines to stdout, between the lines of the test (as in c_t1_runs.h).
+  cv::utils::logging::setLogLevel(cv::utils::logging::LOG_LEVEL_WARNING);
   ::testing::internal::CaptureStdout();
   RunResult run;
   run.exit_code = suite.main(static_cast<int>(argv.size()), argv.data());
