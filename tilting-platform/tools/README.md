@@ -2,7 +2,7 @@
 
 ## pretend_esp32.py: work on the bridge and the A tests without the board
 
-A small Python program that plays the platform ESP32 over TCP instead of USB. The real bridge connects to it with a pyserial `socket://` URL and cannot tell the difference: the same IF-02 frames (COBS + CRC-16) and packets as the firmware.
+A small Python program that plays the platform ESP32 over TCP instead of USB. The real bridge connects to it with a `socket://` URL and cannot tell the difference: the same IF-02 frames (COBS + CRC-16) and packets as the firmware.
 
 **It is a dev tool, not a fixture.** A test that passes against it shows that the test script works. A-T3 and A-T4 results for the demo must come from a run on the real board: change `--port` and run the same test.
 
@@ -22,8 +22,8 @@ python tools/pretend_esp32.py --glove              # terminal 1
 python run_test.py A-T4                            # terminal 2
 ```
 
-To work with the bridge by hand instead, start it yourself in terminal 2: `python -m bridge --port socket://127.0.0.1:7000`.
-It takes about 3 s to start; the pretend board prints `bridge connected` when it is ready. Watch the bus with
+To work with the bridge by hand instead, start it yourself in terminal 2, from the repository root:
+`build/windows-msvc/bin/Release/platform_bridge.exe --port socket://127.0.0.1:7000`. The pretend board prints `bridge connected` when it is ready. Watch the bus with
 `mosquitto_sub -t "platform/state" -t "glove/state" -v`.
 
 On the board, the port changes and nothing else: `serial_port` in `fixtures/A-T3/params.json`, or `--port COM5`.
@@ -53,5 +53,5 @@ Not modelled: the IMU (measured tilt = applied tilt), IMU calibration (the board
 ### Good to know when writing the tests
 
 - **Writer names:** `Bus(...)` accepts only the writers in `shared/topics.py` (`WRITER_VALUES`). A test that plays GameManager publishes `game/state` as `game_manager`, and target tilts as `auto_controller`. Use `replay` for the replay case.
-- **NaN cannot travel over MQTT:** the bus helper writes JSON with `allow_nan=False` and checks the schema, so a NaN target never reaches the bridge from the bus. That case belongs in the bridge unit tests (call `passes_gate` directly) and the firmware host tests.
+- **NaN cannot travel over MQTT:** the bus helper writes JSON with `allow_nan=False` and checks the schema, so a NaN target never reaches the bridge from the bus. That case belongs in the bridge unit tests (call `GameStateGate::allows_target` directly) and the firmware host tests.
 - **Broken frames:** the bridge writes only good frames. To send a broken one, the test has to talk to the port itself.
