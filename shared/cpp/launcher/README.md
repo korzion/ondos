@@ -29,7 +29,7 @@ launcher starts the station broker itself, with the topic ACL of `shared/bus/sta
     "bridge": {"mode": "python"},
     "vision": {"mode": "cpp"},
     "auto_controller": {"mode": "stub", "stub_script": "auto-controller/fixtures/stand_in.py"},
-    "game_manager": {"mode": "python"},
+    "game_manager": {"mode": "cpp"},
     "recorder": {"mode": "python"},
     "cs_app": {"mode": "python"},
     "replay": {"mode": "off"}
