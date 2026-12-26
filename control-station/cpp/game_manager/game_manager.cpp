@@ -213,10 +213,11 @@ bool GameManager::on_variables(const Json& message) {
   if (!changes.limited.empty()) {
     log_line("warning: " + *join_reasons(changes.limited));
   }
+  const Json previous_values = game_variables_json(variables_);
   variables_ = apply_variable_changes(variables_, changes.values);
   publish_variables_spec();
   send_reply(request_id, std::nullopt, msg::ReplyResult::kDone, join_reasons(changes.limited));
-  return true;
+  return game_variables_json(variables_) != previous_values;
 }
 
 // ------------------------------------------------------------------ commands

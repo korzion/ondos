@@ -56,7 +56,7 @@ class GameManager {
   // ---- Not in the E.5 method list, read for the reasons given in game_manager.cpp
   void on_distance_map(const Delivered<msg::PlanDistanceMap>& distance_map);
   void on_online(std::string_view program, bool is_online);
-  // True when the values were taken (done), so the caller saves them; false when the message was rejected.
+  // True when a value changed, so the caller saves them; false when all stay the same or the message was rejected.
   bool on_variables(const Json& message);
   [[nodiscard]] const GameVariables& variables() const { return variables_; }
 

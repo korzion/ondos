@@ -674,10 +674,21 @@ TEST(GameManager, StartsWithTheVariablesItIsGiven) {
 
 TEST(GameManager, ClampsVariablesAndReportsThemBack) {
   GameManagerHarness h;
-  EXPECT_TRUE(h.variables({{"exit_hold_frames", 1000}, {"not_moving_time_s", 4.5}}));  // taken: main.cpp saves them
+  EXPECT_TRUE(h.variables({{"exit_hold_frames", 1000}, {"not_moving_time_s", 4.5}}));  // changed: main.cpp saves them
   EXPECT_EQ(spec_value(h, "exit_hold_frames"), 120);
   EXPECT_EQ(spec_value(h, "not_moving_time_s"), 4.5);
   EXPECT_TRUE(h.messages_on(topics::sys_reply(kGameManagerProgram)).empty());  // no request_id, no reply
+}
+
+// main.cpp writes the variables file only when on_variables says that a value changed.
+TEST(GameManager, SaysThatNothingChangedWhenTheValuesAreTheSame) {
+  GameManagerHarness h;
+  EXPECT_FALSE(h.variables(Json::object()));
+  EXPECT_FALSE(h.variables({{"exit_hold_frames", 15}, {"request_id", "v1"}}));  // the default
+  EXPECT_EQ(h.last_reply().at("result"), "done");                               // the message is still accepted
+  EXPECT_TRUE(h.variables({{"exit_hold_frames", 1000}}));
+  EXPECT_FALSE(h.variables({{"exit_hold_frames", 2000}}));                            // limited to 120 again
+  EXPECT_TRUE(h.variables({{"exit_hold_frames", 120}, {"not_moving_time_s", 4.5}}));  // one of the two is new
 }
 
 // IF-07 (#367): the owner of the key answers done, with cmd = null; a limited value is named in the reason.
