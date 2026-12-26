@@ -1,6 +1,6 @@
 // The C requirement tests of `run_test <TEST-ID>` (vision/cpp/run_test.cpp), one function each, as in
-// vision/run_test.py. The other C tests are still in run_test.py until they are ported (#305, #307 and the tests of
-// Talha's parts).
+// vision/run_test.py. The other C tests are still in run_test.py until they are ported (C-T3 with #302, C-T5 and
+// C-T8).
 #pragma once
 
 #include "ondos/test_suite.h"
@@ -26,5 +26,12 @@ void c_t6(TestContext& t);
 // C-T7 Route (C-R7): PathPlanner gives the expected distance map and routes of every maze file in the list, and
 // no_path for a maze without a path from its start cell.
 void c_t7(TestContext& t);
+
+// C-T9 False pauses (C-R9): each clip (a synthetic one, or recorded ones) plays through the whole of Vision in real
+// time, the edit detection in its own thread as in the program; no vision/edit_state may be hand_present.
+void c_t9(TestContext& t);
+// C-T9 with EditMonitor in the loop instead of its own thread (VisionNodeOptions): for the tests on the fakes, whose
+// virtual clock threads do not follow.
+void c_t9_with(TestContext& t, bool is_edit_monitor_threaded);
 
 }  // namespace ondos::vision::requirement_tests

@@ -11,6 +11,15 @@ python run_test.py C-T9
 python run_test.py C-T9 --input <folder with your own params.json and recorded clips>
 ```
 
+The C++ version has the same test, with the same inputs and checks (`vision/cpp/run_test/c_t9.cpp`): the clip plays through the C++ VisionNode, the edit detection in its own thread.
+
+```
+build/<preset>/vision/cpp/run_test C-T9
+build/<preset>/vision/cpp/run_test C-T9 --input <folder with your own params.json and recorded clips>
+```
+
+Use a Release build: the clip plays in real time. `ctest` runs it in the builds without sanitizers. The synthetic frames are Python's, except the camera noise (C++'s random numbers, `vision/cpp/tests/camera_frames.cpp`); the arrival times are Python's.
+
 ## What the test does
 
 It plays each clip through Vision as `python -m vision --clip` does: BoardCalibrator, MazeReader and MazeScanPath, the edit detection in its own thread (EditMonitor) and VisionNode, in real time. Vision reads the maze by itself once the plate is still. The test keeps every `vision/edit_state` with its publish time and checks:
