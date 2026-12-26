@@ -99,8 +99,9 @@ std::optional<std::string> request_id_of(const Json& message) {
 
 }  // namespace
 
-GameManager::GameManager(Publish publish, Clock clock, std::optional<msg::GameState> previous_state)
-    : publish_(std::move(publish)), clock_(std::move(clock)) {
+GameManager::GameManager(Publish publish, Clock clock, std::optional<msg::GameState> previous_state,
+                         GameVariables variables)
+    : publish_(std::move(publish)), clock_(std::move(clock)), variables_(std::move(variables)) {
   if (previous_state) {
     restore_after_restart(*previous_state);
   }
@@ -200,13 +201,13 @@ void GameManager::on_online(std::string_view program, bool is_online) {
 // IF-07 (#367): the owner of the key answers done or rejected, with cmd = null. The checks are the shared rules
 // (#266): a value of the wrong type rejects the whole message; a value outside its limits is clamped and named in the
 // reason of done.
-void GameManager::on_variables(const Json& message) {
+bool GameManager::on_variables(const Json& message) {
   const std::optional<std::string> request_id = request_id_of(message);
   const VariableChanges changes = check_variable_changes(kGameKey, message);
   if (changes.is_rejected()) {
     log_line("variables refused: " + changes.rejection);
     send_reply(request_id, std::nullopt, msg::ReplyResult::kRejected, changes.rejection);
-    return;
+    return false;
   }
   // IF-07 checks: a clamped value is logged as a warning, also when no request_id asks for a reply.
   if (!changes.limited.empty()) {
@@ -215,6 +216,7 @@ void GameManager::on_variables(const Json& message) {
   variables_ = apply_variable_changes(variables_, changes.values);
   publish_variables_spec();
   send_reply(request_id, std::nullopt, msg::ReplyResult::kDone, join_reasons(changes.limited));
+  return true;
 }
 
 // ------------------------------------------------------------------ commands
