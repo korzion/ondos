@@ -10,7 +10,7 @@ Two games from `../games.json`, about 30 s:
 
 ## Run
 
-Broker and `npm ci` as in `../README.md`, then from the repository root:
+Broker and the C++ GameManager as in `../README.md`, then from the repository root:
 
 ```
 python control-station/run_test.py E-T13 --input control-station/fixtures/E-T13/demo

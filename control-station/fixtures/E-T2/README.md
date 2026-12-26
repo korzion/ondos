@@ -97,7 +97,7 @@ python run_test.py E-T2
 The test starts what it needs and is not running yet, and stops only what it started:
 
 - the MQTT broker (`mosquitto -c shared/bus/mosquitto.conf`; on Windows also found in `C:\Program Files\mosquitto`);
-- the app, with the UI log on (`ONDOS_UI_LOG` = `out/e-t2-ui-log.jsonl`). It takes 5 to 90 s to build and connect; its output goes to
+- the app (`npm ci` first, see the module README), with the UI log on (`ONDOS_UI_LOG` = `out/e-t2-ui-log.jsonl`). It takes 5 to 90 s to build and connect; its output goes to
   `out/test-app-output.txt`.
 
 An app that is already running is used as it is, if it writes this test's UI log. Start it, in `control-station/`,
@@ -112,7 +112,8 @@ If it does not write this log (started without the variable, or for the other te
 writes its UI log": close the app and run the test again.
 
 GameManager, the fixture publisher and the other modules' programs must not run; the test checks their
-`sys/online` flags and names any that are running. The test starts its own GameManager.
+`sys/online` flags and names any that are running. The test starts its own GameManager, the C++ program, so build it first:
+[Build the C++ part](../../README.md#build-and-test-the-c-part).
 
 The test clears the retained `game/state`, `vision/maze` and `plan/distance_map`, starts GameManager, plays the
 steps (about 21 s), stops GameManager and prints PASS or FAIL for each step. Afterwards it clears the three

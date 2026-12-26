@@ -61,25 +61,26 @@ The test starts GameManager itself and stands in for the other programs with `Ga
    frames after it, wait `settle_s`, and check that the game is still finished with result completed. A pause or
    resume after the finish frame is not sent.
 
-The whole run takes about 80 s, including the start of GameManager through tsx (Windows laptop). For the Dec 4
+The whole run takes about 80 s, including the start of GameManager. For the Dec 4
 demo there is a short run of 6 games in `demo/` (about 30 s, see `demo/README.md`).
 
 ```
 python run_test.py E-T11
 ```
 
-A broker must run on 127.0.0.1:1883. Node and the Control Station packages (`npm install`) are needed, because
-the test starts GameManager through tsx.
+A broker must run on 127.0.0.1:1883. The test starts the C++ GameManager, so build it
+first: [Build the C++ part](../../README.md#build-and-test-the-c-part).
 
 ## Showing a FAIL
 
 Editing the frames does not give a FAIL by itself, because the test computes the expected finish from the same
-frames. To show a FAIL, break the GameManager rule in `game-manager/game_manager.ts`, `count_exit_frame`:
+frames. To show a FAIL, break the GameManager rule in `cpp/game_manager/game_manager.cpp`,
+`count_exit_frame`, and build again:
 
 - `>=` to `>`: the game finishes one frame late (or not at all), FAIL for every game that should finish;
-- `this.exit_frames + 1 : 0` to `this.exit_frames + 1 : this.exit_frames`: a near frame no longer resets the
+- `exit_frames_ + 1 : 0` to `exit_frames_ + 1 : exit_frames_`: a near frame no longer resets the
   count, FAIL for the games with short visits (e.g. "one frame off resets the count");
-- `if (this.state === "playing")` in `on_ball` to `if (this.state !== "finished")`: frames in ready and paused
+- `if (state_ == msg::State::kPlaying)` in `on_ball` to `if (state_ != msg::State::kFinished)`: frames in ready and paused
   count, FAIL for the games with `ready_frames` and "frames on the exit while paused do not count".
 
 An input FAIL: an `exit_hold_frames` above 120 comes back clamped, and that game shows FAIL.
