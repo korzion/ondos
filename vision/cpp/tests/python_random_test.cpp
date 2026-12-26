@@ -1,8 +1,9 @@
 // PythonRandom gives the numbers of Python's random.Random(seed) (#301). The expected values were printed by Python
-// 3 (repr of random.Random(seed).random() and .uniform()), the same for every Python 3 version.
+// 3 (repr of random.Random(seed).random() and .uniform()), the same for every Python 3 version; randrange by Python 3.11.
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <stdexcept>
 #include <vector>
 
 #include "python_random.h"
@@ -42,6 +43,22 @@ TEST(PythonRandom, StaysWithPythonPastTheFirstStateRefill) {
     (void)random.random();
   }
   EXPECT_EQ(random.random(), 0.28307954395605683);
+}
+
+TEST(PythonRandom, RandrangeGivesTheNumbersOfPython) {
+  // random.Random(0): randrange(2**31) four times (the noise seeds of C-T3), then uniform(-8, 8) twice.
+  PythonRandom random(0);
+  for (const std::uint64_t value : {1654615998U, 1806341205U, 173879092U, 1112038970U}) {
+    EXPECT_EQ(random.randrange(std::uint64_t{1} << 31), value);
+  }
+  EXPECT_EQ(random.uniform(-8.0, 8.0), 7.447438181790675);
+  EXPECT_EQ(random.uniform(-8.0, 8.0), -0.2251568549949976);
+  PythonRandom other(12345);  // a range that is not a power of 2, so some draws are thrown away
+  for (const std::uint64_t value : {426U, 750U, 10U, 839U}) {
+    EXPECT_EQ(other.randrange(1000), value);
+  }
+  EXPECT_EQ(other.randrange(1), 0U);
+  EXPECT_THROW(other.randrange(0), std::invalid_argument);
 }
 
 }  // namespace

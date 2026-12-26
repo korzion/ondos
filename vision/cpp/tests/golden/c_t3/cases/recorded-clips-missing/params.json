@@ -1,0 +1,13 @@
+{
+ "maze_files": [
+  "vision/fixtures/C-T3/c-t3-demo.json",
+  "vision/fixtures/C-T3/c-t3-maze-1.json",
+  "vision/fixtures/C-T3/c-t3-maze-3.json"
+ ],
+ "scans_per_maze": 2,
+ "min_correct_scans": 2,
+ "read_maze_after_frames": 3,
+ "vision_config": "vision/tests/synthetic_plate_config.json",
+ "variables": {},
+ "synthetic": null
+}

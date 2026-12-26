@@ -1,0 +1,39 @@
+{
+ "cases": [
+  {
+   "name": "synthetic-without-noise",
+   "stdout": "C-T3 Maze scan (C-R3)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (c-t3-demo, c-t3-maze-1, c-t3-maze-3; 2 of 2 scans)\n  synthetic clips of the maze files (seed 302)\n  PASS  c-t3-demo: at least 2 of 2 scans fully correct  (2 of 2 correct)\n  PASS  c-t3-maze-1: at least 2 of 2 scans fully correct  (2 of 2 correct)\n  PASS  c-t3-maze-3: at least 2 of 2 scans fully correct  (2 of 2 correct)\n  PASS  ball on the exit marker: exit_hidden, nothing published  (not published (exit_hidden))\n  PASS  a wall moves between the two frames of a scan: scan_differs, nothing published  (not published (scan_differs))\n  PASS  a scan that is no maze file: published as a scan with an id of its own  (published scan-20261226-133415 (scan))\n  PASS  every published maze is valid, and published as a maze file only when it is that file  (7 published)\nC-T3: PASS  (8/8 checks)\n",
+   "exit_code": 0
+  },
+  {
+   "name": "exit-colour-never-seen",
+   "stdout": "C-T3 Maze scan (C-R3)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (c-t3-demo, c-t3-maze-1, c-t3-maze-3; 2 of 2 scans)\n  synthetic clips of the maze files (seed 302)\n  FAIL  c-t3-demo: at least 2 of 2 scans fully correct  (0 of 2 correct; scan-01: not published (exit_hidden); scan-02: not published (exit_hidden))\n  FAIL  c-t3-maze-1: at least 2 of 2 scans fully correct  (0 of 2 correct; scan-01: not published (exit_hidden); scan-02: not published (exit_hidden))\n  FAIL  c-t3-maze-3: at least 2 of 2 scans fully correct  (0 of 2 correct; scan-01: not published (exit_hidden); scan-02: not published (exit_hidden))\n  PASS  ball on the exit marker: exit_hidden, nothing published  (not published (exit_hidden))\n  FAIL  a wall moves between the two frames of a scan: scan_differs, nothing published  (not published (exit_hidden))\n  FAIL  a scan that is no maze file: published as a scan with an id of its own  (not published (exit_hidden))\n  PASS  every published maze is valid, and published as a maze file only when it is that file  (0 published)\nC-T3: FAIL  (3/8 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "recorded-clips-missing",
+   "stdout": "C-T3 Maze scan (C-R3)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (c-t3-demo, c-t3-maze-1, c-t3-maze-3; 2 of 2 scans)\n  FAIL  c-t3-demo: at least 2 of 2 scans fully correct  (0 of 0 correct)\n  FAIL  c-t3-maze-1: at least 2 of 2 scans fully correct  (0 of 0 correct)\n  FAIL  c-t3-maze-3: at least 2 of 2 scans fully correct  (0 of 0 correct)\n  FAIL  ball on the exit marker: exit_hidden, nothing published  (no exit-hidden/ clip in the input)\n  no unstable/ clip in the input (optional): not checked\n  no differs/ clip in the input (optional): not checked\n  PASS  every published maze is valid, and published as a maze file only when it is that file  (0 published)\nC-T3: FAIL  (2/6 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "min-above-scans",
+   "stdout": "C-T3 Maze scan (C-R3)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: min_correct_scans 3 is more than scans_per_maze 2)\nC-T3: FAIL  (0/1 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "frames-too-few",
+   "stdout": "C-T3 Maze scan (C-R3)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: frames_per_clip must be a whole number of at least 5, got 4)\nC-T3: FAIL  (0/1 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "same-maze-id",
+   "stdout": "C-T3 Maze scan (C-R3)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: two maze files have the same maze_id)\nC-T3: FAIL  (0/1 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "vision-config-not-a-name",
+   "stdout": "C-T3 Maze scan (C-R3)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: vision_config must be a file name or null, got 5)\nC-T3: FAIL  (0/1 checks)\n",
+   "exit_code": 1
+  }
+ ]
+}

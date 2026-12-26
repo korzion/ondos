@@ -19,6 +19,8 @@ class PythonRandom {
   double random();
   // random.uniform(a, b): a + (b - a) * random().
   double uniform(double a, double b);
+  // random.randrange(n) for 1 <= n <= 2^32: getrandbits(n.bit_length()) until it is below n, as Python 3.11 draws it.
+  std::uint64_t randrange(std::uint64_t n);
 
  private:
   std::mt19937 generator_;
