@@ -107,19 +107,26 @@ TEST_F(VariablesFileTest, AFileWithoutTheGameKeyGivesTheDefaultsWithoutAWarning)
   EXPECT_EQ(loaded.log, "");
 }
 
-// The same checks as cs/variables/game (IF-07): a value outside its limits is limited, one of the wrong type keeps
-// every default, an unknown name is left out.
+// The same checks as cs/variables/game (IF-07): a value outside its limits is limited, an unknown name is left out.
 TEST_F(VariablesFileTest, LoadedValuesPassTheChecksOfTheBus) {
   write_text(file(), R"({"game": {"exit_hold_frames": 1000, "not_moving_time_s": 4.5, "old_name_s": 1}})");
   const Loaded limited = load_with_log(file());
   EXPECT_DOUBLE_EQ(limited.values.exit_hold_frames, 120.0);
   EXPECT_DOUBLE_EQ(limited.values.not_moving_time_s, 4.5);
   EXPECT_NE(limited.log.find("exit_hold_frames limited to 120"), std::string::npos) << limited.log;
+}
 
-  write_text(file(), R"({"game": {"exit_hold_frames": "20", "not_moving_time_s": 4.5}})");
-  const Loaded rejected = load_with_log(file());
-  EXPECT_EQ(game_variables_json(rejected.values), game_variables_json(default_game_variables()));
-  EXPECT_NE(rejected.log.find("exit_hold_frames must be"), std::string::npos) << rejected.log;
+// Unlike a message, a file is not refused as a whole: the next save would write the defaults over the good values.
+TEST_F(VariablesFileTest, AValueOfTheWrongTypeLosesOnlyItself) {
+  write_text(file(), R"({"game": {"exit_hold_frames": 20, "not_moving_time_s": "4.5", "time_limit_s": 90,
+                                  "away_hold_time_s": null}})");
+  const Loaded loaded = load_with_log(file());
+  GameVariables expected = default_game_variables();
+  expected.exit_hold_frames = 20;
+  expected.time_limit_s = 90;
+  EXPECT_EQ(game_variables_json(loaded.values), game_variables_json(expected));
+  EXPECT_NE(loaded.log.find("not_moving_time_s must be a number, the default stays"), std::string::npos) << loaded.log;
+  EXPECT_NE(loaded.log.find("away_hold_time_s must be a number, the default stays"), std::string::npos) << loaded.log;
 }
 
 }  // namespace

@@ -53,23 +53,32 @@ std::optional<Json> read_saved_values(const std::filesystem::path& file) {
   return std::optional<Json>(std::in_place, saved.at(key));
 }
 
+// check_variable_changes refuses all values it is given when one has the wrong type, so it gets them one by one.
+GameVariables apply_saved_value(const std::filesystem::path& file, const GameVariables& current,
+                                const std::string& name, const Json& value) {
+  const VariableChanges change = check_variable_changes(kGameKey, Json::object({{name, value}}));
+  if (change.is_rejected()) {
+    warn(file, change.rejection + ", the default stays");
+    return current;
+  }
+  for (const std::string& limited : change.limited) {
+    warn(file, limited);
+  }
+  return apply_variable_changes(current, change.values);
+}
+
 }  // namespace
 
 GameVariables load_game_variables_file(const std::filesystem::path& file) {
-  const GameVariables defaults = default_game_variables();
+  GameVariables values = default_game_variables();
   const std::optional<Json> saved = read_saved_values(file);
   if (!saved) {
-    return defaults;
+    return values;
   }
-  const VariableChanges changes = check_variable_changes(kGameKey, *saved);
-  if (changes.is_rejected()) {
-    warn(file, changes.rejection + ", the defaults stay");
-    return defaults;
+  for (const auto& item : saved->items()) {
+    values = apply_saved_value(file, values, item.key(), item.value());
   }
-  for (const std::string& limited : changes.limited) {
-    warn(file, limited);
-  }
-  return apply_variable_changes(defaults, changes.values);
+  return values;
 }
 
 void save_game_variables_file(const std::filesystem::path& file, const GameVariables& values) {
