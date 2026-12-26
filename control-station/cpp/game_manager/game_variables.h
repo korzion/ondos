@@ -37,6 +37,9 @@ GameVariables default_game_variables();
 // limited. A variable that is not in it keeps its current value.
 GameVariables apply_variable_changes(const GameVariables& current, const Json& checked_values);
 
+// {name: value} of every game variable, as the spec and the variables file write them.
+Json game_variables_json(const GameVariables& values);
+
 // The fields of game/variables_spec (IF-07).
 msg::VariablesSpec build_variables_spec(const GameVariables& values);
 
