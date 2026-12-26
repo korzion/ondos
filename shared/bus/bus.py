@@ -16,6 +16,12 @@ What it does for you:
 - drops writer = replay unless subscribe(..., accept_replay=True)
 - sys/online/<program>: true on connect, false via MQTT Last Will
 - username = program, no password: the station broker (station.conf) lets only a topic's writer publish it
+- MQTT 5 with a subscription identifier per pattern (#357): the broker sends one copy of a message per matching
+  pattern (or one copy with several identifiers), and a copy reaches only the callbacks of its own patterns, so a
+  message that matches two patterns (vision/image and vision/#) reaches each callback once, also a JPEG, which has
+  no envelope for the repeat check; the repeat check is per subscription
+- a retained message reaches only the subscriptions that had no message of its topic since their (re)subscribe:
+  MQTT sends the retained messages of a pattern again when a second callback subscribes to it (as the C++ Bus)
 """
 from __future__ import annotations
 
@@ -24,9 +30,12 @@ import logging
 import threading
 import time
 from collections import deque
+from dataclasses import dataclass, field
 from typing import Callable
 
 import paho.mqtt.client as mqtt
+from paho.mqtt.packettypes import PacketTypes
+from paho.mqtt.properties import Properties
 
 from shared import topics as T
 from shared.interfaces import ValidationError, validate
@@ -59,6 +68,22 @@ def age_s(msg: dict, now: float | None = None) -> float:
     return (now_s() if now is None else now) - msg["timestamp_s"]
 
 
+@dataclass(eq=False)
+class _Subscription:
+    pattern: str
+    callback: Callback
+    accept_replay: bool
+    topics_seen: set[str] = field(default_factory=set)  # delivered since the (re)subscribe; their retained message is old
+
+
+def _subscription_ids(m: mqtt.MQTTMessage) -> tuple[int, ...] | None:
+    """The subscription identifiers of a copy, or None when it has none (a broker without MQTT 5)."""
+    ids = getattr(m.properties, "SubscriptionIdentifier", None) if m.properties is not None else None
+    if ids is None:
+        return None
+    return tuple(sorted(ids)) if isinstance(ids, list) else (ids,)
+
+
 class Bus:
     def __init__(self, program: str, host: str = T.BROKER_HOST, port: int = T.BROKER_TCP_PORT,
                  validate_messages: bool = True) -> None:
@@ -68,12 +93,17 @@ class Bus:
         self.host, self.port = host, port
         self.validate_messages = validate_messages
         self._seq: dict[str, int] = {}
-        self._subs: list[tuple[str, Callback, bool]] = []
-        self._seen: dict[str, deque] = {}
+        self._subs: list[_Subscription] = []
+        self._sub_ids: dict[str, int] = {}  # MQTT 5 subscription identifier of each pattern at the broker
+        self._next_sub_id = 1
+        self._seen: dict[tuple[int | None, str], deque] = {}  # per subscription identifier and topic
         self._lock = threading.Lock()
         self._connected = threading.Event()
-        self.rejected = 0  # messages dropped by the receive checks
-        self._client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"ondos-{program}-{id(self):x}")
+        # Messages dropped by the receive checks. Counted per copy, so with a broker that sends one copy per pattern
+        # a bad message counts once per matching pattern.
+        self.rejected = 0
+        self._client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"ondos-{program}-{id(self):x}",
+                                   protocol=mqtt.MQTTv5)
         self._client.username_pw_set(program)  # open brokers accept it; the station broker's ACL needs it
         self._client.will_set(T.sys_online(program), json.dumps(False), qos=1, retain=True)
         self._client.on_connect = self._on_connect
@@ -82,7 +112,8 @@ class Bus:
 
     # ------------------------------------------------------------ connection
     def connect(self, timeout_s: float = 5.0) -> None:
-        self._client.connect(self.host, self.port, keepalive=10)
+        # clean_start: a new session on every connect, as the MQTT 3.1.1 clean session before (#357)
+        self._client.connect(self.host, self.port, keepalive=10, clean_start=True)
         self._client.loop_start()
         if not self._connected.wait(timeout_s):
             raise ConnectionError(f"no broker at {self.host}:{self.port}")
@@ -112,10 +143,17 @@ class Bus:
     def _on_connect(self, client, userdata, flags, reason_code, properties) -> None:
         client.publish(T.sys_online(self.program), json.dumps(True), qos=1, retain=True)
         with self._lock:
-            subs = list(self._subs)
-        for pattern, _, _ in subs:
-            client.subscribe(pattern, qos=1)
+            patterns = list(self._sub_ids.items())
+            for s in self._subs:
+                s.topics_seen.clear()  # every subscription takes the retained messages again
+        for pattern, sub_id in patterns:
+            self._subscribe_at_broker(pattern, sub_id)
         self._connected.set()
+
+    def _subscribe_at_broker(self, pattern: str, sub_id: int) -> None:
+        properties = Properties(PacketTypes.SUBSCRIBE)
+        properties.SubscriptionIdentifier = sub_id
+        self._client.subscribe(pattern, options=mqtt.SubscribeOptions(qos=1), properties=properties)
 
     # ------------------------------------------------------------ publish
     def envelope(self, topic: str) -> dict:
@@ -156,28 +194,40 @@ class Bus:
     def resubscribe(self) -> None:
         """Subscribe again to every pattern, so retained messages are delivered again (Recorder, IF-09)."""
         with self._lock:
-            patterns = [p for p, _, _ in self._subs]
-        for p in patterns:
-            self._client.unsubscribe(p)
-            self._client.subscribe(p, qos=1)
+            patterns = list(self._sub_ids.items())
+            for s in self._subs:
+                s.topics_seen.clear()
+        # Only a new SUBSCRIBE, no UNSUBSCRIBE before it: the broker sends the retained messages again on every
+        # SUBSCRIBE, and without the gap between the two a retained message published meanwhile is not lost.
+        for pattern, sub_id in patterns:
+            self._subscribe_at_broker(pattern, sub_id)
 
     # ------------------------------------------------------------ subscribe
     def subscribe(self, pattern: str, callback: Callback, accept_replay: bool = False) -> None:
         """callback(topic, msg, t_recv_s). pattern may use MQTT wildcards (+, #)."""
         with self._lock:
-            self._subs.append((pattern, callback, accept_replay))
+            self._subs.append(_Subscription(pattern, callback, accept_replay))
+            sub_id = self._sub_ids.get(pattern)
+            if sub_id is None:
+                sub_id = self._sub_ids[pattern] = self._next_sub_id
+                self._next_sub_id += 1
         if self._connected.is_set():
-            self._client.subscribe(pattern, qos=1)
+            # Also for a pattern that is subscribed already: the new callback gets the retained messages.
+            self._subscribe_at_broker(pattern, sub_id)
 
     def unsubscribe(self, pattern: str, callback: Callback | None = None) -> int:
         """Stop receiving a pattern. With callback, only that callback is removed; without it, every callback
         of the pattern. The broker subscription ends when no callback is left for the pattern.
         Returns how many callbacks were removed."""
         with self._lock:
-            kept = [s for s in self._subs if not (s[0] == pattern and (callback is None or s[1] == callback))]
+            kept = [s for s in self._subs if not (s.pattern == pattern and (callback is None or s.callback == callback))]
             removed = len(self._subs) - len(kept)
             self._subs = kept
-            pattern_unused = all(s[0] != pattern for s in kept)
+            pattern_unused = all(s.pattern != pattern for s in kept)
+            if removed and pattern_unused:
+                sub_id = self._sub_ids.pop(pattern)  # a copy still on its way for it is dropped
+                # The identifier is not used again, so its repeat lists go too.
+                self._seen = {slot: keys for slot, keys in self._seen.items() if slot[0] != sub_id}
         if removed and pattern_unused and self._connected.is_set():
             self._client.unsubscribe(pattern)
         return removed
@@ -202,25 +252,46 @@ class Bus:
             self.rejected += 1
             return
         is_replay = isinstance(msg, dict) and msg.get("writer") == "replay"
-        # Repeated QoS 1 deliveries are dropped; retained deliveries (new subscription) are always passed on.
-        if isinstance(msg, dict) and not m.retain and self._is_repeat(topic, msg):
-            return
+        ids = _subscription_ids(m)
         with self._lock:
-            subs = list(self._subs)
-        for pattern, cb, accept_replay in subs:
-            if is_replay and not accept_replay:
-                continue
-            if mqtt.topic_matches_sub(pattern, topic):
-                try:
-                    cb(topic, msg, t_recv)
-                except Exception:  # a bad callback must not stop the bus thread
-                    log.exception("callback for %s failed", topic)
+            pattern_by_id = {i: p for p, i in self._sub_ids.items()}
+            if ids is not None:
+                # A broker may send one copy per subscription or one copy with several identifiers (MQTT 5).
+                ids = tuple(i for i in ids if i in pattern_by_id)
+                if not ids:
+                    return  # a copy for a pattern that was unsubscribed meanwhile
+            # Repeated QoS 1 deliveries are dropped per subscription: the copy for a second subscription is not a
+            # repeat. Retained deliveries are never repeats; the subscriptions below decide who takes them.
+            if isinstance(msg, dict) and not m.retain:
+                key = (msg["writer"], msg["seq"], msg["timestamp_s"])
+                fresh = [i for i in (ids if ids is not None else (None,)) if not self._is_repeat_locked(i, topic, key)]
+                if not fresh:
+                    return
+                if ids is not None:
+                    ids = tuple(fresh)
+            # None: no identifier (a broker without MQTT 5): every pattern that matches, as with MQTT 3.1.1
+            patterns = {pattern_by_id[i] for i in ids} if ids is not None else None
+            callbacks = []
+            for s in self._subs:
+                if is_replay and not s.accept_replay:
+                    continue
+                is_for_it = s.pattern in patterns if patterns is not None else mqtt.topic_matches_sub(s.pattern, topic)
+                if not is_for_it:
+                    continue
+                is_new_topic = topic not in s.topics_seen
+                s.topics_seen.add(topic)
+                if m.retain and not is_new_topic:
+                    continue  # this subscription has a message of the topic: the retained one is old for it
+                callbacks.append(s.callback)
+        for cb in callbacks:
+            try:
+                cb(topic, msg, t_recv)
+            except Exception:  # a bad callback must not stop the bus thread
+                log.exception("callback for %s failed", topic)
 
-    def _is_repeat(self, topic: str, msg: dict) -> bool:
-        key = (msg["writer"], msg["seq"], msg["timestamp_s"])
-        with self._lock:
-            seen = self._seen.setdefault(topic, deque(maxlen=32))
-            if key in seen:
-                return True
-            seen.append(key)
+    def _is_repeat_locked(self, sub_id: int | None, topic: str, key: tuple) -> bool:
+        seen = self._seen.setdefault((sub_id, topic), deque(maxlen=32))
+        if key in seen:
+            return True
+        seen.append(key)
         return False

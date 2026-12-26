@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <stdexcept>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -295,6 +296,77 @@ TEST_F(Fakes, RepeatedDeliveryIsDropped) {
   vision.publish_raw(topics::kVisionBall, ball_message("vision", 7));
   vision.publish_raw(topics::kVisionBall, ball_message("vision", 8));
   vision.publish_raw(topics::kVisionBall, ball_message("vision", 7));  // late repeat, still in the last 32
+  run_for(loop, milliseconds(10));
+  EXPECT_EQ(calls, 2);
+}
+
+// #357: the real Bus checks repeats per subscription identifier, so the FakeBus checks them per pattern.
+TEST_F(Fakes, OverlappingPatternsEachGetTheSameJsonAndJpegOnce) {
+  EventLoop loop;
+  Bus vision(loop, "vision");
+  Bus station(loop, "cs_app");
+  vision.connect();
+  station.connect();
+  std::vector<std::string> ball_calls;
+  std::vector<std::string> image_calls;
+  const auto record = [&](const std::string& name) {
+    return [&, name](const ReceivedMessage& m) {
+      (m.topic == topics::kVisionImage ? image_calls : ball_calls).push_back(name);
+    };
+  };
+  station.subscribe(std::string(topics::kVisionBall), record("ball"));
+  station.subscribe(std::string(topics::kVisionImage), record("image"));
+  station.subscribe("vision/#", record("all"));
+  station.subscribe("vision/#", record("all, second callback"));
+  vision.publish_raw(topics::kVisionBall, ball_message("vision", 7));
+  vision.publish_raw(topics::kVisionBall, ball_message("vision", 7));  // a repeat for every pattern
+  vision.publish_jpeg(topics::kVisionImage, {0xFF, 0xD8, 0xFF});
+  run_for(loop, milliseconds(10));
+  EXPECT_EQ(ball_calls, (std::vector<std::string>{"ball", "all", "all, second callback"}));
+  EXPECT_EQ(image_calls, (std::vector<std::string>{"image", "all", "all, second callback"}));
+}
+
+TEST_F(Fakes, AMessageSeenByOnePatternIsNewForAPatternSubscribedLater) {
+  EventLoop loop;
+  Bus vision(loop, "vision");
+  Bus station(loop, "cs_app");
+  vision.connect();
+  station.connect();
+  int old_balls = 0;
+  int new_balls = 0;
+  int old_images = 0;
+  int new_images = 0;
+  station.subscribe(std::string(topics::kVisionBall), [&](const ReceivedMessage&) { ++old_balls; });
+  station.subscribe(std::string(topics::kVisionImage), [&](const ReceivedMessage&) { ++old_images; });
+  vision.publish_raw(topics::kVisionBall, ball_message("vision", 7));
+  vision.publish_jpeg(topics::kVisionImage, {0xFF, 0xD8, 0xFF});
+  run_for(loop, milliseconds(10));
+  station.subscribe("vision/#", [&](const ReceivedMessage& m) {
+    ++(m.topic == topics::kVisionImage ? new_images : new_balls);
+  });
+  vision.publish_raw(topics::kVisionBall, ball_message("vision", 7));  // the same message again
+  vision.publish_jpeg(topics::kVisionImage, {0xFF, 0xD8, 0xFF});      // a JPEG has no envelope, so no repeat
+  run_for(loop, milliseconds(10));
+  EXPECT_EQ(old_balls, 1);  // a repeat for the old pattern
+  EXPECT_EQ(new_balls, 1);  // new for the new pattern, as with the real Bus
+  EXPECT_EQ(old_images, 2);
+  EXPECT_EQ(new_images, 1);
+}
+
+TEST_F(Fakes, APatternSubscribedAgainStartsWithNoRepeats) {
+  EventLoop loop;
+  Bus vision(loop, "vision");
+  Bus controller(loop, "auto_controller");
+  vision.connect();
+  controller.connect();
+  int calls = 0;
+  const auto id = controller.subscribe(std::string(topics::kVisionBall), [&](const ReceivedMessage&) { ++calls; });
+  vision.publish_raw(topics::kVisionBall, ball_message("vision", 7));
+  run_for(loop, milliseconds(10));
+  ASSERT_TRUE(controller.unsubscribe(id));
+  // The real Bus gives the pattern a new identifier with empty repeat lists.
+  controller.subscribe(std::string(topics::kVisionBall), [&](const ReceivedMessage&) { ++calls; });
+  vision.publish_raw(topics::kVisionBall, ball_message("vision", 7));
   run_for(loop, milliseconds(10));
   EXPECT_EQ(calls, 2);
 }
