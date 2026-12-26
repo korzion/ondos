@@ -5,6 +5,7 @@
 
 #include <chrono>
 #include <optional>
+#include <utility>
 
 #include "app/draw_log.h"
 #include "app/test_log.h"
@@ -19,6 +20,7 @@ constexpr char kStatusPanelTitle[] = "Status";
 constexpr char kMazeViewTitle[] = "Maze";
 constexpr char kPlotsPanelTitle[] = "Plots";
 constexpr char kCameraPanelTitle[] = "Camera";
+constexpr char kTwinPanelTitle[] = "Twin";
 constexpr char kVariablesPanelTitle[] = "Variables";
 
 constexpr char kViewMenu[] = "View";
@@ -47,7 +49,7 @@ constexpr int kMenuBarStyleVars = 2;  // window and frame border
 // stays as empty page when no panel is in it (ImGui gives the room of any other empty slot to its neighbour).
 // DockBuilderSplitNode leaves that role with the part that is not split off, so the splits below cut the other slots
 // off the Plots slot. A smaller window then makes the plots smaller, never the Game buttons; and until
-// ReplayController, Twin and TopicHealth exist, MazeView takes the whole left column and Plots the whole right one.
+// ReplayController exists, MazeView takes the whole left column.
 constexpr float kLeftColumnRatio = 0.36F;     // of the whole width
 constexpr float kMiddleColumnRatio = 0.492F;  // of what is right of the left column
 constexpr float kMazeRowRatio = 0.74F;
@@ -84,6 +86,7 @@ void build_default_layout(ImGuiID dockspace_id, ImVec2 size) {
   ImGui::DockBuilderDockWindow(kPlotsPanelTitle, plots_slot);
   ImGui::DockBuilderDockWindow(kVariablesPanelTitle, plots_slot);
   ImGui::DockBuilderDockWindow(kCameraPanelTitle, plots_slot);
+  ImGui::DockBuilderDockWindow(kTwinPanelTitle, twin_slot);
   ImGui::DockBuilderFinish(dockspace_id);
 }
 
@@ -125,7 +128,7 @@ std::vector<std::string> no_controls() { return {}; }
 
 }  // namespace
 
-App::App(EventLoop& loop, Bus& bus)
+App::App(EventLoop& loop, Bus& bus, std::unique_ptr<CameraTexture> camera_texture)
     : loop_(loop),
       bus_(bus),
       ui_log_(TestLog::from_environment(kUiLogEnvironment)),
@@ -135,8 +138,9 @@ App::App(EventLoop& loop, Bus& bus)
       game_panel_(bus, sender_, ui_log_),
       maze_view_(bus, sender_, ui_log_),
       plots_panel_(bus, DrawLog(TestLog::from_environment(kDrawLogEnvironment))),
-      camera_panel_(bus),
-      variables_panel_(bus, sender_, ui_log_) {
+      camera_panel_(bus, TestLog::from_environment(kCameraLogEnvironment), std::move(camera_texture)),
+      variables_panel_(bus, sender_, ui_log_),
+      twin_panel_(bus, TestLog::from_environment(kTwinLogEnvironment)) {
   ClosablePanel game;
   game.title = kGamePanelTitle;
   game.draw = [this] {
@@ -171,6 +175,15 @@ App::App(EventLoop& loop, Bus& bus)
   variables.draw = [this] { variables_panel_.draw(); };
   variables.controls = [this] { return variables_panel_.controls(); };
   panels_.push_back(std::move(variables));
+  // E.10: the Twin receives messages only while it is open and draws only while it is shown.
+  ClosablePanel twin;
+  twin.title = kTwinPanelTitle;
+  twin.draw = [this] { twin_panel_.draw(); };
+  twin.controls = no_controls;
+  twin.on_open = [this] { twin_panel_.on_open(); };
+  twin.on_close = [this] { twin_panel_.on_close(); };
+  twin.on_hidden = [this] { twin_panel_.on_hidden(); };
+  panels_.push_back(std::move(twin));
 
   // PORTING.md section 9: closed by default, subscribed to vision/image only while open.
   ClosablePanel camera;
@@ -214,6 +227,8 @@ void App::draw_frame() {
   ImGui::EndFrame();
   ImGui::BringWindowToDisplayFront(ImGui::FindWindowByName(kEStopWindow));
 }
+
+void App::log_display(double display_hz) { twin_panel_.log_display(display_hz); }
 
 void App::show_bus_status() {
   const bool is_connected = bus_.is_connected();
@@ -301,6 +316,8 @@ void App::draw_panels() {
         panel.draw();
       }
       ImGui::EndChild();  // BeginChild needs EndChild() whatever it returned
+    } else if (panel.on_hidden) {
+      panel.on_hidden();  // open but not shown (a tab behind another one): the Twin stops drawing (E.10)
     }
     ImGui::End();  // Begin needs End() whatever it returned
   }

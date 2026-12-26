@@ -26,6 +26,9 @@ class AppWindow {
   // Draws the frame and shows it.
   void end_frame();
 
+  // Refresh rate of the screen the window's centre is on, in Hz; 0 when it is not known (E-T14 prints it).
+  [[nodiscard]] double screen_refresh_hz() const;
+
  private:
   // glfwInit and glfwTerminate.
   struct GlfwLibrary {
