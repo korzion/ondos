@@ -197,7 +197,7 @@ Inputs read_inputs(const TestContext& t) {
                      std::to_string(inputs.scans_per_maze));
   }
   inputs.read_maze_after_frames = whole_number(params, "read_maze_after_frames", 0);
-  const Json& synthetic = field(params, "synthetic");
+  const Json synthetic = field(params, "synthetic");  // a copy: gcc sees a dangling reference in field()
   if (!synthetic.is_null()) {
     inputs.synthetic = synthetic_of(synthetic, inputs.read_maze_after_frames);
   }
