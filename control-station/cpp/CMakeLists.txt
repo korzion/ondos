@@ -88,9 +88,10 @@ target_link_libraries(ondos_game_manager_tests PRIVATE ondos::game_manager)
 target_compile_definitions(ondos_game_manager_tests PRIVATE
   ONDOS_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden")
 
-# ondos_cs_app: the Control Station app's page and panels (#327). It links ondos::shared, Dear ImGui and ImPlot only.
-# The cs_app program adds the window (GLFW, OpenGL 3.3) and ondos::shared_runtime; the tests use ondos::shared_fakes and
-# never open a window. cs_app is a console program on Windows too (no WIN32), so the launcher's CTRL_BREAK reaches it.
+# ondos_cs_app: the Control Station app's page and panels (#327). It links ondos::shared, Dear ImGui, ImPlot and
+# OpenCV's image decoding only. The cs_app program adds the window (GLFW, OpenGL 3.3), the camera texture and
+# ondos::shared_runtime; the tests use ondos::shared_fakes and never open a window. cs_app is a console program on
+# Windows too (no WIN32), so the launcher's CTRL_BREAK reaches it.
 
 find_package(imgui CONFIG REQUIRED)
 find_package(implot CONFIG REQUIRED)
@@ -113,16 +114,20 @@ add_library(ondos_cs_app STATIC
   app/test_log.cpp
   app/theme.cpp
   app/top_bar.cpp
+  app/twin_panel.cpp
+  app/twin_scene.cpp
   app/ui_log.cpp
   app/variable_row.cpp
   app/variables_panel.cpp
   app/widgets.cpp)
 add_library(ondos::cs_app ALIAS ondos_cs_app)
 target_include_directories(ondos_cs_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(ondos_cs_app PUBLIC ondos::shared imgui::imgui implot::implot)
+# OpenCV decodes the camera's JPEGs (#332); it is in vcpkg.json for Vision already.
+target_link_libraries(ondos_cs_app PUBLIC ondos::shared imgui::imgui implot::implot
+  PRIVATE opencv_core opencv_imgcodecs opencv_imgproc)
 ondos_target_settings(ondos_cs_app)
 
-add_executable(cs_app app/main.cpp app/app_window.cpp)
+add_executable(cs_app app/main.cpp app/app_window.cpp app/gl_camera_texture.cpp)
 target_link_libraries(cs_app PRIVATE
   ondos::cs_app ondos::program_support ondos::shared_runtime glfw OpenGL::GL)
 # The fonts of the design (#327), read from the repository at start: Archivo and JetBrains Mono, both SIL OFL 1.1.
@@ -131,6 +136,7 @@ ondos_target_settings(cs_app)
 
 ondos_add_gtest(ondos_cs_app_tests
   tests/app_frame_test.cpp
+  tests/camera_panel_test.cpp
   tests/closable_panel_test.cpp
   tests/game_panel_test.cpp
   tests/maze_scene_test.cpp
@@ -144,11 +150,13 @@ ondos_add_gtest(ondos_cs_app_tests
   tests/status_panel_test.cpp
   tests/test_log_test.cpp
   tests/top_bar_test.cpp
+  tests/twin_panel_comparison_test.cpp
+  tests/twin_panel_test.cpp
   tests/variable_row_test.cpp
   tests/variables_panel_comparison_test.cpp
   tests/variables_panel_frame_test.cpp
   tests/variables_panel_test.cpp)
-target_link_libraries(ondos_cs_app_tests PRIVATE ondos::cs_app ondos::shared_fakes)
+target_link_libraries(ondos_cs_app_tests PRIVATE ondos::cs_app ondos::shared_fakes opencv_core opencv_imgcodecs)
 target_compile_definitions(ondos_cs_app_tests PRIVATE
   ONDOS_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden")
 
