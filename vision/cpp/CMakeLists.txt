@@ -35,6 +35,7 @@ add_library(ondos_vision STATIC
   src/frame_stats.cpp
   src/cpu_meter.cpp
   src/vision_node.cpp
+  src/vision_node_inputs.cpp
   src/command_line.cpp)
 add_library(ondos::vision ALIAS ondos_vision)
 target_include_directories(ondos_vision PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
