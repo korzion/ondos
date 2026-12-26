@@ -10,6 +10,9 @@
 #include "app/test_log.h"
 #include "app/theme.h"
 #include "app/widgets.h"
+#include "ondos/clock.h"
+#include "ondos/generated/topics.h"
+#include "ondos/variable_rules.h"
 
 namespace ondos::control_station {
 namespace {
@@ -20,6 +23,10 @@ constexpr char kMazeViewTitle[] = "Maze";
 constexpr char kPlotsPanelTitle[] = "Plots";
 constexpr char kCameraPanelTitle[] = "Camera";
 constexpr char kVariablesPanelTitle[] = "Variables";
+constexpr char kTopicHealthTitle[] = "TopicHealth";
+
+constexpr char kAppVariablesKey[] = "cs";
+constexpr char kHealthCheckRateVariable[] = "health_check_rate_hz";
 
 constexpr char kViewMenu[] = "View";
 constexpr char kResetLayoutItem[] = "Reset layout";
@@ -47,7 +54,7 @@ constexpr int kMenuBarStyleVars = 2;  // window and frame border
 // stays as empty page when no panel is in it (ImGui gives the room of any other empty slot to its neighbour).
 // DockBuilderSplitNode leaves that role with the part that is not split off, so the splits below cut the other slots
 // off the Plots slot. A smaller window then makes the plots smaller, never the Game buttons; and until
-// ReplayController, Twin and TopicHealth exist, MazeView takes the whole left column and Plots the whole right one.
+// ReplayController exists, MazeView takes the whole left column.
 constexpr float kLeftColumnRatio = 0.36F;     // of the whole width
 constexpr float kMiddleColumnRatio = 0.492F;  // of what is right of the left column
 constexpr float kMazeRowRatio = 0.74F;
@@ -84,6 +91,7 @@ void build_default_layout(ImGuiID dockspace_id, ImVec2 size) {
   ImGui::DockBuilderDockWindow(kPlotsPanelTitle, plots_slot);
   ImGui::DockBuilderDockWindow(kVariablesPanelTitle, plots_slot);
   ImGui::DockBuilderDockWindow(kCameraPanelTitle, plots_slot);
+  ImGui::DockBuilderDockWindow(kTopicHealthTitle, twin_slot);
   ImGui::DockBuilderFinish(dockspace_id);
 }
 
@@ -123,6 +131,12 @@ void paint_gaps(const ImGuiDockNode* node) {
 
 std::vector<std::string> no_controls() { return {}; }
 
+// The default until VariablesPanel (#329) gives the value of the cs key.
+std::chrono::milliseconds health_check_period() {
+  const int rate_hz = default_variables(kAppVariablesKey).at(kHealthCheckRateVariable).get<int>();
+  return std::chrono::milliseconds(std::chrono::seconds(1)) / rate_hz;
+}
+
 }  // namespace
 
 App::App(EventLoop& loop, Bus& bus)
@@ -136,7 +150,9 @@ App::App(EventLoop& loop, Bus& bus)
       maze_view_(bus, sender_, ui_log_),
       plots_panel_(bus, DrawLog(TestLog::from_environment(kDrawLogEnvironment))),
       camera_panel_(bus),
-      variables_panel_(bus, sender_, ui_log_) {
+      variables_panel_(bus, sender_, ui_log_),
+      topic_health_(bus, TestLog::from_environment(kHealthLogEnvironment),
+                    [this](std::string_view topic, bool is_missing) { show_missing_data(topic, is_missing); }) {
   ClosablePanel game;
   game.title = kGamePanelTitle;
   game.draw = [this] {
@@ -182,6 +198,12 @@ App::App(EventLoop& loop, Bus& bus)
   camera.on_close = [this] { camera_panel_.on_close(); };
   panels_.push_back(std::move(camera));
 
+  ClosablePanel topic_health;
+  topic_health.title = kTopicHealthTitle;
+  topic_health.draw = [this] { topic_health_.draw(); };
+  topic_health.controls = no_controls;
+  panels_.push_back(std::move(topic_health));
+
   open_default_panels(panels_);
 }
 
@@ -196,6 +218,8 @@ void App::start() {
   show_bus_status();
   timers_.push_back(loop_.call_every(kBusStatusCheckPeriod, [this] { show_bus_status(); }));
   timers_.push_back(loop_.call_every(kReplyCheckPeriod, [this] { sender_.check_timeouts(); }));
+  // Also while its panel is closed: the warnings outside the panel come from these checks.
+  timers_.push_back(loop_.call_every(health_check_period(), [this] { topic_health_.check_topics(now_s()); }));
   // The panels subscribed before this; the bus subscribes every pattern once it connects and the broker then sends
   // the retained messages.
   bus_.connect();
@@ -220,6 +244,25 @@ void App::show_bus_status() {
   top_bar_.set_banner(Banner::kBusNotConnected, !is_connected);
   if (!is_connected) {
     game_panel_.update_buttons(std::nullopt);
+  }
+}
+
+void App::show_missing_data(std::string_view topic, bool is_missing) {
+  if (topic == topics::kGameState) {
+    top_bar_.set_banner(Banner::kNoGameManager, is_missing);
+    // Only the game buttons: the E-stop is in the top bar and stays enabled.
+    if (is_missing) {
+      game_panel_.update_buttons(std::nullopt);
+    }
+    return;
+  }
+  if (topic == topics::kPlatformState) {
+    top_bar_.set_banner(Banner::kPlatformNotConnected, is_missing);
+    return;
+  }
+  // StatusPanel ignores topics it does not show, and ends the missing state itself on the next message.
+  if (is_missing) {
+    status_panel_.set_missing(topic);
   }
 }
 

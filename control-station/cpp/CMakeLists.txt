@@ -113,6 +113,7 @@ add_library(ondos_cs_app STATIC
   app/test_log.cpp
   app/theme.cpp
   app/top_bar.cpp
+  app/topic_health_monitor.cpp
   app/ui_log.cpp
   app/variable_row.cpp
   app/variables_panel.cpp
@@ -144,12 +145,16 @@ ondos_add_gtest(ondos_cs_app_tests
   tests/status_panel_test.cpp
   tests/test_log_test.cpp
   tests/top_bar_test.cpp
+  tests/topic_health_app_test.cpp
+  tests/topic_health_comparison_test.cpp
+  tests/topic_health_monitor_test.cpp
   tests/variable_row_test.cpp
   tests/variables_panel_comparison_test.cpp
   tests/variables_panel_frame_test.cpp
   tests/variables_panel_test.cpp)
 target_link_libraries(ondos_cs_app_tests PRIVATE ondos::cs_app ondos::shared_fakes)
 target_compile_definitions(ondos_cs_app_tests PRIVATE
+  ONDOS_CS_FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/app/fonts"
   ONDOS_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden")
 
 # ondos_replay: the replay and listen modes of the playback tool (#326). It links ondos::shared only. The replay
