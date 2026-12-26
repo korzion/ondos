@@ -8,7 +8,7 @@ Inputs and outputs of the Python classes, on the commit this file was added in. 
 
 | Part | What it holds |
 | --- | --- |
-| `config` | `load_train_env_config().to_dict()`, the values saved with a model. |
+| `config` | `load_train_env_config().to_dict()`, the values saved with a model. `time_penalty_per_s` was 0.1 then; the test uses this value, because the file was tuned later (#322). |
 | `gravity` | 20 rows `[tilt_x_deg, tilt_y_deg, gx, gy, gz]` of `gravity_in_plate_frame_m_s2`: 9 chosen tilts (level, ±4 deg on each axis, mixed signs, beyond the limit) and 11 random ones in ±4.5 deg. |
 | `walls` | `_wall_segments` of the 6 maze files and of `ROOM` and `CORRIDOR` (8 mazes), `[is_along_x, centre_x_mm, centre_y_mm]` in the Python order. |
 | `tilt_actuator` | 2 `TiltActuator` cases (60 deg/s with 100 ms, 25 deg/s with 130 ms), 200 physics steps of 1/240 s each. A command `["command", t_s, x_deg, y_deg]` comes every 8th step and at random (5 %) with a target in ±6 deg; every step is `["advance", t_s, dt_s, tilt_x_deg, tilt_y_deg]` with the tilt after it. |
