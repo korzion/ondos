@@ -165,7 +165,7 @@ target_compile_definitions(ondos_training_tests PRIVATE
 endif()
 
 # run_test <TEST-ID>; the inputs are in auto-controller/fixtures/<TEST-ID>/.
-set(ONDOS_AUTO_CONTROLLER_RUN_TEST_SOURCES run_test.cpp run_test/d_t3.cpp)
+set(ONDOS_AUTO_CONTROLLER_RUN_TEST_SOURCES run_test.cpp run_test/d_t3.cpp run_test/d_t4.cpp)
 set(ONDOS_AUTO_CONTROLLER_CTEST_IDS D-T5 D-T6)
 if(ONDOS_BUILD_TRAIN_ENV)
   list(APPEND ONDOS_AUTO_CONTROLLER_RUN_TEST_SOURCES run_test/d_t1_d_t2.cpp)
