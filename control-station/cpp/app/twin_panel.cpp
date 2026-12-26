@@ -322,28 +322,30 @@ void TwinPanel::handle_mouse(ImVec2 view_size) {
 
 void TwinPanel::draw_overlays(ImVec2 view_min, ImVec2 view_size) {
   ImDrawList& draw_list = *ImGui::GetWindowDrawList();
-  // Light text on the dark view (#424 review: the ink of the page could not be read there).
+  // Light text on the dark view (#424 review: dark text could not be read there).
   const ImU32 text_colour = ImGui::GetColorU32(theme::kTwinText);
   const ImVec2 button_size = ImGui::CalcTextSize(kResetViewText);
   const ImGuiStyle& style = ImGui::GetStyle();
   const float button_width = button_size.x + 2.0F * style.FramePadding.x;
   if (!status_text_.empty()) {
     // Wrapped left of "Reset view", so the warning is never under the button (IF-02: a visible stale warning).
-    const float wrap_width = std::max(view_size.x - button_width - 3.0F * kOverlayMarginPx, 1.0F);
-    draw_list.AddText(nullptr, 0.0F, ImVec2{view_min.x + kOverlayMarginPx, view_min.y + kOverlayMarginPx}, text_colour,
-                      status_text_.c_str(), nullptr, wrap_width);
+    const float wrap_width = std::max(view_size.x - button_width - 3.0F * theme::scaled(kOverlayMarginPx), 1.0F);
+    draw_list.AddText(
+        nullptr, 0.0F,
+        ImVec2{view_min.x + theme::scaled(kOverlayMarginPx), view_min.y + theme::scaled(kOverlayMarginPx)}, text_colour,
+        status_text_.c_str(), nullptr, wrap_width);
   }
   // "Reset view" in the top right corner.
-  ImGui::SetCursorScreenPos(ImVec2{view_min.x + view_size.x - button_width - kOverlayMarginPx,
-                                   view_min.y + kOverlayMarginPx});
+  ImGui::SetCursorScreenPos(ImVec2{view_min.x + view_size.x - button_width - theme::scaled(kOverlayMarginPx),
+                                   view_min.y + theme::scaled(kOverlayMarginPx)});
   if (ImGui::Button(kResetViewText)) {
     scene_.reset_view();
   }
   // The FPS and delay in the bottom right corner; a click shows or hides them.
   if (!stats_text_.empty()) {
     const ImVec2 stats_size = ImGui::CalcTextSize(stats_text_.c_str());
-    const ImVec2 stats_min{view_min.x + view_size.x - stats_size.x - kOverlayMarginPx,
-                           view_min.y + view_size.y - stats_size.y - kOverlayMarginPx};
+    const ImVec2 stats_min{view_min.x + view_size.x - stats_size.x - theme::scaled(kOverlayMarginPx),
+                           view_min.y + view_size.y - stats_size.y - theme::scaled(kOverlayMarginPx)};
     ImGui::SetCursorScreenPos(stats_min);
     if (ImGui::InvisibleButton(kStatsId, stats_size)) {
       toggle_stats();

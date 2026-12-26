@@ -43,6 +43,9 @@ class Plot {
   [[nodiscard]] bool has_fields() const;
   // What draw() shows.
   [[nodiscard]] const PlotData& shown() const;
+  // The legend: per line its field and its newest shown value, so the operator reads the live value without the
+  // mouse (Arif, December 2026). "-" when the newest sample has no number.
+  [[nodiscard]] std::vector<std::string> legend() const;
 
  private:
   void drop_samples_before(double cutoff_s);

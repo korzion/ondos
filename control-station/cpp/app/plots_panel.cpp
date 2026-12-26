@@ -8,6 +8,7 @@
 #include <functional>
 #include <utility>
 
+#include "app/theme.h"
 #include "ondos/clock.h"
 #include "ondos/generated/topics.h"
 #include "ondos/topic_info.h"
@@ -172,8 +173,8 @@ void PlotsPanel::draw() {
   const ImVec2 available = ImGui::GetContentRegionAvail();
   const auto columns = static_cast<float>(kColumnCount);
   const auto rows = static_cast<float>((plots_.size() + kColumnCount - 1) / kColumnCount);
-  const ImVec2 size{std::max(kMinPlotSize.x, (available.x - spacing.x * (columns - 1.0F)) / columns),
-                    std::max(kMinPlotSize.y, (available.y - spacing.y * (rows - 1.0F)) / rows)};
+  const ImVec2 size{std::max(theme::scaled(kMinPlotSize).x, (available.x - spacing.x * (columns - 1.0F)) / columns),
+                    std::max(theme::scaled(kMinPlotSize).y, (available.y - spacing.y * (rows - 1.0F)) / rows)};
   for (std::size_t i = 0; i < plots_.size(); ++i) {
     if (i % kColumnCount != 0) {
       ImGui::SameLine();

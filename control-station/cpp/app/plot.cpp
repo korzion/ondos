@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <limits>
 #include <utility>
 
@@ -16,14 +18,34 @@ namespace {
 constexpr double kNoValue = std::numeric_limits<double>::quiet_NaN();
 constexpr float kLineWidthPx = 2.5F;  // as the prototype on #327
 constexpr ImPlotFlags kPlotFlags = ImPlotFlags_NoMenus | ImPlotFlags_NoBoxSelect;
+constexpr char kNoValueText[] = "-";
+constexpr char kLegendId[] = "###";      // the text after it names the line, so the line keeps its id as the value changes
+constexpr std::size_t kValueWidth = 7;   // "-123.4": the values of a legend line up on the right
+constexpr std::size_t kValueTextSize = 32;
 
-// The line colours of the design on #327: blue and amber, the prototype's two lines of a plot; then the other
-// colours of the design that are not red (red is for the E-stop and faults only).
-const std::array<ImVec4, 6> kSeriesColors{theme::kBlue,  theme::kAmber, theme::kRoute,
-                                          theme::kGreen, theme::kInk,   theme::kMuted};
+// The line colours of the design (theme.h): the accent blue and orange, the two lines of a plot in the prototype on
+// #327; then teal, violet and the two text colours. None is red (red is for the E-stop and faults only), and each is
+// at least 3:1 against the plot area.
+const std::array<ImVec4, 6> kSeriesColors{theme::kAccent,    theme::kPlotOrange, theme::kPlotTeal,
+                                          theme::kPlotViolet, theme::kText,       theme::kTextMuted};
 
 std::vector<PlotSeries>::iterator find_series(std::vector<PlotSeries>& series, std::string_view field) {
   return std::find_if(series.begin(), series.end(), [field](const PlotSeries& s) { return s.field == field; });
+}
+
+// One decimal, as the plots' units need it (mm, deg, Hz); "-0.0" is shown as "0.0".
+std::string value_text(double value) {
+  if (std::isnan(value)) {
+    return kNoValueText;
+  }
+  std::array<char, kValueTextSize> text{};
+  std::snprintf(text.data(), text.size(), "%.1f", value == 0.0 ? 0.0 : value);
+  const std::string shown(text.data());
+  return shown == "-0.0" ? "0.0" : shown;
+}
+
+std::string padded_left(const std::string& text, std::size_t width) {
+  return text.size() < width ? std::string(width - text.size(), ' ') + text : text;
 }
 
 double value_of(const Json& msg, const std::string& field) {
@@ -87,12 +109,14 @@ void Plot::draw(ImVec2 size) {
     return;  // scrolled out of view: not drawn, so not in the draw log either
   }
   set_up_axes();
+  const std::vector<std::string> labels = legend();
   for (std::size_t i = 0; i < shown_.series.size(); ++i) {
     const PlotSeries& series = shown_.series[i];
     ImPlotSpec spec;
     spec.LineColor = kSeriesColors[i % kSeriesColors.size()];
-    spec.LineWeight = kLineWidthPx;
-    ImPlot::PlotLine(series.field.c_str(), shown_.times_s.data(), series.values.data(),
+    spec.LineWeight = theme::scaled(kLineWidthPx);
+    const std::string label = labels[i] + kLegendId + series.field;
+    ImPlot::PlotLine(label.c_str(), shown_.times_s.data(), series.values.data(),
                      static_cast<int>(shown_.times_s.size()), spec);
   }
   log_draw();
@@ -104,6 +128,21 @@ const std::string& Plot::title() const { return title_; }
 bool Plot::has_fields() const { return !data_.series.empty(); }
 
 const PlotData& Plot::shown() const { return shown_; }
+
+std::vector<std::string> Plot::legend() const {
+  std::size_t name_width = 0;
+  for (const PlotSeries& series : shown_.series) {
+    name_width = std::max(name_width, series.field.size());
+  }
+  std::vector<std::string> legend;
+  legend.reserve(shown_.series.size());
+  for (const PlotSeries& series : shown_.series) {
+    const double newest = series.values.empty() ? kNoValue : series.values.back();
+    const std::string name = series.field + std::string(name_width - series.field.size(), ' ');
+    legend.push_back(name + " " + padded_left(value_text(newest), kValueWidth));
+  }
+  return legend;
+}
 
 void Plot::drop_samples_before(double cutoff_s) {
   const auto first_kept = std::find_if(data_.times_s.begin(), data_.times_s.end(),

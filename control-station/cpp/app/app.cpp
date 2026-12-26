@@ -3,6 +3,7 @@
 #include <imgui.h>
 #include <imgui_internal.h>  // DockBuilder, BeginViewportSideBar and BringWindowToDisplayFront
 
+#include <algorithm>
 #include <chrono>
 #include <optional>
 #include <utility>
@@ -22,6 +23,7 @@ constexpr char kPlotsPanelTitle[] = "Plots";
 constexpr char kCameraPanelTitle[] = "Camera";
 constexpr char kTwinPanelTitle[] = "Twin";
 constexpr char kVariablesPanelTitle[] = "Variables";
+constexpr char kLogPanelTitle[] = "Log";
 
 constexpr char kViewMenu[] = "View";
 constexpr char kResetLayoutItem[] = "Reset layout";
@@ -42,19 +44,18 @@ constexpr ImGuiWindowFlags kPanelFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWin
 constexpr char kPanelContentId[] = "##content";
 constexpr int kMenuBarStyleVars = 2;  // window and frame border
 
-// Default layout of the design on #327, three columns, with the prototype's sizes. Left: MazeView over
-// ReplayController (#328, #331). Middle: Game over Status. Right: Plots, Variables and Camera over Twin and
-// TopicHealth (#328, #329, #332, #330); Plots is shown first.
+// Default layout of the redesign of #327. Left, a column of fixed width: Game over Status. Right of it: MazeView and
+// Twin as tabs (#328, #332), beside Plots, Variables and Camera (#328, #329, #332), and the Log under both, across the
+// page. ReplayController (#331) and TopicHealth (#330) get their slots when they come.
 // The dockspace has one central node: the slot that takes every change of the window's size, and the only one that
 // stays as empty page when no panel is in it (ImGui gives the room of any other empty slot to its neighbour).
 // DockBuilderSplitNode leaves that role with the part that is not split off, so the splits below cut the other slots
-// off the Plots slot. A smaller window then makes the plots smaller, never the Game buttons; and until
-// ReplayController exists, MazeView takes the whole left column.
-constexpr float kLeftColumnRatio = 0.36F;     // of the whole width
-constexpr float kMiddleColumnRatio = 0.492F;  // of what is right of the left column
-constexpr float kMazeRowRatio = 0.74F;
-constexpr float kGameRowRatio = 0.72F;
-constexpr float kTwinRowRatio = 1.0F - 0.46F;
+// off the Plots slot. A smaller window then makes the plots smaller, never the Game buttons.
+constexpr float kLeftColumnWidth = 380.0F;    // two buttons side by side
+constexpr float kMaxLeftColumnRatio = 0.4F;   // of the whole width, on a narrow window
+constexpr float kGameRowRatio = 0.66F;        // of the left column
+constexpr float kLogRowRatio = 0.24F;         // of what is right of the left column
+constexpr float kMazeColumnRatio = 0.5F;      // of what is above the log
 
 // The bus reports its connection only when asked, so the top bar asks on a timer (as the TypeScript app did).
 constexpr std::chrono::milliseconds kBusStatusCheckPeriod{250};
@@ -65,42 +66,42 @@ void build_default_layout(ImGuiID dockspace_id, ImVec2 size) {
   ImGui::DockBuilderRemoveNode(dockspace_id);
   ImGui::DockBuilderAddNode(dockspace_id, ImGuiDockNodeFlags_DockSpace);
   ImGui::DockBuilderSetNodeSize(dockspace_id, size);
+  const float left_ratio =
+      size.x > 0.0F ? std::min(kMaxLeftColumnRatio, theme::scaled(kLeftColumnWidth) / size.x) : kMaxLeftColumnRatio;
   ImGuiID left_column = 0;
   ImGuiID other_columns = 0;
-  ImGui::DockBuilderSplitNode(dockspace_id, ImGuiDir_Left, kLeftColumnRatio, &left_column, &other_columns);
-  ImGuiID middle_column = 0;
-  ImGuiID right_column = 0;
-  ImGui::DockBuilderSplitNode(other_columns, ImGuiDir_Left, kMiddleColumnRatio, &middle_column, &right_column);
-  ImGuiID maze_slot = 0;
-  ImGuiID replay_slot = 0;
-  ImGui::DockBuilderSplitNode(left_column, ImGuiDir_Up, kMazeRowRatio, &maze_slot, &replay_slot);
+  ImGui::DockBuilderSplitNode(dockspace_id, ImGuiDir_Left, left_ratio, &left_column, &other_columns);
   ImGuiID game_slot = 0;
   ImGuiID status_slot = 0;
-  ImGui::DockBuilderSplitNode(middle_column, ImGuiDir_Up, kGameRowRatio, &game_slot, &status_slot);
-  ImGuiID twin_slot = 0;
+  ImGui::DockBuilderSplitNode(left_column, ImGuiDir_Up, kGameRowRatio, &game_slot, &status_slot);
+  ImGuiID log_slot = 0;
+  ImGuiID upper_row = 0;
+  ImGui::DockBuilderSplitNode(other_columns, ImGuiDir_Down, kLogRowRatio, &log_slot, &upper_row);
+  ImGuiID maze_slot = 0;
   ImGuiID plots_slot = 0;
-  ImGui::DockBuilderSplitNode(right_column, ImGuiDir_Down, kTwinRowRatio, &twin_slot, &plots_slot);
+  ImGui::DockBuilderSplitNode(upper_row, ImGuiDir_Left, kMazeColumnRatio, &maze_slot, &plots_slot);
   ImGui::DockBuilderDockWindow(kGamePanelTitle, game_slot);
   ImGui::DockBuilderDockWindow(kStatusPanelTitle, status_slot);
   ImGui::DockBuilderDockWindow(kMazeViewTitle, maze_slot);
+  ImGui::DockBuilderDockWindow(kTwinPanelTitle, maze_slot);
   ImGui::DockBuilderDockWindow(kPlotsPanelTitle, plots_slot);
   ImGui::DockBuilderDockWindow(kVariablesPanelTitle, plots_slot);
   ImGui::DockBuilderDockWindow(kCameraPanelTitle, plots_slot);
-  ImGui::DockBuilderDockWindow(kTwinPanelTitle, twin_slot);
+  ImGui::DockBuilderDockWindow(kLogPanelTitle, log_slot);
   ImGui::DockBuilderFinish(dockspace_id);
 }
 
-// The dark frame of a panel, around its content below the tabs (ImGui draws no border around a docked window).
+// The frame of a panel, around its content below the tabs (ImGui draws no border around a docked window).
 void draw_panel_frame() {
   ImGuiWindow* window = ImGui::GetCurrentWindow();
   const ImVec2 min{window->Pos.x, window->InnerRect.Min.y};
   const ImVec2 max{window->Pos.x + window->Size.x, window->Pos.y + window->Size.y};
   ImGui::PushClipRect(min, max, false);
-  draw_frame(window->DrawList, min, max, ImGui::GetColorU32(theme::kInk), theme::kLine);
+  draw_frame(window->DrawList, min, max, ImGui::GetColorU32(theme::kStroke), theme::scaled(theme::kLine));
   ImGui::PopClipRect();
 }
 
-// ImGui fills the gaps between docked panels with the border colour, which is ink: they are painted over in the page
+// ImGui fills the gaps between docked panels with the border colour, kStroke: they are painted over in the page
 // colour, as in the prototype. Drawn after DockSpace(), so on top of ImGui's fill.
 void paint_gaps(const ImGuiDockNode* node) {
   if (node == nullptr || !node->IsSplitNode()) {
@@ -118,7 +119,7 @@ void paint_gaps(const ImGuiDockNode* node) {
       low.y = first->Pos.y + first->Size.y;
       high.y = second->Pos.y;
     }
-    node->HostWindow->DrawList->AddRectFilled(low, high, ImGui::GetColorU32(theme::kPaper));
+    node->HostWindow->DrawList->AddRectFilled(low, high, ImGui::GetColorU32(theme::kPage));
   }
   paint_gaps(first);
   paint_gaps(second);
@@ -151,6 +152,13 @@ App::App(EventLoop& loop, Bus& bus, std::unique_ptr<CameraTexture> camera_textur
   };
   game.controls = [this] { return game_panel_.controls(); };
   panels_.push_back(std::move(game));
+
+  // The log is GamePanel's (E.5); the redesign of #327 shows it at the bottom of the page.
+  ClosablePanel log;
+  log.title = kLogPanelTitle;
+  log.draw = [this] { game_panel_.draw_log(); };
+  log.controls = no_controls;
+  panels_.push_back(std::move(log));
 
   ClosablePanel status;
   status.title = kStatusPanelTitle;
@@ -265,10 +273,10 @@ void App::draw_menu_bar() {
 
 void App::draw_top_bar() {
   // The cards sit on the page from edge margin to edge margin, right under the menu bar.
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme::kGap, 0.0F));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme::scaled(theme::kGap), 0.0F));
   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0F);
-  const bool is_visible =
-      ImGui::BeginViewportSideBar(kTopBarWindow, ImGui::GetMainViewport(), ImGuiDir_Up, kTopBarHeight, kTopBarFlags);
+  const bool is_visible = ImGui::BeginViewportSideBar(kTopBarWindow, ImGui::GetMainViewport(), ImGuiDir_Up,
+                                                      theme::scaled(kTopBarHeight), kTopBarFlags);
   ImGui::PopStyleVar(kPageStyleVars);  // the warnings pop-up opened from the strip keeps the usual padding
   if (is_visible) {
     top_bar_.draw();
@@ -282,7 +290,7 @@ void App::draw_dockspace() {
   const ImGuiViewport* viewport = ImGui::GetMainViewport();
   ImGui::SetNextWindowPos(viewport->WorkPos);
   ImGui::SetNextWindowSize(viewport->WorkSize);
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme::kGap, theme::kGap));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme::scaled(theme::kGap), theme::scaled(theme::kGap)));
   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0F);
   ImGui::Begin(kDockHostWindow, nullptr, kDockHostFlags);
   ImGui::PopStyleVar(kPageStyleVars);
@@ -305,7 +313,7 @@ void App::draw_panels() {
       continue;
     }
     ImGui::SetNextWindowClass(&panel_class);
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::kWhite);  // a panel is white on the page
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::kPanel);  // a panel is lighter than the page
     const bool is_visible = ImGui::Begin(panel.title.c_str(), &panel.is_open, kPanelFlags);
     ImGui::PopStyleColor();
     if (is_visible) {

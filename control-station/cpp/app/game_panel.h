@@ -42,8 +42,11 @@ class GamePanel {
   void update_buttons(std::optional<msg::State> state);
   void add_log(std::string_view topic, const Json& msg);
 
-  // Not in the E.5 table (rule 9, noted on #327): every panel of the ImGui app draws itself once per frame.
+  // Not in the E.5 table (rule 9, noted on #327): every panel of the ImGui app draws itself once per frame. The log
+  // is GamePanel's (E.5) but has a panel of its own in the redesign of #327, at the bottom of the page: the app's Log
+  // panel calls draw_log().
   void draw();
+  void draw_log() const;
 
   // The controls in the order they appear, for the UI log's layout line (E-T16).
   [[nodiscard]] std::vector<std::string> controls() const;
@@ -62,7 +65,6 @@ class GamePanel {
   void draw_command_grid(const std::vector<msg::Command>& commands);
   // Draws the button width pixels wide; true when it was pressed (the click is logged).
   bool draw_command_button(msg::Command cmd, float width);
-  void draw_log() const;
 
   Bus& bus_;
   CommandSender& sender_;

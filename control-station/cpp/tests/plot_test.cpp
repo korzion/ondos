@@ -73,6 +73,19 @@ TEST_F(PlotTest, WhatIsNotANumberIsAGap) {
   EXPECT_EQ(values[4], 4.0);
 }
 
+TEST_F(PlotTest, TheLegendShowsTheNewestValueOfEachLine) {
+  plot_.add_field("x_mm");
+  plot_.add_field("vx_mm_s");
+  plot_.add_message({{"x_mm", 1.0}, {"vx_mm_s", 2.0}}, kStartS);
+  plot_.add_message({{"x_mm", -12.34}, {"vx_mm_s", nullptr}}, kStartS + 1.0);
+  EXPECT_EQ(plot_.legend(), (std::vector<std::string>{}));  // nothing shown before a renewal
+  plot_.renew();
+  EXPECT_EQ(plot_.legend(), (std::vector<std::string>{"x_mm      -12.3", "vx_mm_s       -"}));
+  plot_.add_message({{"x_mm", -0.04}, {"vx_mm_s", 140.0}}, kStartS + 2.0);
+  plot_.renew();
+  EXPECT_EQ(plot_.legend(), (std::vector<std::string>{"x_mm        0.0", "vx_mm_s   140.0"}));
+}
+
 TEST_F(PlotTest, RemovingTheLastFieldDropsTheData) {
   plot_.add_field("x_mm");
   plot_.add_message({{"x_mm", 1.0}}, kStartS);

@@ -6,6 +6,7 @@
 #include <imgui_impl_opengl3.h>
 #include <implot.h>
 
+#include <algorithm>
 #include <iostream>
 #include <stdexcept>
 
@@ -17,16 +18,42 @@ namespace {
 // The size when the window is restored; it opens maximized, the size the design is made for (#327).
 constexpr int kWindowWidth = 1280;  // as the Electron app
 constexpr int kWindowHeight = 800;
-// The smallest window the design still fits in (Arif's prototype on #327).
+// The smallest window the design still fits in (Arif's prototype on #327), at a display scale of 100 %.
 constexpr int kMinWindowWidth = 1024;
 constexpr int kMinWindowHeight = 700;
 constexpr char kWindowTitle[] = "Ondos Control Station";
 constexpr int kOpenGlMajorVersion = 3;
 constexpr int kOpenGlMinorVersion = 3;
 constexpr char kGlslVersion[] = "#version 330 core";
-constexpr ImVec4 kBackgroundColor = theme::kPaper;
+constexpr ImVec4 kBackgroundColor = theme::kPage;
 // The fonts of the design (CMake: control-station/cpp/app/fonts).
 constexpr char kFontDir[] = ONDOS_CS_FONT_DIR;
+
+// The screen's display scale (Windows: 150 % is 1.5); the window's sizes are pixels at 100 %.
+float display_scale(GLFWwindow* window) {
+  float x_scale = 1.0F;
+  float y_scale = 1.0F;
+  glfwGetWindowContentScale(window, &x_scale, &y_scale);
+  return x_scale > 0.0F ? x_scale : 1.0F;
+}
+
+int scaled_pixels(int size, float scale) { return static_cast<int>(static_cast<float>(size) * scale); }
+
+// The smallest window at the screen's scale, but never larger than the screen without its task bar.
+void set_min_size(GLFWwindow* window, float scale) {
+  int min_width = scaled_pixels(kMinWindowWidth, scale);
+  int min_height = scaled_pixels(kMinWindowHeight, scale);
+  if (GLFWmonitor* monitor = glfwGetPrimaryMonitor(); monitor != nullptr) {
+    int left = 0;
+    int top = 0;
+    int width = 0;
+    int height = 0;
+    glfwGetMonitorWorkarea(monitor, &left, &top, &width, &height);
+    min_width = width > 0 ? std::min(min_width, width) : min_width;
+    min_height = height > 0 ? std::min(min_height, height) : min_height;
+  }
+  glfwSetWindowSizeLimits(window, min_width, min_height, GLFW_DONT_CARE, GLFW_DONT_CARE);
+}
 
 void print_glfw_error(int code, const char* description) {
   std::cerr << "cs_app: GLFW error " << code << ": " << description << std::endl;
@@ -41,7 +68,7 @@ GLFWwindow* create_window() {
   if (window == nullptr) {
     throw std::runtime_error("cannot open the window with OpenGL 3.3");
   }
-  glfwSetWindowSizeLimits(window, kMinWindowWidth, kMinWindowHeight, GLFW_DONT_CARE, GLFW_DONT_CARE);
+  set_min_size(window, display_scale(window));
   glfwMakeContextCurrent(window);
   // Vsync off: the loop's frame timer sets the frame rate, and a buffer swap that waits for the screen would hold up
   // the bus messages and timers of the loop thread.
@@ -70,7 +97,7 @@ AppWindow::ImGuiSession::ImGuiSession(GLFWwindow* window) {
   ImGuiIO& io = ImGui::GetIO();
   io.IniFilename = nullptr;  // the default layout at every start, no layout file (#327)
   io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-  theme::apply_style();
+  theme::apply_style(display_scale(window));
   theme::load_fonts(kFontDir);
   ImGui_ImplGlfw_InitForOpenGL(window, true);
   if (!ImGui_ImplOpenGL3_Init(kGlslVersion)) {

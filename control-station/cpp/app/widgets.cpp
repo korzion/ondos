@@ -28,30 +28,36 @@ constexpr float kLineIconTopOfText = 0.07F;
 }  // namespace
 
 float action_button_width(const char* label) {
-  const theme::FontScope font(theme::fonts().black, theme::kButtonSize);
+  const theme::FontScope font(theme::fonts().bold, theme::kButtonSize);
   return ImGui::CalcTextSize(label, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0F;
 }
 
 bool action_button(const char* label, ImVec2 size, bool is_enabled) {
-  const theme::FontScope font(theme::fonts().black, theme::kButtonSize);
+  const theme::FontScope font(theme::fonts().bold, theme::kButtonSize);
   const ImVec2 padding = ImGui::GetStyle().FramePadding;
   const ImVec2 label_size = ImGui::CalcTextSize(label, nullptr, true);
   const ImVec2 full{size.x > 0.0F ? size.x : label_size.x + padding.x * 2.0F, label_size.y + padding.y * 2.0F};
   if (is_enabled) {
     const ImVec2 corner = ImGui::GetCursorScreenPos();
-    const ImVec2 shadow{theme::kShadow, theme::kShadow};
+    const ImVec2 shadow{theme::scaled(theme::kShadow), theme::scaled(theme::kShadow)};
     ImGui::GetWindowDrawList()->AddRectFilled(add(corner, shadow), add(add(corner, full), shadow),
-                                              color_of(theme::kInk));
+                                              color_of(theme::kButtonShadow));
   }
   ImGui::BeginDisabled(!is_enabled);
+  if (!is_enabled) {  // grey, not a pale blue, so only a button that can be pressed is blue
+    ImGui::PushStyleColor(ImGuiCol_Button, theme::kControl);
+  }
   const bool is_pressed = ImGui::Button(label, full);
+  if (!is_enabled) {
+    ImGui::PopStyleColor();
+  }
   ImGui::EndDisabled();
   return is_pressed;
 }
 
 void draw_icon(ImDrawList* draw_list, Icon icon, ImVec2 top_left, float size, ImU32 color, ImU32 inner) {
   const ImVec2 center = at(top_left, size, kHalf, kHalf);
-  const float stroke = std::max(kMinStroke, size * kStrokeOfSize);
+  const float stroke = std::max(theme::scaled(kMinStroke), size * kStrokeOfSize);
   switch (icon) {
     case Icon::kOk: {
       draw_list->AddCircleFilled(center, size * 0.48F, color);
@@ -122,17 +128,17 @@ void status_icon(StatusLevel level) {
   const float size = text * kLineIconOfText;
   const ImVec2 corner = ImGui::GetCursorScreenPos();
   const ImVec2 top_left{corner.x, corner.y + text * kLineIconTopOfText};
-  const ImU32 white = color_of(theme::kWhite);
+  const ImU32 inner = color_of(theme::kOnStatus);
   ImDrawList* draw_list = ImGui::GetWindowDrawList();
   switch (level) {
     case StatusLevel::kOk:
-      draw_icon(draw_list, Icon::kOk, top_left, size, color_of(theme::kGreen), white);
+      draw_icon(draw_list, Icon::kOk, top_left, size, color_of(theme::kOk), inner);
       break;
     case StatusLevel::kWarning:
-      draw_icon(draw_list, Icon::kWarning, top_left, size, color_of(theme::kInk), white);
+      draw_icon(draw_list, Icon::kWarning, top_left, size, color_of(theme::kWarn), inner);
       break;
     case StatusLevel::kFault:
-      draw_icon(draw_list, Icon::kFault, top_left, size, color_of(theme::kFault), white);
+      draw_icon(draw_list, Icon::kFault, top_left, size, color_of(theme::kFault), inner);
       break;
   }
   ImGui::Dummy(ImVec2(size, text));
@@ -147,8 +153,12 @@ void draw_frame(ImDrawList* draw_list, ImVec2 min, ImVec2 max, ImU32 color, floa
 }
 
 void draw_card(ImDrawList* draw_list, ImVec2 min, ImVec2 max, const ImVec4& fill) {
+  draw_card(draw_list, min, max, fill, theme::kStroke);
+}
+
+void draw_card(ImDrawList* draw_list, ImVec2 min, ImVec2 max, const ImVec4& fill, const ImVec4& border) {
   draw_list->AddRectFilled(min, max, color_of(fill));
-  draw_frame(draw_list, min, max, color_of(theme::kInk), theme::kLine);
+  draw_frame(draw_list, min, max, color_of(border), theme::scaled(theme::kLine));
 }
 
 }  // namespace ondos::control_station

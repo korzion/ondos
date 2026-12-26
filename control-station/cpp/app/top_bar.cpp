@@ -13,6 +13,9 @@
 #include "ondos/generated/topics.h"
 
 namespace ondos::control_station {
+
+using theme::scaled;  // every size of the strip is at the screen's scale
+
 namespace {
 
 constexpr char kEStopLabel[] = "E-STOP";
@@ -22,6 +25,11 @@ constexpr int kSecondsPerMinute = 60;
 
 constexpr char kNoGameTime[] = "--:--";
 constexpr char kNoGameStateCardText[] = "no game state";
+constexpr char kNoValueText[] = "-";
+constexpr char kStateLabel[] = "STATE";
+constexpr char kModeLabel[] = "MODE";
+constexpr char kTimeLabel[] = "TIME";
+constexpr char kProgressLabel[] = "PROGRESS";
 constexpr char kNoWarningsText[] = "No warnings";
 constexpr char kNoMazeText[] = "No maze";
 constexpr char kDistanceUnknownText[] = "Distance unknown";
@@ -29,36 +37,36 @@ constexpr char kWarningCardId[] = "##warning_card";
 constexpr char kWarningDetailsPopup[] = "##warning_details";
 constexpr float kPercentMax = 100.0F;
 
-// The places of Arif's prototype (main.cpp of ui-design-prototype.zip), in pixels from a card's top left corner.
-// Card widths; the warning card takes what is left.
-constexpr float kStateCardWidth = 410.0F;
-constexpr float kProgressCardWidth = 400.0F;
-constexpr float kEStopCardWidth = 310.0F;
-// Below this window width the progress card moves to the top of the Game panel.
+// The strip of the redesign (#327), in pixels from its top. Each part is a small label over its value, with a thin
+// line on its right.
+constexpr float kLabelTop = 9.0F;
+constexpr float kValueTop = 27.0F;
+constexpr float kPartPadding = 20.0F;   // between a part's text and the lines on its sides
+constexpr float kDividerInset = 14.0F;  // the lines between the parts stop this far from the strip's top and bottom
+constexpr float kDividerWidth = 1.0F;
+constexpr float kStateIconSize = 16.0F;
+constexpr float kStateIconGap = 8.0F;
+constexpr float kStatePartWidth = 150.0F;  // the state's text; the widest state, "finished", fits
+constexpr float kModePartWidth = 70.0F;
+constexpr float kTimePartWidth = 80.0F;
+constexpr float kBarWidth = 150.0F;
+constexpr float kBarHeight = 10.0F;
+constexpr float kBarGap = 12.0F;  // between the bar, the percentage and the words
+constexpr float kProgressWordsWidth = 175.0F;  // "12 cells to the exit", so the parts after it never move
+// Below this window width the progress moves to the top of the Game panel.
 constexpr float kProgressInTopBarMinWidth = 1600.0F;
-// The time and state card.
-constexpr ImVec2 kClockPlace{24.0F, (kTopBarHeight - theme::kClockSize) / 2.0F};
-constexpr ImVec2 kStateIconPlace{244.0F, 34.0F};
-constexpr float kStateIconSize = 22.0F;
-constexpr ImVec2 kStatePlace{274.0F, 28.0F};
-constexpr ImVec2 kModePlace{244.0F, 62.0F};
-constexpr ImVec2 kNoStatePlace{244.0F, (kTopBarHeight - theme::kBodySize) / 2.0F};
-// The progress card.
-constexpr ImVec2 kPercentPlace{25.0F, 24.0F};
-constexpr float kDistanceRight = 375.0F;
-constexpr float kDistanceTop = 34.0F;
-constexpr ImVec2 kBarMin{25.0F, 66.0F};
-constexpr ImVec2 kBarMax{375.0F, 88.0F};
-// The warning card. Its text stays inside it (review of #419): it takes the largest of these sizes at which it fits
-// on one line, otherwise the smallest one, wrapped; and it is clipped to the card.
-constexpr float kCardTextInset = 25.0F;  // between the card's left and right border and its text
-constexpr float kWarningIconSize = 25.0F;
-constexpr float kWarningTextLeft = 60.0F;
-constexpr std::array<float, 4> kWarningSizes{theme::kStateSize, 24.0F, theme::kHeadingSize, theme::kBodySize};
-constexpr std::array<float, 3> kReplySizes{theme::kBodySize, 16.0F, 14.0F};  // the E-stop's reply under a warning
-constexpr float kMoreGap = 12.0F;  // between the warning and "+N more"
-constexpr float kLineGap = 6.0F;   // between the warning and the E-stop's reply
-constexpr ImVec2 kNoWarningsPlace{kCardTextInset, (kTopBarHeight - theme::kBodySize) / 2.0F};
+// The warnings: a tag the height of the E-stop. Its text stays inside it (review of #419): it takes the largest of
+// these sizes at which it fits on one line, otherwise the smallest one, wrapped; and it is clipped to the tag.
+constexpr float kTagHeight = 40.0F;
+constexpr float kTagInset = 14.0F;  // between the tag's border and its text
+constexpr float kWarningIconSize = 18.0F;
+constexpr float kWarningIconGap = 10.0F;
+constexpr std::array<float, 3> kWarningSizes{theme::kStateSize, theme::kBodySize, 15.0F};
+constexpr std::array<float, 3> kReplySizes{theme::kBodySize, 15.0F, 13.0F};  // the E-stop's reply after a warning
+constexpr float kMoreGap = 12.0F;   // between the warning and "+N more"
+constexpr float kReplyGap = 16.0F;  // between the tag and the E-stop's reply
+constexpr float kEStopWidth = 200.0F;
+constexpr float kEStopHeight = kTagHeight;
 // The progress row at the top of the Game panel.
 constexpr float kPanelBarHeight = 14.0F;
 
@@ -149,12 +157,31 @@ double percent_of(const std::optional<msg::GameState>& state) {
   return state ? std::clamp(state->progress_pct, 0.0, static_cast<double>(kPercentMax)) : 0.0;
 }
 
-// A white bar, filled dark to percent, with a dark line around it.
+// A grey bar, filled in the accent to percent, with a line around it.
 void draw_progress_bar(ImDrawList* draw_list, ImVec2 min, ImVec2 max, double percent) {
-  draw_list->AddRectFilled(min, max, color_of(theme::kWhite));
+  draw_list->AddRectFilled(min, max, color_of(theme::kControl));
   const float filled = (max.x - min.x) * static_cast<float>(percent) / kPercentMax;
-  draw_list->AddRectFilled(min, {min.x + filled, max.y}, color_of(theme::kInk));
-  draw_frame(draw_list, min, max, color_of(theme::kInk), theme::kButtonLine);
+  draw_list->AddRectFilled(min, {min.x + filled, max.y}, color_of(theme::kAccent));
+  draw_frame(draw_list, min, max, color_of(theme::kStroke), scaled(theme::kButtonLine));
+}
+
+// A part's small grey label, at the top of the strip.
+void draw_label(ImDrawList* draw_list, float left, float top, const char* label) {
+  draw_text(draw_list, {left, top + scaled(kLabelTop)}, theme::fonts().body, theme::kLabelSize, theme::kTextMuted,
+            label);
+}
+
+// The thin line on the right of a part.
+void draw_divider(ImDrawList* draw_list, float x, float top) {
+  draw_list->AddRectFilled({x, top + scaled(kDividerInset)},
+                           {x + scaled(kDividerWidth), top + scaled(kTopBarHeight) - scaled(kDividerInset)},
+                           color_of(theme::kRule));
+}
+
+// A tag of the strip: fill and a thin border.
+void draw_tag(ImDrawList* draw_list, ImVec2 min, ImVec2 max, const ImVec4& fill, const ImVec4& border) {
+  draw_list->AddRectFilled(min, max, color_of(fill));
+  draw_frame(draw_list, min, max, color_of(border), scaled(theme::kButtonLine));
 }
 
 }  // namespace
@@ -229,24 +256,22 @@ void TopBar::draw() {
   const ImVec2 origin = ImGui::GetCursorScreenPos();
   const float width = ImGui::GetContentRegionAvail().x;
   const float top = origin.y;
-  const float bottom = origin.y + kTopBarHeight;
-  is_progress_in_top_bar_ = ImGui::GetMainViewport()->Size.x >= kProgressInTopBarMinWidth;
+  is_progress_in_top_bar_ = ImGui::GetMainViewport()->Size.x >= scaled(kProgressInTopBarMinWidth);
 
-  float left = origin.x;
-  draw_state_card({left, top}, {left + kStateCardWidth, bottom});
-  left += kStateCardWidth + theme::kGap;
+  float left = draw_state_parts(origin.x, top);
   if (is_progress_in_top_bar_) {
-    draw_progress_card({left, top}, {left + kProgressCardWidth, bottom});
-    left += kProgressCardWidth + theme::kGap;
+    left = draw_progress_part(left, top);
   }
-  const float e_stop_left = std::max(left, origin.x + width - kEStopCardWidth);
-  e_stop_place_ = {e_stop_left, top};
-  e_stop_size_ = {kEStopCardWidth, kTopBarHeight};
-  draw_warning_card({left, top}, {std::max(left, e_stop_left - theme::kGap), bottom});
+  left += scaled(kPartPadding);
+  const float tag_top = top + (scaled(kTopBarHeight) - scaled(kTagHeight)) / 2.0F;
+  const float e_stop_left = std::max(left, origin.x + width - scaled(kEStopWidth));
+  e_stop_place_ = {e_stop_left, tag_top};
+  e_stop_size_ = {scaled(kEStopWidth), scaled(kEStopHeight)};
+  draw_warnings({left, tag_top}, {std::max(left, e_stop_left - scaled(theme::kGap)), tag_top + scaled(kTagHeight)});
 
-  // The cards were drawn at fixed places; this item gives the strip its size.
+  // The parts were drawn at fixed places; this item gives the strip its size.
   ImGui::SetCursorScreenPos(origin);
-  ImGui::Dummy(ImVec2(width, kTopBarHeight));
+  ImGui::Dummy(ImVec2(width, scaled(kTopBarHeight)));
 }
 
 void TopBar::draw_e_stop() {
@@ -266,16 +291,16 @@ void TopBar::draw_e_stop() {
 // One row as in the prototype: the percentage, the distance, and a thin bar under them.
 void TopBar::draw_progress_in_panel() const {
   {
-    const theme::FontScope heading(theme::fonts().black, theme::kHeadingSize);
+    const theme::FontScope heading(theme::fonts().bold, theme::kHeadingSize);
     ImGui::TextUnformatted((std::to_string(std::lround(percent_of(game_state_))) + "%").c_str());
   }
   ImGui::SameLine();
   ImGui::TextUnformatted(progress_text().c_str());
   const ImVec2 origin = ImGui::GetCursorScreenPos();
   const float width = ImGui::GetContentRegionAvail().x;
-  draw_progress_bar(ImGui::GetWindowDrawList(), origin, {origin.x + width, origin.y + kPanelBarHeight},
+  draw_progress_bar(ImGui::GetWindowDrawList(), origin, {origin.x + width, origin.y + scaled(kPanelBarHeight)},
                     percent_of(game_state_));
-  ImGui::Dummy(ImVec2(width, kPanelBarHeight));
+  ImGui::Dummy(ImVec2(width, scaled(kPanelBarHeight)));
 }
 
 bool TopBar::is_progress_in_top_bar() const { return is_progress_in_top_bar_; }
@@ -348,44 +373,65 @@ std::string TopBar::e_stop_reply_text() const {
   return request == nullptr ? std::string() : "E-stop: " + describe(*request);
 }
 
-// Blue: the game time large on the left; the state with its icon and the mode on the right.
-void TopBar::draw_state_card(ImVec2 min, ImVec2 max) const {
+// The state with its icon, the mode and the game time, each under its label.
+float TopBar::draw_state_parts(float left, float top) const {
   ImDrawList* draw_list = ImGui::GetWindowDrawList();
-  draw_card(draw_list, min, max, theme::kBlue);
   const theme::Fonts& fonts = theme::fonts();
-  const std::string time = game_state_ ? format_elapsed(game_state_->elapsed_s) : kNoGameTime;
-  draw_text(draw_list, add(min, kClockPlace), fonts.black, theme::kClockSize, theme::kWhite, time);
-  if (!game_state_) {
-    draw_text(draw_list, add(min, kNoStatePlace), fonts.body, theme::kBodySize, theme::kWhite, kNoGameStateCardText);
-    return;
+  const float value_top = top + scaled(kValueTop);
+  draw_label(draw_list, left, top, kStateLabel);
+  if (game_state_) {
+    draw_icon(draw_list, state_icon(game_state_->state),
+              {left, value_top + (scaled(theme::kStateSize) - scaled(kStateIconSize)) / 2.0F}, scaled(kStateIconSize),
+              color_of(theme::kText), color_of(theme::kPage));
+    draw_text(draw_list, {left + scaled(kStateIconSize) + scaled(kStateIconGap), value_top}, fonts.bold,
+              theme::kStateSize, theme::kText, std::string(msg::to_string(game_state_->state)));
+  } else {
+    draw_text(draw_list, {left, value_top}, fonts.body, theme::kStateSize, theme::kTextMuted, kNoGameStateCardText);
   }
-  draw_icon(draw_list, state_icon(game_state_->state), add(min, kStateIconPlace), kStateIconSize,
-            color_of(theme::kWhite), color_of(theme::kBlue));
-  draw_text(draw_list, add(min, kStatePlace), fonts.black, theme::kStateSize, theme::kWhite,
-            std::string(msg::to_string(game_state_->state)));
-  draw_text(draw_list, add(min, kModePlace), fonts.body, theme::kBodySize, theme::kWhite,
-            "mode: " + std::string(msg::to_string(game_state_->mode)));
+  float right = left + scaled(kStatePartWidth) + scaled(kPartPadding);
+  draw_divider(draw_list, right, top);
+
+  left = right + scaled(kPartPadding);
+  draw_label(draw_list, left, top, kModeLabel);
+  draw_text(draw_list, {left, value_top}, fonts.bold, theme::kStateSize, theme::kText,
+            game_state_ ? std::string(msg::to_string(game_state_->mode)) : kNoValueText);
+  right = left + scaled(kModePartWidth) + scaled(kPartPadding);
+  draw_divider(draw_list, right, top);
+
+  left = right + scaled(kPartPadding);
+  draw_label(draw_list, left, top, kTimeLabel);
+  draw_text(draw_list, {left, value_top}, fonts.mono, theme::kClockSize, theme::kText,
+            game_state_ ? format_elapsed(game_state_->elapsed_s) : kNoGameTime);
+  right = left + scaled(kTimePartWidth) + scaled(kPartPadding);
+  draw_divider(draw_list, right, top);
+  return right;
 }
 
-// Yellow: the percentage and the distance in words above a bar (game/state progress_pct, distance_to_exit_cells).
-void TopBar::draw_progress_card(ImVec2 min, ImVec2 max) const {
+// The bar, the percentage and the distance in words (game/state progress_pct, distance_to_exit_cells).
+float TopBar::draw_progress_part(float left, float top) const {
   ImDrawList* draw_list = ImGui::GetWindowDrawList();
-  draw_card(draw_list, min, max, theme::kYellow);
   const theme::Fonts& fonts = theme::fonts();
+  const float value_top = top + scaled(kValueTop);
+  left += scaled(kPartPadding);
+  draw_label(draw_list, left, top, kProgressLabel);
   const double percent = percent_of(game_state_);
-  draw_text(draw_list, add(min, kPercentPlace), fonts.black, theme::kStateSize, theme::kInk,
-            std::to_string(std::lround(percent)) + "%");
-  const std::string words = progress_text();
-  const float words_width = text_size(fonts.body, theme::kBodySize, words).x;
-  draw_text(draw_list, {min.x + kDistanceRight - words_width, min.y + kDistanceTop}, fonts.body, theme::kBodySize,
-            theme::kInk, words);
-  draw_progress_bar(draw_list, add(min, kBarMin), add(min, kBarMax), percent);
+  const float bar_top = value_top + (scaled(theme::kStateSize) - scaled(kBarHeight)) / 2.0F;
+  draw_progress_bar(draw_list, {left, bar_top}, {left + scaled(kBarWidth), bar_top + scaled(kBarHeight)}, percent);
+  float x = left + scaled(kBarWidth) + scaled(kBarGap);
+  const std::string percent_text = std::to_string(std::lround(percent)) + "%";
+  draw_text(draw_list, {x, value_top}, fonts.bold, theme::kStateSize, theme::kText, percent_text);
+  x += text_size(fonts.bold, theme::kStateSize, "100%").x + scaled(kBarGap);
+  draw_text(draw_list, {x, value_top + (scaled(theme::kStateSize) - scaled(theme::kBodySize)) / 2.0F}, fonts.body,
+            theme::kBodySize, theme::kTextMuted, progress_text());
+  const float right = x + scaled(kProgressWordsWidth) + scaled(kPartPadding);
+  draw_divider(draw_list, right, top);
+  return right;
 }
 
-// Dark with the most urgent banner while any is on, "+N more" when there are several, and the E-stop's reply under
-// it (as in #405, where both were shown). White with the E-stop's reply alone, or "No warnings" in grey. A click
-// shows every banner and the E-stop's reply in a pop-up ("details in pop-ups", #327).
-void TopBar::draw_warning_card(ImVec2 min, ImVec2 max) const {
+// An amber tag with the most urgent banner while any is on, "+N more" when there are several, and the E-stop's reply
+// after it (as in #405, where both were shown). The E-stop's reply alone in a grey tag, or "No warnings" in grey. A
+// click shows every banner and the E-stop's reply in a pop-up ("details in pop-ups", #327).
+void TopBar::draw_warnings(ImVec2 min, ImVec2 max) const {
   const float width = max.x - min.x;
   if (width <= 0.0F) {
     return;
@@ -395,37 +441,44 @@ void TopBar::draw_warning_card(ImVec2 min, ImVec2 max) const {
   const theme::Fonts& fonts = theme::fonts();
   const std::vector<std::string> warnings = warning_texts();
   const std::string reply = e_stop_reply_text();
-  const float right = max.x - kCardTextInset;
-  draw_card(draw_list, min, max, warnings.empty() ? theme::kWhite : theme::kInk);
-  draw_list->PushClipRect({min.x + theme::kLine, min.y + theme::kLine}, {max.x - theme::kLine, max.y - theme::kLine},
-                          true);
+  draw_list->PushClipRect(min, max, true);
   if (!warnings.empty()) {
-    const float text_left = min.x + kWarningTextLeft;
     const std::string more = warnings.size() > 1 ? "+" + std::to_string(warnings.size() - 1) + " more" : "";
-    const float more_width = more.empty() ? 0.0F : text_size(fonts.black, theme::kHeadingSize, more).x + kMoreGap;
-    const FittedText warning = fit_text(fonts.black, kWarningSizes, right - more_width - text_left, warnings.front());
-    const FittedText reply_line = fit_text(fonts.body, kReplySizes, right - text_left, reply);
-    const float block = warning.extent.y + (reply.empty() ? 0.0F : kLineGap + reply_line.extent.y);
-    const float top = min.y + std::max(theme::kLine, (height - block) / 2.0F);
-    // The icon and "+N more" are centred on the warning's first line.
+    const float more_width = more.empty() ? 0.0F : text_size(fonts.bold, theme::kBodySize, more).x + scaled(kMoreGap);
+    const float text_left = min.x + scaled(kTagInset) + scaled(kWarningIconSize) + scaled(kWarningIconGap);
+    const FittedText warning =
+        fit_text(fonts.bold, kWarningSizes, max.x - scaled(kTagInset) - more_width - text_left, warnings.front());
+    const float tag_right = std::min(max.x, text_left + warning.extent.x + more_width + scaled(kTagInset));
+    draw_tag(draw_list, min, {tag_right, max.y}, theme::kWarnBackground, theme::kWarn);
     draw_icon(draw_list, Icon::kWarning,
-              {min.x + kCardTextInset, top + std::ceil((warning.size - kWarningIconSize) / 2.0F)}, kWarningIconSize,
-              color_of(theme::kYellow), color_of(theme::kInk));
-    draw_fitted(draw_list, {text_left, top}, warning, theme::kYellow, warnings.front());
+              {min.x + scaled(kTagInset), min.y + (height - scaled(kWarningIconSize)) / 2.0F}, scaled(kWarningIconSize),
+              color_of(theme::kWarn), color_of(theme::kWarnBackground));
+    draw_fitted(draw_list,
+                {text_left, min.y + std::max(scaled(theme::kButtonLine), (height - warning.extent.y) / 2.0F)}, warning,
+                theme::kWarn, warnings.front());
     if (!more.empty()) {
-      draw_text(draw_list, {right - more_width + kMoreGap, top + (warning.size - theme::kHeadingSize) / 2.0F},
-                fonts.black, theme::kHeadingSize, theme::kYellow, more);
+      draw_text(draw_list,
+                {tag_right - scaled(kTagInset) - more_width + scaled(kMoreGap),
+                 min.y + (height - scaled(theme::kBodySize)) / 2.0F},
+                fonts.bold, theme::kBodySize, theme::kWarn, more);
     }
     if (!reply.empty()) {
-      draw_fitted(draw_list, {text_left, top + warning.extent.y + kLineGap}, reply_line, theme::kWhite, reply);
+      const float reply_left = tag_right + scaled(kReplyGap);
+      const FittedText reply_line = fit_text(fonts.body, kReplySizes, max.x - reply_left, reply);
+      draw_fitted(draw_list, {reply_left, min.y + std::max(0.0F, (height - reply_line.extent.y) / 2.0F)}, reply_line,
+                  theme::kText, reply);
     }
   } else if (!reply.empty()) {
-    const float text_left = min.x + kCardTextInset;
-    const FittedText reply_text = fit_text(fonts.black, kWarningSizes, right - text_left, reply);
-    draw_fitted(draw_list, {text_left, min.y + std::max(theme::kLine, (height - reply_text.extent.y) / 2.0F)},
-                reply_text, theme::kInk, reply);
+    const FittedText reply_text = fit_text(fonts.bold, kWarningSizes, width - 2.0F * scaled(kTagInset), reply);
+    const float tag_right = std::min(max.x, min.x + reply_text.extent.x + 2.0F * scaled(kTagInset));
+    draw_tag(draw_list, min, {tag_right, max.y}, theme::kRaised, theme::kStroke);
+    draw_fitted(draw_list,
+                {min.x + scaled(kTagInset),
+                 min.y + std::max(scaled(theme::kButtonLine), (height - reply_text.extent.y) / 2.0F)},
+                reply_text, theme::kText, reply);
   } else {
-    draw_text(draw_list, add(min, kNoWarningsPlace), fonts.body, theme::kBodySize, theme::kMuted, kNoWarningsText);
+    draw_text(draw_list, {min.x, min.y + (height - scaled(theme::kBodySize)) / 2.0F}, fonts.body, theme::kBodySize,
+              theme::kTextMuted, kNoWarningsText);
   }
   draw_list->PopClipRect();
 
@@ -457,20 +510,18 @@ void TopBar::draw_warning_details(ImVec2 top_left) const {
 }
 
 bool TopBar::draw_e_stop_button() const {
-  const theme::FontScope font(theme::fonts().black, theme::kEStopSize);
+  const theme::FontScope font(theme::fonts().bold, theme::kEStopSize);
   ImGui::BeginDisabled(!is_e_stop_enabled_);
-  ImGui::PushStyleColor(ImGuiCol_Button, theme::kRed);
-  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::kRedHovered);
-  ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::kRedActive);
-  ImGui::PushStyleColor(ImGuiCol_Text, theme::kWhite);
-  ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0F);  // draw_frame draws the card's thicker line
+  ImGui::PushStyleColor(ImGuiCol_Button, theme::kEStop);
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::kEStopHovered);
+  ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::kEStopActive);
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::kOnEStop);
+  ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0F);  // a solid red button, no border
   const bool is_released = ImGui::Button(kEStopLabel, e_stop_size_);
   // While a menu or a list is open, ImGui gives a click outside it only to closing it, and the button under the mouse
   // never sees it. The E-stop takes that first click too (E-R2). Disabled, it is never hovered.
   const bool is_clicked_past_popup = ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsItemHovered() &&
                                      ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup);
-  draw_frame(ImGui::GetWindowDrawList(), ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), color_of(theme::kInk),
-             theme::kLine);
   ImGui::PopStyleVar();
   ImGui::PopStyleColor(4);
   ImGui::EndDisabled();

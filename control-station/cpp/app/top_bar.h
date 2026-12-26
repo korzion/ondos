@@ -2,9 +2,10 @@
 // menu bar, never a panel: it cannot be closed or moved, so the E-stop is always on screen. The TypeScript TopBar
 // (control-station/src/renderer/topBar.ts) is the specification.
 //
-// The look is Arif's design on #327: four cards in a row. Time and state (blue), progress to the exit (yellow), the
-// warnings (white, or dark while a banner is on; a click shows them all), and the E-stop (red) on the right, away
-// from the View menu on the left. On a narrow window the progress card moves to the top of the Game panel.
+// The look is the redesign of #327 (December 2026): one thin strip on the page. State, mode, time and progress, each
+// a small label over its value; then the warnings (an amber tag while a banner is on; a click shows them all), and the
+// E-stop (red) on the right, away from the View menu on the left. On a narrow window the progress moves to the top of
+// the Game panel.
 //
 // The E-stop button is a small window of its own, drawn in the place the strip keeps for it and in front of every
 // other window, menus and lists included, so nothing can cover it (E-R2).
@@ -40,8 +41,8 @@ inline constexpr std::size_t kBannerCount = 7;
 // The ImGui window of the E-stop button; the app brings it to the front at the end of every frame.
 inline constexpr char kEStopWindow[] = "##e_stop";
 
-// The height of the cards, so the app can give the strip its room.
-inline constexpr float kTopBarHeight = 112.0F;
+// The height of the strip, so the app can give it its room.
+inline constexpr float kTopBarHeight = 64.0F;
 
 // "MM:SS" of the game time.
 std::string format_elapsed(double elapsed_s);
@@ -62,9 +63,9 @@ class TopBar {
   void send_e_stop();
 
   // Not in the E.5 table (rule 9, noted on #327): every panel of the ImGui app draws itself once per frame. draw()
-  // draws the cards and keeps the place of the E-stop; draw_e_stop() draws the button there, after every other window
-  // of the frame. Below a window width of 1600 px the progress card leaves the strip (is_progress_in_top_bar() false)
-  // and draw_progress_in_panel() draws it as one row at the top of the Game panel, as in Arif's prototype.
+  // draws the strip and keeps the place of the E-stop; draw_e_stop() draws the button there, after every other window
+  // of the frame. Below a window width of 1600 px the progress leaves the strip (is_progress_in_top_bar() false) and
+  // draw_progress_in_panel() draws it as one row at the top of the Game panel, as in Arif's prototype.
   void draw();
   void draw_e_stop();
   void draw_progress_in_panel() const;
@@ -77,9 +78,9 @@ class TopBar {
   // E-R2: enabled whenever the bus is connected, in every game state.
   [[nodiscard]] bool is_e_stop_enabled() const;
   [[nodiscard]] const std::string& state_text() const;
-  // The progress card's words: "11 cells to the exit", "No maze" or "Distance unknown". Empty before game/state.
+  // The progress's words: "11 cells to the exit", "No maze" or "Distance unknown". Empty before game/state.
   [[nodiscard]] std::string progress_text() const;
-  // The banners that are on, the most urgent first (the E-stop warning before all others), as the warning card and
+  // The banners that are on, the most urgent first (the E-stop warning before all others), as the warning tag and
   // its details show them.
   [[nodiscard]] std::vector<std::string> warning_texts() const;
 
@@ -89,9 +90,10 @@ class TopBar {
   void cancel_e_stop_timer();
   [[nodiscard]] std::string banner_text(Banner kind) const;
   [[nodiscard]] std::string e_stop_reply_text() const;
-  void draw_state_card(ImVec2 min, ImVec2 max) const;
-  void draw_progress_card(ImVec2 min, ImVec2 max) const;
-  void draw_warning_card(ImVec2 min, ImVec2 max) const;
+  // Each draws one part of the strip from left to top and returns its right edge.
+  [[nodiscard]] float draw_state_parts(float left, float top) const;
+  [[nodiscard]] float draw_progress_part(float left, float top) const;
+  void draw_warnings(ImVec2 min, ImVec2 max) const;
   void draw_warning_details(ImVec2 top_left) const;
   [[nodiscard]] bool draw_e_stop_button() const;
 
@@ -108,7 +110,7 @@ class TopBar {
   std::optional<EventLoop::TimerId> e_stop_timer_;
   std::optional<std::string> e_stop_request_id_;
   bool is_progress_in_top_bar_ = true;
-  ImVec2 e_stop_place_{};  // top left of the E-stop's card, in screen coordinates
+  ImVec2 e_stop_place_{};  // top left of the E-stop button, in screen coordinates
   ImVec2 e_stop_size_{};
 };
 
