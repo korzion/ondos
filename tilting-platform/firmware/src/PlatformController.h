@@ -87,6 +87,8 @@ class PlatformController {
   float raw_laptop_target_y_deg_ = 0.0f;
   float raw_glove_x_deg_ = 0.0f;
   float raw_glove_y_deg_ = 0.0f;
+  float smooth_glove_x_deg_ = 0.0f;  // low-pass of the raw hand tilt, against shaking
+  float smooth_glove_y_deg_ = 0.0f;
   float applied_tilt_x_deg_ = 0.0f;
   float applied_tilt_y_deg_ = 0.0f;
   
@@ -95,6 +97,7 @@ class PlatformController {
   static constexpr uint32_t MAX_DT_MS = 200;
   static constexpr float DEFAULT_DT_S = 0.02f;
   static constexpr float MS_TO_S = 1e-3f;
+  static constexpr float GLOVE_SMOOTHING_S = 0.15f;  // time constant; larger = calmer but slower
   static constexpr uint32_t AI_LED_HALF_PERIOD_MS = 250;
   static constexpr uint32_t SIMPLE_LED_HALF_PERIOD_MS = 100;
 };

@@ -444,6 +444,9 @@ void setup() {
   motors.begin();
   ondos::ServoCalibration servoCalibration;
   servoCalibration.us_per_deg = SERVO_US_PER_PLATE_DEG;
+  // Board frame (D4): +x is the player's right edge, +y the far edge. On this platform both
+  // servos are mounted the other way round, so both are inverted.
+  servoCalibration.is_inverted = true;
   motors.setCalibration(servoCalibration, servoCalibration);
   imu.begin();
   if (!glove.begin()) {
