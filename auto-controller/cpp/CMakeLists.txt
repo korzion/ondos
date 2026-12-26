@@ -17,8 +17,8 @@ ondos_target_settings(ondos_auto_controller)
 
 # TrainEnv (IF-08, issue #317): only for training and offline evaluation, so Bullet stays out of the runtime library.
 # vcpkg builds Bullet with double precision (vcpkg.json), as PyBullet; only plate_world.cpp includes Bullet.
-# ONDOS_BUILD_TRAIN_ENV=OFF leaves TrainEnv, the Evaluator, the training and their tests (also D-T1 and D-T2) out, for a
-# build of the runtime programs only; vcpkg still installs Bullet, as it installs everything in vcpkg.json.
+# ONDOS_BUILD_TRAIN_ENV=OFF leaves TrainEnv, the Evaluator, the training and their tests (also D-T1, D-T2 and D-T7) out,
+# for a build of the runtime programs only; vcpkg still installs Bullet, as it installs everything in vcpkg.json.
 option(ONDOS_BUILD_TRAIN_ENV "Build TrainEnv (with Bullet), the Evaluator, train_models and their tests" ON)
 if(ONDOS_BUILD_TRAIN_ENV)
 find_package(Bullet CONFIG REQUIRED)
@@ -138,10 +138,14 @@ target_compile_definitions(ondos_train_env_tests PRIVATE
   ONDOS_TRAIN_ENV_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/train_env"
   ONDOS_REPO_DIR="${PROJECT_SOURCE_DIR}")
 
-# Evaluator: unit tests, the comparison test with Python (tests/golden/evaluator/README.md) and tests of D-T1 and D-T2.
+# Evaluator: unit tests, the comparison test with Python (tests/golden/evaluator/README.md) and tests of D-T1, D-T2
+# and D-T7.
 ondos_add_gtest(ondos_evaluator_tests
   run_test/d_t1_d_t2.cpp
+  run_test/d_t7.cpp
+  run_test/train_env_inputs.cpp
   tests/d_t1_d_t2_test.cpp
+  tests/d_t7_test.cpp
   tests/evaluator_test.cpp
   tests/evaluator_comparison_test.cpp)
 target_include_directories(ondos_evaluator_tests PRIVATE
@@ -168,7 +172,11 @@ endif()
 set(ONDOS_AUTO_CONTROLLER_RUN_TEST_SOURCES run_test.cpp run_test/d_t3.cpp)
 set(ONDOS_AUTO_CONTROLLER_CTEST_IDS D-T5 D-T6)
 if(ONDOS_BUILD_TRAIN_ENV)
-  list(APPEND ONDOS_AUTO_CONTROLLER_RUN_TEST_SOURCES run_test/d_t1_d_t2.cpp)
+  list(APPEND ONDOS_AUTO_CONTROLLER_RUN_TEST_SOURCES
+    run_test/d_t1_d_t2.cpp
+    run_test/d_t7.cpp
+    run_test/train_env_inputs.cpp)
+  list(APPEND ONDOS_AUTO_CONTROLLER_CTEST_IDS D-T7)
   if(NOT ONDOS_SANITIZE)
     # Half a minute in a Release build, but several minutes with the sanitizers: ctest leaves them out there, and
     # ondos_evaluator_tests runs their code in every build.

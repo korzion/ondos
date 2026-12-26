@@ -11,6 +11,15 @@ python run_test.py D-T7
 python run_test.py D-T7 --input <folder with your own params.json and maze file>
 ```
 
+The C++ version has the same test, with the same inputs and checks (`auto-controller/cpp/run_test/d_t7.cpp`):
+
+```
+build/<preset>/auto-controller/cpp/run_test D-T7
+build/<preset>/auto-controller/cpp/run_test D-T7 --input <folder with your own params.json and maze file>
+```
+
+It needs no Python or PyBullet.
+
 ## Inputs
 
 `params.json`
@@ -35,6 +44,8 @@ For each axis (x, then y) the test resets TrainEnv with the maze and `seed`, hol
 ASSUMPTION: the design document says only "ball moves towards the positive axis". An axis passes when the ball moved at least `min_move_mm` towards the positive axis and less sideways (on the other axis) than that, so swapped x and y axes fail as well.
 
 The first line of the output also shows the maze, `seed` and `randomize` that were used, so an edited `params.json` can be seen in the result.
+
+**C++ and Python.** The same seed gives other noise in C++, because its random numbers are not numpy's (`cpp/tests/golden/train_env/README.md`), so the movements differ a little; the checks are the same.
 
 ### What can be edited
 

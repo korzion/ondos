@@ -7,10 +7,8 @@
 #include <fstream>
 #include <functional>
 #include <iomanip>
-#include <random>
 #include <sstream>
 #include <string>
-#include <system_error>
 #include <vector>
 
 #include "ondos/auto_controller/ai_controller.h"
@@ -19,9 +17,9 @@
 #include "ondos/auto_controller/train_env_config.h"
 #include "ondos/json.h"
 #include "ondos/maze_grid.h"
-#include "ondos/test_suite.h"
 #include "pid_test_inputs.h"
 #include "run_test/d_t1_d_t2.h"
+#include "run_test_fixture.h"
 
 namespace ondos::auto_controller::test_runner {
 namespace {
@@ -34,32 +32,10 @@ constexpr char kOneExitModel[] = "ppo-20261201-2";
 constexpr Cell kMissedCell{1, 0};
 
 fs::path demo_maze_file() { return fs::path(ONDOS_REPO_DIR) / "shared" / "mazes" / "demo.json"; }
-Json json_from(const fs::path& path) {
-  std::ifstream file(path);
-  return Json::parse(file);
-}
 Json cell_json(Cell cell) { return {{"row", cell.row}, {"col", cell.col}}; }
 
-struct Outcome {
-  bool passed = false;
-  int failed_count = 0;
-  std::string out;
-};
-
-class ModelTests : public ::testing::Test {
+class ModelTests : public RunTestFixture {
  protected:
-  void SetUp() override {
-    folder_ = fs::temp_directory_path() / ("ondos_d_t1_d_t2_" + std::to_string(std::random_device{}()));
-    fs::create_directories(folder_);
-  }
-  void TearDown() override {
-    std::error_code ignored;
-    fs::remove_all(folder_, ignored);
-  }
-
-  static Json fixture(const std::string& test_id) {
-    return json_from(fs::path(ONDOS_MODULE_DIR) / "fixtures" / test_id / "params.json");
-  }
   // D-T1 without other targets.
   static Json d_t1_params(int runs) {
     Json params = fixture("D-T1");
@@ -80,21 +56,7 @@ class ModelTests : public ::testing::Test {
     params["cases"] = cases;
     return params;
   }
-
-  Outcome run(void (*test)(TestContext&), const Json& params) {
-    std::ofstream(folder_ / "params.json") << params;
-    TestContext context("D-T", folder_, "localhost", 0);
-    ::testing::internal::CaptureStdout();
-    test(context);
-    return {context.all_passed(), context.failed_count(), ::testing::internal::GetCapturedStdout()};
-  }
-
-  fs::path folder_;
 };
-
-void expect_line(const Outcome& outcome, const std::string& text) {
-  EXPECT_NE(outcome.out.find(text), std::string::npos) << "no '" << text << "' in\n" << outcome.out;
-}
 
 // The reports of the Evaluator for the first runs of the fixtures (the demo maze, seeds from 1000).
 struct ExpectedReports {
