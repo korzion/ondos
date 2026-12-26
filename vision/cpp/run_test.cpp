@@ -11,5 +11,6 @@ int main(int argc, char** argv) {
   suite.add("C-T4", "Exit detection", "C-R4", c::c_t4);
   suite.add("C-T6", "Wall hits", "C-R6", c::c_t6);
   suite.add("C-T7", "Route", "C-R7", c::c_t7);
+  suite.add("C-T9", "False pauses", "C-R9", c::c_t9);
   return suite.main(argc, argv);
 }
