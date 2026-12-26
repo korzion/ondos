@@ -7,6 +7,8 @@ Requirement: B-R1
 **Pass if:** 50 ± 2 Hz, ≤ 2 % loss, 95th percentile of RTT/2 ≤ 30 ms.
 
 Run: `python run_test.py B-T1` (from `glove-controller/`), or with a new capture: `python run_test.py B-T1 --input DIR`.
+The C++ version has the same test, with the same inputs, checks and output (`cpp/run_test/b_t1.cpp`):
+`build/<preset>/glove-controller/cpp/run_test B-T1`, or `... B-T1 --input DIR`.
 
 ## Inputs
 
