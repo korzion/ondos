@@ -38,6 +38,7 @@
 #include "ondos/vision/frame_grabber.h"
 #include "ondos/vision/frame_stats.h"
 #include "ondos/vision/maze_scan_path.h"
+#include "ondos/vision/overlay_renderer.h"
 #include "ondos/vision/path_planner.h"
 #include "ondos/vision/usb_camera.h"
 #include "ondos/vision/vision_config.h"
@@ -72,6 +73,9 @@ struct VisionNodeOptions {
   std::filesystem::path maze_files_dir;             // the maze files a scan is matched with (shared/mazes/)
   // Vision's own values (bus fix 3): saved after every accepted cs/variables/vision; empty = not saved.
   std::optional<std::filesystem::path> variables_file;
+  // Publishes vision/image (Bus::publish_jpeg: raw JPEG, no envelope); empty = no overlay is drawn (tests of other
+  // parts).
+  std::function<void(std::vector<std::uint8_t> jpeg)> publish_image;
   CameraOpener open_camera = open_usb_camera;
   // False: EditMonitor runs in the loop instead of its own thread, so a test on the fakes' virtual clock gets its
   // edit states at fixed points (shared/cpp fakes.h: threads do not follow the virtual clock).
@@ -126,6 +130,7 @@ class VisionNode {
   void publish_route(const BallState& ball, std::int64_t ball_seq);
   void publish_events(const std::vector<msg::VisionEvent>& events);
   void submit_edit_frame(const cv::Mat& frame, const BallState& ball);
+  void publish_image_if_due(const cv::Mat& frame, const BallState& ball, bool is_on_exit);
   void stop_at_the_end_of_the_clip();
 
   // ---- maze scan
@@ -162,6 +167,7 @@ class VisionNode {
   PathPlanner path_planner_;
   MazeScanPath maze_scan_path_;
   EditMonitor edit_monitor_;
+  OverlayRenderer overlay_renderer_;
   FrameGrabber grabber_;
   FrameStats frame_stats_;
   CpuMeter cpu_meter_;
@@ -178,6 +184,8 @@ class VisionNode {
   cv::Mat last_frame_;
   std::optional<double> last_frame_s_;
   double last_open_attempt_s_ = 0.0;
+  double next_image_s_ = 0.0;
+  OverlayExtras overlay_extras_;  // what the overlay shows besides the frame, the ball and the maze
   std::vector<EventLoop::TimerId> timers_;
 };
 

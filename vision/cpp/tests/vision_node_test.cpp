@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -38,6 +39,7 @@ constexpr double kPositionToleranceMm = 2.0;
 constexpr double kArrivalDelayMs = kArrivalDelayS * 1000.0;  // the frame age on the virtual clock
 constexpr double kFrameAgeToleranceMs = 0.01;
 constexpr double kAfterAScanS = 0.5;      // a read_maze at 0.1 s has scanned its two frames by then
+constexpr int kDrawnWallBlueOverRed = 60;
 const Cell kBallCell{3, 3};
 
 const MazeGrid& maze_1() { return team_mazes()[0]; }
@@ -617,6 +619,74 @@ TEST(VisionNode, AHandStopsTheRoutesUntilTheAutomaticRescanIsValid) {
   EXPECT_EQ(route_seqs.back(), ball_seqs.back());
   EXPECT_EQ(strings_of(NodeRig::messages(topics::kVisionMaze), "maze_id"),
             (std::vector<std::string>{maze_1().maze_id(), maze_1().maze_id()}));
+}
+
+// ------------------------------------------------------------ vision/image
+
+// The overlay's wall colour after the JPEG compression: clearly more blue than red, unlike the white wall of the plate.
+bool has_a_drawn_wall(const cv::Mat& image) {
+  const Cell cell = Cell{0, 0};  // the outer W wall of the maze: every layout has it
+  const BoardPoint centre = maze_1().cell_centre_mm(cell);
+  const cv::Vec3d pixel = board_to_pixel_matrix(synthetic_config(), CameraPose{}) *
+                          cv::Vec3d(centre.x_mm - maze_1().cell_size_mm() / 2.0, centre.y_mm, 1.0);
+  const auto colour = image.at<cv::Vec3b>(static_cast<int>(std::lround(pixel[1])),
+                                          static_cast<int>(std::lround(pixel[0])));
+  return colour[0] - colour[2] > kDrawnWallBlueOverRed;
+}
+
+TEST(VisionNode, ImagesArePublishedAtImageRateHz) {
+  NodeRig rig;
+  rig.publish_images();
+  rig.variables.apply(Json{{"image_rate_hz", 10}});
+  rig.frames_from(0.0, repeated(ball_frame(), 45));  // 1.5 s
+  rig.run_until(1.6);
+  EXPECT_NEAR(static_cast<double>(rig.images.size()), 15.0, 1.0);
+  EXPECT_EQ(rig.images.front().cols, kOverlayWidthPx);
+  EXPECT_EQ(NodeRig::messages(topics::kVisionImage).size(), rig.images.size());
+}
+
+TEST(VisionNode, ImageRateHzZeroTurnsTheImagesOff) {
+  NodeRig rig;
+  rig.publish_images();
+  rig.variables.apply(Json{{"image_rate_hz", 0}});
+  rig.frames_from(0.0, repeated(ball_frame(), 10));
+  rig.run_until(0.5);
+  EXPECT_TRUE(rig.images.empty());
+}
+
+TEST(VisionNode, TheImageOfAFrameComesAfterItsBallAndRoute) {
+  NodeRig rig;
+  rig.publish_images();
+  rig.variables.apply(Json{{"image_rate_hz", 15}});
+  rig.frames_from(0.0, repeated(ball_frame(), 20));
+  rig.command_at(0.1, msg::Command::kReadMaze, std::nullopt);
+  rig.run_until(kAfterAScanS);
+  // Every image follows the last message of its frame: the ball before the maze, the route from the scan on.
+  bool has_route = false;
+  std::string previous;
+  for (const fakes::PublishedMessage& published : fakes::published()) {
+    if (published.topic == topics::kPlanRoute) {
+      has_route = true;
+    }
+    if (published.topic == topics::kVisionImage) {
+      EXPECT_EQ(previous, has_route ? topics::kPlanRoute : topics::kVisionBall);
+    }
+    if (published.topic == topics::kPlanRoute || published.topic == topics::kVisionBall) {
+      previous = published.topic;
+    }
+  }
+  EXPECT_TRUE(has_route);
+}
+
+TEST(VisionNode, TheImagesShowTheMazeOfTheScan) {
+  NodeRig rig;
+  rig.publish_images();
+  rig.frames_from(0.0, repeated(ball_frame(), 20));
+  rig.command_at(0.1, msg::Command::kReadMaze, std::nullopt);
+  rig.run_until(kAfterAScanS);
+  ASSERT_GE(rig.images.size(), 2U);
+  EXPECT_FALSE(has_a_drawn_wall(rig.images.front()));
+  EXPECT_TRUE(has_a_drawn_wall(rig.images.back()));
 }
 
 // ------------------------------------------------------------ has_path (ASSUMPTION #50)
