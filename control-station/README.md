@@ -107,6 +107,7 @@ On Linux: `build/linux-gcc-release/bin/Release/game_manager`.
 
 - Its variables are kept in `cpp/config/game_manager_config.json` (IF-07). It creates the file at the first change; git ignores it. A value out of range is limited; a file that cannot be used gives the defaults of E.7, with a warning.
 - Without a broker it waits and connects when the broker is there.
+- To leave `e_stop`, release the E-stop button first, then press Clear E-stop. While the platform still reports the E-stop, GameManager gives up after 1 s (IF-07), and the TypeScript app shows no message.
 - Unit tests and the comparison with the TypeScript GameManager: `ctest --preset windows-release -R "^(GameManager|GameVariables|GameId|WarningRules|Variables(File|Saver))"`.
 - E-T2, E-T10 … E-T13 and E-T15 start it themselves (see [Tests](#tests-and-dec-4-demo)).
 - The TypeScript GameManager it replaces is still in `game-manager/` (`npm run game-manager`; `python` mode in the launcher). It is deleted after INT-06 passes again on the platform with the C++ one (#324).

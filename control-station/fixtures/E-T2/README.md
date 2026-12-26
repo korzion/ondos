@@ -43,6 +43,10 @@ out, then the route is valid again) `→ playing → finished → ready → play
 last step the test always stops GameManager and checks the "No GameManager" case: no `game/state` for 300 ms, game
 buttons disabled, E-stop still enabled (E.8).
 
+The E-stop is released (`reset` of `platform/state`) before `clear_e_stop`: GameManager gives up a `clear_e_stop`
+after 1 s while the platform still reports the E-stop (IF-07). In the other order the game would stay in `e_stop`, and
+the test would still pass.
+
 The design document gives the app no age limit for `plan/route` (only GameManager's 300 ms), so the test takes the
 status of the last route sent: a route stream that stops keeps its last status.
 
