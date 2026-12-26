@@ -273,6 +273,21 @@ class TestSilentPort(BridgeTestCase):
         self.port.received = b"\x05\x01\x02\x00"
         self.assertTrue(wait_until(lambda: self.bridge.serial_port is not self.port))
 
+    def test_a_long_unplug_gives_the_reopened_port_the_full_time(self):
+        self.port.received = self.PACKET
+        self.start_reader()
+        self.assertTrue(wait_until(lambda: self.bridge.last_packet_s is not None))
+        self.ports.available.discard("COM5")
+        self.port.in_waiting_error = OSError(5, "Input/output error")
+        self.assertTrue(wait_until(lambda: self.bridge.port_lost))
+        time.sleep(2 * FAST_SILENCE_S)  # unplugged for longer than the silence limit
+
+        plugged_in_s = time.monotonic()
+        opened_before = self.open_count()
+        self.ports.available.add("COM5")
+        self.assertTrue(wait_until(lambda: self.open_count() >= opened_before + 2), "the silent port was not opened again")
+        self.assertGreaterEqual(time.monotonic() - plugged_in_s, FAST_SILENCE_S)
+
     def test_a_board_that_never_sent_a_packet_is_left_alone(self):
         self.start_reader()
         time.sleep(4 * FAST_SILENCE_S)

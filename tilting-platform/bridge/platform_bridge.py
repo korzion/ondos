@@ -338,6 +338,8 @@ class PlatformBridge:
 
         if self.reopen_serial_port():
             self.port_lost = False
+            if self.last_packet_s is not None:
+                self.last_packet_s = time.monotonic()  # the new port gets the full SILENT_PORT_TIMEOUT_S
             log.info("serial port %s reconnected", self.serial_port.port)
 
     def _is_port_silent(self) -> bool:
@@ -369,7 +371,6 @@ class PlatformBridge:
                 self.last_packet_s = time.monotonic()
             elif self._is_port_silent():
                 log.warning("no packet from the ESP32 for %.0f s, opening the port again", SILENT_PORT_TIMEOUT_S)
-                self.last_packet_s = time.monotonic()  # the new port gets the full time
                 self.failed_port = port
                 continue
 
