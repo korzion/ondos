@@ -13,7 +13,7 @@ Team: `@korzion/tilting-platform` · Design: *Ondos Module Design*, Part II-A
 
 - The C++ bridge and `pretend_esp32` go in `tilting-platform/cpp/`. The firmware stays as it is.
 - Plan, owners and status: row A in [PORTING.md, section 13](../docs/porting/PORTING.md#13-modules).
-- A-T1 … A-T4 run unchanged against the C++ bridge; set `ONDOS_BRIDGE_CMD` to start the C++ bridge instead of the Python one (see "C++ bridge (not in use yet)"). A-T5 talks to the ESP32 directly and does not change.
+- A-T3, A-T4 and the last part of A-T5 start the C++ bridge (see "C++ bridge"). For A-T1 and A-T2 start the bridge by hand.
 - What the module keeps, ports or deletes (bridge unit tests, demo scripts) is listed in its first port issue.
 
 ## Parts (from the design document)
@@ -69,9 +69,9 @@ Unit tests of the bridge (fake serial ports and a fake bus, no board or broker),
 python -m unittest discover tilting-platform/tests -v
 ```
 
-### C++ bridge (not in use yet)
+### C++ bridge
 
-The same bridge in C++ (#290), in `cpp/`: one event loop, no threads of its own and no locks. The Python bridge above stays the one that runs on the station until the switch described in [PORTING.md](../docs/porting/PORTING.md). Only one of the two can have the serial port, so never start both. The warning about powered servos counts for this one too.
+The same bridge in C++ (#290), in `cpp/`: one event loop, no threads of its own and no locks. The launcher and the tests start this one; the Python bridge above is deleted after the tests pass on the platform (#292). Only one of the two can have the serial port, so never start both. The warning about powered servos counts for this one too.
 
 Build and test (Windows, from the repository root; needs CMake, Visual Studio 2022 and `VCPKG_ROOT`; on Linux use the preset `linux-gcc-debug` in all three, after installing the system packages listed in [the Control Station README](../control-station/README.md#build-and-test-the-c-part)):
 
@@ -94,12 +94,13 @@ build/windows-msvc/bin/Release/platform_bridge.exe --port COM5
 - Without a broker the bridge keeps trying to connect (the Python bridge stops).
 - A command or variable change with a `request_id` is answered on `sys/reply/bridge` (IF-07); the Python bridge sends no replies. With `socket://`, a reply can come up to 2 s late while the pretend board is not running, because Windows waits that long for a closed TCP port.
 
-Run A-T3 and A-T4 against the C++ bridge (PowerShell, from `tilting-platform/`, broker running, `python tools/pretend_esp32.py --glove` in another terminal as in the test READMEs): `run_test.py` starts the Python bridge unless `ONDOS_BRIDGE_CMD` holds another command. It is split like a shell would, so put a path with spaces in quotes and write it with `/`, not `\`. The test adds `--port`, `--broker-host` and `--broker-port` itself. Give `--config` with a file of its own, so that the test does not read or write your `cpp/config/bridge_config.json`:
+A-T3, A-T4 and the last part of A-T5 start this bridge themselves, so build it first. They take it from `build/windows-msvc/bin/Release` (Linux: `build/linux-gcc-release/bin/Release`); `ONDOS_CPP_FOLDER` names another folder, relative to the repository, for example `build/windows-msvc/bin/Debug`. Each test gives it a variables file of its own in the temp folder, so it starts with the defaults and neither reads nor changes your `cpp/config/bridge_config.json`.
+
+`ONDOS_BRIDGE_CMD` replaces the whole command, for example to compare with the Python bridge (PowerShell, from `tilting-platform/`). It is split like a shell would, so put a path with spaces in quotes and write it with `/`, not `\`. The test adds `--port`, `--broker-host` and `--broker-port` itself:
 
 ```
-$env:ONDOS_BRIDGE_CMD = '"C:/path/to/ondos/build/windows-msvc/bin/Release/platform_bridge.exe" --config "C:/path/to/test_config.json"'
+$env:ONDOS_BRIDGE_CMD = 'python -m bridge'
 python run_test.py A-T3
-python run_test.py A-T4
 Remove-Item Env:ONDOS_BRIDGE_CMD
 ```
 

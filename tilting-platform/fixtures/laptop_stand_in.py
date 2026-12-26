@@ -7,18 +7,20 @@ every platform/state with the time it arrived, and the bridge's platform/variabl
 
 GameManager and the controllers must not run during the test: the stand-in is their only writer.
 
-The bridge started is the Python one (python -m bridge). To test the C++ bridge, set ONDOS_BRIDGE_CMD to its command,
-for example in PowerShell:
+The bridge started is the C++ one (platform_bridge), from the Release folder of the build. ONDOS_CPP_FOLDER names
+another folder, relative to the repository like cpp_folder of the launcher. Each test gives the bridge a variables file
+of its own in the temp folder, so it starts with the defaults and does not touch the station's values.
+
+ONDOS_BRIDGE_CMD replaces the whole command, for example in PowerShell:
 
     $env:ONDOS_BRIDGE_CMD = '"C:/path/platform_bridge.exe" --config "C:/path/test_config.json"'
 
 The text is split like a shell would (quotes for a path with spaces; write the path with a forward slash, because the
-split reads a backslash as an escape). The test adds --port, --broker-host and --broker-port (and --inject) to it.
+split reads a backslash as an escape). The test adds --port, --broker-host and --broker-port (and --inject) to either.
 """
 import os
 import shlex
 import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -28,26 +30,41 @@ from shared import topics as T
 from shared.bus import Bus
 
 MODULE_DIR = Path(__file__).resolve().parents[1]
-BRIDGE_CMD_ENV = "ONDOS_BRIDGE_CMD"  # the command of a bridge other than python -m bridge, e.g. the C++ one
+BRIDGE_CMD_ENV = "ONDOS_BRIDGE_CMD"  # replaces the whole command of the bridge
+# Folder of the C++ programs, relative to the repository like cpp_folder of the launcher; the variable names another.
+CPP_FOLDER_ENV = "ONDOS_CPP_FOLDER"
+DEFAULT_CPP_FOLDER = f"build/{'windows-msvc' if os.name == 'nt' else 'linux-gcc-release'}/bin/Release"
 
 GAME_MANAGER, CONTROLLER, REPLAY = "game_manager", "auto_controller", "replay"
 GAME_ID = "20261204-140500"
 MODEL_VERSION = "a-t3"  # ai/target_tilt needs one; the bridge does not read it
 
 
-def bridge_command() -> list[str]:
-    """ONDOS_BRIDGE_CMD split into words, or python -m bridge when it is not set or empty."""
+def bridge_program() -> Path:
+    """The built C++ bridge, in ONDOS_CPP_FOLDER or the Release folder of this system."""
+    folder = MODULE_DIR.parent / (os.environ.get(CPP_FOLDER_ENV) or DEFAULT_CPP_FOLDER)
+    executable = folder / ("platform_bridge.exe" if os.name == "nt" else "platform_bridge")
+    if not executable.is_file():
+        raise AssertionError(f"{executable} is missing: build the C++ programs (tilting-platform/README.md), "
+                             f"or set {CPP_FOLDER_ENV} to their folder")
+    return executable
+
+
+def bridge_command(test_id: str) -> list[str]:
+    """ONDOS_BRIDGE_CMD split into words, or the C++ bridge with a fresh variables file when it is not set or empty."""
     text = os.environ.get(BRIDGE_CMD_ENV, "").strip()
-    if not text:
-        return [sys.executable, "-m", "bridge"]
-    return shlex.split(text)
+    if text:
+        return shlex.split(text)
+    variables_file = Path(tempfile.gettempdir()) / f"ondos-{test_id}-bridge-config.json"
+    variables_file.unlink(missing_ok=True)  # values left by an earlier run
+    return [str(bridge_program()), "--config", str(variables_file)]
 
 
 class BridgeProcess:
-    """The real bridge as a child process (python -m bridge, or ONDOS_BRIDGE_CMD); its log goes to the temp folder."""
+    """The real bridge as a child process (platform_bridge, or ONDOS_BRIDGE_CMD); its log goes to the temp folder."""
 
     def __init__(self, serial_port: str, host: str, port: int, test_id: str, inject_path: Path | None = None) -> None:
-        self.args = [*bridge_command(), "--port", serial_port, "--broker-host", host, "--broker-port", str(port)]
+        self.args = [*bridge_command(test_id), "--port", serial_port, "--broker-host", host, "--broker-port", str(port)]
         if inject_path is not None:
             self.args += ["--inject", str(inject_path)]
         self.log_path = Path(tempfile.gettempdir()) / f"ondos-{test_id}-bridge.log"

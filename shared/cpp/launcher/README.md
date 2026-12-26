@@ -26,7 +26,7 @@ launcher starts the station broker itself, with the topic ACL of `shared/bus/sta
   "serial_port": "COM3",
   "camera_index": 0,
   "programs": {
-    "bridge": {"mode": "python"},
+    "bridge": {"mode": "cpp"},
     "vision": {"mode": "cpp"},
     "auto_controller": {"mode": "stub", "stub_script": "auto-controller/fixtures/stand_in.py"},
     "game_manager": {"mode": "python"},
