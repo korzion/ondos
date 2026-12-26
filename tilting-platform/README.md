@@ -58,7 +58,7 @@ python -m bridge
 - The ESP32's serial port comes from `bridge/config/bridge_config.json` (`serial_port`: `COM5`, `/dev/ttyUSB0`, ...); set it once for your laptop. `--config` reads another file.
 - `--port COM7` overrides the file for one run; a wrong name prints the ports found.
 - `--port loop://` runs without the board: whatever the bridge writes comes back on the same port.
-- The port is set at start and does not change while the bridge runs. To use another port, change the config file (or give `--port`) and restart the bridge. After a USB unplug the bridge reconnects to the same port. After updating from a version where the Control Station could change the port, update the bridge and the Control Station together and restart Mosquitto once.
+- The port is set at start and does not change while the bridge runs. To use another port, change the config file (or give `--port`) and restart the bridge. After a USB unplug the bridge reconnects to the same port. It also opens the port again when the board sent packets before and then none for 3 s: the USB of the ESP32 can stop sending while the port stays open. After updating from a version where the Control Station could change the port, update the bridge and the Control Station together and restart Mosquitto once.
 - `--broker-host` / `--broker-port` point the bridge at another broker (default `127.0.0.1:1883`, from `shared/topics.py`).
 - Watch the output with `mosquitto_sub -t "platform/state" -t "glove/state" -v`.
 - Without the board: `python tools/pretend_esp32.py` plays the ESP32 over TCP, and the bridge runs with `--port socket://127.0.0.1:7000` (see [tools/README.md](tools/README.md)).

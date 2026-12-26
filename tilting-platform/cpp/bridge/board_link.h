@@ -18,6 +18,11 @@ namespace ondos::bridge {
 
 inline constexpr std::chrono::milliseconds kReconnectInterval{1000};  // A.8: retry the port about once a second
 
+// The USB of the ESP32 can stop sending while the port stays open and no read or write fails, so the port is opened
+// again after this long without a complete packet. The board sends 50 packets a second. The time is longer than a
+// start of the board, because opening the port may restart it.
+inline constexpr std::chrono::milliseconds kSilentPortTimeout{3000};
+
 struct BoardLinkHandlers {
   std::function<void(const Bytes& payload)> on_payload;  // one complete, CRC-checked payload from the board
   std::function<void()> on_reconnected;                  // the port is open again (the bridge sends Settings)
@@ -56,7 +61,8 @@ class BoardLink {
   bool write(Bytes bytes);
   void write_e_stop();
   void receive(const std::uint8_t* data, std::size_t size);
-  void lose_port(const std::error_code& error);
+  void lose_port(const std::string& reason);
+  void watch_for_silence();
   void schedule_reconnect();
   void reconnect();
 
@@ -66,6 +72,8 @@ class BoardLink {
   const BoardLinkHandlers handlers_;
   FrameReader frame_reader_;
   OptionalTimer reconnect_timer_;
+  OptionalTimer silence_timer_;       // runs out when an open port sent no complete packet for kSilentPortTimeout
+  bool has_received_packet_ = false;  // a board that never sent one is left alone
 
   // An e_stop counts as delivered only when the board reports is_e_stop = true: SerialPort::write() only queues the
   // bytes and reports nothing, so a written e_stop may still be lost with the port.
