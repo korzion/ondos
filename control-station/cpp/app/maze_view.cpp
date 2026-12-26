@@ -33,21 +33,22 @@ constexpr float kPathWidthPx = 3.0F;
 constexpr float kMinLineWidthPx = 2.0F;
 constexpr float kBallLineWidthPx = 3.0F;  // the dark ring around the ball, as the prototype on #327
 
-// The colours of the design on #327 (the prototype's maze): dark walls on the white panel, the start in sand, the
-// exit and the target in green, the route in pink, the ball in blue. A wall the ball hit is a fault colour.
+// The colours of the design (theme.h): light walls on the dark panel, the start a little lighter than the panel, the
+// exit and the target in green, the route in the accent blue, the ball light with a dark ring. A wall the ball hit is
+// amber: a hit is an event, and red is for the E-stop and faults only.
 // Made before ImGui has a context, so without the style's alpha.
 ImU32 to_u32(const ImVec4& color) { return ImGui::ColorConvertFloat4ToU32(color); }
-const ImU32 kBackgroundColor = to_u32(theme::kWhite);
-const ImU32 kStartCellColor = to_u32(theme::kSand);
-const ImU32 kWallColor = to_u32(theme::kInk);
-const ImU32 kWallHitColor = to_u32(theme::kFault);
+const ImU32 kBackgroundColor = to_u32(theme::kPanel);
+const ImU32 kStartCellColor = to_u32(theme::kStartCell);
+const ImU32 kWallColor = to_u32(theme::kWall);
+const ImU32 kWallHitColor = to_u32(theme::kWallHit);
 const ImU32 kTargetColor = to_u32(theme::kExit);
-const ImU32 kCellFrameColor = to_u32(theme::kBlue);  // the cell under the mouse, the focus colour
+const ImU32 kCellFrameColor = to_u32(theme::kAccentStrong);  // the cell under the mouse, the focus colour
 const ImU32 kPathColor = to_u32(theme::kRoute);
-const ImU32 kBallColor = to_u32(theme::kBlue);
-const ImU32 kBallLineColor = to_u32(theme::kInk);
-const ImU32 kLostBallColor = to_u32(theme::kMuted);
-const ImU32 kNoteColor = to_u32(theme::kInk);
+const ImU32 kBallColor = to_u32(theme::kBall);
+const ImU32 kBallLineColor = to_u32(theme::kBallLine);
+const ImU32 kLostBallColor = to_u32(theme::kTextMuted);
+const ImU32 kNoteColor = to_u32(theme::kText);
 
 // The default until VariablesPanel (#329) gives the value of the cs key.
 double maze_view_rate_hz() { return default_variables(kAppVariablesKey).at(kRateVariable).get<double>(); }
@@ -71,7 +72,7 @@ class MazePainter {
 
   void draw_cell_frame(Cell cell) const {
     const CellBox box = cell_box(cell);
-    draw_list_.AddRect(box.top_left, box.bottom_right, kCellFrameColor, 0.0F, kMinLineWidthPx);
+    draw_list_.AddRect(box.top_left, box.bottom_right, kCellFrameColor, 0.0F, theme::scaled(kMinLineWidthPx));
   }
 
   [[nodiscard]] std::optional<Cell> cell_at(ImVec2 screen) const {
@@ -109,7 +110,8 @@ class MazePainter {
 
   // A wall is a filled box that is half a wall longer at each end, so that corners are closed.
   void draw_walls() const {
-    const float half_width_px = std::max(kMinLineWidthPx, length_px(scene_.maze.wall_thickness_mm())) / 2.0F;
+    const float half_width_px =
+        std::max(theme::scaled(kMinLineWidthPx), length_px(scene_.maze.wall_thickness_mm())) / 2.0F;
     for (const WallLine& wall : scene_.walls) {
       const ImVec2 start = to_screen(wall.start);
       const ImVec2 end = to_screen(wall.end);
@@ -125,7 +127,7 @@ class MazePainter {
       points.push_back(to_screen(point));
     }
     if (!points.empty()) {
-      draw_list_.AddPolyline(points.data(), static_cast<int>(points.size()), kPathColor, kPathWidthPx);
+      draw_list_.AddPolyline(points.data(), static_cast<int>(points.size()), kPathColor, theme::scaled(kPathWidthPx));
     }
   }
 
@@ -137,9 +139,9 @@ class MazePainter {
     const float radius_px = length_px(scene_.maze.ball_diameter_mm() / 2.0);
     if (scene_.ball->is_live) {
       draw_list_.AddCircleFilled(centre, radius_px, kBallColor);
-      draw_list_.AddCircle(centre, radius_px, kBallLineColor, 0, kBallLineWidthPx);
+      draw_list_.AddCircle(centre, radius_px, kBallLineColor, 0, theme::scaled(kBallLineWidthPx));
     } else {
-      draw_list_.AddCircle(centre, radius_px, kLostBallColor, 0, kBallLineWidthPx);
+      draw_list_.AddCircle(centre, radius_px, kLostBallColor, 0, theme::scaled(kBallLineWidthPx));
     }
   }
 
@@ -151,7 +153,8 @@ class MazePainter {
 
 // A short text in the corner of the picture.
 void draw_note(ImVec2 top_left, const char* text) {
-  ImGui::GetWindowDrawList()->AddText({top_left.x + kNoteMarginPx, top_left.y + kNoteMarginPx}, kNoteColor, text);
+  ImGui::GetWindowDrawList()->AddText(
+      {top_left.x + theme::scaled(kNoteMarginPx), top_left.y + theme::scaled(kNoteMarginPx)}, kNoteColor, text);
 }
 
 std::string target_text(const std::optional<Cell>& target) {

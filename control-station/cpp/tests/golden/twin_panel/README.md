@@ -43,7 +43,7 @@ Nothing in the TypeScript files was changed.
 
 - How the scene looks (colours, light, shadows): the C++ scene is drawn by the CPU into an ImGui draw list (twin_scene.h,
   ASSUMPTION), so pixels cannot be compared. `twin_panel_test.cpp` checks that a frame draws the scene.
-- The side labels' text: the same as the TypeScript view ("+x", "−x", "+y", "−y", with the minus sign U+2212 that Archivo
+- The side labels' text: the same as the TypeScript view ("+x", "−x", "+y", "−y", with the minus sign U+2212 that IBM Plex Sans
   has), but not in the golden data.
 - `target_cell`: the TypeScript view knew only the exit marker; every maze here has `target_cell` null. The selected
   target (PORTING.md section 8) is checked in `twin_panel_test.cpp`.

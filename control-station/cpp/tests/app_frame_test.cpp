@@ -39,9 +39,9 @@ constexpr char kMenuOverId[] = "##menu_over_e_stop";
 constexpr char kTopBarWindow[] = "##top_bar";
 // Longer than the E-stop's confirm timeout (1 s), so "E-stop not confirmed", the longest warning, is on.
 constexpr milliseconds kEStopUnconfirmed{1100};
-constexpr ImVec2 kInWarningCard{-100.0F, 50.0F};  // from the E-stop's top left corner
+constexpr ImVec2 kInWarningCard{-100.0F, 20.0F};  // in the warnings, from the E-stop's top left corner
 constexpr float kPixel = 1.0F;
-// So short that the Game panel's buttons leave no room for the log.
+// So short that the Log panel at the bottom of the page is low.
 constexpr ImVec2 kShortDisplaySize{1280.0F, 400.0F};
 constexpr std::string_view kLogChildName = "##log_";  // ImGui names a child window "<parent>/<id>_<hash>"
 constexpr float kLogMinLines = 5.0F;
@@ -49,6 +49,7 @@ constexpr float kLogMinLines = 5.0F;
 constexpr char kMazeWindow[] = "Maze";
 constexpr char kPlotsWindow[] = "Plots";
 constexpr char kGamePanelWindow[] = "Game";
+constexpr char kLogWindow[] = "Log";
 // From the centre of the 3 x 3 maze to the middle of a corner cell, as a part of the height of the panel.
 constexpr float kCornerCellOffset = 0.25F;
 
@@ -245,14 +246,15 @@ TEST_F(AppFrameTest, TheWarningsPopUpHasThePopUpPadding) {
   EXPECT_EQ(popup->WindowPadding.y, ImGui::GetStyle().WindowPadding.y);
 }
 
-// A window that is short from the start, as the app at 1280x800 with the later panels beside Game.
+// A window that is short from the start.
 class ShortWindowTest : public AppFrameTest {
  protected:
   ShortWindowTest() : AppFrameTest(kShortDisplaySize) {}
 };
 
-// Review of #419: in a short Game panel the buttons left the log 4 px.
-TEST_F(ShortWindowTest, TheLogKeepsItsHeightInAShortGamePanel) {
+// Review of #419: in a short Game panel the buttons left the log 4 px. The log has its own panel now; it still keeps
+// room for its lines.
+TEST_F(ShortWindowTest, TheLogKeepsItsHeightInAShortWindow) {
   const ImGuiWindow* log = nullptr;
   for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
     if (std::string_view(window->Name).find(kLogChildName) != std::string_view::npos) {
@@ -264,15 +266,20 @@ TEST_F(ShortWindowTest, TheLogKeepsItsHeightInAShortGamePanel) {
   EXPECT_GE(log->Size.y, (theme::kLogSize + 4.0F) * kLogMinLines);
 }
 
-// The default layout of the design on #327: MazeView on the left, Plots on the right, both shown.
-TEST_F(AppFrameTest, MazeAndPlotsAreShownInTheirOwnColumns) {
+// The default layout of the redesign of #327: Game in the left column, then MazeView, then Plots, all shown; the Log
+// under MazeView and Plots.
+TEST_F(AppFrameTest, GameMazeAndPlotsAreShownInTheirOwnColumns) {
   const ImGuiWindow* maze = window_named(kMazeWindow);
   const ImGuiWindow* game = window_named(kGamePanelWindow);
   const ImGuiWindow* plots = window_named(kPlotsWindow);
+  const ImGuiWindow* log = window_named(kLogWindow);
   EXPECT_TRUE(maze->DockTabIsVisible);
   EXPECT_TRUE(plots->DockTabIsVisible);
-  EXPECT_LT(maze->Pos.x, game->Pos.x);
-  EXPECT_LT(game->Pos.x, plots->Pos.x);
+  EXPECT_TRUE(log->DockTabIsVisible);
+  EXPECT_LT(game->Pos.x, maze->Pos.x);
+  EXPECT_LT(maze->Pos.x, plots->Pos.x);
+  EXPECT_GE(log->Pos.y, maze->Pos.y + maze->Size.y);
+  EXPECT_GE(log->Pos.y, plots->Pos.y + plots->Size.y);
 }
 
 // The Plots slot takes a change of the window's size, so a smaller window never squeezes the Game panel.

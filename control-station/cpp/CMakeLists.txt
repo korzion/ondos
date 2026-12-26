@@ -130,7 +130,7 @@ ondos_target_settings(ondos_cs_app)
 add_executable(cs_app app/main.cpp app/app_window.cpp app/gl_camera_texture.cpp)
 target_link_libraries(cs_app PRIVATE
   ondos::cs_app ondos::program_support ondos::shared_runtime glfw OpenGL::GL)
-# The fonts of the design (#327), read from the repository at start: Archivo and JetBrains Mono, both SIL OFL 1.1.
+# The fonts of the design (#327), read from the repository at start: IBM Plex Sans and IBM Plex Mono, SIL OFL 1.1.
 target_compile_definitions(cs_app PRIVATE ONDOS_CS_FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/app/fonts")
 ondos_target_settings(cs_app)
 

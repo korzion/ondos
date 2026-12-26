@@ -43,9 +43,9 @@ std::vector<Command> panel_buttons() {
 constexpr std::array<msg::Mode, 3> kModes{msg::Mode::kGlove, msg::Mode::kAi, msg::Mode::kSimple};
 constexpr char kModeChoiceControl[] = "<select>";  // as the TypeScript app logged a choice list (E-T16)
 constexpr char kModeChoiceId[] = "##mode";
-constexpr char kLogTitle[] = "Log";
-// The buttons stand in columns of equal width, as many as fit (one column on a narrow panel), as in the prototype.
-constexpr float kMinButtonWidth = 168.0F;
+// The buttons stand in columns of equal width, as many as fit (one column on a narrow panel), as in the prototype;
+// two in the left column of the redesign.
+constexpr float kMinButtonWidth = 150.0F;
 constexpr ImVec2 kLogLineSpacing{10.0F, 4.0F};
 // The log keeps room for this many lines; with less room left, the panel scrolls (review of #419).
 constexpr float kLogMinLines = 5.0F;
@@ -234,7 +234,6 @@ void GamePanel::draw() {
   if (!status.empty()) {
     ImGui::TextDisabled("%s", status.c_str());
   }
-  draw_log();
 }
 
 std::vector<std::string> GamePanel::controls() const {
@@ -287,7 +286,7 @@ void GamePanel::draw_mode_row() {
 void GamePanel::draw_command_grid(const std::vector<Command>& commands) {
   const float spacing = ImGui::GetStyle().ItemSpacing.x;
   const float available = ImGui::GetContentRegionAvail().x;
-  const int columns = std::max(1, static_cast<int>((available + spacing) / (kMinButtonWidth + spacing)));
+  const int columns = std::max(1, static_cast<int>((available + spacing) / (theme::scaled(kMinButtonWidth) + spacing)));
   const float width =
       std::floor((available - spacing * static_cast<float>(columns - 1)) / static_cast<float>(columns));
   int column = 0;
@@ -313,12 +312,8 @@ bool GamePanel::draw_command_button(Command cmd, float width) {
 }
 
 void GamePanel::draw_log() const {
-  {
-    const theme::FontScope heading(theme::fonts().black, theme::kHeadingSize);
-    ImGui::TextUnformatted(kLogTitle);
-  }
   const theme::FontScope mono(theme::fonts().mono, theme::kLogSize);
-  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, kLogLineSpacing);
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, theme::scaled(kLogLineSpacing));
   const float min_height = ImGui::GetTextLineHeightWithSpacing() * kLogMinLines;
   if (ImGui::BeginChild(kLogChildId, ImVec2(0.0F, std::max(ImGui::GetContentRegionAvail().y, min_height)))) {
     ImGui::PushTextWrapPos(0.0F);  // a long line wraps at the panel's edge
