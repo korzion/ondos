@@ -240,8 +240,11 @@ void VisionNode::on_game_state(const Delivered<msg::GameState>& game_state) { ga
 // ------------------------------------------------------------ frame source and timers
 
 void VisionNode::open_camera() {
-  last_open_attempt_s_ = now_s();
-  if (!grabber_.open(options_.camera_index)) {
+  const bool is_open = grabber_.open(options_.camera_index);
+  // Counted from the end of the attempt: opening can take longer than kCameraRetryPeriodS (5 s with DirectShow), and
+  // counted from its start the camera would be opened again before its first frame, without end.
+  next_open_attempt_s_ = now_s() + (is_open ? kFirstFrameTimeoutS : kCameraRetryPeriodS);
+  if (!is_open) {
     log_warning("camera " + std::to_string(options_.camera_index) + " cannot be opened; retrying every 1 s");
     return;
   }
@@ -266,7 +269,7 @@ void VisionNode::check_missing_frames() {
   if (is_camera_ok(now)) {
     return;
   }
-  if (!options_.clip_dir && now - last_open_attempt_s_ >= kCameraRetryPeriodS) {
+  if (!options_.clip_dir && now >= next_open_attempt_s_) {
     open_camera();
   }
   fail_scan_of_a_lost_camera();
