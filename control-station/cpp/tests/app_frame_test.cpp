@@ -52,8 +52,10 @@ constexpr char kPlotsWindow[] = "Plots";
 constexpr char kGamePanelWindow[] = "Game";
 constexpr char kLogWindow[] = "Log";
 constexpr std::string_view kGameContentName = "Game/##content_";  // ImGui's name of the region that scrolls
+constexpr std::string_view kStatusContentName = "Status/##content_";
 // A laptop of 1920x1080 at 150 %, without the title bar and the task bar.
 constexpr float kLaptopScale = 1.5F;
+constexpr float kWarningCardHeight = 40.0F;  // of the top bar's warnings (kTagHeight in top_bar.cpp)
 constexpr ImVec2 kLaptopDisplaySize{1920.0F, 963.0F};
 // From the centre of the 3 x 3 maze to the middle of a corner cell, as a part of the height of the panel.
 constexpr float kCornerCellOffset = 0.25F;
@@ -160,15 +162,21 @@ class AppFrameTest : public ::testing::Test {
     return std::max(0.0F, bottom - top);
   }
 
-  // How far the content of the Game panel can be scrolled: 0 when all of it is shown.
-  static float hidden_game_height() {
+  // The region a panel's content scrolls in; its name begins with name.
+  static const ImGuiWindow* content_window(std::string_view name) {
     for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
-      if (std::string_view(window->Name).find(kGameContentName) == 0) {
-        return window->ScrollMax.y;
+      if (std::string_view(window->Name).find(name) == 0) {
+        return window;
       }
     }
-    ADD_FAILURE() << "no content of the Game panel";
-    return 0.0F;
+    ADD_FAILURE() << "no window " << name;
+    return nullptr;
+  }
+
+  // How far the content of the Game panel can be scrolled: 0 when all of it is shown.
+  static float hidden_game_height() {
+    const ImGuiWindow* content = content_window(kGameContentName);
+    return content == nullptr ? 0.0F : content->ScrollMax.y;
   }
 
   ImVec2 display_size_;
@@ -271,22 +279,26 @@ TEST_F(AppFrameTest, TheLongestWarningStaysInItsCard) {
   EXPECT_LE(top_bar_right_edge(), e_stop_corner().x - theme::kGap + kPixel);
 }
 
-// Review of #448: in a narrow bar the reply was wrapped into pieces. It is drawn on one line or left to the pop-up.
-TEST_F(AppFrameTest, TheEStopReplyIsOnOneLineOrLeftOut) {
+// Review of #448: in a narrow bar the reply was wrapped into more lines than the bar shows. All its lines are drawn, or
+// it is left to the pop-up.
+TEST_F(AppFrameTest, TheEStopReplyIsShownWholeOrLeftOut) {
   click(e_stop_center());
   run_for(loop_, kEStopUnconfirmed);
   bool is_ever_shown = false;
+  bool is_ever_wrapped = false;
   bool is_ever_left_out = false;
   for (const float width : {1024.0F, 1280.0F, 1600.0F, 1920.0F, 2560.0F}) {
     display_size_.x = width;
     draw_frame();
     draw_frame();
     const float height = reply_height();
-    EXPECT_LE(height, theme::kBodySize) << "at a width of " << width;
+    EXPECT_LE(height, kWarningCardHeight) << "at a width of " << width;
+    is_ever_wrapped = is_ever_wrapped || height > theme::kBodySize;
     is_ever_shown = is_ever_shown || height > 0.0F;
     is_ever_left_out = is_ever_left_out || height == 0.0F;
   }
   EXPECT_TRUE(is_ever_shown);
+  EXPECT_TRUE(is_ever_wrapped);
   EXPECT_TRUE(is_ever_left_out);
 }
 
@@ -348,6 +360,22 @@ TEST_F(AppFrameTest, EveryGameButtonIsShownWithoutScrolling) {
     }
     EXPECT_EQ(hidden_game_height(), 0.0F) << size.x << " x " << size.y;
   }
+}
+
+// Review of #448: at 1920 x 963 and 150 % the Game panel left Status no room for a line.
+TEST_F(AppFrameTest, StatusShowsALineInALowWindow) {
+  theme::apply_style(kLaptopScale);
+  display_size_ = kLaptopDisplaySize;
+  for (int frame = 0; frame < kLayoutFrames; ++frame) {
+    draw_frame();
+  }
+  const float hidden_height = hidden_game_height();
+  const ImGuiWindow* status = content_window(kStatusContentName);
+  const float shown_height = status == nullptr ? 0.0F : status->InnerRect.GetHeight();
+  const float line_height = theme::scaled(theme::kBodySize);
+  theme::apply_style(1.0F);  // the scale outlives this test
+  EXPECT_GE(shown_height, line_height);
+  EXPECT_EQ(hidden_height, 0.0F);
 }
 
 // The app's window moves to a screen with another display scale while it runs.

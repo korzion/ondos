@@ -55,7 +55,7 @@ constexpr int kMenuBarStyleVars = 2;  // window and frame border
 constexpr float kLeftColumnWidth = 380.0F;    // two buttons side by side
 constexpr float kMaxLeftColumnRatio = 0.4F;   // of the whole width, on a narrow window
 constexpr float kGameRowRatio = 0.66F;        // of the left column, until fit_game_slot()
-constexpr float kMinStatusHeight = 60.0F;     // the least fit_game_slot() leaves for Status: its tab and a line
+constexpr float kMinStatusHeight = 95.0F;     // the least fit_game_slot() leaves for Status: its tab and a line
 constexpr float kLogRowRatio = 0.24F;         // of what is right of the left column
 constexpr float kMazeColumnRatio = 0.5F;      // of what is above the log
 

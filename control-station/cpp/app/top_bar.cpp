@@ -434,8 +434,8 @@ float TopBar::draw_progress_part(float left, float top) const {
 }
 
 // An amber tag with the most urgent banner while any is on, "+N more" when there are several, and the E-stop's reply
-// after it (as in #405, where both were shown) if it fits there on one line. The E-stop's reply alone in a grey tag, or "No warnings" in grey. A
-// click shows every banner and the E-stop's reply in a pop-up ("details in pop-ups", #327).
+// after it (as in #405, where both were shown) if all its lines fit there. The E-stop's reply alone in a grey tag, or
+// "No warnings" in grey. A click shows every banner and the E-stop's reply in a pop-up ("details in pop-ups", #327).
 void TopBar::draw_warnings(ImVec2 min, ImVec2 max) const {
   const float width = max.x - min.x;
   if (width <= 0.0F) {
@@ -470,7 +470,7 @@ void TopBar::draw_warnings(ImVec2 min, ImVec2 max) const {
     if (!reply.empty()) {
       const float reply_left = tag_right + scaled(kReplyGap);
       const FittedText reply_line = fit_text(fonts.body, kReplySizes, max.x - reply_left, reply);
-      if (reply_line.wrap_width == 0.0F) {  // wrapped, it would be cut into pieces; the pop-up always has it
+      if (reply_line.extent.y <= height) {  // higher, its lines would be cut off; the pop-up always has it
         draw_fitted(draw_list, {reply_left, min.y + (height - reply_line.extent.y) / 2.0F}, reply_line, theme::kText,
                     reply);
       }
