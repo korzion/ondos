@@ -7,6 +7,7 @@
 // TwinPanel #332) each add one ClosablePanel entry and dock it in its slot of that layout.
 #pragma once
 
+#include <memory>
 #include <string_view>
 #include <vector>
 
@@ -18,6 +19,7 @@
 #include "app/plots_panel.h"
 #include "app/status_panel.h"
 #include "app/top_bar.h"
+#include "app/twin_panel.h"
 #include "app/ui_log.h"
 #include "app/variables_panel.h"
 #include "ondos/bus.h"
@@ -30,8 +32,9 @@ inline constexpr std::string_view kCsAppProgram = "cs_app";
 
 class App {
  public:
-  // Creates the panels and their subscriptions; nothing is drawn or connected yet.
-  App(EventLoop& loop, Bus& bus);
+  // Creates the panels and their subscriptions; nothing is drawn or connected yet. camera_texture shows the camera
+  // image; without one (the tests) the Camera panel keeps only the image's place.
+  App(EventLoop& loop, Bus& bus, std::unique_ptr<CameraTexture> camera_texture = nullptr);
   ~App();
   App(const App&) = delete;
   App& operator=(const App&) = delete;
@@ -44,6 +47,10 @@ class App {
   // One frame of the page, after ImGui::NewFrame(). It ends the frame itself (ImGui::EndFrame()) to put the E-stop
   // in front; ImGui::Render() comes next.
   void draw_frame();
+
+  // The window was shown, or moved to a screen with this refresh rate (0 when unknown): the E-T14 screen line of the
+  // Twin's frame log.
+  void log_display(double display_hz);
 
  private:
   void show_bus_status();
@@ -64,6 +71,7 @@ class App {
   PlotsPanel plots_panel_;
   CameraPanel camera_panel_;
   VariablesPanel variables_panel_;
+  TwinPanel twin_panel_;
   std::vector<ClosablePanel> panels_;
   bool is_layout_reset_pending_ = true;  // at every start and after View > Reset layout
   std::vector<EventLoop::TimerId> timers_;

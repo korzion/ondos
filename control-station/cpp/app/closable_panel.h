@@ -18,6 +18,7 @@ struct ClosablePanel {
   std::function<std::vector<std::string>()> controls;    // for the UI log's layout line (E-T16)
   std::function<void()> on_open;                          // may be empty
   std::function<void()> on_close;                         // may be empty
+  std::function<void()> on_hidden;  // open but not shown in this frame (behind another tab, collapsed); may be empty
 };
 
 // Calls on_open or on_close of every panel whose is_open changed since the last call. Called once per frame, so it

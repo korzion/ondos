@@ -29,9 +29,10 @@ struct PublishedMessage {
 
 class GameManagerHarness {
  public:
-  explicit GameManagerHarness(std::optional<msg::GameState> previous_state = std::nullopt)
+  explicit GameManagerHarness(std::optional<msg::GameState> previous_state = std::nullopt,
+                              GameVariables variables = default_game_variables())
       : game_manager_([this](std::string_view topic, Json fields) { record(topic, std::move(fields)); },
-                      [this] { return now_s; }, std::move(previous_state)) {}
+                      [this] { return now_s; }, std::move(previous_state), std::move(variables)) {}
   GameManagerHarness(const GameManagerHarness&) = delete;
   GameManagerHarness& operator=(const GameManagerHarness&) = delete;
   GameManagerHarness(GameManagerHarness&&) = delete;
@@ -121,10 +122,10 @@ class GameManagerHarness {
     game_manager_.on_glove_state(deliver(message, msg::Writer::kBridge));
   }
 
-  void variables(const Json& changes) {
+  bool variables(const Json& changes) {
     Json message = changes;
     message["timestamp_s"] = now_s;
-    game_manager_.on_variables(message);
+    return game_manager_.on_variables(message);
   }
 
   // Every live input once, fresh, with the ball in the start cell and the playfield clear. Without the ball when the

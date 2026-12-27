@@ -41,16 +41,19 @@ The check shows how many runs reached the exit, their median time, the model ver
 
 The numbers differ a little between machines (measured: a median time of 11.00 s on two machines and 10.98 s on a third), so they need not equal the report in the model's JSON, which has the numbers of the machine that trained the model.
 
-**C++ and Python.** The same seed gives another episode in C++, because its random numbers are not numpy's (`cpp/tests/golden/train_env/README.md`), so single runs differ and only the totals can be compared (measured: 100 of 100 runs in both, a median time of 10.94 s in C++ and 11.00 s in Python). The C++ time also counts dropped frames, which Python does not see (1 % of the frames).
+**C++ and Python.** The same seed gives another episode in C++, because its random numbers are not numpy's (`cpp/tests/golden/train_env/README.md`), so single runs differ and only the totals can be compared (measured with `ppo-20261201-2`: 100 of 100 runs in both, a median time of 10.94 s in C++ and 11.00 s in Python). The C++ time also counts dropped frames, which Python does not see (1 % of the frames).
 
-**Other targets.** The model was trained with one exit only (PORTING.md, section 7), so the C++ test shows how it plays other targets, with the PID Controller on the same runs beside it. They do not decide the test, because D-R1 is about the exit, and a cell that cannot be played in the maze is only named. A target is reached when the ball stays within `exit_radius_mm` of the centre of its cell, as for a target selected in the Control Station. The six cells of the fixture are the two corners that are neither the start nor the exit, and the four cells in the middle. Measured with `ppo-20261201-2`, runs that reach the target of 5:
+**The newest model is not the same in both.** `ppo-20261223-4` was trained in C++ and has no `.zip`, so Python does not see it and plays `ppo-20261201-2`. In C++ the new model reaches the exit in 100 of 100 runs, with a median time of 12.67 s.
+
+**Other targets.** The operator can select another target than the exit, so the C++ test also shows how the model plays other targets, with the PID Controller on the same runs beside it. They do not decide the test, because D-R1 is about the exit, and a cell that cannot be played in the maze is only named. A target is reached when the ball stays within `exit_radius_mm` of the centre of its cell, as for a target selected in the Control Station. The six cells of the fixture are the two corners that are neither the start nor the exit, and the four cells in the middle. Measured, runs that reach the target of 5 (`ppo-20261201-2` was trained with one exit only, `ppo-20261223-4` with every cell):
 
 | Target (row, col) | (0, 0) | (7, 7) | (3, 3) | (3, 4) | (4, 3) | (4, 4) |
 | --- | --- | --- | --- | --- | --- | --- |
-| AI | 5 | 4 | 4 | 1 | 5 | 0 |
+| `ppo-20261223-4` | 5 | 5 | 5 | 5 | 5 | 5 |
+| `ppo-20261201-2` | 5 | 4 | 4 | 1 | 5 | 0 |
 | PID | 5 | 5 | 5 | 5 | 5 | 5 |
 
-ASSUMPTION (#68): D-T1 says "fixed seeds" but not which. The seeds count up from `first_seed`. With the default values they are the seeds of the evaluation that `ai/train_models.py` saves in the JSON of the models (`ai/README.md`, "Training script"). `first_seed` is 1000, above every seed that the training uses, so the models did not train on these runs.
+ASSUMPTION (#68): D-T1 says "fixed seeds" but not which. The seeds count up from `first_seed`. With the default values they are the seeds of the evaluation that `ai/train_models.py` saves in the JSON of the models (`ai/README.md`, "Training script"). `first_seed` is 1000, above every seed that the Python training uses, so its models did not train on these runs. The C++ training of `ppo-20261223-4` used the seeds 1 to 1200 for its demonstrations, so it has seen the platform values of these seeds, but in other mazes. With the seeds 7000 to 7099, which it did not use, the result is the same: 100 of 100 runs, a median time of 12.66 s.
 
 ### What can be edited
 

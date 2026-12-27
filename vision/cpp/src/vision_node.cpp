@@ -517,14 +517,6 @@ void VisionNode::process_edit_monitor_in_loop() { edit_monitor_.process_pending(
 
 // ------------------------------------------------------------ free functions
 
-void subscribe_inputs(Bus& bus, VisionNode& node) {
-  bus.subscribe<msg::CsCommand>([&node](const Delivered<msg::CsCommand>& command) { node.on_command(command); });
-  bus.subscribe(topics::cs_variables(kConfigKey),
-                [&node](const ReceivedMessage& received) { node.on_variables(received.message); });
-  bus.subscribe<msg::GameState>(
-      [&node](const Delivered<msg::GameState>& game_state) { node.on_game_state(game_state); });
-}
-
 bool has_path(const MazeGrid& maze, const DistanceMap& steps, std::optional<Cell> ball_cell) {
   const std::optional<Cell> cell = ball_cell ? ball_cell : maze.start_cell();
   if (cell) {

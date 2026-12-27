@@ -35,6 +35,7 @@ add_library(ondos_vision STATIC
   src/frame_stats.cpp
   src/cpu_meter.cpp
   src/vision_node.cpp
+  src/vision_node_inputs.cpp
   src/command_line.cpp)
 add_library(ondos::vision ALIAS ondos_vision)
 target_include_directories(ondos_vision PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
@@ -92,6 +93,7 @@ add_library(ondos_vision_requirement_tests STATIC
   run_test/test_inputs.cpp
   run_test/c_t1.cpp
   run_test/c_t2.cpp
+  run_test/c_t3.cpp
   run_test/c_t4.cpp
   run_test/c_t6.cpp
   run_test/c_t7.cpp
@@ -103,7 +105,7 @@ target_compile_definitions(ondos_vision_requirement_tests PRIVATE ONDOS_REPO_DIR
 ondos_target_settings(ondos_vision_requirement_tests)
 
 # run_test <TEST-ID>; the inputs are in vision/fixtures/<TEST-ID>/.
-set(ONDOS_VISION_CTEST_IDS C-T2 C-T4 C-T6 C-T7)
+set(ONDOS_VISION_CTEST_IDS C-T2 C-T3 C-T4 C-T6 C-T7)
 if(NOT ONDOS_SANITIZE)
   # C-T1 also measures how fast the frames are processed, and C-T9 plays its clip through VisionNode in real time.
   # The sanitizers slow that down several times, so ctest runs them in the builds without them; the CT1 and CT9
@@ -117,9 +119,8 @@ ondos_add_run_test(vision_run_test
 if(NOT ONDOS_SANITIZE)
   set_tests_properties("vision_run_test:C-T1" "vision_run_test:C-T9" PROPERTIES RUN_SERIAL TRUE)
 endif()
-# C-T1 and C-T9 play their clips in real time: the real event loop and clock. ondos::vision is named before the
-# runtime, so the linker finds the runtime's Bus for VisionNode (C-T9).
-target_link_libraries(vision_run_test PRIVATE ondos_vision_requirement_tests ondos::vision ondos::shared_runtime)
+# C-T1 and C-T9 play their clips in real time: the real event loop and clock.
+target_link_libraries(vision_run_test PRIVATE ondos_vision_requirement_tests ondos::shared_runtime)
 
 # vision_make_sheet: the printed sheet of C-T1 as an A4 PNG, from sheet.json (#307). A dev tool: it links the test
 # helpers, so nothing of the Vision program links it.
@@ -135,10 +136,10 @@ ondos_add_gtest(ondos_vision_requirement_test_tests
   run_test/c_t1_test.cpp
   run_test/c_t1_comparison_test.cpp
   run_test/c_t2_comparison_test.cpp
+  run_test/c_t3_comparison_test.cpp
   run_test/c_t4_c_t6_comparison_test.cpp
   run_test/c_t9_test.cpp)
-target_link_libraries(ondos_vision_requirement_test_tests PRIVATE ondos_vision_requirement_tests ondos::vision
-  ondos::shared_fakes)
+target_link_libraries(ondos_vision_requirement_test_tests PRIVATE ondos_vision_requirement_tests ondos::shared_fakes)
 target_compile_definitions(ondos_vision_requirement_test_tests PRIVATE
   ONDOS_VISION_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden"
   ONDOS_MODULE_DIR="${PROJECT_SOURCE_DIR}/vision")

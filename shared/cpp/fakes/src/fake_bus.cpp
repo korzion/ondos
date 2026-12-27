@@ -2,12 +2,15 @@
 //
 // The broker only stores retained messages and hands every message to every connected Bus through that Bus's
 // EventLoop; each Bus picks the messages of its own subscriptions in its loop thread, so subscriptions need no lock.
+#include <algorithm>
 #include <atomic>
 #include <iostream>
 #include <map>
 #include <mutex>
 #include <stdexcept>
+#include <string>
 #include <utility>
+#include <vector>
 
 #include "bus_rules.h"
 #include "ondos/bus.h"
@@ -61,12 +64,15 @@ struct Client {
   std::uint64_t next_subscription = 1;
   std::map<std::string, std::uint64_t> seq_by_topic;
   std::map<std::string, ReceivedMessage> latest;
-  detail::RepeatFilter repeats;
+  // One repeat filter per pattern, as the real Bus keeps one per subscription identifier (#357): a message seen by
+  // one pattern is still new for a pattern subscribed later.
+  std::map<std::string, detail::RepeatFilter> repeats_by_pattern;
   std::map<std::string, Packet> held_retained;  // newest retained message per topic while disconnected (bus.h)
 
 
   void receive(const Packet& packet, std::optional<std::uint64_t> only_subscription);
   bool passes_checks(const TopicInfo& info, ReceivedMessage& received);
+  void forget_pattern_if_unused(const std::string& pattern);  // after a subscription went
 };
 
 class Broker {
@@ -224,7 +230,8 @@ void Broker::set_up(bool is_up) {
 
 bool Client::passes_checks(const TopicInfo& info, ReceivedMessage& received) {
   CheckLog log;
-  const auto verdict = detail::check_received(info, received, options.check_messages, repeats, log);
+  // Repeats are checked per pattern in receive().
+  const auto verdict = detail::check_received(info, received, options.check_messages, nullptr, log);
   if (verdict == detail::ReceiveVerdict::Reject) {
     ++rejected_count;
     log_warning(program, "message on " + received.topic + " dropped: " + log.rejection);
@@ -250,14 +257,29 @@ void Client::receive(const Packet& packet, std::optional<std::uint64_t> only_sub
     return;
   }
   const bool is_replay = detail::is_replay(received.message);
+  // Repeated QoS 1 deliveries are dropped per pattern; retained deliveries are never repeats. Each pattern is
+  // checked once per message, so two callbacks on one pattern both get it.
+  const bool can_repeat = info->payload == Payload::Json && !received.is_retained;
+  std::map<std::string, bool> is_repeat_by_pattern;
   std::vector<std::uint64_t> targets;
   for (const auto& [id, subscription] : subscriptions) {
     const bool is_wanted = !only_subscription || *only_subscription == id;
     const bool is_new_enough = only_subscription || packet.number > subscription.since;
-    if (is_wanted && is_new_enough && topic_matches(subscription.pattern, packet.topic) &&
-        !(is_replay && subscription.replay == ReplayMessages::Ignore)) {
-      targets.push_back(id);
+    if (!is_wanted || !is_new_enough || !topic_matches(subscription.pattern, packet.topic) ||
+        (is_replay && subscription.replay == ReplayMessages::Ignore)) {
+      continue;
     }
+    if (can_repeat) {
+      const auto [checked, is_new] = is_repeat_by_pattern.try_emplace(subscription.pattern, false);
+      if (is_new) {
+        checked->second =
+            repeats_by_pattern[subscription.pattern].is_repeat(received.topic, received.message);
+      }
+      if (checked->second) {
+        continue;
+      }
+    }
+    targets.push_back(id);
   }
   if (targets.empty()) {
     return;
@@ -332,8 +354,24 @@ SubscriptionId Bus::subscribe(std::string pattern, Callback callback, ReplayMess
   return SubscriptionId{id};
 }
 
+void Client::forget_pattern_if_unused(const std::string& pattern) {
+  const bool is_used = std::any_of(subscriptions.begin(), subscriptions.end(),
+                                   [&](const auto& entry) { return entry.second.pattern == pattern; });
+  if (!is_used) {
+    repeats_by_pattern.erase(pattern);  // as the real Bus drops the repeat lists of a forgotten identifier
+  }
+}
+
 bool Bus::unsubscribe(SubscriptionId subscription) {
-  return impl_->client->subscriptions.erase(static_cast<std::uint64_t>(subscription)) == 1;
+  Client& client = *impl_->client;
+  const auto it = client.subscriptions.find(static_cast<std::uint64_t>(subscription));
+  if (it == client.subscriptions.end()) {
+    return false;
+  }
+  const std::string pattern = it->second.pattern;
+  client.subscriptions.erase(it);
+  client.forget_pattern_if_unused(pattern);
+  return true;
 }
 
 std::size_t Bus::unsubscribe(const std::string& pattern) {
@@ -347,6 +385,7 @@ std::size_t Bus::unsubscribe(const std::string& pattern) {
       ++it;
     }
   }
+  impl_->client->forget_pattern_if_unused(pattern);
   return removed;
 }
 

@@ -1,7 +1,9 @@
 #include "python_random.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
+#include <stdexcept>
 
 namespace ondos::vision::tests {
 namespace {
@@ -74,5 +76,24 @@ double PythonRandom::random() {
 }
 
 double PythonRandom::uniform(double a, double b) { return a + (b - a) * random(); }
+
+std::uint64_t PythonRandom::randrange(std::uint64_t n) {
+  constexpr std::uint64_t kMaxN = std::uint64_t{1} << 32;  // getrandbits of one 32-bit output
+  constexpr int kOutputBits = 32;
+  if (n < 1 || n > kMaxN) {
+    throw std::invalid_argument("PythonRandom::randrange: n must be 1 .. 2^32");
+  }
+  int bit_length = 0;
+  for (std::uint64_t rest = n; rest > 0; rest >>= 1) {
+    ++bit_length;
+  }
+  const int shift = kOutputBits - std::min(bit_length, kOutputBits);
+  // getrandbits(k) for k <= 32 is one output shifted right by 32 - k; n = 2^32 has 33 bits but every output is below it.
+  std::uint64_t value = static_cast<std::uint32_t>(generator_()) >> shift;
+  while (value >= n) {
+    value = static_cast<std::uint32_t>(generator_()) >> shift;
+  }
+  return value;
+}
 
 }  // namespace ondos::vision::tests
