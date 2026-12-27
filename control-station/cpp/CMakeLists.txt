@@ -194,6 +194,7 @@ add_library(ondos_control_station_requirement_tests STATIC
   run_test/command_timing.cpp
   run_test/e_t2_timeline.cpp
   run_test/e_t3_presses.cpp
+  run_test/e_t4_cases.cpp
   run_test/fixture_lines.cpp
   run_test/request_ids.cpp
   run_test/ui_log_reader.cpp)
@@ -202,8 +203,8 @@ target_link_libraries(ondos_control_station_requirement_tests PUBLIC
   ondos::control_station_fixtures ondos::testing)
 ondos_target_settings(ondos_control_station_requirement_tests)
 
-# run_test <TEST-ID>; the inputs are in control-station/fixtures/<TEST-ID>/. E-T2 and E-T3 are not in TESTS:
-# they open the app's window, which the CI machines do not have, and E-T3 needs a person.
+# run_test <TEST-ID>; the inputs are in control-station/fixtures/<TEST-ID>/. E-T2 to E-T4 are not in TESTS:
+# they open the app's window, which the CI machines do not have, and E-T3 and E-T4 need a person.
 ondos_add_run_test(control_station_run_test
   MODULE_DIR "${PROJECT_SOURCE_DIR}/control-station"
   SOURCES
@@ -211,6 +212,7 @@ ondos_add_run_test(control_station_run_test
     run_test/app_session.cpp
     run_test/e_t2.cpp
     run_test/e_t3.cpp
+    run_test/e_t4.cpp
     run_test/press_prompt.cpp
     run_test/stand_in_loop.cpp
   BUS)
@@ -227,6 +229,7 @@ target_compile_definitions(control_station_run_test PRIVATE
   ONDOS_MOSQUITTO_EXECUTABLE="${ONDOS_MOSQUITTO_EXECUTABLE}")
 
 ondos_add_gtest(ondos_control_station_run_test_tests
+  tests/run_test_e_stop_test.cpp
   tests/run_test_parts_test.cpp
   tests/run_test_presses_test.cpp)
 target_link_libraries(ondos_control_station_run_test_tests PRIVATE

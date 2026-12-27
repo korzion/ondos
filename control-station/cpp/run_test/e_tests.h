@@ -15,4 +15,8 @@ void e_t2(TestContext& t, const BusOptions& broker);
 // the app; the test plays GameManager, so that the button to press is enabled.
 void e_t3(TestContext& t, const BusOptions& broker);
 
+// E-T4 E-stop not confirmed (E-R2): a person presses E-STOP, and the warning comes after 1 s unless the platform
+// confirms the E-stop first. Starts the app; the test plays the platform.
+void e_t4(TestContext& t, const BusOptions& broker);
+
 }  // namespace ondos::control_station::requirement_tests

@@ -53,5 +53,7 @@ int main(int argc, char** argv) {
   ondos::TestSuite suite(ONDOS_MODULE_DIR);
   suite.add("E-T2", "Button states", "E-R2", [&broker](ondos::TestContext& t) { e::e_t2(t, broker); });
   suite.add("E-T3", "Commands", "E-R2", [&broker](ondos::TestContext& t) { e::e_t3(t, broker); });
+  suite.add("E-T4", "E-stop not confirmed", "E-R2",
+            [&broker](ondos::TestContext& t) { e::e_t4(t, broker); });
   return suite.main(argc, argv);
 }
