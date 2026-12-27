@@ -29,7 +29,7 @@
   "wall_hit_min_speed_mm_s": {"value": 30.0, "note": "STARTING VALUE. Actual value comes from Vision's wall_hit_min_speed_mm_s (Module C)."},
 
   "progress_reward_per_mm": {"value": 0.01, "note": "STARTING VALUE. Actual value comes from tuning in training."},
-  "time_penalty_per_s": {"value": 0.1, "note": "STARTING VALUE. Actual value comes from tuning in training."},
+  "time_penalty_per_s": {"value": 0.3, "note": "Tuned in training (#322), so that the model stops on a target instead of rolling past it; a higher penalty makes a long episode cost more."},
   "wall_hit_penalty": {"value": 0.1, "note": "STARTING VALUE. Actual value comes from tuning in training."},
   "tilt_change_penalty_per_deg2": {"value": 0.001, "note": "STARTING VALUE. Actual value comes from tuning in training."}
 }

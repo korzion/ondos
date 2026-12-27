@@ -99,8 +99,8 @@ StatusLevel level_of(const TopicRow& row) {
 void draw_status(const TopicRow& row) {
   if (row.status == kNoDataText) {
     const float size = ImGui::GetFontSize();
-    draw_icon(ImGui::GetWindowDrawList(), Icon::kNone, ImGui::GetCursorScreenPos(), size, color_of(theme::kMuted),
-              color_of(theme::kWhite));
+    draw_icon(ImGui::GetWindowDrawList(), Icon::kNone, ImGui::GetCursorScreenPos(), size, color_of(theme::kTextMuted),
+              color_of(theme::kOnStatus));
     ImGui::Dummy(ImVec2(size, size));
     ImGui::SameLine();
   } else {
@@ -246,7 +246,7 @@ void TopicHealthMonitor::draw_programs() const {
     }
     is_first = false;
     status_icon(state.is_online ? StatusLevel::kOk : StatusLevel::kFault);
-    ImGui::PushStyleColor(ImGuiCol_Text, state.is_online ? theme::kInk : theme::kFault);
+    ImGui::PushStyleColor(ImGuiCol_Text, state.is_online ? theme::kText : theme::kFault);
     ImGui::TextUnformatted(text.c_str());
     ImGui::PopStyleColor();
   }
@@ -263,7 +263,7 @@ void TopicHealthMonitor::draw_table() const {
   for (const TopicHealth& health : topics_) {
     const TopicRow& row = health.shown;
     ImGui::PushID(row.topic.data());
-    ImGui::PushStyleColor(ImGuiCol_Text, row.is_unhealthy ? theme::kFault : theme::kInk);
+    ImGui::PushStyleColor(ImGuiCol_Text, row.is_unhealthy ? theme::kFault : theme::kText);
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
     const bool is_clicked =

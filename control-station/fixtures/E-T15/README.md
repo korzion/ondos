@@ -83,7 +83,8 @@ The waits are our choice; the design document gives none for this test.
 
 ## How to run
 
-1. In the repository root, once: `npm ci` (tsx and mqtt for GameManager and Recorder).
+1. In the repository root, once: `npm ci` (tsx and mqtt for Recorder). Build GameManager:
+   [Build the C++ part](../../README.md#build-and-test-the-c-part).
 2. Start a local broker: `mosquitto -c shared/bus/mosquitto.conf`.
    On Windows, if `mosquitto` is not on the PATH:
    `& "C:\Program Files\mosquitto\mosquitto.exe" -c shared/bus/mosquitto.conf`

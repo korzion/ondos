@@ -2,11 +2,12 @@
 // dockspace with the panels. Every panel is an ImGui window that can be closed and opened again from the View menu;
 // the default layout is built at every start (no layout file) and again by View > Reset layout.
 //
-// The look is Arif's design on #327 (app/theme.h): the page in paper colour, the panels framed in dark lines, and a
-// default layout of three columns. The panels of later issues (ReplayController #331,
-// TwinPanel #332) each add one ClosablePanel entry and dock it in its slot of that layout.
+// The look is the redesign of #327 (app/theme.h): dark panels framed in grey lines on a darker page, a thin top bar,
+// and a default layout with Game and Status in a fixed column on the left and the Log across the bottom. The panel of
+// a later issue (ReplayController #331) adds one ClosablePanel entry and docks it in its slot of that layout.
 #pragma once
 
+#include <memory>
 #include <string_view>
 #include <vector>
 
@@ -19,6 +20,7 @@
 #include "app/status_panel.h"
 #include "app/top_bar.h"
 #include "app/topic_health_monitor.h"
+#include "app/twin_panel.h"
 #include "app/ui_log.h"
 #include "app/variables_panel.h"
 #include "ondos/bus.h"
@@ -31,8 +33,9 @@ inline constexpr std::string_view kCsAppProgram = "cs_app";
 
 class App {
  public:
-  // Creates the panels and their subscriptions; nothing is drawn or connected yet.
-  App(EventLoop& loop, Bus& bus);
+  // Creates the panels and their subscriptions; nothing is drawn or connected yet. camera_texture shows the camera
+  // image; without one (the tests) the Camera panel keeps only the image's place.
+  App(EventLoop& loop, Bus& bus, std::unique_ptr<CameraTexture> camera_texture = nullptr);
   ~App();
   App(const App&) = delete;
   App& operator=(const App&) = delete;
@@ -46,6 +49,10 @@ class App {
   // in front; ImGui::Render() comes next.
   void draw_frame();
 
+  // The window was shown, or moved to a screen with this refresh rate (0 when unknown): the E-T14 screen line of the
+  // Twin's frame log.
+  void log_display(double display_hz);
+
  private:
   void show_bus_status();
   // What a missing topic turns on outside the health panel (E.8, IF-07 "What the app reads").
@@ -53,6 +60,7 @@ class App {
   void draw_menu_bar();
   void draw_top_bar();
   void draw_dockspace();
+  void fit_game_slot(float page_height);
   void draw_panels();
   [[nodiscard]] std::vector<ShownPanel> shown_panels() const;
 
@@ -68,8 +76,14 @@ class App {
   CameraPanel camera_panel_;
   VariablesPanel variables_panel_;
   TopicHealthMonitor topic_health_;
+  TwinPanel twin_panel_;
   std::vector<ClosablePanel> panels_;
-  bool is_layout_reset_pending_ = true;  // at every start and after View > Reset layout
+  bool is_layout_reset_pending_ = true;  // at every start, after View > Reset layout and at a new display scale
+  float layout_scale_ = 0.0F;            // the display scale the layout was built at
+  unsigned int game_slot_ = 0;           // the dock nodes of Game and Status in the default layout
+  unsigned int status_slot_ = 0;
+  float fitted_page_height_ = 0.0F;      // what the Game slot was last fitted to
+  float fitted_game_height_ = 0.0F;
   std::vector<EventLoop::TimerId> timers_;
 };
 

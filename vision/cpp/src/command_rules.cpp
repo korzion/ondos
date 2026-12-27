@@ -16,7 +16,7 @@ bool is_stale(const Delivered<msg::GameState>& game_state, double now_s) {
 }  // namespace
 
 bool is_vision_command(msg::Command cmd) {
-  return cmd == msg::Command::kReadMaze || cmd == msg::Command::kCalibrateCamera;
+  return cmd == msg::Command::kReadMaze || cmd == msg::Command::kCalibrateCamera || cmd == msg::Command::kSetTarget;
 }
 
 bool is_command_allowed(msg::Command cmd, const std::optional<Delivered<msg::GameState>>& latest_game_state,

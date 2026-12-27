@@ -21,10 +21,13 @@ class AppWindow {
   // The window's close button was pressed.
   [[nodiscard]] bool is_close_requested() const;
 
-  // Reads the input and starts an ImGui frame.
+  // Reads the input, follows the display scale of the screen the window is on, and starts an ImGui frame.
   void begin_frame();
   // Draws the frame and shows it.
   void end_frame();
+
+  // Refresh rate of the screen the window's centre is on, in Hz; 0 when it is not known (E-T14 prints it).
+  [[nodiscard]] double screen_refresh_hz() const;
 
  private:
   // glfwInit and glfwTerminate.

@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 
+#include "app/widgets.h"
 #include "cs_app_test_support.h"
 
 namespace ondos::control_station {
@@ -31,6 +32,13 @@ TEST(FormatElapsed, ShowsMinutesAndSeconds) {
   EXPECT_EQ(format_elapsed(0.0), "00:00");
   EXPECT_EQ(format_elapsed(75.9), "01:15");
   EXPECT_EQ(format_elapsed(3600.0), "60:00");
+}
+
+// The design calls the modes Glove, AI and PID; only the bus says simple.
+TEST(ModeLabel, NamesTheModesAsTheDesignDoes) {
+  EXPECT_STREQ(mode_label(msg::Mode::kGlove), "Glove");
+  EXPECT_STREQ(mode_label(msg::Mode::kAi), "AI");
+  EXPECT_STREQ(mode_label(msg::Mode::kSimple), "PID");
 }
 
 TEST_F(TopBarTest, EStopIsEnabledOnlyWhileTheBusIsConnected) {
@@ -81,7 +89,7 @@ TEST_F(TopBarTest, StateTextShowsStateModeAndTime) {
   state.elapsed_s = 75.4;
   game_manager_.publish(state);
   run_for(loop_, kSettle);
-  EXPECT_EQ(top_bar_.state_text(), "playing · ai · 01:15");
+  EXPECT_EQ(top_bar_.state_text(), "playing · AI · 01:15");
 }
 
 TEST_F(TopBarTest, ProgressTextFollowsTheMazeAndTheDistance) {

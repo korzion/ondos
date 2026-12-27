@@ -4,10 +4,10 @@
   "serial_port": "COM3",
   "camera_index": 0,
   "programs": {
-    "bridge": {"mode": "python"},
+    "bridge": {"mode": "cpp"},
     "vision": {"mode": "python"},
     "auto_controller": {"mode": "python"},
-    "game_manager": {"mode": "python"},
+    "game_manager": {"mode": "cpp"},
     "recorder": {"mode": "python"},
     "cs_app": {"mode": "python"},
     "replay": {"mode": "python"}

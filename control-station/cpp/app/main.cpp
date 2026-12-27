@@ -8,10 +8,12 @@
 #include <chrono>
 #include <exception>
 #include <iostream>
+#include <memory>
 #include <string>
 
 #include "app/app.h"
 #include "app/app_window.h"
+#include "app/gl_camera_texture.h"
 #include "ondos/bus.h"
 #include "ondos/event_loop.h"
 #include "program_support/program_support.h"
@@ -24,11 +26,23 @@ constexpr int kFrameRateHz = 60;
 constexpr int kMsPerS = 1000;
 constexpr std::chrono::milliseconds kFramePeriod{kMsPerS / kFrameRateHz};
 
-void run_frame(EventLoop& loop, AppWindow& window, App& app) {
+// E-T14: the Twin's frame log names the refresh rate of the screen the window is on, as the Electron main process did
+// when the window was shown and after it moved. ASSUMPTION (#332): written when the window is shown and whenever the
+// refresh rate under the window changes, which keeps the last line right without a line per moved pixel.
+void log_screen_if_changed(const AppWindow& window, App& app, double& logged_hz) {
+  const double refresh_hz = window.screen_refresh_hz();
+  if (refresh_hz != logged_hz) {
+    app.log_display(refresh_hz);
+    logged_hz = refresh_hz;
+  }
+}
+
+void run_frame(EventLoop& loop, AppWindow& window, App& app, double& logged_hz) {
   if (window.is_close_requested()) {
     loop.stop();
     return;
   }
+  log_screen_if_changed(window, app, logged_hz);
   window.begin_frame();
   app.draw_frame();
   window.end_frame();
@@ -39,9 +53,12 @@ int run(int argc, char** argv) {
   EventLoop loop;
   AppWindow window;
   Bus bus(loop, std::string(kCsAppProgram), options);
-  App app(loop, bus);
+  App app(loop, bus, std::make_unique<GlCameraTexture>());  // the texture needs the window's OpenGL context
   stop_on_signal(loop);
-  loop.call_every(kFramePeriod, [&loop, &window, &app] { run_frame(loop, window, app); });
+  app.log_display(window.screen_refresh_hz());
+  double logged_hz = window.screen_refresh_hz();
+  loop.call_every(kFramePeriod,
+                  [&loop, &window, &app, &logged_hz] { run_frame(loop, window, app, logged_hz); });
   app.start();
   loop.run();
   bus.close();  // before the window and the panels go

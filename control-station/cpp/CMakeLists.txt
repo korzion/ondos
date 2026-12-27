@@ -60,18 +60,25 @@ target_compile_definitions(ondos_recorder_tests PRIVATE
   ONDOS_E_T7_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../fixtures/E-T7"
   ONDOS_IF09_GOLDEN_DIR="${PROJECT_SOURCE_DIR}/shared/cpp/tests/golden/if09")
 
-# ondos_game_manager: the GameManager class and its rules (#323). It links ondos::shared only. The game_manager
-# program links ondos::shared_runtime; the tests need neither the runtime nor the fakes, because GameManager gets its
-# clock and its publish function from the caller.
+# ondos_game_manager: the GameManager class and its rules (#323). It links ondos::shared and ondos::program_support
+# (the broker address) only. The game_manager program links ondos::shared_runtime; the tests link ondos::shared_fakes
+# for the EventLoop of VariablesSaver, while GameManager itself gets its clock and its publish function from the caller.
+# The variables file stays out of git (config/ is in .gitignore), like the bridge's.
+set(ONDOS_GAME_MANAGER_DEFAULT_CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/config/game_manager_config.json")
 
 add_library(ondos_game_manager STATIC
   game_manager/game_id.cpp
   game_manager/game_manager.cpp
+  game_manager/game_manager_options.cpp
   game_manager/game_variables.cpp
+  game_manager/variables_file.cpp
+  game_manager/variables_saver.cpp
   game_manager/warning_rules.cpp)
 add_library(ondos::game_manager ALIAS ondos_game_manager)
 target_include_directories(ondos_game_manager PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(ondos_game_manager PUBLIC ondos::shared)
+target_link_libraries(ondos_game_manager PUBLIC ondos::shared ondos::program_support)
+target_compile_definitions(ondos_game_manager PRIVATE
+  ONDOS_GAME_MANAGER_DEFAULT_CONFIG="${ONDOS_GAME_MANAGER_DEFAULT_CONFIG}")
 ondos_target_settings(ondos_game_manager)
 
 add_executable(game_manager game_manager/main.cpp)
@@ -81,16 +88,22 @@ ondos_station_program(game_manager)
 
 ondos_add_gtest(ondos_game_manager_tests
   tests/game_id_test.cpp
+  tests/game_manager_options_test.cpp
   tests/game_variables_test.cpp
+  tests/variables_file_test.cpp
+  tests/variables_saver_test.cpp
   tests/game_manager_test.cpp
   tests/game_manager_comparison_test.cpp)
-target_link_libraries(ondos_game_manager_tests PRIVATE ondos::game_manager)
+target_compile_definitions(ondos_game_manager_tests PRIVATE
+  ONDOS_GAME_MANAGER_DEFAULT_CONFIG="${ONDOS_GAME_MANAGER_DEFAULT_CONFIG}")
+target_link_libraries(ondos_game_manager_tests PRIVATE ondos::game_manager ondos::shared_fakes)
 target_compile_definitions(ondos_game_manager_tests PRIVATE
   ONDOS_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden")
 
-# ondos_cs_app: the Control Station app's page and panels (#327). It links ondos::shared, Dear ImGui and ImPlot only.
-# The cs_app program adds the window (GLFW, OpenGL 3.3) and ondos::shared_runtime; the tests use ondos::shared_fakes and
-# never open a window. cs_app is a console program on Windows too (no WIN32), so the launcher's CTRL_BREAK reaches it.
+# ondos_cs_app: the Control Station app's page and panels (#327). It links ondos::shared, Dear ImGui, ImPlot and
+# OpenCV's image decoding only. The cs_app program adds the window (GLFW, OpenGL 3.3), the camera texture and
+# ondos::shared_runtime; the tests use ondos::shared_fakes and never open a window. cs_app is a console program on
+# Windows too (no WIN32), so the launcher's CTRL_BREAK reaches it.
 
 find_package(imgui CONFIG REQUIRED)
 find_package(implot CONFIG REQUIRED)
@@ -114,24 +127,30 @@ add_library(ondos_cs_app STATIC
   app/theme.cpp
   app/top_bar.cpp
   app/topic_health_monitor.cpp
+  app/twin_panel.cpp
+  app/twin_scene.cpp
   app/ui_log.cpp
   app/variable_row.cpp
   app/variables_panel.cpp
   app/widgets.cpp)
 add_library(ondos::cs_app ALIAS ondos_cs_app)
 target_include_directories(ondos_cs_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(ondos_cs_app PUBLIC ondos::shared imgui::imgui implot::implot)
+# OpenCV decodes the camera's JPEGs (#332); it is in vcpkg.json for Vision already.
+target_link_libraries(ondos_cs_app PUBLIC ondos::shared imgui::imgui implot::implot
+  PRIVATE opencv_core opencv_imgcodecs opencv_imgproc)
 ondos_target_settings(ondos_cs_app)
 
-add_executable(cs_app app/main.cpp app/app_window.cpp)
+add_executable(cs_app app/main.cpp app/app_window.cpp app/gl_camera_texture.cpp)
 target_link_libraries(cs_app PRIVATE
   ondos::cs_app ondos::program_support ondos::shared_runtime glfw OpenGL::GL)
-# The fonts of the design (#327), read from the repository at start: Archivo and JetBrains Mono, both SIL OFL 1.1.
+# The fonts of the design (#327), read from the repository at start: IBM Plex Sans and IBM Plex Mono, SIL OFL 1.1.
 target_compile_definitions(cs_app PRIVATE ONDOS_CS_FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/app/fonts")
 ondos_target_settings(cs_app)
+ondos_station_program(cs_app)
 
 ondos_add_gtest(ondos_cs_app_tests
   tests/app_frame_test.cpp
+  tests/camera_panel_test.cpp
   tests/closable_panel_test.cpp
   tests/game_panel_test.cpp
   tests/maze_scene_test.cpp
@@ -148,11 +167,13 @@ ondos_add_gtest(ondos_cs_app_tests
   tests/topic_health_app_test.cpp
   tests/topic_health_comparison_test.cpp
   tests/topic_health_monitor_test.cpp
+  tests/twin_panel_comparison_test.cpp
+  tests/twin_panel_test.cpp
   tests/variable_row_test.cpp
   tests/variables_panel_comparison_test.cpp
   tests/variables_panel_frame_test.cpp
   tests/variables_panel_test.cpp)
-target_link_libraries(ondos_cs_app_tests PRIVATE ondos::cs_app ondos::shared_fakes)
+target_link_libraries(ondos_cs_app_tests PRIVATE ondos::cs_app ondos::shared_fakes opencv_core opencv_imgcodecs)
 target_compile_definitions(ondos_cs_app_tests PRIVATE
   ONDOS_CS_FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/app/fonts"
   ONDOS_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden")
