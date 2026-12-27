@@ -1,12 +1,13 @@
 # control-station/cpp: the C++ part of E · Control Station (docs/porting/PORTING.md, section 13).
 # ondos_control_station_fixtures: the stand-ins for other modules that the E tests use (PretendPlatform,
-# PretendGameManager, GameWorld).
+# PretendGameManager, PretendModule, GameWorld).
 # It links ondos::shared only. The program that uses it links ondos::shared_runtime, and the tests link
 # ondos::shared_fakes, never both: they define the same functions.
 
 add_library(ondos_control_station_fixtures STATIC
   fixtures/game_world.cpp
   fixtures/pretend_game_manager.cpp
+  fixtures/pretend_module.cpp
   fixtures/pretend_platform.cpp
   fixtures/timer_period.cpp)
 add_library(ondos::control_station_fixtures ALIAS ondos_control_station_fixtures)
@@ -18,6 +19,7 @@ ondos_add_gtest(ondos_control_station_tests
   tests/game_world_test.cpp
   tests/game_world_comparison_test.cpp
   tests/pretend_game_manager_test.cpp
+  tests/pretend_module_test.cpp
   tests/pretend_platform_test.cpp
   tests/pretend_platform_comparison_test.cpp)
 target_link_libraries(ondos_control_station_tests PRIVATE
@@ -195,6 +197,7 @@ add_library(ondos_control_station_requirement_tests STATIC
   run_test/e_t2_timeline.cpp
   run_test/e_t3_presses.cpp
   run_test/e_t4_cases.cpp
+  run_test/e_t5_variables.cpp
   run_test/fixture_lines.cpp
   run_test/request_ids.cpp
   run_test/ui_log_reader.cpp)
@@ -203,8 +206,8 @@ target_link_libraries(ondos_control_station_requirement_tests PUBLIC
   ondos::control_station_fixtures ondos::testing)
 ondos_target_settings(ondos_control_station_requirement_tests)
 
-# run_test <TEST-ID>; the inputs are in control-station/fixtures/<TEST-ID>/. E-T2 to E-T4 are not in TESTS:
-# they open the app's window, which the CI machines do not have, and E-T3 and E-T4 need a person.
+# run_test <TEST-ID>; the inputs are in control-station/fixtures/<TEST-ID>/. E-T2 to E-T5 are not in TESTS:
+# they open the app's window, which the CI machines do not have, and E-T3 to E-T5 need a person.
 ondos_add_run_test(control_station_run_test
   MODULE_DIR "${PROJECT_SOURCE_DIR}/control-station"
   SOURCES
@@ -213,6 +216,7 @@ ondos_add_run_test(control_station_run_test
     run_test/e_t2.cpp
     run_test/e_t3.cpp
     run_test/e_t4.cpp
+    run_test/e_t5.cpp
     run_test/press_prompt.cpp
     run_test/stand_in_loop.cpp
   BUS)
@@ -231,7 +235,8 @@ target_compile_definitions(control_station_run_test PRIVATE
 ondos_add_gtest(ondos_control_station_run_test_tests
   tests/run_test_e_stop_test.cpp
   tests/run_test_parts_test.cpp
-  tests/run_test_presses_test.cpp)
+  tests/run_test_presses_test.cpp
+  tests/run_test_variables_test.cpp)
 target_link_libraries(ondos_control_station_run_test_tests PRIVATE
   ondos_control_station_requirement_tests ondos::shared_fakes)
 target_compile_definitions(ondos_control_station_run_test_tests PRIVATE

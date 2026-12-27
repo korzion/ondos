@@ -19,4 +19,8 @@ void e_t3(TestContext& t, const BusOptions& broker);
 // confirms the E-stop first. Starts the app; the test plays the platform.
 void e_t4(TestContext& t, const BusOptions& broker);
 
+// E-T5 Variables (E-R3): the app builds a control for every variable of a made-up module, and shows the value the
+// module reports back when a person changes one. Starts the app; the test plays the module.
+void e_t5(TestContext& t, const BusOptions& broker);
+
 }  // namespace ondos::control_station::requirement_tests

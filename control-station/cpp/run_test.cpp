@@ -55,5 +55,6 @@ int main(int argc, char** argv) {
   suite.add("E-T3", "Commands", "E-R2", [&broker](ondos::TestContext& t) { e::e_t3(t, broker); });
   suite.add("E-T4", "E-stop not confirmed", "E-R2",
             [&broker](ondos::TestContext& t) { e::e_t4(t, broker); });
+  suite.add("E-T5", "Variables", "E-R3", [&broker](ondos::TestContext& t) { e::e_t5(t, broker); });
   return suite.main(argc, argv);
 }
