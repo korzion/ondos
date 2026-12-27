@@ -11,7 +11,7 @@ Team: `@korzion/auto-controller` · Design: *Ondos Module Design*, Part II-D
 
 ## Port to C++
 
-- The C++ runtime (AutoControllerApp, PIDController, OutputShaper, ObservationBuilder, AIController) and the training environment go in `auto-controller/cpp/`. The learning step (BC, PPO) stays Python; see PORTING.md, section 7.
+- The C++ runtime (AutoControllerApp, PIDController, OutputShaper, ObservationBuilder, AIController) and the training environment go in `auto-controller/cpp/`. The learning step (BC, PPO) is there too, as `train_models` ([ai/README.md](ai/README.md), Training in C++); the Python one stays until PORTING.md, section 7, is decided again.
 - Plan, owners and status: row D in [PORTING.md, section 13](../docs/porting/PORTING.md#13-modules).
 - D-T4 runs unchanged against the C++ runtime. D-T1, D-T2, D-T3, D-T5, D-T6 and D-T7 import Python classes and are rewritten in C++. The runner imports `pid_controller` and `ai.recording_reader` at the top; the switch removes these imports.
 - What the module keeps, ports or deletes is listed in its first port issue.

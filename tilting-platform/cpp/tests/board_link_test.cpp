@@ -178,6 +178,67 @@ TEST_F(BoardLinkTest, DestroyingTheLinkStopsTheReconnect) {
   EXPECT_EQ(ports_.open_attempt_count(), 1U);
 }
 
+// ---- a port that stays open but sends nothing (seen on the real board on 21 Dec)
+
+TEST_F(BoardLinkTest, APortThatGoesSilentIsOpenedAgain) {
+  open_link();
+  ports_.deliver(kHostStateFrame);
+  LogCapture log;
+  run_for(loop_, kSilentPortTimeout + kReconnectInterval + milliseconds(50));
+  EXPECT_EQ(ports_.open_count(), 2U);
+  EXPECT_FALSE(ports_.port(0).is_open);
+  EXPECT_EQ(reconnected_count_, 1);
+  EXPECT_NE(log.text().find("no packet"), std::string::npos);
+}
+
+TEST_F(BoardLinkTest, APortThatStaysSilentIsOpenedAgainAndAgain) {
+  open_link();
+  ports_.deliver(kHostStateFrame);
+  run_for(loop_, 2 * (kSilentPortTimeout + kReconnectInterval) + milliseconds(100));
+  EXPECT_EQ(ports_.open_count(), 3U);
+}
+
+TEST_F(BoardLinkTest, ABoardThatSendsKeepsItsPort) {
+  open_link();
+  for (int i = 0; i < 4; ++i) {
+    ports_.deliver(kHostStateFrame);
+    run_for(loop_, kSilentPortTimeout - milliseconds(500));
+  }
+  EXPECT_EQ(ports_.open_attempt_count(), 1U);
+}
+
+TEST_F(BoardLinkTest, BytesWithoutACompletePacketDoNotCount) {
+  open_link();
+  ports_.deliver(kHostStateFrame);
+  run_for(loop_, kSilentPortTimeout - milliseconds(500));
+  ports_.deliver(Bytes{0x05, 0x01, 0x02, 0x00});
+  run_for(loop_, milliseconds(600));
+  EXPECT_FALSE(ports_.port(0).is_open);
+}
+
+TEST_F(BoardLinkTest, ABoardThatNeverSentAPacketIsLeftAlone) {
+  open_link();
+  run_for(loop_, 2 * kSilentPortTimeout);
+  EXPECT_EQ(ports_.open_attempt_count(), 1U);
+}
+
+TEST_F(BoardLinkTest, ClosingTheLinkStopsTheSilenceCheck) {
+  open_link();
+  ports_.deliver(kHostStateFrame);
+  link_->close();
+  run_for(loop_, 2 * kSilentPortTimeout);
+  EXPECT_EQ(ports_.open_attempt_count(), 1U);
+}
+
+TEST_F(BoardLinkTest, AnUnconfirmedEStopGoesFirstAfterASilentPort) {
+  open_link();
+  ports_.deliver(kHostStateFrame);
+  link_->send_e_stop();  // the silent board never reports it
+  ports_.take_written();
+  run_for(loop_, kSilentPortTimeout + kReconnectInterval + milliseconds(50));
+  EXPECT_EQ(written_names(), (Names{"Command:e_stop", "HostState"}));
+}
+
 // ---- the e_stop
 
 TEST_F(BoardLinkTest, AnEStopOnAnOpenPortIsWrittenAtOnce) {

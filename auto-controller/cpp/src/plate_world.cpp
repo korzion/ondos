@@ -75,10 +75,20 @@ struct Body {
   std::unique_ptr<btMultiBodyLinkCollider> collider;
 };
 
+// A global of Bullet, which PyBullet sets for every world. Here it is set once, because the training makes worlds in
+// several threads at the same time.
+void set_global_margin() {
+  static const bool kIsSet = [] {
+    gDbvtMargin = btScalar(0);
+    return true;
+  }();
+  static_cast<void>(kIsSet);
+}
+
 // The whole Bullet world of one episode; PyBullet also makes a new world at resetSimulation.
 struct World {
   World() {
-    gDbvtMargin = btScalar(0);  // a global of Bullet; PyBullet sets it the same way for every world
+    set_global_margin();
     configuration = std::make_unique<btDefaultCollisionConfiguration>();
     dispatcher = std::make_unique<btCollisionDispatcher>(configuration.get());
     pair_cache = std::make_unique<btHashedOverlappingPairCache>();

@@ -40,6 +40,16 @@ inline constexpr ImVec4 kExit = rgb(0x9BE5B4);            // the maze's exit and
 inline constexpr ImVec4 kRoute = rgb(0xF03DB8);           // the planned route in the maze
 inline constexpr ImVec4 kAmber = rgb(0xB85F00);           // the second line of a plot (the first is blue)
 
+// The Twin (#332). Its view stays dark, so the black plate stands out; the real parts keep their colours (mechanical
+// design v4: black plate and outer wall, white inner walls). Text on the view is light, so it can be read there.
+inline constexpr ImVec4 kTwinView = rgb(0x2A3038);
+inline constexpr ImVec4 kTwinText = kPaper;               // texts and side labels on the dark view
+inline constexpr ImVec4 kTwinPlate = rgb(0x161616);
+inline constexpr ImVec4 kTwinOuterWall = rgb(0x101010);
+inline constexpr ImVec4 kTwinInnerWall = rgb(0xF2F2F2);
+inline constexpr ImVec4 kTwinBall = rgb(0xB9C0C8);         // a steel ball until its real colour is chosen (C)
+inline constexpr ImVec4 kTwinBallHighlight = kWhite;
+
 inline constexpr float kLine = 3.0F;        // panel and card borders
 inline constexpr float kButtonLine = 2.0F;  // button, list and progress bar borders
 inline constexpr float kShadow = 3.0F;      // the hard edge under a button that can be pressed

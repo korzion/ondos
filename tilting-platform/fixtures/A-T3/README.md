@@ -86,17 +86,18 @@ set `serial_port` to the board's port.
 ### What is not in this test
 
 - **NaN targets:** JSON has no NaN, and the bus helper refuses to send one, so a NaN target cannot reach the bridge
-  over MQTT. The bridge's NaN check (`passes_gate`) and the firmware's (`SafetyManager::onTargetTilt`) are left to
-  unit tests.
+  over MQTT. The bridge's NaN check (`GameStateGate::allows_target`) and the firmware's
+  (`SafetyManager::onTargetTilt`) are left to unit tests.
 - **Broken frames:** the bridge only writes good frames. The board's CRC check is left to the firmware tests.
 
 ## Showing a FAIL
 
-In `bridge/platform_bridge.py`, `passes_gate`, change
+In `cpp/bridge/game_state_gate.cpp`, `allows_target`, change
 
-```python
-        if maze_id is None or msg.get("maze_id") != maze_id:
+```cpp
+  if (!state_->maze_id || *state_->maze_id != target_maze_id) {
 ```
 
-to `if False:`. The bridge then forwards targets for another maze, and `target for another maze: rejected` shows
-FAIL (the plate follows the target to 5°). Change it back afterwards.
+to `if (!state_->maze_id) {` and build again. The bridge then forwards targets for another maze, and
+`target for another maze: rejected` shows FAIL (the plate follows the target to 5°). Change it back and build again
+afterwards.

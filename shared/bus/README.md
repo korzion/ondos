@@ -2,6 +2,18 @@
 
 Bus helpers for every laptop program (IF-03). They add the envelope (`timestamp_s`, `seq`, `version`, `writer`), take QoS and the retained flag from `shared/interfaces/topics.json`, check every message against its schema, drop repeated QoS 1 deliveries, drop `writer = replay` unless asked, publish `sys/online/<program>` (true on connect, false through the MQTT Last Will) and connect with the program id as username.
 
+## Overlapping subscriptions (MQTT 5, #357)
+
+The helpers (`bus.py`, `bus.ts` and the C++ `ondos::Bus`) connect with MQTT 5, so a program may subscribe to patterns that overlap (`vision/ball` and `vision/#`) and each callback still gets a message once:
+
+- Every pattern has its own subscription identifier. The broker sends one copy of a message per matching pattern (or one copy with several identifiers); each copy goes only to the callbacks of its own patterns. A broker without identifiers (MQTT 3.1.1) gives a message to every pattern that matches it.
+- Repeated QoS 1 deliveries are dropped per pattern: a message seen on one pattern is still new for another pattern, also for one subscribed later. When the last callback of a pattern goes, its identifier and repeat lists go too.
+- A retained message goes only to the callbacks that have no message of its topic yet (a new subscription or a new callback on a pattern); the others already have a newer one.
+- `resubscribe()` sends only a new SUBSCRIBE for every pattern, no UNSUBSCRIBE before it, so no retained message is lost in between, and every callback takes the retained messages again.
+- `rejected` (`rejected_count()` in C++) counts per copy: with Mosquitto, which sends a copy per pattern, a bad message that matches two patterns counts twice.
+
+The C++ `FakeBus` follows the same rules, with one repeat filter per pattern.
+
 ## Broker
 
 ```

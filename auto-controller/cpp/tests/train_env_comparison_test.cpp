@@ -39,9 +39,12 @@ const Json& golden() {
 
 std::filesystem::path mazes_dir() { return std::filesystem::path(ONDOS_REPO_DIR) / "shared" / "mazes"; }
 
+// The config of the golden data. The time penalty was tuned later (#322); it changes only the reward.
 TrainEnvConfig default_config() {
-  return load_train_env_config(std::filesystem::path(ONDOS_REPO_DIR) / "auto-controller" / "ai" / "config" /
-                               "train_env.json");
+  TrainEnvConfig config = load_train_env_config(std::filesystem::path(ONDOS_REPO_DIR) / "auto-controller" / "ai" /
+                                                "config" / "train_env.json");
+  config.time_penalty_per_s = golden().at("config").at("time_penalty_per_s").get<double>();
+  return config;
 }
 
 MazeGrid maze_from(const Json& reference) {
