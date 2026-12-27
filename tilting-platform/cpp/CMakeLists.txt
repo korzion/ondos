@@ -81,3 +81,31 @@ ondos_add_gtest(ondos_pretend_esp32_tests
 target_link_libraries(ondos_pretend_esp32_tests PRIVATE ondos::pretend_esp32_core)
 target_compile_definitions(ondos_pretend_esp32_tests PRIVATE
   ONDOS_PRETEND_ESP32_GOLDEN_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/pretend_esp32/python_pretend_esp32_golden.json")
+
+# The parts of the A requirement tests (run_test/, #293) that need no broker and no bridge.
+add_library(ondos_platform_requirement_tests STATIC run_test/state_checks.cpp)
+target_include_directories(ondos_platform_requirement_tests PUBLIC run_test)
+target_link_libraries(ondos_platform_requirement_tests PUBLIC ondos::testing)
+ondos_target_settings(ondos_platform_requirement_tests)
+
+# run_test <TEST-ID>; the inputs are in tilting-platform/fixtures/<TEST-ID>/. A-T4 is not in TESTS: it needs a broker
+# and the board (or pretend_esp32), which ctest does not start.
+ondos_add_run_test(tilting_platform_run_test
+  MODULE_DIR "${PROJECT_SOURCE_DIR}/tilting-platform"
+  SOURCES
+    run_test.cpp
+    run_test/a_t4.cpp
+    run_test/bridge_process.cpp
+  BUS)
+target_link_libraries(tilting_platform_run_test PRIVATE
+  ondos_platform_requirement_tests ondos_launcher_parts ondos::shared_runtime)
+add_dependencies(tilting_platform_run_test platform_bridge)
+target_compile_definitions(tilting_platform_run_test PRIVATE
+  ONDOS_BRIDGE_EXECUTABLE="$<TARGET_FILE:platform_bridge>")
+
+ondos_add_gtest(ondos_platform_run_test_tests
+  tests/comparison/state_checks_comparison_test.cpp
+  tests/state_checks_test.cpp)
+target_link_libraries(ondos_platform_run_test_tests PRIVATE ondos_platform_requirement_tests)
+target_compile_definitions(ondos_platform_run_test_tests PRIVATE
+  ONDOS_STATE_CHECKS_GOLDEN_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/state_checks/python_state_checks_golden.json")

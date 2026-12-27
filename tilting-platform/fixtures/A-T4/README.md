@@ -54,6 +54,16 @@ fails, its line also says where the gap came from:
 python run_test.py A-T4
 ```
 
+The test is also there in C++ (`cpp/run_test/a_t4.cpp`, #293), with the same checks and output. From the repository
+root, after the build:
+
+```
+build/windows-msvc/tilting-platform/cpp/Release/run_test.exe A-T4
+```
+
+On Linux: `build/linux-gcc-release/tilting-platform/cpp/run_test A-T4`. It always starts the `platform_bridge` of its
+own build, so `ONDOS_BRIDGE_CMD` and `ONDOS_CPP_FOLDER` do not change it.
+
 The run takes about 15 s. A broker must run on 127.0.0.1:1883 and no other bridge may run. On the board, the glove
 must be on and paired, or glove/state fails.
 
