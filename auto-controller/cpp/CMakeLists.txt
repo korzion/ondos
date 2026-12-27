@@ -8,7 +8,8 @@ add_library(ondos_auto_controller STATIC
   src/observation_scales.cpp
   src/output_shaper.cpp
   src/pid_controller.cpp
-  src/recording_reader.cpp)
+  src/recording_reader.cpp
+  src/stuck_ball_rescue.cpp)
 add_library(ondos::auto_controller ALIAS ondos_auto_controller)
 target_include_directories(ondos_auto_controller PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/include")
@@ -116,7 +117,8 @@ ondos_add_gtest(ondos_auto_controller_tests
   tests/pid_controller_test.cpp
   tests/pid_comparison_test.cpp
   tests/recording_reader_test.cpp
-  tests/recording_reader_comparison_test.cpp)
+  tests/recording_reader_comparison_test.cpp
+  tests/stuck_ball_rescue_test.cpp)
 target_include_directories(ondos_auto_controller_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(ondos_auto_controller_tests PRIVATE ondos::auto_controller)
 target_compile_definitions(ondos_auto_controller_tests PRIVATE
