@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -185,6 +186,27 @@ TEST(VisionNode, ACameraThatOpensSlowlyIsNotOpenedAgainBeforeTheRetryPeriod) {
   ASSERT_GE(begun_s.size(), 2U);
   for (std::size_t i = 1; i < begun_s.size(); ++i) {
     EXPECT_GE(begun_s[i] - opened_s[i - 1], kCameraRetryPeriodS);
+  }
+}
+
+// Review of #455: a camera that is open but slow to start keeps its time for the first frame, and is then tried again.
+TEST(VisionNode, AnOpenCameraIsGivenTimeForItsFirstFrame) {
+  class SilentCamera final : public Camera {
+   public:
+    bool grab() override { return false; }
+    bool retrieve(cv::Mat&) override { return false; }
+    void set_exposure(double, double) override {}
+  };
+  std::vector<double> opened_s;
+  NodeRig rig;
+  rig.options().open_camera = [&](int, const CameraSettings&) -> std::unique_ptr<Camera> {
+    opened_s.push_back(now_s());
+    return std::make_unique<SilentCamera>();
+  };
+  rig.run_until(2.5 * kFirstFrameTimeoutS);
+  ASSERT_GE(opened_s.size(), 2U);
+  for (std::size_t i = 1; i < opened_s.size(); ++i) {
+    EXPECT_GE(opened_s[i] - opened_s[i - 1], kFirstFrameTimeoutS);
   }
 }
 
