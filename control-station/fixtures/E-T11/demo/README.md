@@ -13,7 +13,7 @@ The same test as `fixtures/E-T11/`, with 6 of its games (about 30 s, including t
 
 ## Run
 
-Broker and `npm ci` as in `../README.md`, then from the repository root:
+Broker and the C++ GameManager as in `../README.md`, then from the repository root:
 
 ```
 python control-station/run_test.py E-T11 --input control-station/fixtures/E-T11/demo

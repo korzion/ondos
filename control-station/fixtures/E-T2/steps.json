@@ -11,7 +11,7 @@
     {"command": "start"},
     {"command": "e_stop"},
     {"set": {"platform/state": {"is_e_stop": true}}},
-    {"command": "clear_e_stop"},
-    {"reset": "platform/state"}
+    {"reset": "platform/state"},
+    {"command": "clear_e_stop"}
   ]
 }
