@@ -1,0 +1,654 @@
+// Unit tests of VisionNode (#300) on the fakes of shared/cpp, as vision/tests/test_vision_node.py, and of its
+// sys/reply/vision replies (IF-07, the rules agreed in #300).
+//
+// The Python tests stood fake parts in for the calibrator, the scan path and the event detector. The C++ node owns the
+// real parts, so these tests give it synthetic camera frames instead and check what it publishes (vision_node_rig.h).
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "camera_frames.h"
+#include "clip_helpers.h"
+#include "maze_layouts.h"
+#include "ondos/clock.h"
+#include "ondos/fakes/fakes.h"
+#include "ondos/generated/messages.h"
+#include "ondos/generated/topics.h"
+#include "ondos/json.h"
+#include "ondos/maze_grid.h"
+#include "ondos/planning.h"
+#include "ondos/vision/board_calibrator.h"
+#include "ondos/vision/variables_file.h"
+#include "ondos/vision/vision_node.h"
+#include "ondos/vision/vision_variables.h"
+#include "vision_node_rig.h"
+
+namespace ondos::vision::tests {
+namespace {
+
+constexpr double kPositionToleranceMm = 2.0;
+constexpr double kArrivalDelayMs = kArrivalDelayS * 1000.0;  // the frame age on the virtual clock
+constexpr double kFrameAgeToleranceMs = 0.01;
+constexpr double kAfterAScanS = 0.5;      // a read_maze at 0.1 s has scanned its two frames by then
+const Cell kBallCell{3, 3};
+
+const MazeGrid& maze_1() { return team_mazes()[0]; }
+
+BoardPoint centre_of(const MazeGrid& maze, Cell cell) { return maze.cell_centre_mm(cell); }
+
+std::vector<cv::Mat> repeated(const cv::Mat& frame, int count) {
+  return std::vector<cv::Mat>(static_cast<std::size_t>(count), frame);
+}
+
+// maze_1 with the walls changed by the test.
+MazeGrid with_walls(const MazeGrid& maze, const std::string& maze_id, const std::function<void(Json&)>& change) {
+  Json fields = maze.to_json();
+  fields["maze_id"] = maze_id;
+  change(fields["walls"]);
+  return MazeGrid::from_json(fields);
+}
+
+Json& flags_of(Json& walls, Cell cell) {
+  return walls.at(static_cast<std::size_t>(cell.row)).at(static_cast<std::size_t>(cell.col));
+}
+
+void toggle(Json& walls, Cell cell, int flag) { flags_of(walls, cell) = flags_of(walls, cell).get<int>() ^ flag; }
+
+bool is_open(Json& walls, Cell cell, int flag) { return (flags_of(walls, cell).get<int>() & flag) == 0; }
+
+// The E wall of (3, 3) moved: a layout that is in no maze file.
+MazeGrid moved_wall_maze() {
+  return with_walls(maze_1(), "moved", [](Json& walls) {
+    toggle(walls, Cell{3, 3}, kWallEast);
+    toggle(walls, Cell{3, 4}, kWallWest);
+  });
+}
+
+// The exit cell (front-right corner, so only its N and W sides can be open) closed on every side: a valid maze in which
+// no other cell reaches the exit.
+MazeGrid closed_exit_maze() {
+  const Cell exit = maze_1().exit_cell();
+  return with_walls(maze_1(), "closed-exit", [exit](Json& walls) {
+    if (is_open(walls, exit, kWallNorth)) {
+      toggle(walls, exit, kWallNorth);
+      toggle(walls, Cell{exit.row + 1, exit.col}, kWallSouth);
+    }
+    if (is_open(walls, exit, kWallWest)) {
+      toggle(walls, exit, kWallWest);
+      toggle(walls, Cell{exit.row, exit.col - 1}, kWallEast);
+    }
+  });
+}
+
+cv::Mat ball_frame(const MazeGrid& maze = maze_1()) { return frame_of(maze, centre_of(maze, kBallCell)); }
+
+std::vector<std::string> strings_of(const std::vector<Json>& messages, const std::string& field) {
+  std::vector<std::string> values;
+  for (const Json& message : messages) {
+    values.push_back(message.at(field).is_null() ? "null" : message.at(field).get<std::string>());
+  }
+  return values;
+}
+
+std::vector<std::int64_t> seqs_of(const std::vector<Json>& messages, const std::string& field = "seq") {
+  std::vector<std::int64_t> values;
+  for (const Json& message : messages) {
+    values.push_back(message.at(field).get<std::int64_t>());
+  }
+  return values;
+}
+
+using Reply = std::pair<std::string, std::optional<std::string>>;
+const std::optional<std::string> kNull;
+
+// (state, reason, maze_id) of every vision/edit_state, without the 1 Hz repeats.
+std::vector<std::string> edit_states() {
+  std::vector<std::string> states;
+  for (const Json& message : NodeRig::messages(topics::kVisionEditState)) {
+    const std::string state = message.at("state").get<std::string>() + "/" + message.at("reason").dump() + "/" +
+                              message.at("maze_id").dump();
+    if (states.empty() || states.back() != state) {
+      states.push_back(state);
+    }
+  }
+  return states;
+}
+
+const Json& spec_entry(const Json& spec, const std::string& name) {
+  for (const Json& entry : spec.at("variables")) {
+    if (entry.at("name") == name) {
+      return entry;
+    }
+  }
+  static const Json none = nullptr;
+  return none;
+}
+
+// ------------------------------------------------------------ start, camera, status
+
+TEST(VisionNode, TheSpecTheStatusAndTheFirstEditStateArePublishedAtStart) {
+  NodeRig rig;
+  rig.run_until(0.1);
+  EXPECT_FALSE(NodeRig::messages(topics::variables_spec(kConfigKey)).empty());
+  const std::vector<Json> status = NodeRig::messages(topics::kVisionStatus);
+  ASSERT_FALSE(status.empty());
+  EXPECT_FALSE(status.front().at("is_calibrated").get<bool>());
+  EXPECT_FALSE(status.front().at("is_camera_ok").get<bool>());
+  EXPECT_TRUE(status.front().at("maze_match") == "none");
+  const std::vector<Json> edit = NodeRig::messages(topics::kVisionEditState);
+  ASSERT_FALSE(edit.empty());
+  EXPECT_TRUE(edit.front().at("state") == "occluded");
+  EXPECT_TRUE(edit.front().at("reason") == "markers_hidden");
+  EXPECT_TRUE(edit.front().at("maze_id").is_null());
+  EXPECT_TRUE(edit.front().at("game_id").is_null());
+}
+
+TEST(VisionNode, TheCameraOfTheStartIsOpenedAndALostOneIsRetriedEverySecond) {
+  VisionNodeOptions options;
+  options.camera_index = 2;
+  NodeRig rig(options);
+  rig.run_until(2.5);
+  EXPECT_GE(rig.opened_cameras.size(), 3U);  // at the start, after 1 s and after 2 s
+  EXPECT_LE(rig.opened_cameras.size(), 4U);
+  for (const int index : rig.opened_cameras) {
+    EXPECT_EQ(index, 2);
+  }
+  for (const Json& status : NodeRig::messages(topics::kVisionStatus)) {
+    EXPECT_FALSE(status.at("is_camera_ok").get<bool>());
+  }
+}
+
+TEST(VisionNode, TheStatusShowsAWorkingCameraTheCalibrationAndTheMarkers) {
+  NodeRig rig;
+  rig.frames_from(0.0, repeated(frame_of(maze_1()), 40));
+  rig.run_until(1.05);
+  const Json status = NodeRig::messages(topics::kVisionStatus).back();
+  EXPECT_TRUE(status.at("is_camera_ok").get<bool>());
+  EXPECT_NEAR(status.at("fps_hz").get<double>(), 30.0, 2.0);
+  EXPECT_NEAR(status.at("frame_age_ms").get<double>(), kArrivalDelayMs, kFrameAgeToleranceMs);
+  EXPECT_TRUE(status.at("is_calibrated").get<bool>());
+  EXPECT_TRUE(status.at("markers_found") == kMarkerCount);
+  // IF-04: "Vision also runs it once by itself at start-up": no command was sent.
+  EXPECT_GT(status.at("reprojection_error_mm").get<double>(), 0.0);
+}
+
+TEST(VisionNode, NoStartUpCalibrationWhileTheMarkersAreMissing) {
+  NodeRig rig;
+  rig.frames_from(0.0, repeated(grey_frame(), 40));
+  rig.run_until(1.05);
+  const Json status = NodeRig::messages(topics::kVisionStatus).back();
+  EXPECT_FALSE(status.at("is_calibrated").get<bool>());
+  EXPECT_TRUE(status.at("reprojection_error_mm").get<double>() == 0.0);
+}
+
+TEST(VisionNode, TheNodeStopsAtTheEndOfAClip) {
+  NodeRig rig;
+  rig.options().clip_dir = rig.folder() / "clip";
+  write_clip(*rig.options().clip_dir, repeated(ball_frame(), 3), 30.0);
+  rig.run_until(60.0);  // stops long before by itself
+  EXPECT_LT(now_s() - fakes::kStartTimeS, 1.0);
+  EXPECT_EQ(NodeRig::messages(topics::kVisionBall).size(), 3U);
+  EXPECT_TRUE(rig.opened_cameras.empty());
+}
+
+TEST(VisionNode, AClipThatCannotBeOpenedEndsTheStart) {
+  VisionNodeOptions options;
+  options.clip_dir = std::filesystem::path("no-such-clip");
+  NodeRig rig(options);
+  EXPECT_THROW(rig.start(), std::runtime_error);
+}
+
+// ------------------------------------------------------------ cs/variables/vision
+
+TEST(VisionNode, AVariablesChangeIsRepublishedAndAnsweredDone) {
+  NodeRig rig;
+  rig.variables_at(0.1, Json{{"lost_timeout_ms", 300}, {"request_id", "v1"}});
+  rig.run_until(0.2);
+  const Json entry = spec_entry(NodeRig::messages(topics::variables_spec(kConfigKey)).back(), "lost_timeout_ms");
+  EXPECT_TRUE(entry.at("value") == 300);
+  EXPECT_EQ(NodeRig::replies("v1"), (std::vector<Reply>{{"done", kNull}}));
+}
+
+TEST(VisionNode, AValueOutsideItsRangeIsLimitedAndTheReplySaysSo) {
+  NodeRig rig;
+  rig.start();
+  rig.node().on_variables(Json{{"lost_timeout_ms", 999999}, {"request_id", "v2"}});
+  const Json entry = spec_entry(NodeRig::messages(topics::variables_spec(kConfigKey)).back(), "lost_timeout_ms");
+  EXPECT_TRUE(entry.at("value") == entry.at("max"));
+  const std::vector<Reply> replies = NodeRig::replies("v2");
+  ASSERT_EQ(replies.size(), 1U);
+  EXPECT_EQ(replies[0].first, "done");
+  EXPECT_NE(replies[0].second.value_or("").find("lost_timeout_ms"), std::string::npos);
+}
+
+TEST(VisionNode, AValueOfTheWrongTypeRejectsTheWholeMessage) {
+  NodeRig rig;
+  rig.start();
+  const std::size_t spec_count = NodeRig::messages(topics::variables_spec(kConfigKey)).size();
+  rig.node().on_variables(Json{{"gain", 10}, {"lost_timeout_ms", "long"}, {"request_id", "v3"}});
+  const std::vector<Reply> replies = NodeRig::replies("v3");
+  ASSERT_EQ(replies.size(), 1U);
+  EXPECT_EQ(replies[0].first, "rejected");
+  EXPECT_TRUE(rig.variables.get("gain") == 0);
+  EXPECT_EQ(NodeRig::messages(topics::variables_spec(kConfigKey)).size(), spec_count);
+}
+
+TEST(VisionNode, TheCameraIndexIsSetAtStartAndNeverChangedLive) {
+  VisionNodeOptions options;
+  options.camera_index = 2;
+  NodeRig rig(options);
+  rig.start();
+  // The real bus already drops this message (the schema no longer has the name); the node must ignore it too.
+  rig.node().on_variables(Json{{"camera_index", 1}});
+  EXPECT_TRUE(spec_entry(NodeRig::messages(topics::variables_spec(kConfigKey)).back(), "camera_index").is_null());
+  EXPECT_EQ(rig.opened_cameras, std::vector<int>{2});
+}
+
+TEST(VisionNode, AnAcceptedChangeIsSavedToTheVariablesFile) {
+  NodeRig rig;
+  const std::filesystem::path variables_file = rig.folder() / "variables.json";
+  rig.options().variables_file = variables_file;
+  rig.start();
+  rig.node().on_variables(Json{{"gain", "high"}});
+  EXPECT_FALSE(std::filesystem::exists(variables_file));  // nothing is saved for a rejected change
+  rig.node().on_variables(Json{{"gain", 10}});
+  VisionVariables saved;
+  EXPECT_FALSE(load_variables_file(variables_file, saved));
+  EXPECT_TRUE(saved.get("gain") == 10);
+}
+
+// ------------------------------------------------------------ commands and their replies
+
+TEST(VisionNode, ReadMazeIsRejectedWhilePlaying) {
+  NodeRig rig;
+  rig.game_state_at(0.0, msg::State::kPlaying);
+  rig.frames_from(0.0, repeated(ball_frame(), 15));
+  rig.command_at(0.1, msg::Command::kReadMaze, "r1");
+  rig.run_until(kAfterAScanS);
+  EXPECT_EQ(NodeRig::replies("r1"), (std::vector<Reply>{{"rejected", "wrong_state"}}));
+  EXPECT_TRUE(NodeRig::messages(topics::kVisionMaze).empty());
+}
+
+TEST(VisionNode, ACommandWithoutAFrameYetIsRejected) {
+  NodeRig rig;
+  rig.command_at(0.1, msg::Command::kReadMaze, "r1");
+  rig.command_at(0.1, msg::Command::kCalibrateCamera, "c1");
+  rig.run_until(0.2);
+  EXPECT_EQ(NodeRig::replies("r1"), (std::vector<Reply>{{"rejected", "no_frame"}}));
+  EXPECT_EQ(NodeRig::replies("c1"), (std::vector<Reply>{{"rejected", "no_frame"}}));
+}
+
+TEST(VisionNode, ReadMazeWithoutAGameStatePublishesTheMazeFileAndAnswersDone) {
+  NodeRig rig;
+  rig.frames_from(0.0, repeated(ball_frame(), 40));
+  rig.command_at(0.1, msg::Command::kReadMaze, "r1");
+  rig.run_until(1.05);
+  EXPECT_EQ(NodeRig::replies("r1"), (std::vector<Reply>{{"accepted", kNull}, {"done", kNull}}));
+  const std::vector<Json> mazes = NodeRig::messages(topics::kVisionMaze);
+  ASSERT_EQ(mazes.size(), 1U);
+  EXPECT_TRUE(mazes[0].at("maze_id") == maze_1().maze_id());
+  EXPECT_TRUE(mazes[0].at("source") == "file_checked");
+  EXPECT_TRUE(mazes[0].at("walls") == maze_1().to_json().at("walls"));
+  EXPECT_TRUE(mazes[0].at("target_cell").is_null());
+  const std::vector<Json> maps = NodeRig::messages(topics::kPlanDistanceMap);
+  ASSERT_EQ(maps.size(), 1U);
+  EXPECT_TRUE(maps[0].at("maze_id") == maze_1().maze_id());
+  EXPECT_TRUE(maps[0].at("steps") == Json(build_distance_map(maze_1())));
+  EXPECT_TRUE(NodeRig::messages(topics::kVisionStatus).back().at("maze_match") == maze_1().maze_id());
+}
+
+TEST(VisionNode, ASecondReadMazeRestartsTheScanAndBothAreAnsweredAtItsEnd) {
+  NodeRig rig;
+  rig.frames_from(0.0, repeated(ball_frame(), 15));
+  rig.command_at(0.1, msg::Command::kReadMaze, "r1");
+  rig.command_at(0.15, msg::Command::kReadMaze, "r2");  // after the first frame of the scan
+  rig.run_until(kAfterAScanS);
+  EXPECT_EQ(NodeRig::replies("r1"), (std::vector<Reply>{{"accepted", kNull}, {"done", kNull}}));
+  EXPECT_EQ(NodeRig::replies("r2"), (std::vector<Reply>{{"accepted", kNull}, {"done", kNull}}));
+  EXPECT_EQ(NodeRig::messages(topics::kVisionMaze).size(), 1U);
+}
+
+TEST(VisionNode, AFailedScanIsAnsweredWithItsReasonAndPublishesNoMaze) {
+  NodeRig rig;
+  rig.frames_from(0.0, repeated(frame_of(maze_1(), maze_1().exit_mm()), 15));
+  rig.command_at(0.1, msg::Command::kReadMaze, "r1");
+  rig.run_until(kAfterAScanS);
+  EXPECT_EQ(NodeRig::replies("r1"), (std::vector<Reply>{{"accepted", kNull}, {"failed", "exit_hidden"}}));
+  EXPECT_TRUE(NodeRig::messages(topics::kVisionMaze).empty());
+  EXPECT_TRUE(NodeRig::messages(topics::kPlanDistanceMap).empty());
+  EXPECT_EQ(edit_states().back(), "occluded/\"exit_hidden\"/null");
+}
+
+TEST(VisionNode, AScanDuringWhichTheCameraIsLostFailsWithCameraLost) {
+  NodeRig rig;
+  const double end_s = rig.frames_from(0.0, repeated(ball_frame(), 6));
+  rig.command_at(end_s, msg::Command::kReadMaze, "r1");  // after the last frame: the scan never gets one
+  rig.run_until(end_s + kCameraLostTimeoutS + 0.2);
+  EXPECT_EQ(NodeRig::replies("r1"), (std::vector<Reply>{{"accepted", kNull}, {"failed", "camera_lost"}}));
+  EXPECT_EQ(edit_states().back(), "occluded/\"markers_hidden\"/null");
+}
+
+TEST(VisionNode, CalibrateCameraIsAnsweredDoneOrFailedWithTheCalibratorsText) {
+  NodeRig rig;
+  rig.frames_from(0.0, repeated(frame_of(maze_1()), 3));
+  rig.command_at(0.15, msg::Command::kCalibrateCamera, "c1");
+  rig.frame_at(0.2, grey_frame());
+  rig.command_at(0.25, msg::Command::kCalibrateCamera, "c2");
+  rig.run_until(0.3);
+  EXPECT_EQ(NodeRig::replies("c1"), (std::vector<Reply>{{"accepted", kNull}, {"done", kNull}}));
+  const std::vector<Reply> failed = NodeRig::replies("c2");
+  ASSERT_EQ(failed.size(), 2U);
+  EXPECT_EQ(failed[1].first, "failed");
+  EXPECT_FALSE(failed[1].second.value_or("").empty());
+}
+
+TEST(VisionNode, ACommandWithoutARequestIdIsCarriedOutWithoutAReply) {
+  NodeRig rig;
+  rig.frames_from(0.0, repeated(ball_frame(), 15));
+  rig.command_at(0.1, msg::Command::kReadMaze, std::nullopt);
+  rig.run_until(kAfterAScanS);
+  EXPECT_TRUE(NodeRig::messages(topics::sys_reply(kProgramId)).empty());
+  EXPECT_EQ(NodeRig::messages(topics::kVisionMaze).size(), 1U);
+}
+
+// ------------------------------------------------------------ vision/ball and plan/route
+
+TEST(VisionNode, TheBallIsPublishedForEveryFrame) {
+  NodeRig rig;
+  rig.frames_from(0.0, repeated(ball_frame(), 3));
+  rig.run_until(0.2);
+  const std::vector<Json> balls = NodeRig::messages(topics::kVisionBall);
+  EXPECT_EQ(seqs_of(balls), (std::vector<std::int64_t>{0, 1, 2}));
+  const BoardPoint expected = centre_of(maze_1(), kBallCell);
+  for (const Json& ball : balls) {  // also the first one: the markers and the ball are found in the same frame
+    EXPECT_NEAR(ball.at("x_mm").get<double>(), expected.x_mm, kPositionToleranceMm);
+    EXPECT_NEAR(ball.at("y_mm").get<double>(), expected.y_mm, kPositionToleranceMm);
+    EXPECT_NEAR(ball.at("meas_x_mm").get<double>(), expected.x_mm, kPositionToleranceMm);
+    EXPECT_TRUE(ball.at("is_visible").get<bool>());
+    EXPECT_FALSE(ball.at("is_predicted").get<bool>());
+    EXPECT_FALSE(ball.at("is_on_exit").get<bool>());
+    EXPECT_NEAR(ball.at("frame_age_ms").get<double>(), kArrivalDelayMs, kFrameAgeToleranceMs);
+  }
+}
+
+TEST(VisionNode, TheBallIsNotPublishedUntilTheMarkersHaveBeenSeenOnce) {
+  // IF-04. After that it is published for every frame, also when the markers are hidden for a long time.
+  NodeRig rig;
+  std::vector<cv::Mat> frames{grey_frame(), grey_frame(), ball_frame()};
+  const std::vector<cv::Mat> hidden_for_long = repeated(grey_frame(), kLastHomographyHoldFrames + 2);
+  frames.insert(frames.end(), hidden_for_long.begin(), hidden_for_long.end());
+  const double end_s = rig.frames_from(0.0, frames);
+  rig.run_until(end_s);
+  EXPECT_EQ(NodeRig::messages(topics::kVisionBall).size(), 1 + hidden_for_long.size());
+}
+
+TEST(VisionNode, NoRouteIsPublishedWithoutAMaze) {
+  NodeRig rig;
+  rig.frames_from(0.0, repeated(ball_frame(), 2));
+  rig.run_until(0.2);
+  EXPECT_EQ(NodeRig::messages(topics::kVisionBall).size(), 2U);
+  EXPECT_TRUE(NodeRig::messages(topics::kPlanRoute).empty());
+}
+
+TEST(VisionNode, TheRouteAnswersEveryBallMessageFromTheFrameOfTheScanOn) {
+  NodeRig rig;
+  rig.frames_from(0.0, repeated(ball_frame(), 12));
+  rig.command_at(0.1, msg::Command::kReadMaze, "r1");
+  rig.run_until(kAfterAScanS);
+  const std::vector<Json> balls = NodeRig::messages(topics::kVisionBall);
+  const std::vector<Json> routes = NodeRig::messages(topics::kPlanRoute);
+  ASSERT_FALSE(routes.empty());
+  const std::vector<std::int64_t> ball_seqs = seqs_of(balls);
+  // the scan needs two frames: the routes start with the second one and answer every ball message after it
+  EXPECT_EQ(seqs_of(routes, "ball_seq"),
+            std::vector<std::int64_t>(ball_seqs.end() - static_cast<std::ptrdiff_t>(routes.size()), ball_seqs.end()));
+  for (const Json& route : routes) {
+    EXPECT_TRUE(route.at("maze_id") == maze_1().maze_id());
+    EXPECT_TRUE(route.at("status") == "valid");
+    EXPECT_TRUE(route.at("ball_cell") == (Json{{"row", kBallCell.row}, {"col", kBallCell.col}}));
+    EXPECT_TRUE(route.at("target_cell").is_null());
+    EXPECT_FALSE(route.at("target_points_mm").empty());
+  }
+}
+
+TEST(VisionNode, TheRouteIsInvalidWhileTheBallIsNotVisible) {
+  NodeRig rig;
+  rig.frames_from(0.0, repeated(frame_of(maze_1()), 12));
+  rig.command_at(0.1, msg::Command::kReadMaze, "r1");
+  rig.run_until(kAfterAScanS);
+  const std::vector<Json> routes = NodeRig::messages(topics::kPlanRoute);
+  ASSERT_FALSE(routes.empty());
+  for (const Json& route : routes) {
+    EXPECT_TRUE(route.at("status") == "invalid");
+    EXPECT_TRUE(route.at("ball_cell").is_null());
+    EXPECT_TRUE(route.at("target_points_mm").empty());
+    EXPECT_TRUE(route.at("distance_to_exit_cells").is_null());
+  }
+}
+
+TEST(VisionNode, AChangedLayoutGivesTheNewMazeIdOnBothTopicsAndTheRoutes) {
+  NodeRig rig;
+  const double first_end_s = rig.frames_from(0.0, repeated(ball_frame(), 10));
+  rig.frames_from(first_end_s, repeated(ball_frame(moved_wall_maze()), 10));
+  rig.command_at(0.1, msg::Command::kReadMaze, "r1");
+  rig.command_at(first_end_s + 0.1, msg::Command::kReadMaze, "r2");
+  rig.run_until(first_end_s + kAfterAScanS);
+  const std::vector<std::string> maze_ids = strings_of(NodeRig::messages(topics::kVisionMaze), "maze_id");
+  ASSERT_EQ(maze_ids.size(), 2U);
+  EXPECT_EQ(maze_ids[0], maze_1().maze_id());
+  EXPECT_EQ(maze_ids[1].rfind("scan-", 0), 0U);
+  EXPECT_EQ(strings_of(NodeRig::messages(topics::kVisionMaze), "source"),
+            (std::vector<std::string>{"file_checked", "scan"}));
+  EXPECT_EQ(strings_of(NodeRig::messages(topics::kPlanDistanceMap), "maze_id"), maze_ids);
+  const std::vector<std::string> route_ids = strings_of(NodeRig::messages(topics::kPlanRoute), "maze_id");
+  EXPECT_EQ(route_ids.front(), maze_ids[0]);
+  EXPECT_EQ(route_ids.back(), maze_ids[1]);
+}
+
+TEST(VisionNode, AFailedScanStopsTheRoutesOfTheOldMaze) {
+  // C-R8: after a failed scan no route of the old maze_id is published.
+  NodeRig rig;
+  const double first_end_s = rig.frames_from(0.0, repeated(ball_frame(), 10));
+  rig.frames_from(first_end_s, repeated(frame_of(maze_1(), maze_1().exit_mm()), 10));
+  rig.command_at(0.1, msg::Command::kReadMaze, "r1");
+  rig.command_at(first_end_s + 0.1, msg::Command::kReadMaze, "r2");
+  rig.run_until(first_end_s + kAfterAScanS);
+  EXPECT_EQ(NodeRig::replies("r2").back().first, "failed");
+  const std::vector<Json> balls = NodeRig::messages(topics::kVisionBall);
+  const std::vector<Json> routes = NodeRig::messages(topics::kPlanRoute);
+  ASSERT_FALSE(routes.empty());
+  EXPECT_LT(routes.back().at("ball_seq").get<std::int64_t>(), balls.back().at("seq").get<std::int64_t>() - 2);
+  EXPECT_EQ(balls.size(), 20U);  // the ball goes on: only the routes stop
+}
+
+TEST(VisionNode, AMazeWithoutAPathIsPublishedClearWithNoPathAndItsRouteIsNoPath) {
+  NodeRig rig;
+  rig.frames_from(0.0, repeated(ball_frame(closed_exit_maze()), 12));
+  rig.command_at(0.1, msg::Command::kReadMaze, "r1");
+  rig.run_until(kAfterAScanS);
+  EXPECT_EQ(NodeRig::replies("r1").back(), (Reply{"done", kNull}));  // published: the command took effect
+  const std::vector<Json> mazes = NodeRig::messages(topics::kVisionMaze);
+  ASSERT_EQ(mazes.size(), 1U);
+  EXPECT_TRUE(mazes[0].at("source") == "scan");
+  for (const Json& route : NodeRig::messages(topics::kPlanRoute)) {
+    EXPECT_TRUE(route.at("status") == "no_path");
+  }
+  EXPECT_EQ(edit_states().back(), "clear/\"no_path\"/" + mazes[0].at("maze_id").dump());
+}
+
+TEST(VisionNode, TheBallOnTheExitMarkerIsOnExitOnlyWhileAValidMazeExists) {
+  NodeRig rig;
+  const double first_end_s = rig.frames_from(0.0, repeated(ball_frame(), 10));
+  rig.frames_from(first_end_s, repeated(frame_of(maze_1(), maze_1().exit_mm()), 12));
+  rig.command_at(0.1, msg::Command::kReadMaze, "r1");
+  rig.command_at(first_end_s + 0.2, msg::Command::kReadMaze, "r2");  // fails: the ball hides the exit
+  rig.run_until(first_end_s + kAfterAScanS);
+  std::vector<bool> is_on_exit;
+  for (const Json& ball : NodeRig::messages(topics::kVisionBall)) {
+    is_on_exit.push_back(ball.at("is_on_exit").get<bool>());
+  }
+  ASSERT_EQ(is_on_exit.size(), 22U);
+  EXPECT_FALSE(is_on_exit[9]);                             // not on the exit yet
+  EXPECT_TRUE(is_on_exit[12]);                             // on the exit with the maze of the first scan
+  EXPECT_FALSE(is_on_exit.back());                         // the failed scan ends it
+}
+
+TEST(VisionNode, WithoutAMazeTheBallIsNeverOnExitAndThereAreNoEvents) {
+  NodeRig rig;
+  rig.frames_from(0.0, repeated(frame_of(maze_1(), maze_1().exit_mm()), 3));
+  rig.run_until(0.2);
+  for (const Json& ball : NodeRig::messages(topics::kVisionBall)) {
+    EXPECT_FALSE(ball.at("is_on_exit").get<bool>());
+  }
+  EXPECT_TRUE(NodeRig::messages(topics::kVisionEvent).empty());
+}
+
+// ------------------------------------------------------------ a lost camera (C.8)
+
+TEST(VisionNode, ALostCameraKeepsPublishingTheBallAsNotVisible) {
+  NodeRig rig;
+  const double end_s = rig.frames_from(0.0, repeated(ball_frame(), 9));
+  rig.command_at(0.1, msg::Command::kReadMaze, "r1");
+  const double time_as_lost_s = 0.5;
+  rig.run_until(end_s + kCameraLostTimeoutS + time_as_lost_s);
+  const std::vector<Json> balls = NodeRig::messages(topics::kVisionBall);
+  const std::vector<Json> lost(balls.begin() + 9, balls.end());
+  const double expected_count = time_as_lost_s / kLostCameraBallPeriodS;
+  EXPECT_GT(static_cast<double>(lost.size()), 0.8 * expected_count);
+  EXPECT_LT(static_cast<double>(lost.size()), 1.2 * expected_count);
+  const BoardPoint last_seen = centre_of(maze_1(), kBallCell);
+  for (const Json& ball : lost) {  // at rest, where it was seen last
+    EXPECT_NEAR(ball.at("x_mm").get<double>(), last_seen.x_mm, kPositionToleranceMm);
+    EXPECT_NEAR(ball.at("y_mm").get<double>(), last_seen.y_mm, kPositionToleranceMm);
+    EXPECT_TRUE(ball.at("vx_mm_s") == 0.0);
+    EXPECT_TRUE(ball.at("vy_mm_s") == 0.0);
+    EXPECT_TRUE(ball.at("meas_x_mm").is_null());
+    EXPECT_FALSE(ball.at("is_visible").get<bool>());
+    EXPECT_FALSE(ball.at("is_predicted").get<bool>());
+    EXPECT_FALSE(ball.at("is_on_exit").get<bool>());
+    EXPECT_TRUE(ball.at("frame_age_ms") == kNoFrameAgeMs);
+  }
+  const std::vector<Json> routes = NodeRig::messages(topics::kPlanRoute);
+  ASSERT_GE(routes.size(), lost.size());
+  EXPECT_EQ(seqs_of(routes, "ball_seq").back(), seqs_of(balls).back());
+  EXPECT_TRUE(routes.back().at("status") == "invalid");
+}
+
+TEST(VisionNode, ALostCameraPublishesNoBallBeforeTheMarkersWereSeen) {
+  for (const int frame_count : {0, 2}) {
+    NodeRig rig;
+    rig.frames_from(0.0, repeated(grey_frame(), frame_count));
+    rig.run_until(kCameraLostTimeoutS + 0.3);
+    EXPECT_TRUE(NodeRig::messages(topics::kVisionBall).empty()) << frame_count;
+  }
+}
+
+TEST(VisionNode, TheBallIsVisibleAgainWhenALostCameraComesBack) {
+  NodeRig rig;
+  rig.frames_from(0.0, repeated(ball_frame(), 3));
+  const double back_s = 0.1 + kCameraLostTimeoutS + 0.4;
+  rig.frames_from(back_s, repeated(ball_frame(), 3));
+  rig.run_until(back_s + 0.1);
+  const std::vector<Json> balls = NodeRig::messages(topics::kVisionBall);
+  ASSERT_GT(balls.size(), 6U);
+  std::vector<bool> is_visible;
+  for (const Json& ball : balls) {
+    is_visible.push_back(ball.at("is_visible").get<bool>());
+  }
+  EXPECT_TRUE(is_visible[0] && is_visible[1] && is_visible[2]);
+  EXPECT_FALSE(is_visible[3]);
+  EXPECT_TRUE(is_visible.back());
+  std::vector<std::int64_t> expected_seqs(balls.size());
+  for (std::size_t i = 0; i < expected_seqs.size(); ++i) {
+    expected_seqs[i] = static_cast<std::int64_t>(i);
+  }
+  EXPECT_EQ(seqs_of(balls), expected_seqs);
+}
+
+// ------------------------------------------------------------ vision/edit_state (5.5)
+
+TEST(VisionNode, ReadMazeShowsRescanningAndThenClearWithTheMazeId) {
+  NodeRig rig;
+  rig.frames_from(0.0, repeated(ball_frame(), 12));
+  rig.command_at(0.1, msg::Command::kReadMaze, "r1");
+  rig.run_until(kAfterAScanS);
+  const std::vector<std::string> states = edit_states();
+  ASSERT_GE(states.size(), 3U);
+  EXPECT_EQ(states[0], "occluded/\"markers_hidden\"/null");
+  EXPECT_EQ(states[1], "rescanning/null/null");
+  EXPECT_EQ(states[2], "clear/null/\"" + maze_1().maze_id() + "\"");
+}
+
+TEST(VisionNode, TheEditStateCarriesTheGameIdOfTheGameState) {
+  NodeRig rig;
+  rig.game_state_at(0.0, msg::State::kPaused, "20261204-140500");
+  rig.run_until(kEditStateRepeatS + 0.4);  // IF-04: the state is repeated every second
+  EXPECT_TRUE(NodeRig::messages(topics::kVisionEditState).back().at("game_id") == "20261204-140500");
+}
+
+TEST(VisionNode, AHandStopsTheRoutesUntilTheAutomaticRescanIsValid) {
+  // C.8: "Hand in the playfield -> ... routes stop until a new scan is valid." The rescan finds the same maze (no wall
+  // moved), so the routes come back with the same maze_id.
+  NodeRig rig;
+  const VisionConfig& config = synthetic_config();
+  cv::Mat hand_frame = frame_of(maze_1(), centre_of(maze_1(), kBallCell)).clone();
+  hand_frame.setTo(cv::Scalar(150, 170, 200), polygon_mask(hand_polygons_mm(BoardPoint{40.0, -30.0}), config));
+  double t_s = rig.frames_from(0.0, repeated(ball_frame(), 15));
+  t_s = rig.frames_from(t_s, repeated(hand_frame, 10));
+  const double hand_gone_s = t_s;
+  rig.frames_from(t_s, repeated(ball_frame(), 90));
+  rig.command_at(0.1, msg::Command::kReadMaze, "r1");
+  rig.run_until(hand_gone_s + 3.0);
+  const std::vector<std::string> states = edit_states();
+  EXPECT_NE(std::find(states.begin(), states.end(), "hand_present/\"hand\"/\"" + maze_1().maze_id() + "\""),
+            states.end());
+  EXPECT_EQ(states.back(), "clear/null/\"" + maze_1().maze_id() + "\"");
+  const std::vector<std::int64_t> route_seqs = seqs_of(NodeRig::messages(topics::kPlanRoute), "ball_seq");
+  const std::vector<std::int64_t> ball_seqs = seqs_of(NodeRig::messages(topics::kVisionBall));
+  EXPECT_LT(route_seqs.size(), ball_seqs.size() - 10);  // a gap while the hand was there and until the rescan
+  EXPECT_EQ(route_seqs.back(), ball_seqs.back());
+  EXPECT_EQ(strings_of(NodeRig::messages(topics::kVisionMaze), "maze_id"),
+            (std::vector<std::string>{maze_1().maze_id(), maze_1().maze_id()}));
+}
+
+// ------------------------------------------------------------ has_path (ASSUMPTION #50)
+
+DistanceMap steps_with(const MazeGrid& maze, int value) {
+  return DistanceMap(static_cast<std::size_t>(maze.rows()), std::vector<int>(static_cast<std::size_t>(maze.cols()),
+                                                                               value));
+}
+
+MazeGrid with_start(const MazeGrid& maze, std::optional<Cell> start_cell) {
+  Json fields = maze.to_json();
+  fields["start_cell"] = start_cell ? Json{{"row", start_cell->row}, {"col", start_cell->col}} : Json(nullptr);
+  return MazeGrid::from_json(fields);
+}
+
+TEST(VisionNode, HasPathReadsTheBallCellThenTheStartCellThenAnyCell) {
+  const MazeGrid scanned = with_start(maze_1(), std::nullopt);
+  const Cell exit = maze_1().exit_cell();
+  DistanceMap closed = steps_with(maze_1(), kUnreachableSteps);
+  closed[static_cast<std::size_t>(exit.row)][static_cast<std::size_t>(exit.col)] = 0;
+  const DistanceMap open = steps_with(maze_1(), 3);
+  DistanceMap ball_cut_off = open;
+  ball_cut_off[1][0] = kUnreachableSteps;
+
+  EXPECT_FALSE(has_path(scanned, closed, std::nullopt));  // scanned maze, exit closed: only the exit reaches it
+  EXPECT_TRUE(has_path(scanned, open, std::nullopt));
+  EXPECT_FALSE(has_path(with_start(maze_1(), Cell{0, 0}), closed, std::nullopt));  // from the file's start cell
+  EXPECT_TRUE(has_path(with_start(maze_1(), Cell{0, 0}), open, std::nullopt));
+  EXPECT_TRUE(has_path(with_start(maze_1(), Cell{0, 0}), closed, exit));  // the ball's cell first: on the exit
+  EXPECT_FALSE(has_path(scanned, ball_cut_off, Cell{1, 0}));  // the ball's cell cannot, others can
+  EXPECT_TRUE(has_path(with_start(maze_1(), Cell{1, 0}), ball_cut_off, Cell{0, 0}));  // the start cannot, the ball can
+}
+
+}  // namespace
+}  // namespace ondos::vision::tests

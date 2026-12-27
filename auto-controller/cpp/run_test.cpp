@@ -1,5 +1,5 @@
 // run_test of D · Auto Controller (CONTRIBUTING rule 7): `run_test <TEST-ID>`.
-// D-T4 and D-T7 are still in run_test.py (D-T7 until #318).
+// D-T4 is still in run_test.py.
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -26,6 +26,7 @@
 #include "run_test/d_t1_d_t2.h"
 #include "run_test/d_t3.h"
 #include "run_test/d_t4.h"
+#include "run_test/d_t7.h"
 
 namespace {
 
@@ -646,5 +647,8 @@ int main(int argc, char** argv) {
             [host, port](TestContext& t) { ondos::auto_controller::test_runner::run_d_t4(t, host, port); });
   suite.add("D-T5", "PID output", "D-R5", d_t5);
   suite.add("D-T6", "Training rows", "D-R6", d_t6);
+#ifdef ONDOS_HAS_EVALUATOR
+  suite.add("D-T7", "Signs", "D-R7", ondos::auto_controller::test_runner::run_d_t7);
+#endif
   return suite.main(argc, argv);
 }

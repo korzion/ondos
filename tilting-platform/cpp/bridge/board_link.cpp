@@ -1,6 +1,8 @@
 #include "board_link.h"
 
+#include <string>
 #include <utility>
+#include <vector>
 
 #include "log.h"
 #include "ondos/clock.h"
@@ -17,6 +19,7 @@ BoardLink::~BoardLink() { close(); }
 
 void BoardLink::close() {
   cancel_timer(loop_, reconnect_timer_);
+  cancel_timer(loop_, silence_timer_);
   port_.reset();
 }
 
@@ -50,7 +53,10 @@ void BoardLink::open() {
     log_warning("sent the saved e_stop after reconnecting");
   }
   port_->start_reading([this](const std::uint8_t* data, std::size_t size) { receive(data, size); },
-                       [this](const std::error_code& error) { lose_port(error); });
+                       [this](const std::error_code& error) { lose_port(error.message()); });
+  if (has_received_packet_) {
+    watch_for_silence();
+  }
 }
 
 bool BoardLink::write(Bytes bytes) {
@@ -67,13 +73,27 @@ void BoardLink::write_e_stop() {
 }
 
 void BoardLink::receive(const std::uint8_t* data, std::size_t size) {
-  for (const Bytes& payload : frame_reader_.feed(data, size)) {
+  const std::vector<Bytes> payloads = frame_reader_.feed(data, size);
+  if (!payloads.empty()) {
+    has_received_packet_ = true;
+    watch_for_silence();
+  }
+  for (const Bytes& payload : payloads) {
     handlers_.on_payload(payload);
   }
 }
 
-void BoardLink::lose_port(const std::error_code& error) {
-  log_warning("serial port " + port_name_ + " lost (" + error.message() + "), reconnecting");
+void BoardLink::watch_for_silence() {
+  cancel_timer(loop_, silence_timer_);
+  silence_timer_ = loop_.call_after(kSilentPortTimeout, [this] {
+    silence_timer_.reset();
+    lose_port("no packet from the ESP32 for " + std::to_string(kSilentPortTimeout.count()) + " ms");
+  });
+}
+
+void BoardLink::lose_port(const std::string& reason) {
+  log_warning("serial port " + port_name_ + " lost (" + reason + "), reconnecting");
+  cancel_timer(loop_, silence_timer_);
   port_.reset();
   schedule_reconnect();
 }

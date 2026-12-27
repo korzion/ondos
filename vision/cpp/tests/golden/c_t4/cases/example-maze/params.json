@@ -1,0 +1,9 @@
+{
+ "maze_file": "shared/interfaces/examples/maze_file.json",
+ "distances_mm": [],
+ "outside_mm": 12.0,
+ "directions": 5,
+ "roll_step_mm": 2.5,
+ "read_maze_after_frames": 10,
+ "min_seen_fraction": 0.8
+}
