@@ -1,0 +1,294 @@
+{
+ "pose": {
+  "shift_x_px": -4.27,
+  "shift_y_px": 5.15,
+  "rotation_deg": 1.86,
+  "perspective_per_mm": 0.0002,
+  "px_per_mm": 1.37
+ },
+ "cases": [
+  {
+   "name": "maze-route-and-distances",
+   "frame": "plate",
+   "frame_scale": 1,
+   "hidden_marker": null,
+   "is_calibrate_run": true,
+   "maze": "maze-1",
+   "ball": {
+    "x_mm": -37.0,
+    "y_mm": 12.0,
+    "is_visible": true,
+    "is_predicted": false,
+    "meas_mm": [
+     -36.0,
+     13.5
+    ]
+   },
+   "route_points_mm": [
+    [
+     -37.5,
+     37.5
+    ],
+    [
+     -37.5,
+     62.5
+    ],
+    [
+     -37.5,
+     87.5
+    ]
+   ],
+   "is_on_exit": false,
+   "differing_walls": [],
+   "scan_failure_reason": null,
+   "wall_hits": [],
+   "distance_steps": [
+    [
+     27,
+     26,
+     25,
+     24,
+     23,
+     22,
+     1,
+     0
+    ],
+    [
+     28,
+     29,
+     36,
+     37,
+     38,
+     21,
+     2,
+     3
+    ],
+    [
+     31,
+     30,
+     35,
+     40,
+     39,
+     20,
+     19,
+     4
+    ],
+    [
+     32,
+     33,
+     34,
+     41,
+     42,
+     17,
+     18,
+     5
+    ],
+    [
+     33,
+     54,
+     53,
+     44,
+     43,
+     16,
+     15,
+     6
+    ],
+    [
+     56,
+     55,
+     52,
+     45,
+     46,
+     13,
+     14,
+     7
+    ],
+    [
+     57,
+     58,
+     51,
+     46,
+     47,
+     12,
+     9,
+     8
+    ],
+    [
+     60,
+     59,
+     50,
+     49,
+     48,
+     11,
+     10,
+     9
+    ]
+   ]
+  },
+  {
+   "name": "on-exit-hits-and-differing-walls",
+   "frame": "plate",
+   "frame_scale": 1,
+   "hidden_marker": null,
+   "is_calibrate_run": false,
+   "maze": "maze-2",
+   "ball": {
+    "x_mm": 88.5,
+    "y_mm": -88.5,
+    "is_visible": true,
+    "is_predicted": true,
+    "meas_mm": null
+   },
+   "route_points_mm": [],
+   "is_on_exit": true,
+   "differing_walls": [
+    [
+     3,
+     3,
+     "e"
+    ],
+    [
+     5,
+     2,
+     "n"
+    ]
+   ],
+   "scan_failure_reason": null,
+   "wall_hits": [
+    [
+     0,
+     7,
+     "e"
+    ],
+    [
+     0,
+     7,
+     "s"
+    ],
+    [
+     2,
+     0,
+     "w"
+    ]
+   ],
+   "distance_steps": null
+  },
+  {
+   "name": "failed-scan-without-a-maze",
+   "frame": "plate",
+   "frame_scale": 1,
+   "hidden_marker": null,
+   "is_calibrate_run": false,
+   "maze": null,
+   "ball": {
+    "x_mm": 20.0,
+    "y_mm": -35.0,
+    "is_visible": false,
+    "is_predicted": false,
+    "meas_mm": null
+   },
+   "route_points_mm": [
+    [
+     12.5,
+     12.5
+    ]
+   ],
+   "is_on_exit": false,
+   "differing_walls": [],
+   "scan_failure_reason": "exit_hidden",
+   "wall_hits": [],
+   "distance_steps": null
+  },
+  {
+   "name": "one-marker-hidden",
+   "frame": "plate",
+   "frame_scale": 1,
+   "hidden_marker": 2,
+   "is_calibrate_run": false,
+   "maze": "maze-3",
+   "ball": {
+    "x_mm": -37.0,
+    "y_mm": 12.0,
+    "is_visible": true,
+    "is_predicted": false,
+    "meas_mm": null
+   },
+   "route_points_mm": [],
+   "is_on_exit": false,
+   "differing_walls": [],
+   "scan_failure_reason": null,
+   "wall_hits": [],
+   "covered_centre_px": [
+    492,
+    80
+   ],
+   "distance_steps": null
+  },
+  {
+   "name": "markers-never-seen",
+   "frame": "grey",
+   "frame_scale": 1,
+   "hidden_marker": null,
+   "is_calibrate_run": false,
+   "maze": "maze-1",
+   "ball": {
+    "x_mm": -37.0,
+    "y_mm": 12.0,
+    "is_visible": true,
+    "is_predicted": false,
+    "meas_mm": null
+   },
+   "route_points_mm": [],
+   "is_on_exit": false,
+   "differing_walls": [],
+   "scan_failure_reason": null,
+   "wall_hits": [],
+   "distance_steps": null
+  },
+  {
+   "name": "large-frame",
+   "frame": "plate",
+   "frame_scale": 3,
+   "hidden_marker": null,
+   "is_calibrate_run": false,
+   "maze": "maze-4",
+   "ball": {
+    "x_mm": -37.0,
+    "y_mm": 12.0,
+    "is_visible": true,
+    "is_predicted": false,
+    "meas_mm": [
+     -36.0,
+     13.5
+    ]
+   },
+   "route_points_mm": [],
+   "is_on_exit": false,
+   "differing_walls": [],
+   "scan_failure_reason": null,
+   "wall_hits": [],
+   "distance_steps": null
+  },
+  {
+   "name": "grey-frame",
+   "frame": "plate-grey",
+   "frame_scale": 1,
+   "hidden_marker": null,
+   "is_calibrate_run": false,
+   "maze": "maze-5",
+   "ball": {
+    "x_mm": -37.0,
+    "y_mm": 12.0,
+    "is_visible": true,
+    "is_predicted": false,
+    "meas_mm": null
+   },
+   "route_points_mm": [],
+   "is_on_exit": false,
+   "differing_walls": [],
+   "scan_failure_reason": null,
+   "wall_hits": [],
+   "distance_steps": null
+  }
+ ]
+}

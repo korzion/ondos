@@ -4,7 +4,7 @@
 # the command rules (#300), the ArUco dictionary of the configuration, BoardCalibrator, FrameGrabber with the clip
 # files (#299), BallState, PathPlanner, BallTracker with the HSV colour range and EventDetector (#303, #304), and
 # EditDetector, EditStateFlow and EditMonitor (#305), MazeReader and MazeScanPath (#302), and VisionNode with FrameStats,
-# CpuMeter and the command line of the program (#300).
+# CpuMeter and the command line of the program (#300), and OverlayRenderer (#306).
 # Public headers in include/ondos/vision/, included as "ondos/vision/<name>.h". It links neither the real runtime nor
 # the fakes: the program or test chooses (shared/cpp/CMakeLists.txt).
 
@@ -34,13 +34,14 @@ add_library(ondos_vision STATIC
   src/maze_scan_path.cpp
   src/frame_stats.cpp
   src/cpu_meter.cpp
+  src/overlay_renderer.cpp
   src/vision_node.cpp
   src/vision_node_inputs.cpp
   src/command_line.cpp)
 add_library(ondos::vision ALIAS ondos_vision)
 target_include_directories(ondos_vision PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(ondos_vision PUBLIC ondos::shared opencv_core opencv_objdetect opencv_videoio
-  PRIVATE opencv_imgproc opencv_calib3d Threads::Threads)
+  PRIVATE opencv_imgproc opencv_imgcodecs opencv_calib3d Threads::Threads)
 ondos_target_settings(ondos_vision)
 
 # Every public header must compile on its own with our warning settings.
@@ -192,6 +193,8 @@ ondos_add_gtest(ondos_vision_tests
   tests/maze_scan_path_test.cpp
   tests/frame_stats_test.cpp
   tests/cpu_meter_test.cpp
+  tests/overlay_renderer_test.cpp
+  tests/overlay_renderer_comparison_test.cpp
   tests/command_line_test.cpp)
 target_include_directories(ondos_vision_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(ondos_vision_tests PRIVATE ondos::vision_test_helpers opencv_imgproc opencv_imgcodecs)

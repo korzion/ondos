@@ -10,10 +10,12 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <memory>
 #include <opencv2/core.hpp>
+#include <opencv2/imgcodecs.hpp>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -102,6 +104,14 @@ class NodeRig {
     return *node_;
   }
 
+  // From the start on, vision/image is published and its decoded pictures are kept in images.
+  void publish_images() {
+    options_.publish_image = [this](std::vector<std::uint8_t> jpeg) {
+      images.push_back(cv::imdecode(jpeg, cv::IMREAD_COLOR));
+      vision_bus_.publish_jpeg(topics::kVisionImage, std::move(jpeg));
+    };
+  }
+
   void start() { node().start(); }
 
   // ---- what happens at t_s seconds after the start
@@ -171,6 +181,7 @@ class NodeRig {
 
   VisionVariables variables;
   std::vector<int> opened_cameras;
+  std::vector<cv::Mat> images;  // publish_images()
 
  private:
   void at(double t_s, std::function<void()> task) {
