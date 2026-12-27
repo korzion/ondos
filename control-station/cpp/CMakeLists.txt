@@ -182,3 +182,44 @@ target_link_libraries(ondos_replay_tests PRIVATE
 target_compile_definitions(ondos_replay_tests PRIVATE
   ONDOS_REPLAY_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/replay"
   ONDOS_E_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../fixtures")
+
+# The parts of the E requirement tests (run_test/, #334) that need no broker and no window. They link ondos::shared
+# only, so their unit tests can use ondos::shared_fakes.
+
+add_library(ondos_control_station_requirement_tests STATIC
+  run_test/button_table.cpp
+  run_test/e_t2_timeline.cpp
+  run_test/fixture_lines.cpp
+  run_test/ui_log_reader.cpp)
+target_include_directories(ondos_control_station_requirement_tests PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(ondos_control_station_requirement_tests PUBLIC
+  ondos::control_station_fixtures ondos::testing)
+ondos_target_settings(ondos_control_station_requirement_tests)
+
+# run_test <TEST-ID>; the inputs are in control-station/fixtures/<TEST-ID>/. E-T2 is not in TESTS: it opens the
+# app's window, which the CI machines do not have.
+ondos_add_run_test(control_station_run_test
+  MODULE_DIR "${PROJECT_SOURCE_DIR}/control-station"
+  SOURCES
+    run_test.cpp
+    run_test/app_session.cpp
+    run_test/e_t2.cpp
+  BUS)
+target_link_libraries(control_station_run_test PRIVATE
+  ondos_control_station_requirement_tests ondos_launcher_parts ondos::program_support ondos::shared_runtime)
+add_dependencies(control_station_run_test cs_app game_manager)
+if(NOT ONDOS_MOSQUITTO_EXECUTABLE)  # found in shared/cpp; without it the tests need a broker that already runs
+  set(ONDOS_MOSQUITTO_EXECUTABLE "")
+endif()
+target_compile_definitions(control_station_run_test PRIVATE
+  ONDOS_CS_APP_EXECUTABLE="$<TARGET_FILE:cs_app>"
+  ONDOS_GAME_MANAGER_EXECUTABLE="$<TARGET_FILE:game_manager>"
+  ONDOS_MOSQUITTO_CONFIG="${PROJECT_SOURCE_DIR}/shared/bus/mosquitto.conf"
+  ONDOS_MOSQUITTO_EXECUTABLE="${ONDOS_MOSQUITTO_EXECUTABLE}")
+
+ondos_add_gtest(ondos_control_station_run_test_tests
+  tests/run_test_parts_test.cpp)
+target_link_libraries(ondos_control_station_run_test_tests PRIVATE
+  ondos_control_station_requirement_tests ondos::shared_fakes)
+target_compile_definitions(ondos_control_station_run_test_tests PRIVATE
+  ONDOS_E_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../fixtures")
