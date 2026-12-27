@@ -13,7 +13,8 @@ constexpr double kStayMm = 6.0;  // on each axis; more than the measurement nois
 constexpr double kAtTargetMm = 10.0;  // the ball must stay near its target, so it is not stuck there
 constexpr double kMovedMm = 8.0;  // this far from where the shake started, the ball is free
 constexpr double kShakeS = 1.4;
-constexpr std::array<double, 3> kFrequenciesHz = {2.5, 3.3, 1.5};
+// The slowest first: the plate follows a command about 0.2 s later, so in a fast shake it may not reach the full tilt.
+constexpr std::array<double, 3> kFrequenciesHz = {1.5, 2.5, 3.3};
 constexpr double kShakeTiltDeg = 4.0;  // on each axis
 constexpr double kRoutePointReachedMm = 6.0;  // nearer than this, the next route point shows the direction
 
