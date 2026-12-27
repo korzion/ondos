@@ -1,0 +1,79 @@
+{
+ "cases": [
+  {
+   "name": "fixture-without-noise",
+   "stdout": "C-T5 Lost ball (C-R5)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (lost within 200 ms, back within 3 frames, 4 clips; Vision lost_timeout_ms 200)\n  PASS  long-cover: clip usable (one vision/ball per frame, ball detected before the hand)  (70 vision/ball for 70 frames, hand over the ball in frames 15..44)\n  PASS  long-cover: not lost while the last detection is younger than 200 ms  (70 frames)\n  PASS  long-cover: is_visible false within 200 ms (+ one frame period), and stays false  (last detection frame 14, lost in frame 20: +200.6 ms (limit 233.7 ms))\n  PASS  long-cover: tracking back within 3 frames  (hand gone in frame 45, ball detected in frame 45 (1. frame))\n  PASS  short-cover: clip usable (one vision/ball per frame, ball detected before the hand)  (40 vision/ball for 40 frames, hand over the ball in frames 15..17)\n  PASS  short-cover: not lost while the last detection is younger than 200 ms  (40 frames)\n  PASS  short-cover: a short cover is bridged, is_visible stays true  (40 frames visible)\n  PASS  short-cover: tracking back within 3 frames  (hand gone in frame 18, ball detected in frame 18 (1. frame))\n  PASS  moving-cover: clip usable (one vision/ball per frame, ball detected before the hand)  (60 vision/ball for 60 frames, hand over the ball in frames 15..33)\n  PASS  moving-cover: not lost while the last detection is younger than 200 ms  (60 frames)\n  PASS  moving-cover: is_visible false within 200 ms (+ one frame period), and stays false  (last detection frame 15, lost in frame 22: +233.8 ms (limit 235.0 ms))\n  PASS  moving-cover: tracking back within 3 frames  (hand gone in frame 34, ball detected in frame 34 (1. frame))\n  PASS  cover-60fps: clip usable (one vision/ball per frame, ball detected before the hand)  (120 vision/ball for 120 frames, hand over the ball in frames 30..59)\n  PASS  cover-60fps: not lost while the last detection is younger than 200 ms  (120 frames)\n  PASS  cover-60fps: is_visible false within 200 ms (+ one frame period), and stays false  (last detection frame 29, lost in frame 42: +215.0 ms (limit 218.6 ms))\n  PASS  cover-60fps: tracking back within 3 frames  (hand gone in frame 60, ball detected in frame 60 (1. frame))\n  PASS  at least one clip covers the ball long enough to check \"lost within 200 ms\"  (long-cover, moving-cover, cover-60fps)\nC-T5: PASS  (18/18 checks)\n",
+   "exit_code": 0
+  },
+  {
+   "name": "lost-too-late",
+   "stdout": "C-T5 Lost ball (C-R5)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (lost within 200 ms, back within 3 frames, 1 clips; Vision lost_timeout_ms 300)\n  PASS  long-cover: clip usable (one vision/ball per frame, ball detected before the hand)  (70 vision/ball for 70 frames, hand over the ball in frames 15..44)\n  PASS  long-cover: not lost while the last detection is younger than 300 ms  (70 frames)\n  FAIL  long-cover: is_visible false within 200 ms (+ one frame period), and stays false  (last detection frame 14, lost in frame 23: +300.6 ms (limit 234.0 ms))\n  PASS  long-cover: tracking back within 3 frames  (hand gone in frame 45, ball detected in frame 45 (1. frame))\n  PASS  at least one clip covers the ball long enough to check \"lost within 200 ms\"  (long-cover)\nC-T5: FAIL  (5/6 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "back-within-no-frame",
+   "stdout": "C-T5 Lost ball (C-R5)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (lost within 200 ms, back within 0 frames, 1 clips; Vision lost_timeout_ms 200)\n  PASS  long-cover: clip usable (one vision/ball per frame, ball detected before the hand)  (70 vision/ball for 70 frames, hand over the ball in frames 15..44)\n  PASS  long-cover: not lost while the last detection is younger than 200 ms  (70 frames)\n  PASS  long-cover: is_visible false within 200 ms (+ one frame period), and stays false  (last detection frame 14, lost in frame 20: +200.6 ms (limit 233.7 ms))\n  FAIL  long-cover: tracking back within 0 frames  (no detection in frames 45..44)\n  PASS  at least one clip covers the ball long enough to check \"lost within 200 ms\"  (long-cover)\nC-T5: FAIL  (5/6 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "short-cover-only",
+   "stdout": "C-T5 Lost ball (C-R5)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (lost within 200 ms, back within 3 frames, 1 clips; Vision lost_timeout_ms 200)\n  PASS  short-cover: clip usable (one vision/ball per frame, ball detected before the hand)  (40 vision/ball for 40 frames, hand over the ball in frames 15..17)\n  PASS  short-cover: not lost while the last detection is younger than 200 ms  (40 frames)\n  PASS  short-cover: a short cover is bridged, is_visible stays true  (40 frames visible)\n  PASS  short-cover: tracking back within 3 frames  (hand gone in frame 18, ball detected in frame 18 (1. frame))\n  FAIL  at least one clip covers the ball long enough to check \"lost within 200 ms\"  (no usable clip covers the ball for 200 ms and one frame)\nC-T5: FAIL  (5/6 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "cover-close-to-the-timeout",
+   "stdout": "C-T5 Lost ball (C-R5)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (lost within 200 ms, back within 3 frames, 1 clips; Vision lost_timeout_ms 200)\n  PASS  short-cover: clip usable (one vision/ball per frame, ball detected before the hand)  (40 vision/ball for 40 frames, hand over the ball in frames 15..20)\n  PASS  short-cover: not lost while the last detection is younger than 200 ms  (40 frames)\n  short-cover: the cover (201 ms) is too close to the timeout to say whether it must be lost\n  PASS  short-cover: tracking back within 3 frames  (hand gone in frame 21, ball detected in frame 21 (1. frame))\n  FAIL  at least one clip covers the ball long enough to check \"lost within 200 ms\"  (no usable clip covers the ball for 200 ms and one frame)\nC-T5: FAIL  (4/5 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "ball-out-of-the-picture",
+   "stdout": "C-T5 Lost ball (C-R5)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (lost within 200 ms, back within 3 frames, 1 clips; Vision lost_timeout_ms 200)\n  FAIL  long-cover: clip usable (one vision/ball per frame, ball detected before the hand)  (the hand never hides the ball)\n  FAIL  at least one clip covers the ball long enough to check \"lost within 200 ms\"  (no usable clip covers the ball for 200 ms and one frame)\nC-T5: FAIL  (1/3 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "recorded-clip-missing",
+   "stdout": "C-T5 Lost ball (C-R5)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (lost within 200 ms, back within 3 frames, 1 clips; Vision lost_timeout_ms 200)\n  FAIL  long-cover: clip usable (one vision/ball per frame, ball detected before the hand)  (no long-cover/ clip in the input)\n  FAIL  at least one clip covers the ball long enough to check \"lost within 200 ms\"  (no usable clip covers the ball for 200 ms and one frame)\nC-T5: FAIL  (1/3 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "hidden-frames-reversed",
+   "stdout": "C-T5 Lost ball (C-R5)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: long-cover: hidden_frames must be [first, last], got [44, 15])\nC-T5: FAIL  (0/1 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "hand-not-gone",
+   "stdout": "C-T5 Lost ball (C-R5)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: long-cover: the hand must be gone before the last of its 45 frames)\nC-T5: FAIL  (0/1 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "same-name-twice",
+   "stdout": "C-T5 Lost ball (C-R5)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: every clip needs a name of its own, a folder name without / or \\, got ['long-cover', 'long-cover', 'moving-cover', 'cover-60fps'])\nC-T5: FAIL  (0/1 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "name-with-a-path",
+   "stdout": "C-T5 Lost ball (C-R5)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: every clip needs a name of its own, a folder name without / or \\, got ['../x', 'short-cover', 'moving-cover', 'cover-60fps'])\nC-T5: FAIL  (0/1 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "hand-colour-too-bright",
+   "stdout": "C-T5 Lost ball (C-R5)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: hand_bgr must be 3 whole numbers from 0 to 255, got [150, 180, 256])\nC-T5: FAIL  (0/1 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "no-synthetic-field",
+   "stdout": "C-T5 Lost ball (C-R5)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (missing field 'synthetic')\nC-T5: FAIL  (0/1 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "unknown-variable",
+   "stdout": "C-T5 Lost ball (C-R5)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: variables: 'lost_timeout' is not a Vision variable)\nC-T5: FAIL  (0/1 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "no-clips",
+   "stdout": "C-T5 Lost ball (C-R5)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: clips must be a list of at least one clip, got [])\nC-T5: FAIL  (0/1 checks)\n",
+   "exit_code": 1
+  }
+ ]
+}

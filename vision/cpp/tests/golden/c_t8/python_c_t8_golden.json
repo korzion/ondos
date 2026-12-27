@@ -1,0 +1,69 @@
+{
+ "cases": [
+  {
+   "name": "move-and-close",
+   "stdout": "C-T8 Maze change (C-R8)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (start c-t8-start, 2 scenarios, hand_present within 0.5 s)\n  PASS  move-wall: clip usable (the start maze c-t8-start is scanned before the hand)  (last edit_state before the hand: clear c-t8-start)\n  PASS  move-wall: hand_present within 0.5 s of the hand entering  (after 0.17 s)\n  PASS  move-wall: then rescanning, then clear, no reason  (clear scan-20261227-182039)\n  PASS  move-wall: vision/maze and plan/distance_map with a new maze_id and the new walls  (scan-20261227-182039 (scan))\n  PASS  move-wall: no plan/route from hand_present until the new scan (C.8)  (none in 2.6 s)\n  PASS  move-wall: after the new scan only routes of scan-20261227-182039  (36 routes, status ['valid'])\n  PASS  close-exit: clip usable (the start maze c-t8-start is scanned before the hand)  (last edit_state before the hand: clear c-t8-start)\n  PASS  close-exit: hand_present within 0.5 s of the hand entering  (after 0.20 s)\n  PASS  close-exit: then rescanning, then clear, no_path  (clear (no_path) scan-20261227-182046)\n  PASS  close-exit: vision/maze and plan/distance_map with a new maze_id and the new walls  (scan-20261227-182046 (scan))\n  PASS  close-exit: no plan/route from hand_present until the new scan (C.8)  (none in 2.6 s)\n  PASS  close-exit: after the new scan only routes of scan-20261227-182046  (36 routes, status ['no_path'])\nC-T8: PASS  (13/13 checks)\n",
+   "exit_code": 0
+  },
+  {
+   "name": "swap-and-hand-only",
+   "stdout": "C-T8 Maze change (C-R8)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (start c-t8-start, 2 scenarios, hand_present within 0.5 s)\n  PASS  swap-plate: clip usable (the start maze c-t8-start is scanned before the hand)  (last edit_state before the hand: clear c-t8-start)\n  PASS  swap-plate: hand_present within 0.5 s of the hand entering  (after 0.17 s)\n  PASS  swap-plate: then rescanning, then clear, no reason  (clear c-t8-swapped)\n  PASS  swap-plate: vision/maze and plan/distance_map with a new maze_id and the new walls  (c-t8-swapped (file_checked))\n  PASS  swap-plate: no plan/route from hand_present until the new scan (C.8)  (none in 2.6 s)\n  PASS  swap-plate: after the new scan only routes of c-t8-swapped  (36 routes, status ['valid'])\n  PASS  hand-only: clip usable (the start maze c-t8-start is scanned before the hand)  (last edit_state before the hand: clear c-t8-start)\n  PASS  hand-only: hand_present within 0.5 s of the hand entering  (after 0.24 s)\n  PASS  hand-only: then rescanning, then clear, no reason  (clear c-t8-start)\n  PASS  hand-only: vision/maze and plan/distance_map keep the maze_id  (c-t8-start (file_checked))\n  PASS  hand-only: no plan/route from hand_present until the new scan (C.8)  (none in 2.6 s)\n  PASS  hand-only: after the new scan only routes of c-t8-start  (36 routes, status ['valid'])\nC-T8: PASS  (13/13 checks)\n",
+   "exit_code": 0
+  },
+  {
+   "name": "detection-off",
+   "stdout": "C-T8 Maze change (C-R8)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (start c-t8-start, 1 scenarios, hand_present within 0.5 s)\n  PASS  detection-off: clip usable (the start maze c-t8-start is scanned before the hand)  (last edit_state before the hand: clear c-t8-start)\n  PASS  detection-off: detection off, no hand_present  (none)\n  PASS  detection-off: then rescanning, then clear, no reason  (clear scan-20261227-182040)\n  PASS  detection-off: vision/maze and plan/distance_map with a new maze_id and the new walls  (scan-20261227-182040 (scan))\n  PASS  detection-off: after the new scan only routes of scan-20261227-182040  (79 routes, status ['valid'])\nC-T8: PASS  (6/6 checks)\n",
+   "exit_code": 0
+  },
+  {
+   "name": "hand-within-too-short",
+   "stdout": "C-T8 Maze change (C-R8)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (start c-t8-start, 1 scenarios, hand_present within 0.05 s)\n  PASS  move-wall: clip usable (the start maze c-t8-start is scanned before the hand)  (last edit_state before the hand: clear c-t8-start)\n  FAIL  move-wall: hand_present within 0.05 s of the hand entering  (after 0.20 s)\n  PASS  move-wall: then rescanning, then clear, no reason  (clear scan-20261227-182049)\n  PASS  move-wall: vision/maze and plan/distance_map with a new maze_id and the new walls  (scan-20261227-182049 (scan))\n  PASS  move-wall: no plan/route from hand_present until the new scan (C.8)  (none in 2.6 s)\n  PASS  move-wall: after the new scan only routes of scan-20261227-182049  (37 routes, status ['valid'])\nC-T8: FAIL  (6/7 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "start-never-scanned",
+   "stdout": "C-T8 Maze change (C-R8)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (start c-t8-start, 1 scenarios, hand_present within 0.5 s)\n  FAIL  move-wall: clip usable (the start maze c-t8-start is scanned before the hand)  (last edit_state before the hand: occluded (markers_hidden) None)\nC-T8: FAIL  (1/2 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "recorded-clip-missing",
+   "stdout": "C-T8 Maze change (C-R8)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (start c-t8-start, 1 scenarios, hand_present within 0.5 s)\n  FAIL  move-wall: clip usable (the start maze is scanned before the hand)  (no move-wall/ clip)\nC-T8: FAIL  (1/2 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "hand-frames-reversed",
+   "stdout": "C-T8 Maze change (C-R8)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: move-wall: hand_frames must be [first, last], got [90, 60])\nC-T8: FAIL  (0/1 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "read-maze-during-the-hand",
+   "stdout": "C-T8 Maze change (C-R8)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: move-wall: read_maze_frames must be one frame before and one after the hand)\nC-T8: FAIL  (0/1 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "start-not-in-the-list",
+   "stdout": "C-T8 Maze change (C-R8)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: start_maze_file 'x.json' must be one of maze_files)\nC-T8: FAIL  (0/1 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "no-hand-frame",
+   "stdout": "C-T8 Maze change (C-R8)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: fps_hz must be at least 1 and the hand must be there for one frame at least)\nC-T8: FAIL  (0/1 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "detection-not-a-bool",
+   "stdout": "C-T8 Maze change (C-R8)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: move-wall: detection must be true or false)\nC-T8: FAIL  (0/1 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "same-name-twice",
+   "stdout": "C-T8 Maze change (C-R8)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: every scenario needs a name of its own, a folder name without / or \\, got ['move-wall', 'move-wall', 'close-exit', 'hand-only', 'detection-off'])\nC-T8: FAIL  (0/1 checks)\n",
+   "exit_code": 1
+  },
+  {
+   "name": "no-scenarios",
+   "stdout": "C-T8 Maze change (C-R8)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: scenarios must be a list of at least one scenario, got [])\nC-T8: FAIL  (0/1 checks)\n",
+   "exit_code": 1
+  }
+ ]
+}

@@ -1,0 +1,42 @@
+{
+ "hand_within_s": 0.05,
+ "variables": {},
+ "vision_config": "vision/tests/synthetic_plate_config.json",
+ "maze_files": [
+  "vision/fixtures/C-T8/c-t8-start.json",
+  "vision/fixtures/C-T8/c-t8-swapped.json"
+ ],
+ "start_maze_file": "vision/fixtures/C-T8/c-t8-start.json",
+ "synthetic": {
+  "seed": 0,
+  "fps_hz": 30.0,
+  "jitter_ms": 2.0,
+  "gain": 1.0,
+  "offset": 0.0,
+  "noise_sigma": 0.0,
+  "blur_sigma_px": 0.5,
+  "hand_bgr": [
+   150,
+   180,
+   225
+  ],
+  "hand_mm": [
+   0.0,
+   0.0
+  ],
+  "ball_mm": [
+   -87.5,
+   87.5
+  ],
+  "still_s": 2.5,
+  "hand_s": 1.0,
+  "after_s": 3.0
+ },
+ "scenarios": [
+  {
+   "name": "move-wall",
+   "after_maze_file": "vision/fixtures/C-T8/c-t8-moved.json",
+   "detection": true
+  }
+ ]
+}
