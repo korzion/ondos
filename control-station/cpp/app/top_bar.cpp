@@ -213,7 +213,7 @@ TopBar::~TopBar() {
 
 void TopBar::on_game_state(const msg::GameState& msg) {
   game_state_ = msg;
-  state_text_ = std::string(msg::to_string(msg.state)) + " · " + std::string(msg::to_string(msg.mode)) + " · " +
+  state_text_ = std::string(msg::to_string(msg.state)) + " · " + mode_label(msg.mode) + " · " +
                 format_elapsed(msg.elapsed_s);
   if (msg.state != msg::State::kPlaying) {
     set_banner(Banner::kBallNotVisible, false);
@@ -399,7 +399,7 @@ float TopBar::draw_state_parts(float left, float top) const {
   left = right + scaled(kPartPadding);
   draw_label(draw_list, left, top, kModeLabel);
   draw_text(draw_list, {left, value_top}, fonts.bold, theme::kStateSize, theme::kText,
-            game_state_ ? std::string(msg::to_string(game_state_->mode)) : kNoValueText);
+            game_state_ ? mode_label(game_state_->mode) : kNoValueText);
   right = left + scaled(kModePartWidth) + scaled(kPartPadding);
   draw_divider(draw_list, right, top);
 

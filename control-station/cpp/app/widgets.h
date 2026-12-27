@@ -32,6 +32,9 @@ void draw_icon(ImDrawList* draw_list, Icon icon, ImVec2 top_left, float size, Im
 // The icon of a game state.
 Icon state_icon(msg::State state);
 
+// The name of a mode on the screen: Glove, AI or PID. On the bus the PID mode is called simple (design, D.5).
+const char* mode_label(msg::Mode mode);
+
 enum class StatusLevel { kOk, kWarning, kFault };
 
 // The icon of a level, the height of the current text, then the cursor on the same line: green OK, amber warning,

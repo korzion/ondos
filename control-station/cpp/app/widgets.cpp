@@ -127,6 +127,18 @@ Icon state_icon(msg::State state) {
   return Icon::kNone;
 }
 
+const char* mode_label(msg::Mode mode) {
+  switch (mode) {
+    case msg::Mode::kGlove:
+      return "Glove";
+    case msg::Mode::kAi:
+      return "AI";
+    case msg::Mode::kSimple:
+      return "PID";
+  }
+  return "";
+}
+
 void status_icon(StatusLevel level) {
   const float text = ImGui::GetFontSize();
   const float size = text * kLineIconOfText;

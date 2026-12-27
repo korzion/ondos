@@ -288,9 +288,9 @@ void GamePanel::draw_mode_row() {
   const float button_width = action_button_width(button_label(Command::kSetMode));
   ImGui::BeginDisabled(!is_enabled(Command::kSetMode));
   ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - button_width - ImGui::GetStyle().ItemSpacing.x);
-  if (ImGui::BeginCombo(kModeChoiceId, std::string(msg::to_string(selected_mode_)).c_str())) {
+  if (ImGui::BeginCombo(kModeChoiceId, mode_label(selected_mode_))) {
     for (const msg::Mode mode : kModes) {
-      if (ImGui::Selectable(std::string(msg::to_string(mode)).c_str(), mode == selected_mode_)) {
+      if (ImGui::Selectable(mode_label(mode), mode == selected_mode_)) {
         selected_mode_ = mode;
       }
     }
