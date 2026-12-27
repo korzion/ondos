@@ -75,8 +75,8 @@ class App {
   PlotsPanel plots_panel_;
   CameraPanel camera_panel_;
   VariablesPanel variables_panel_;
-  TopicHealthMonitor topic_health_;
   TwinPanel twin_panel_;
+  TopicHealthMonitor topic_health_;
   std::vector<ClosablePanel> panels_;
   bool is_layout_reset_pending_ = true;  // at every start, after View > Reset layout and at a new display scale
   float layout_scale_ = 0.0F;            // the display scale the layout was built at
