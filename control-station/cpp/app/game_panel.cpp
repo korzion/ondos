@@ -238,7 +238,9 @@ void GamePanel::draw() {
   }
   const std::string status = last_command_status();
   if (!status.empty()) {
+    ImGui::PushTextWrapPos(0.0F);  // a long reply wraps at the panel's edge
     ImGui::TextDisabled("%s", status.c_str());
+    ImGui::PopTextWrapPos();
   }
 }
 
@@ -252,7 +254,9 @@ float GamePanel::content_height(float width) const {
     height += static_cast<float>(rows) * (style.ItemSpacing.y + button_height);
   }
   height += static_cast<float>(command_rows().size() - 1) * (style.ItemSpacing.y + style.SeparatorSize);
-  return height + style.ItemSpacing.y + ImGui::GetTextLineHeight();  // the last command's status
+  // The last command's status, wrapped as draw() wraps it; room for one line is kept while there is none.
+  const float status_height = ImGui::CalcTextSize(last_command_status().c_str(), nullptr, false, width).y;
+  return height + style.ItemSpacing.y + std::max(ImGui::GetTextLineHeight(), status_height);
 }
 
 std::vector<std::string> GamePanel::controls() const {
