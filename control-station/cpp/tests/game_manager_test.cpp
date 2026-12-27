@@ -138,6 +138,28 @@ TEST(GameManager, RefusesStartWithoutTheGloveInGloveModeOnly) {
   EXPECT_EQ(h.state(), "playing");
 }
 
+TEST(GameManager, RefusesStartWithTheFaultOfThePlatform) {
+  GameManagerHarness h;
+  h.make_ready();
+  h.platform(false, msg::Fault::kMotor);
+  h.command(Command::kStart, "r1");
+  EXPECT_EQ(h.state(), "ready");
+  EXPECT_EQ(h.last_reply().at("reason"), "platform fault motor");
+}
+
+TEST(GameManager, RefusesStartWithoutAFreshPlatformState) {
+  GameManagerHarness h;
+  h.make_ready();
+  h.platform(false, msg::Fault::kMotor);
+  h.advance_s(0.201);
+  h.edit_state();
+  h.glove();
+  h.ball(0.0, 0.0);
+  h.route(test_support::kStartDistanceCells);
+  h.command(Command::kStart, "r1");
+  EXPECT_EQ(h.last_reply().at("reason"), "no fresh platform/state");  // an old fault says nothing about now
+}
+
 TEST(GameManager, RefusesStartWithTheBallOutsideTheStartCell) {
   GameManagerHarness h;
   h.make_ready();

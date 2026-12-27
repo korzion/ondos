@@ -135,7 +135,7 @@ class GameManager {
   [[nodiscard]] bool is_ball_fresh_and_visible(double now_s) const;
   [[nodiscard]] bool is_ball_lost(double now_s) const;
   [[nodiscard]] bool is_platform_fresh(double now_s) const;
-  [[nodiscard]] bool is_platform_ok(double now_s) const;
+  [[nodiscard]] std::optional<std::string> platform_blocker(double now_s) const;
   [[nodiscard]] bool has_valid_route(double now_s) const;
   [[nodiscard]] bool is_route_for_current_maze(double now_s) const;
   [[nodiscard]] bool is_for_current_maze(const std::string& maze_id, const std::optional<Cell>& target_cell) const;

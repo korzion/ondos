@@ -72,6 +72,8 @@ bool is_game_manager_command(msg::Command command) {
   }
 }
 
+std::string fault_text(msg::Fault fault) { return "platform fault " + text_of(msg::to_string(fault)); }
+
 void append_blocker(std::string& blockers, std::string_view blocker) {
   if (!blockers.empty()) {
     blockers += "; ";
@@ -527,7 +529,7 @@ std::optional<std::string> GameManager::pause_reason(double now_s) const {
     return std::string("platform/state lost");
   }
   if (platform_.message->fault != msg::Fault::kNone) {
-    return "platform fault " + text_of(msg::to_string(platform_.message->fault));
+    return fault_text(platform_.message->fault);
   }
   if (mode_ == msg::Mode::kGlove && is_glove_lost(now_s)) {
     return std::string("glove lost");
@@ -544,8 +546,8 @@ std::string GameManager::resume_blockers(double now_s) const {
   if (!is_ball_fresh_and_visible(now_s)) {
     append_blocker(blockers, "ball not visible");
   }
-  if (!is_platform_ok(now_s)) {
-    append_blocker(blockers, "platform/state stale, faulted or in e-stop");
+  if (const auto blocker = platform_blocker(now_s)) {
+    append_blocker(blockers, *blocker);
   }
   if (!has_valid_route(now_s)) {
     append_blocker(blockers, "no fresh valid route for the current maze");
@@ -596,11 +598,18 @@ bool GameManager::is_ball_lost(double now_s) const {
 
 bool GameManager::is_platform_fresh(double now_s) const { return platform_.freshness.is_fresh(now_s); }
 
-bool GameManager::is_platform_ok(double now_s) const {
+// Empty while the platform allows a game. A stale message says nothing about the fault or the E-stop now.
+std::optional<std::string> GameManager::platform_blocker(double now_s) const {
   if (!is_platform_fresh(now_s)) {
-    return false;
+    return std::string("no fresh platform/state");
   }
-  return platform_.message->fault == msg::Fault::kNone && !platform_.message->is_e_stop;
+  if (platform_.message->is_e_stop) {
+    return std::string("platform in e-stop");
+  }
+  if (platform_.message->fault != msg::Fault::kNone) {
+    return fault_text(platform_.message->fault);
+  }
+  return std::nullopt;
 }
 
 bool GameManager::has_valid_route(double now_s) const {
