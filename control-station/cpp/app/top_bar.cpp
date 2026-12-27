@@ -303,6 +303,11 @@ void TopBar::draw_progress_in_panel() const {
   ImGui::Dummy(ImVec2(width, scaled(kPanelBarHeight)));
 }
 
+float TopBar::progress_in_panel_height() {
+  const float spacing = ImGui::GetStyle().ItemSpacing.y;
+  return scaled(theme::kHeadingSize) + spacing + scaled(kPanelBarHeight) + spacing;
+}
+
 bool TopBar::is_progress_in_top_bar() const { return is_progress_in_top_bar_; }
 
 std::vector<std::string> TopBar::controls() const { return {kEStopLabel}; }
@@ -429,7 +434,7 @@ float TopBar::draw_progress_part(float left, float top) const {
 }
 
 // An amber tag with the most urgent banner while any is on, "+N more" when there are several, and the E-stop's reply
-// after it (as in #405, where both were shown). The E-stop's reply alone in a grey tag, or "No warnings" in grey. A
+// after it (as in #405, where both were shown) if it fits there on one line. The E-stop's reply alone in a grey tag, or "No warnings" in grey. A
 // click shows every banner and the E-stop's reply in a pop-up ("details in pop-ups", #327).
 void TopBar::draw_warnings(ImVec2 min, ImVec2 max) const {
   const float width = max.x - min.x;
@@ -465,8 +470,10 @@ void TopBar::draw_warnings(ImVec2 min, ImVec2 max) const {
     if (!reply.empty()) {
       const float reply_left = tag_right + scaled(kReplyGap);
       const FittedText reply_line = fit_text(fonts.body, kReplySizes, max.x - reply_left, reply);
-      draw_fitted(draw_list, {reply_left, min.y + std::max(0.0F, (height - reply_line.extent.y) / 2.0F)}, reply_line,
-                  theme::kText, reply);
+      if (reply_line.wrap_width == 0.0F) {  // wrapped, it would be cut into pieces; the pop-up always has it
+        draw_fitted(draw_list, {reply_left, min.y + (height - reply_line.extent.y) / 2.0F}, reply_line, theme::kText,
+                    reply);
+      }
     }
   } else if (!reply.empty()) {
     const FittedText reply_text = fit_text(fonts.bold, kWarningSizes, width - 2.0F * scaled(kTagInset), reply);

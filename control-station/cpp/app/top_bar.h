@@ -69,6 +69,8 @@ class TopBar {
   void draw();
   void draw_e_stop();
   void draw_progress_in_panel() const;
+  // The height draw_progress_in_panel() takes, with the space under it.
+  [[nodiscard]] static float progress_in_panel_height();
   [[nodiscard]] bool is_progress_in_top_bar() const;
 
   // The controls of the strip, for the UI log's layout line (E-T16).

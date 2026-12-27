@@ -21,7 +21,7 @@ class AppWindow {
   // The window's close button was pressed.
   [[nodiscard]] bool is_close_requested() const;
 
-  // Reads the input and starts an ImGui frame.
+  // Reads the input, follows the display scale of the screen the window is on, and starts an ImGui frame.
   void begin_frame();
   // Draws the frame and shows it.
   void end_frame();

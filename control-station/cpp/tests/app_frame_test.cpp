@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <limits>
 #include <string_view>
 
 #include "app/app.h"
@@ -50,6 +51,10 @@ constexpr char kMazeWindow[] = "Maze";
 constexpr char kPlotsWindow[] = "Plots";
 constexpr char kGamePanelWindow[] = "Game";
 constexpr char kLogWindow[] = "Log";
+constexpr std::string_view kGameContentName = "Game/##content_";  // ImGui's name of the region that scrolls
+// A laptop of 1920x1080 at 150 %, without the title bar and the task bar.
+constexpr float kLaptopScale = 1.5F;
+constexpr ImVec2 kLaptopDisplaySize{1920.0F, 963.0F};
 // From the centre of the 3 x 3 maze to the middle of a corner cell, as a part of the height of the panel.
 constexpr float kCornerCellOffset = 0.25F;
 
@@ -132,6 +137,38 @@ class AppFrameTest : public ::testing::Test {
       }
     }
     return right;
+  }
+
+  // The height of the E-stop's reply beside the warning tag: the ordinary text right of everything amber. 0 without it.
+  static float reply_height() {
+    const ImDrawList* draw_list = window_named(kTopBarWindow)->DrawList;
+    const ImU32 amber = ImGui::GetColorU32(theme::kWarn);
+    const ImU32 text = ImGui::GetColorU32(theme::kText);
+    float tag_right = 0.0F;
+    for (const ImDrawVert& point : draw_list->VtxBuffer) {
+      tag_right = point.col == amber ? std::max(tag_right, point.pos.x) : tag_right;
+    }
+    EXPECT_GT(tag_right, 0.0F);
+    float top = std::numeric_limits<float>::max();
+    float bottom = 0.0F;
+    for (const ImDrawVert& point : draw_list->VtxBuffer) {
+      if (point.col == text && point.pos.x > tag_right) {
+        top = std::min(top, point.pos.y);
+        bottom = std::max(bottom, point.pos.y);
+      }
+    }
+    return std::max(0.0F, bottom - top);
+  }
+
+  // How far the content of the Game panel can be scrolled: 0 when all of it is shown.
+  static float hidden_game_height() {
+    for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
+      if (std::string_view(window->Name).find(kGameContentName) == 0) {
+        return window->ScrollMax.y;
+      }
+    }
+    ADD_FAILURE() << "no content of the Game panel";
+    return 0.0F;
   }
 
   ImVec2 display_size_;
@@ -234,6 +271,25 @@ TEST_F(AppFrameTest, TheLongestWarningStaysInItsCard) {
   EXPECT_LE(top_bar_right_edge(), e_stop_corner().x - theme::kGap + kPixel);
 }
 
+// Review of #448: in a narrow bar the reply was wrapped into pieces. It is drawn on one line or left to the pop-up.
+TEST_F(AppFrameTest, TheEStopReplyIsOnOneLineOrLeftOut) {
+  click(e_stop_center());
+  run_for(loop_, kEStopUnconfirmed);
+  bool is_ever_shown = false;
+  bool is_ever_left_out = false;
+  for (const float width : {1024.0F, 1280.0F, 1600.0F, 1920.0F, 2560.0F}) {
+    display_size_.x = width;
+    draw_frame();
+    draw_frame();
+    const float height = reply_height();
+    EXPECT_LE(height, theme::kBodySize) << "at a width of " << width;
+    is_ever_shown = is_ever_shown || height > 0.0F;
+    is_ever_left_out = is_ever_left_out || height == 0.0F;
+  }
+  EXPECT_TRUE(is_ever_shown);
+  EXPECT_TRUE(is_ever_left_out);
+}
+
 // Review of #419: the pop-up took the top bar's padding (16, 0), so its first and last lines were cut.
 TEST_F(AppFrameTest, TheWarningsPopUpHasThePopUpPadding) {
   click(e_stop_center());  // the E-stop's reply is something to show
@@ -280,6 +336,33 @@ TEST_F(AppFrameTest, GameMazeAndPlotsAreShownInTheirOwnColumns) {
   EXPECT_LT(maze->Pos.x, plots->Pos.x);
   EXPECT_GE(log->Pos.y, maze->Pos.y + maze->Size.y);
   EXPECT_GE(log->Pos.y, plots->Pos.y + plots->Size.y);
+}
+
+// Review of #448: "Calibrate glove", the last button, had to be scrolled to in a small window.
+TEST_F(AppFrameTest, EveryGameButtonIsShownWithoutScrolling) {
+  theme::apply_style(1.0F);  // the app's padding and spacing, not ImGui's smaller ones
+  for (const ImVec2 size : {ImVec2{1280.0F, 800.0F}, ImVec2{1024.0F, 700.0F}, ImVec2{1920.0F, 1080.0F}}) {
+    display_size_ = size;
+    for (int frame = 0; frame < kLayoutFrames; ++frame) {
+      draw_frame();
+    }
+    EXPECT_EQ(hidden_game_height(), 0.0F) << size.x << " x " << size.y;
+  }
+}
+
+// The app's window moves to a screen with another display scale while it runs.
+TEST_F(AppFrameTest, TheLayoutFollowsANewDisplayScale) {
+  const float width_before = window_named(kGamePanelWindow)->Size.x;
+  theme::apply_style(kLaptopScale);
+  display_size_ = kLaptopDisplaySize;
+  for (int frame = 0; frame < kLayoutFrames; ++frame) {
+    draw_frame();
+  }
+  const float width_after = window_named(kGamePanelWindow)->Size.x;
+  const float hidden_height = hidden_game_height();
+  theme::apply_style(1.0F);  // the scale outlives this test
+  EXPECT_NEAR(width_after, width_before * kLaptopScale, theme::kGap);  // the gaps between panels are not the same
+  EXPECT_EQ(hidden_height, 0.0F);
 }
 
 // The Plots slot takes a change of the window's size, so a smaller window never squeezes the Game panel.

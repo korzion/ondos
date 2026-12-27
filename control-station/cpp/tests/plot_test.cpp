@@ -80,10 +80,10 @@ TEST_F(PlotTest, TheLegendShowsTheNewestValueOfEachLine) {
   plot_.add_message({{"x_mm", -12.34}, {"vx_mm_s", nullptr}}, kStartS + 1.0);
   EXPECT_EQ(plot_.legend(), (std::vector<std::string>{}));  // nothing shown before a renewal
   plot_.renew();
-  EXPECT_EQ(plot_.legend(), (std::vector<std::string>{"x_mm      -12.3", "vx_mm_s       -"}));
+  EXPECT_EQ(plot_.legend(), (std::vector<std::string>{"  -12.3 x_mm", "      - vx_mm_s"}));
   plot_.add_message({{"x_mm", -0.04}, {"vx_mm_s", 140.0}}, kStartS + 2.0);
   plot_.renew();
-  EXPECT_EQ(plot_.legend(), (std::vector<std::string>{"x_mm        0.0", "vx_mm_s   140.0"}));
+  EXPECT_EQ(plot_.legend(), (std::vector<std::string>{"    0.0 x_mm", "  140.0 vx_mm_s"}));
 }
 
 TEST_F(PlotTest, RemovingTheLastFieldDropsTheData) {

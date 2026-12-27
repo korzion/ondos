@@ -16,11 +16,14 @@ namespace ondos::control_station {
 namespace {
 
 constexpr double kNoValue = std::numeric_limits<double>::quiet_NaN();
+// A plot lower than this leaves out the time labels, so the values of its legend are not cut (review of #448).
+constexpr float kMinHeightWithTimeLabels = 150.0F;
 constexpr float kLineWidthPx = 2.5F;  // as the prototype on #327
 constexpr ImPlotFlags kPlotFlags = ImPlotFlags_NoMenus | ImPlotFlags_NoBoxSelect;
 constexpr char kNoValueText[] = "-";
-constexpr char kLegendId[] = "###";      // the text after it names the line, so the line keeps its id as the value changes
-constexpr std::size_t kValueWidth = 7;   // "-123.4": the values of a legend line up on the right
+// The text after it names the line, so the line keeps its id as the value changes.
+constexpr char kLegendId[] = "###";
+constexpr std::size_t kValueWidth = 7;   // "-123.4": the values of a legend line up
 constexpr std::size_t kValueTextSize = 32;
 
 // The line colours of the design (theme.h): the accent blue and orange, the two lines of a plot in the prototype on
@@ -108,7 +111,7 @@ void Plot::draw(ImVec2 size) {
   if (!is_visible) {
     return;  // scrolled out of view: not drawn, so not in the draw log either
   }
-  set_up_axes();
+  set_up_axes(size.y >= theme::scaled(kMinHeightWithTimeLabels));
   const std::vector<std::string> labels = legend();
   for (std::size_t i = 0; i < shown_.series.size(); ++i) {
     const PlotSeries& series = shown_.series[i];
@@ -130,16 +133,12 @@ bool Plot::has_fields() const { return !data_.series.empty(); }
 const PlotData& Plot::shown() const { return shown_; }
 
 std::vector<std::string> Plot::legend() const {
-  std::size_t name_width = 0;
-  for (const PlotSeries& series : shown_.series) {
-    name_width = std::max(name_width, series.field.size());
-  }
   std::vector<std::string> legend;
   legend.reserve(shown_.series.size());
   for (const PlotSeries& series : shown_.series) {
     const double newest = series.values.empty() ? kNoValue : series.values.back();
-    const std::string name = series.field + std::string(name_width - series.field.size(), ' ');
-    legend.push_back(name + " " + padded_left(value_text(newest), kValueWidth));
+    // The value first: a narrow plot cuts the end of a legend line (review of #448).
+    legend.push_back(padded_left(value_text(newest), kValueWidth) + " " + series.field);
   }
   return legend;
 }
@@ -154,9 +153,9 @@ void Plot::drop_samples_before(double cutoff_s) {
   }
 }
 
-void Plot::set_up_axes() const {
+void Plot::set_up_axes(bool has_time_labels) const {
   const bool is_empty = shown_.times_s.empty();
-  ImPlot::SetupAxes(nullptr, nullptr, is_empty ? ImPlotAxisFlags_NoTickLabels : ImPlotAxisFlags_None,
+  ImPlot::SetupAxes(nullptr, nullptr, is_empty || !has_time_labels ? ImPlotAxisFlags_NoTickLabels : ImPlotAxisFlags_None,
                     ImPlotAxisFlags_AutoFit);
   ImPlot::SetupLegend(ImPlotLocation_NorthWest);
   if (is_empty) {

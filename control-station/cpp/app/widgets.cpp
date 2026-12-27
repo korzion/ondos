@@ -32,6 +32,11 @@ float action_button_width(const char* label) {
   return ImGui::CalcTextSize(label, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0F;
 }
 
+float action_button_height() {
+  const theme::FontScope font(theme::fonts().bold, theme::kButtonSize);
+  return ImGui::GetFrameHeight();
+}
+
 bool action_button(const char* label, ImVec2 size, bool is_enabled) {
   const theme::FontScope font(theme::fonts().bold, theme::kButtonSize);
   const ImVec2 padding = ImGui::GetStyle().FramePadding;
@@ -47,10 +52,9 @@ bool action_button(const char* label, ImVec2 size, bool is_enabled) {
   if (!is_enabled) {  // grey, not a pale blue, so only a button that can be pressed is blue
     ImGui::PushStyleColor(ImGuiCol_Button, theme::kControl);
   }
+  ImGui::PushStyleColor(ImGuiCol_Text, is_enabled ? theme::kOnButton : theme::kText);
   const bool is_pressed = ImGui::Button(label, full);
-  if (!is_enabled) {
-    ImGui::PopStyleColor();
-  }
+  ImGui::PopStyleColor(is_enabled ? 1 : 2);
   ImGui::EndDisabled();
   return is_pressed;
 }

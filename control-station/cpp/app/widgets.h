@@ -14,11 +14,13 @@ inline ImVec2 add(ImVec2 a, ImVec2 b) { return {a.x + b.x, a.y + b.y}; }
 inline ImU32 color_of(const ImVec4& color) { return ImGui::GetColorU32(color); }
 
 // A design button in IBM Plex Sans SemiBold. One that can be pressed is blue, with a hard dark edge 3 px to the
-// lower right; one that cannot is grey and pale (ImGui's disabled look). A size.x of 0 takes the text's width. True on the click that
-// presses it.
+// lower right; one that cannot is grey and pale (ImGui's disabled look). A size.x of 0 takes the text's width. True on
+// the click that presses it.
 bool action_button(const char* label, ImVec2 size, bool is_enabled);
 // The width action_button gives a label when size.x is 0.
 float action_button_width(const char* label);
+// The height of every action_button.
+float action_button_height();
 
 // Drawn shapes, so no symbol font is needed; the shape carries the meaning, not only the colour. color fills the
 // shape, inner draws the mark inside it (the tick, the "!", the cross, the bar).

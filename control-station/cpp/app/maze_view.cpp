@@ -30,6 +30,7 @@ constexpr char kStatusSeparator[] = "  |  ";
 
 constexpr float kNoteMarginPx = 12.0F;
 constexpr float kPathWidthPx = 3.0F;
+constexpr float kPathLinePx = 2.0F;       // the dark line on each side of the route
 constexpr float kMinLineWidthPx = 2.0F;
 constexpr float kBallLineWidthPx = 3.0F;  // the dark ring around the ball, as the prototype on #327
 
@@ -45,6 +46,7 @@ const ImU32 kWallHitColor = to_u32(theme::kWallHit);
 const ImU32 kTargetColor = to_u32(theme::kExit);
 const ImU32 kCellFrameColor = to_u32(theme::kAccentStrong);  // the cell under the mouse, the focus colour
 const ImU32 kPathColor = to_u32(theme::kRoute);
+const ImU32 kPathLineColor = to_u32(theme::kRouteLine);
 const ImU32 kBallColor = to_u32(theme::kBall);
 const ImU32 kBallLineColor = to_u32(theme::kBallLine);
 const ImU32 kLostBallColor = to_u32(theme::kTextMuted);
@@ -127,6 +129,8 @@ class MazePainter {
       points.push_back(to_screen(point));
     }
     if (!points.empty()) {
+      draw_list_.AddPolyline(points.data(), static_cast<int>(points.size()), kPathLineColor,
+                             theme::scaled(kPathWidthPx + 2.0F * kPathLinePx));
       draw_list_.AddPolyline(points.data(), static_cast<int>(points.size()), kPathColor, theme::scaled(kPathWidthPx));
     }
   }

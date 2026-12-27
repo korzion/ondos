@@ -338,9 +338,11 @@ void TwinPanel::draw_overlays(ImVec2 view_min, ImVec2 view_size) {
   // "Reset view" in the top right corner.
   ImGui::SetCursorScreenPos(ImVec2{view_min.x + view_size.x - button_width - theme::scaled(kOverlayMarginPx),
                                    view_min.y + theme::scaled(kOverlayMarginPx)});
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::kOnButton);
   if (ImGui::Button(kResetViewText)) {
     scene_.reset_view();
   }
+  ImGui::PopStyleColor();
   // The FPS and delay in the bottom right corner; a click shows or hides them.
   if (!stats_text_.empty()) {
     const ImVec2 stats_size = ImGui::CalcTextSize(stats_text_.c_str());

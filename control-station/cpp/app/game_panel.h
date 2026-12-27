@@ -46,6 +46,8 @@ class GamePanel {
   // is GamePanel's (E.5) but has a panel of its own in the redesign of #327, at the bottom of the page: the app's Log
   // panel calls draw_log().
   void draw();
+  // The height draw() needs in a panel of this width, with the line of the last command.
+  [[nodiscard]] float content_height(float width) const;
   void draw_log() const;
 
   // The controls in the order they appear, for the UI log's layout line (E-T16).

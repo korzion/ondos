@@ -123,6 +123,11 @@ bool AppWindow::is_close_requested() const { return glfwWindowShouldClose(window
 
 void AppWindow::begin_frame() {
   glfwPollEvents();
+  const float scale = display_scale(window_.get());
+  if (scale != theme::ui_scale()) {  // moved to another screen, e.g. from the laptop to the projector
+    theme::apply_style(scale);
+    set_min_size(window_.get(), scale);
+  }
   ImGui_ImplOpenGL3_NewFrame();
   ImGui_ImplGlfw_NewFrame();
   ImGui::NewFrame();

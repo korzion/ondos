@@ -60,6 +60,7 @@ inline constexpr ImVec4 kWall = rgb(0xD9DDE2);
 inline constexpr ImVec4 kStartCell = rgb(0x2A2F36);
 inline constexpr ImVec4 kExit = rgb(0x3E8E5E);            // the maze's exit and the chosen target
 inline constexpr ImVec4 kRoute = kAccent;                 // the planned route
+inline constexpr ImVec4 kRouteLine = kPage;               // the line along the route, so it stands out on the exit
 inline constexpr ImVec4 kBall = kText;
 inline constexpr ImVec4 kBallLine = kPage;                // the line around the ball, so it stands out on the route
 inline constexpr ImVec4 kWallHit = kWarn;                 // a wall hit is an event, not a fault
@@ -90,10 +91,10 @@ inline constexpr float kGap = 16.0F;        // page margin, and the space betwee
 
 // Text sizes (ascent + descent).
 inline constexpr float kBodySize = 18.0F;     // IBM Plex Sans Medium: all ordinary text
-inline constexpr float kHeadingSize = 20.0F;  // IBM Plex Sans SemiBold: "Log", the progress in the Game panel
+inline constexpr float kHeadingSize = 20.0F;  // IBM Plex Sans SemiBold: the progress in the Game panel
 inline constexpr float kButtonSize = 17.0F;   // IBM Plex Sans SemiBold
 inline constexpr float kLogSize = 20.0F;      // IBM Plex Mono
-inline constexpr float kPlotTextSize = 16.0F; // IBM Plex Mono: a plot's title, axes and legend
+inline constexpr float kPlotTextSize = 16.0F;  // IBM Plex Mono: a plot's title, axes and legend
 inline constexpr float kClockSize = 22.0F;    // IBM Plex Mono: the game time in the top bar
 inline constexpr float kStateSize = 20.0F;    // IBM Plex Sans SemiBold: the state, mode, percentage and a warning
 inline constexpr float kLabelSize = 15.0F;    // IBM Plex Sans Medium: the small labels of the top bar

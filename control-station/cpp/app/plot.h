@@ -49,7 +49,7 @@ class Plot {
 
  private:
   void drop_samples_before(double cutoff_s);
-  void set_up_axes() const;
+  void set_up_axes(bool has_time_labels) const;
   void log_draw();
 
   std::string title_;

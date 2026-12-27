@@ -147,6 +147,12 @@ std::string format_log_summary(std::string_view topic, const Json& msg) {
   return format_fields(msg);
 }
 
+// How many command buttons stand side by side in this width.
+int command_columns(float width) {
+  const float spacing = ImGui::GetStyle().ItemSpacing.x;
+  return std::max(1, static_cast<int>((width + spacing) / (theme::scaled(kMinButtonWidth) + spacing)));
+}
+
 double message_time_s(const Json& msg) {
   const auto timestamp = msg.find("timestamp_s");
   return timestamp != msg.end() && timestamp->is_number() ? timestamp->get<double>() : now_s();
@@ -236,6 +242,19 @@ void GamePanel::draw() {
   }
 }
 
+float GamePanel::content_height(float width) const {
+  const ImGuiStyle& style = ImGui::GetStyle();
+  const float button_height = action_button_height();
+  const int columns = command_columns(width);
+  float height = std::max(ImGui::GetFrameHeight(), button_height);  // the mode row
+  for (const std::vector<Command>& group : command_rows()) {
+    const int rows = (static_cast<int>(group.size()) + columns - 1) / columns;
+    height += static_cast<float>(rows) * (style.ItemSpacing.y + button_height);
+  }
+  height += static_cast<float>(command_rows().size() - 1) * (style.ItemSpacing.y + style.SeparatorSize);
+  return height + style.ItemSpacing.y + ImGui::GetTextLineHeight();  // the last command's status
+}
+
 std::vector<std::string> GamePanel::controls() const {
   std::vector<std::string> shown{kModeChoiceControl};
   for (const Command cmd : panel_buttons()) {
@@ -286,7 +305,7 @@ void GamePanel::draw_mode_row() {
 void GamePanel::draw_command_grid(const std::vector<Command>& commands) {
   const float spacing = ImGui::GetStyle().ItemSpacing.x;
   const float available = ImGui::GetContentRegionAvail().x;
-  const int columns = std::max(1, static_cast<int>((available + spacing) / (theme::scaled(kMinButtonWidth) + spacing)));
+  const int columns = command_columns(available);
   const float width =
       std::floor((available - spacing * static_cast<float>(columns - 1)) / static_cast<float>(columns));
   int column = 0;

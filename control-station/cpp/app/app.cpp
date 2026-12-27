@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <optional>
 #include <utility>
 
@@ -53,7 +54,8 @@ constexpr int kMenuBarStyleVars = 2;  // window and frame border
 // off the Plots slot. A smaller window then makes the plots smaller, never the Game buttons.
 constexpr float kLeftColumnWidth = 380.0F;    // two buttons side by side
 constexpr float kMaxLeftColumnRatio = 0.4F;   // of the whole width, on a narrow window
-constexpr float kGameRowRatio = 0.66F;        // of the left column
+constexpr float kGameRowRatio = 0.66F;        // of the left column, until fit_game_slot()
+constexpr float kMinStatusHeight = 60.0F;     // the least fit_game_slot() leaves for Status: its tab and a line
 constexpr float kLogRowRatio = 0.24F;         // of what is right of the left column
 constexpr float kMazeColumnRatio = 0.5F;      // of what is above the log
 
@@ -62,7 +64,12 @@ constexpr std::chrono::milliseconds kBusStatusCheckPeriod{250};
 // How often late first replies are marked "no reply"; small next to COMMAND_REPLY_TIMEOUT_MS.
 constexpr std::chrono::milliseconds kReplyCheckPeriod{50};
 
-void build_default_layout(ImGuiID dockspace_id, ImVec2 size) {
+struct LeftColumn {
+  ImGuiID game_slot = 0;
+  ImGuiID status_slot = 0;
+};
+
+LeftColumn build_default_layout(ImGuiID dockspace_id, ImVec2 size) {
   ImGui::DockBuilderRemoveNode(dockspace_id);
   ImGui::DockBuilderAddNode(dockspace_id, ImGuiDockNodeFlags_DockSpace);
   ImGui::DockBuilderSetNodeSize(dockspace_id, size);
@@ -71,17 +78,16 @@ void build_default_layout(ImGuiID dockspace_id, ImVec2 size) {
   ImGuiID left_column = 0;
   ImGuiID other_columns = 0;
   ImGui::DockBuilderSplitNode(dockspace_id, ImGuiDir_Left, left_ratio, &left_column, &other_columns);
-  ImGuiID game_slot = 0;
-  ImGuiID status_slot = 0;
-  ImGui::DockBuilderSplitNode(left_column, ImGuiDir_Up, kGameRowRatio, &game_slot, &status_slot);
+  LeftColumn slots;
+  ImGui::DockBuilderSplitNode(left_column, ImGuiDir_Up, kGameRowRatio, &slots.game_slot, &slots.status_slot);
   ImGuiID log_slot = 0;
   ImGuiID upper_row = 0;
   ImGui::DockBuilderSplitNode(other_columns, ImGuiDir_Down, kLogRowRatio, &log_slot, &upper_row);
   ImGuiID maze_slot = 0;
   ImGuiID plots_slot = 0;
   ImGui::DockBuilderSplitNode(upper_row, ImGuiDir_Left, kMazeColumnRatio, &maze_slot, &plots_slot);
-  ImGui::DockBuilderDockWindow(kGamePanelTitle, game_slot);
-  ImGui::DockBuilderDockWindow(kStatusPanelTitle, status_slot);
+  ImGui::DockBuilderDockWindow(kGamePanelTitle, slots.game_slot);
+  ImGui::DockBuilderDockWindow(kStatusPanelTitle, slots.status_slot);
   ImGui::DockBuilderDockWindow(kMazeViewTitle, maze_slot);
   ImGui::DockBuilderDockWindow(kTwinPanelTitle, maze_slot);
   ImGui::DockBuilderDockWindow(kPlotsPanelTitle, plots_slot);
@@ -89,6 +95,7 @@ void build_default_layout(ImGuiID dockspace_id, ImVec2 size) {
   ImGui::DockBuilderDockWindow(kCameraPanelTitle, plots_slot);
   ImGui::DockBuilderDockWindow(kLogPanelTitle, log_slot);
   ImGui::DockBuilderFinish(dockspace_id);
+  return slots;
 }
 
 // The frame of a panel, around its content below the tabs (ImGui draws no border around a docked window).
@@ -295,13 +302,44 @@ void App::draw_dockspace() {
   ImGui::Begin(kDockHostWindow, nullptr, kDockHostFlags);
   ImGui::PopStyleVar(kPageStyleVars);
   const ImGuiID dockspace_id = ImHashStr(kDockspaceName);
-  if (is_layout_reset_pending_) {
-    build_default_layout(dockspace_id, ImGui::GetContentRegionAvail());
+  const ImVec2 page = ImGui::GetContentRegionAvail();
+  // On a screen with another display scale the fixed left column needs another width, so the layout is built again.
+  if (is_layout_reset_pending_ || layout_scale_ != theme::ui_scale()) {
+    const LeftColumn slots = build_default_layout(dockspace_id, page);
+    game_slot_ = slots.game_slot;
+    status_slot_ = slots.status_slot;
+    layout_scale_ = theme::ui_scale();
+    fitted_page_height_ = 0.0F;
     is_layout_reset_pending_ = false;
   }
+  fit_game_slot(page.y);
   ImGui::DockSpace(dockspace_id);
   paint_gaps(ImGui::DockBuilderGetNode(dockspace_id));
   ImGui::End();  // Begin needs End() whatever it returned
+}
+
+// Gives the Game slot the height of its buttons and Status the rest, so no button has to be scrolled to (review of
+// #448). Only when the page or the content changes its height: a gap the operator dragged stays until then.
+void App::fit_game_slot(float page_height) {
+  ImGuiDockNode* game = ImGui::DockBuilderGetNode(game_slot_);
+  const ImGuiDockNode* status = ImGui::DockBuilderGetNode(status_slot_);
+  if (game == nullptr || status == nullptr || game->ParentNode == nullptr || game->ParentNode != status->ParentNode) {
+    return;  // the operator moved a panel out of the column
+  }
+  const ImGuiStyle& style = ImGui::GetStyle();
+  float height = ImGui::GetFrameHeight() + style.WindowPadding.y * 2.0F;  // the tabs and the panel's padding
+  height += game_panel_.content_height(game->Size.x - style.WindowPadding.x * 2.0F);
+  if (!top_bar_.is_progress_in_top_bar()) {
+    height += TopBar::progress_in_panel_height();
+  }
+  if (page_height == fitted_page_height_ && height == fitted_game_height_) {
+    return;
+  }
+  fitted_page_height_ = page_height;
+  fitted_game_height_ = height;
+  const float room = page_height - style.DockingSeparatorSize - theme::scaled(kMinStatusHeight);
+  ImGui::DockBuilderSetNodeSize(game_slot_, {game->Size.x, std::max(1.0F, std::min(std::ceil(height), room))});
+  game->WantLockSizeOnce = true;  // ImGui then gives Status what is left
 }
 
 void App::draw_panels() {
