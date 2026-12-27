@@ -339,6 +339,7 @@ void AutoControllerApp::reset_controllers() {
   pid_.reset();
   ai_shaper_.reset();
   pid_shaper_.reset();
+  stuck_ball_rescue_.reset();
   previous_action_ = {};
   previous_ball_ts_.reset();
 }
@@ -727,12 +728,13 @@ void AutoControllerApp::publish_ai_command(const Delivered<msg::VisionBall>& bal
   if (!std::isfinite(shaped.target_tilt_x_deg) || !std::isfinite(shaped.target_tilt_y_deg)) {
     throw std::invalid_argument("non-finite shaped AI tilt");
   }
-  previous_action_ = shaped;
+  const TargetTiltDeg tilt = with_rescue(shaped, ball, route, max_tilt_deg);
+  previous_action_ = tilt;
 
   if (publish_) {
     msg::AiTargetTilt cmd;
-    cmd.target_tilt_x_deg = shaped.target_tilt_x_deg;
-    cmd.target_tilt_y_deg = shaped.target_tilt_y_deg;
+    cmd.target_tilt_x_deg = tilt.target_tilt_x_deg;
+    cmd.target_tilt_y_deg = tilt.target_tilt_y_deg;
     cmd.model_version = ai_controller_->model_version().value_or("");
     cmd.ball_seq = static_cast<std::int64_t>(ball.envelope.seq);
     cmd.maze_id = maze_id;
@@ -755,15 +757,33 @@ void AutoControllerApp::publish_pid_command(const Delivered<msg::VisionBall>& ba
     throw std::invalid_argument("non-finite shaped PID tilt");
   }
   previous_ball_ts_ = ball.envelope.timestamp_s;
+  const TargetTiltDeg tilt = with_rescue(shaped, ball, route, max_tilt_deg);
 
   if (publish_) {
     msg::ControlTargetTilt cmd;
-    cmd.target_tilt_x_deg = shaped.target_tilt_x_deg;
-    cmd.target_tilt_y_deg = shaped.target_tilt_y_deg;
+    cmd.target_tilt_x_deg = tilt.target_tilt_x_deg;
+    cmd.target_tilt_y_deg = tilt.target_tilt_y_deg;
     cmd.ball_seq = static_cast<std::int64_t>(ball.envelope.seq);
     cmd.maze_id = maze_id;
     publish_(topics::kControlTargetTilt, ondos::message_fields(cmd));
   }
+}
+
+TargetTiltDeg AutoControllerApp::with_rescue(const TargetTiltDeg& command,
+                                             const Delivered<msg::VisionBall>& ball,
+                                             const Delivered<msg::PlanRoute>& route,
+                                             double max_tilt_deg) {
+  if (!options_.rescue_stuck_ball) {
+    return command;
+  }
+  const bool was_shaking = stuck_ball_rescue_.is_shaking();
+  const std::optional<TargetTiltDeg> shake = stuck_ball_rescue_.command(
+      ball.message, route.message.target_points_mm, ball.envelope.timestamp_s, max_tilt_deg);
+  if (shake.has_value() && !was_shaking) {
+    std::cerr << "auto_controller: the ball is stuck at (" << ball.message.x_mm << ", "
+              << ball.message.y_mm << ") mm, shaking the plate\n";
+  }
+  return shake.value_or(command);
 }
 
 }  // namespace ondos::auto_controller

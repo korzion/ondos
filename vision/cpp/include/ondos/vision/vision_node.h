@@ -50,6 +50,9 @@ inline constexpr std::string_view kProgramId = "vision";  // envelope writer and
 constexpr double kStatusPeriodS = 1.0;                    // vision/status at 1 Hz (IF-04)
 constexpr double kCameraLostTimeoutS = 1.0;               // no frame for 1 s: the camera is lost (C.8)
 constexpr double kCameraRetryPeriodS = 1.0;               // a lost camera is opened again every 1 s (C.8)
+// ASSUMPTION (#309): C.8 does not say how long the first frame of an opened camera may take. A USB camera can need more
+// than kCameraRetryPeriodS to start; opened again before that, it would never give a frame. STARTING VALUE.
+constexpr double kFirstFrameTimeoutS = 5.0;
 // ASSUMPTION (#117): a start-up calibration that fails is tried again on a frame at least this long after the last
 // try, so that a failing one neither blocks the loop nor fills the log. STARTING VALUE.
 constexpr double kStartUpCalibrationRetryS = 1.0;
@@ -198,7 +201,7 @@ class VisionNode {
   std::optional<BallState> last_visible_ball_;  // where the ball was last seen, for no_path (#50)
   cv::Mat last_frame_;
   std::optional<double> last_frame_s_;
-  double last_open_attempt_s_ = 0.0;
+  double next_open_attempt_s_ = 0.0;  // while there are no frames
   double next_image_s_ = 0.0;
   OverlayExtras overlay_extras_;  // what the overlay shows besides the frame, the ball and the maze
   std::vector<EventLoop::TimerId> timers_;

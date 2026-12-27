@@ -25,6 +25,16 @@ Uses `shared/mazes/` (same route function as Vision) and recordings from `shared
 
 The internal folder layout of this module is decided by the module team.
 
+## When the ball gets stuck
+
+On the real plate the ball can get stuck on the surface. With this option the C++ Auto Controller shakes the plate from corner to corner when the ball has not moved for 2 s and is not at its target (`StuckBallRescue`), in AI and in PID mode:
+
+```
+auto_controller --rescue-stuck-ball
+```
+
+It is off without the option, and every shake is reported on the console. The Python Auto Controller does not have it, and the launcher passes no options: to try it, set `auto_controller` to `off` in the launcher's config ([shared/cpp/launcher/README.md](../shared/cpp/launcher/README.md)) and start the C++ program by hand. The times, distances and frequencies are starting values at the top of `cpp/src/stuck_ball_rescue.cpp`. They were chosen in TrainEnv with dents added to the plate and are not yet tested on the platform.
+
 ## Watching the answers during the demo
 
 `mosquitto_sub` is hard to follow in the demo: every ball sample gets its own command and ai/status comes 10 times a second. `tools/command_narrator.py` pairs each ball sample with its command through `ball_seq` instead and sums up the samples that were answered, or not answered, in one line, with the reason from ai/status when there is no command:

@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -165,6 +166,47 @@ TEST(VisionNode, TheCameraOfTheStartIsOpenedAndALostOneIsRetriedEverySecond) {
   }
   for (const Json& status : NodeRig::messages(topics::kVisionStatus)) {
     EXPECT_FALSE(status.at("is_camera_ok").get<bool>());
+  }
+}
+
+// Opening a camera takes about 5 s with DirectShow. Counted from its start, the next try came at once, so the camera was
+// closed before its first frame, without end.
+TEST(VisionNode, ACameraThatOpensSlowlyIsNotOpenedAgainBeforeTheRetryPeriod) {
+  constexpr double kOpeningS = 5.0;
+  std::vector<double> begun_s;
+  std::vector<double> opened_s;
+  NodeRig rig;
+  rig.options().open_camera = [&](int, const CameraSettings&) -> std::unique_ptr<Camera> {
+    begun_s.push_back(now_s());
+    fakes::advance_s(kOpeningS);
+    opened_s.push_back(now_s());
+    return nullptr;
+  };
+  rig.run_until(3.0 * kOpeningS);
+  ASSERT_GE(begun_s.size(), 2U);
+  for (std::size_t i = 1; i < begun_s.size(); ++i) {
+    EXPECT_GE(begun_s[i] - opened_s[i - 1], kCameraRetryPeriodS);
+  }
+}
+
+// Review of #455: a camera that is open but slow to start keeps its time for the first frame, and is then tried again.
+TEST(VisionNode, AnOpenCameraIsGivenTimeForItsFirstFrame) {
+  class SilentCamera final : public Camera {
+   public:
+    bool grab() override { return false; }
+    bool retrieve(cv::Mat&) override { return false; }
+    void set_exposure(double, double) override {}
+  };
+  std::vector<double> opened_s;
+  NodeRig rig;
+  rig.options().open_camera = [&](int, const CameraSettings&) -> std::unique_ptr<Camera> {
+    opened_s.push_back(now_s());
+    return std::make_unique<SilentCamera>();
+  };
+  rig.run_until(2.5 * kFirstFrameTimeoutS);
+  ASSERT_GE(opened_s.size(), 2U);
+  for (std::size_t i = 1; i < opened_s.size(); ++i) {
+    EXPECT_GE(opened_s[i] - opened_s[i - 1], kFirstFrameTimeoutS);
   }
 }
 

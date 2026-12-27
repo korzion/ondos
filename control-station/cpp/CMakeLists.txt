@@ -145,6 +145,7 @@ target_link_libraries(cs_app PRIVATE
 # The fonts of the design (#327), read from the repository at start: Archivo and JetBrains Mono, both SIL OFL 1.1.
 target_compile_definitions(cs_app PRIVATE ONDOS_CS_FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/app/fonts")
 ondos_target_settings(cs_app)
+ondos_station_program(cs_app)
 
 ondos_add_gtest(ondos_cs_app_tests
   tests/app_frame_test.cpp

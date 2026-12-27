@@ -88,6 +88,7 @@ target_compile_definitions(vision PRIVATE
   ONDOS_VISION_DEFAULT_CONFIG="${PROJECT_SOURCE_DIR}/vision/config/vision_config.json"
   ONDOS_DEFAULT_MAZE_FILES_DIR="${PROJECT_SOURCE_DIR}/shared/mazes")
 ondos_target_settings(vision)
+ondos_station_program(vision)
 
 # The C requirement tests (run_test/), one function each, used by run_test and by their comparison tests.
 add_library(ondos_vision_requirement_tests STATIC
