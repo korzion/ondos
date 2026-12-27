@@ -4,10 +4,10 @@ Used by `run_test/c_t4_c_t6_comparison_test.cpp` (issue #304). Made once with th
 
 ## Files
 
-- `cases/<case>/params.json` (and `maze.json` where the case has its own copy): the input folders, 10 cases.
-- `python_c_t4_golden.json`: for each case, what `python vision/run_test.py C-T4 --input cases/<case>` printed on stdout (the input folder replaced by `<INPUT>`) and its exit code, made on commit `cfd56d1`.
+- `cases/<case>/params.json` (and `maze.json` where the case has its own copy): the input folders, 12 cases.
+- `python_c_t4_golden.json`: for each case, what `python vision/run_test.py C-T4 --input cases/<case>` printed on stdout (the input folder replaced by `<INPUT>`) and its exit code, made on commit `cfd56d1`; the two cases with a synthetic clip on commit `127dfbf` (#309).
 
-The cases start from `vision/fixtures/C-T4/params.json` without its `clips` (the C++ runner does not play clips yet, see below) and change one thing each:
+The cases start from `vision/fixtures/C-T4/params.json` without its `clips` and change one thing each:
 
 | Case | What changes |
 | --- | --- |
@@ -17,11 +17,14 @@ The cases start from `vision/fixtures/C-T4/params.json` without its `clips` (the
 | `example-maze` | the example maze of `shared/interfaces/examples`, no distances, 12 mm outside, 5 directions, roll steps of 2.5 mm |
 | `missing-maze-file` | no `maze_file`: one failed inputs check |
 | `clips-not-a-list`, `clip-of-no-kind`, `synthetic-clip-without-placements`, `clip-folder-missing`, `seen-share-above-one` | a broken `clips` entry: the direct checks pass, then one failed inputs check, before any clip would be played |
+| `synthetic-clip` | the `clips` of the fixture, **without camera noise** (`noise_sigma` 0): C++ draws the noise with its own random numbers, so only frames without noise are the same on both sides |
+| `clip-without-read-maze` | the same clip with `read_maze_after_frames` 100000, after its end: Vision publishes no maze (FAIL) |
 
 How it was made: a Python script wrote each `params.json` with `json.dumps(..., indent=1)`, ran `python vision/run_test.py C-T4 --input <case>` from the repository root with `subprocess.run`, and wrote stdout and the exit code with `json.dumps(..., indent=1, ensure_ascii=False)`.
 
 ## Known differences, on purpose
 
-- **Clips:** with `clips` in `params.json` both runners check the clip inputs the same way; then the Python runner plays them through Vision, and the C++ runner prints `clips: not played here yet; …` until Vision runs as C++ (#309). The C++ runner does not check the frame count of a clip folder, which only matters for playing it.
+- **When `read_maze` is sent:** Python sends it before it reads frame `read_maze_after_frames`; C++ sends it once Vision has had that many frames, and counts 0 as 1, because the C++ Vision refuses `read_maze` before its first frame (`no_frame`, IF-07).
+- **Selected target:** `target_cell` in `params.json` gives the direct checks of a selected target in C++; Python ignores it. No case has it; `CT4SelectedTarget` runs the fixture, which does.
 - **New guard:** the C++ runner checks `distances_mm`, `outside_mm`, `directions` and `roll_step_mm` and reports a wrong one as a failed inputs check; Python stops with a traceback. No case covers them.
 - **Error texts of a maze file that cannot be read:** C++ gives the MazeGrid text (Python: `ValueError: …`, `FileNotFoundError: …`). A missing `maze_file` gives the same text in both.

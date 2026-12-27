@@ -11,6 +11,15 @@ python run_test.py C-T8
 python run_test.py C-T8 --input <folder with your own params.json, maze files and clips>
 ```
 
+The C++ version (`vision/cpp/run_test/c_t8.cpp`) tests the Vision that the station runs, with the same inputs, checks and output; only the camera noise of the synthetic clips comes from C++'s random numbers:
+
+```
+build/<preset>/vision/cpp/run_test C-T8
+build/<preset>/vision/cpp/run_test C-T8 --input <folder with your own params.json, maze files and clips>
+```
+
+Use a Release build: the clips play in real time. `ctest` runs it in the builds without sanitizers.
+
 The clips play in real time: the default input takes under a minute.
 
 ## Inputs

@@ -11,12 +11,14 @@ python run_test.py C-T6
 python run_test.py C-T6 --input <folder with your own params.json, recordings, clips and hit files>
 ```
 
-The C++ version (`vision/cpp/run_test/c_t6.cpp`) checks the recorded games the same way, with the same inputs and output. It does not play the clips yet: until Vision runs as C++ (#309) it prints `<game>: not played here yet` for a clip and leaves it out of the two checks; only `run_test.py` plays them.
+The C++ version (`vision/cpp/run_test/c_t6.cpp`) tests the Vision that the station runs, with the same inputs, checks and output. It plays the clips through the C++ VisionNode; only the camera noise of the synthetic clip comes from C++'s random numbers:
 
 ```
 build/<preset>/vision/cpp/run_test C-T6
-build/<preset>/vision/cpp/run_test C-T6 --input <folder with your own params.json, recordings and hit files>
+build/<preset>/vision/cpp/run_test C-T6 --input <folder with your own params.json, recordings, clips and hit files>
 ```
+
+Use a Release build: the clips play in real time. `ctest` runs it in the builds without sanitizers.
 
 ## Inputs
 

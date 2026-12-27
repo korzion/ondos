@@ -12,7 +12,6 @@
 #include <iostream>
 #include <map>
 #include <optional>
-#include <random>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -20,6 +19,7 @@
 
 #include "c_t9_clip.h"
 #include "c_tests.h"
+#include "clip_run.h"
 #include "input_fields.h"
 #include "ondos/clock.h"
 #include "ondos/event_loop.h"
@@ -46,8 +46,6 @@ constexpr std::string_view kStateClear = "clear";  // IF-04 vision/edit_state st
 constexpr std::string_view kStateHandPresent = "hand_present";
 constexpr std::size_t kShownTimes = 5;  // the detail names the times of the first few hand_present
 constexpr std::string_view kSyntheticClipName = "play";
-// The Vision configuration for a null vision_config: the real plate.
-constexpr const char* kDefaultVisionConfig = "vision/config/vision_config.json";
 
 struct Inputs {
   std::optional<SyntheticClip> synthetic;
@@ -70,25 +68,6 @@ struct PlayedClip {
   std::vector<EditState> edit;
   std::optional<double> end_s;  // the time of the last message Vision published
 };
-
-// A clip name is a folder in the input (or the temporary) folder, never a path out of it ("../x").
-bool is_folder_name(const Json& name) {
-  if (!name.is_string()) {
-    return false;
-  }
-  const std::string text = name.get<std::string>();
-  return text != "" && text != "." && text != ".." && text.find_first_of("/\\") == std::string::npos;
-}
-
-VisionConfig vision_config(const TestContext& t, const Json& name) {
-  if (name.is_null()) {
-    return load_vision_config(fs::path(ONDOS_REPO_DIR) / kDefaultVisionConfig);
-  }
-  if (!name.is_string()) {
-    throw InputError("vision_config must be a file name or null, got " + python_repr(name));
-  }
-  return load_vision_config(input_path(t, name.get<std::string>()));
-}
 
 Inputs read_inputs(const TestContext& t) {
   const Json params = t.load_json("params.json");
@@ -120,35 +99,6 @@ std::string summary(const Inputs& inputs) {
            number_text("%g", inputs.synthetic->play_s) + " s of play on " + inputs.maze->maze_id();
   }
   return "recorded clips " + python_repr(inputs.clips);
-}
-
-// A folder of its own for the maze files and the synthetic clip, removed afterwards.
-class WorkFolder {
- public:
-  WorkFolder() : path_(fs::temp_directory_path() / ("ondos_c_t9_" + std::to_string(std::random_device{}()))) {
-    fs::create_directories(path_);
-  }
-  ~WorkFolder() {
-    std::error_code ignored;
-    fs::remove_all(path_, ignored);
-  }
-  WorkFolder(const WorkFolder&) = delete;
-  WorkFolder& operator=(const WorkFolder&) = delete;
-  WorkFolder(WorkFolder&&) = delete;
-  WorkFolder& operator=(WorkFolder&&) = delete;
-
-  [[nodiscard]] const fs::path& path() const { return path_; }
-
- private:
-  fs::path path_;
-};
-
-// A folder with the maze file of the input, which a scan is matched with (as shared/mazes/ in a game).
-fs::path maze_files_dir(const MazeGrid& maze, const fs::path& work_dir) {
-  const fs::path folder = work_dir / "maze_files";
-  fs::create_directories(folder);
-  maze.save(folder / fs::u8path(maze.maze_id() + ".json"));
-  return folder;
 }
 
 // Plays the clip through Vision as `vision --clip` does; vision/edit_state with publish times and the time of the
@@ -271,12 +221,13 @@ void c_t9_with(TestContext& t, bool is_edit_monitor_threaded) {
   if (!inputs) {
     return;
   }
-  const WorkFolder work;
-  const fs::path maze_files = maze_files_dir(*inputs->maze, work.path());
+  const WorkFolder work("c_t9");
+  const fs::path maze_files_dir = work.path() / "maze_files";
+  save_maze_files({*inputs->maze}, maze_files_dir);
   if (inputs->synthetic) {
     const fs::path clip_dir = work.path() / fs::u8path(std::string(kSyntheticClipName));
     write_c_t9_clip(clip_dir, *inputs->maze, inputs->config, *inputs->synthetic);
-    check_clip(t, std::string(kSyntheticClipName), *inputs, clip_dir, maze_files, is_edit_monitor_threaded);
+    check_clip(t, std::string(kSyntheticClipName), *inputs, clip_dir, maze_files_dir, is_edit_monitor_threaded);
     return;
   }
   for (const Json& clip : inputs->clips) {
@@ -287,7 +238,7 @@ void c_t9_with(TestContext& t, bool is_edit_monitor_threaded) {
       t.check(name + ": clip usable (Vision read the maze: edit_state clear)", false, "no " + name + "/ clip");
       continue;
     }
-    check_clip(t, name, *inputs, clip_dir, maze_files, is_edit_monitor_threaded);
+    check_clip(t, name, *inputs, clip_dir, maze_files_dir, is_edit_monitor_threaded);
   }
 }
 

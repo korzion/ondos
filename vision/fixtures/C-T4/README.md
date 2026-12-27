@@ -2,21 +2,23 @@
 
 Requirement: C-R4
 
-**Method:** Ball moved onto the marker and next to it.
+**Method:** Ball moved onto the exit marker and next to it; the same with a selected target cell.
 
-**Pass if:** true on the marker, false 5 mm outside.
+**Pass if:** true on the target, false 5 mm outside.
 
 ```
 python run_test.py C-T4
 python run_test.py C-T4 --input <folder with your own params.json, maze file, clips and placements files>
 ```
 
-The C++ version (`vision/cpp/run_test/c_t4.cpp`) has the same direct checks, with the same inputs and output. It checks the clip inputs the same way but does not play the clips yet: until Vision runs as C++ (#309) it prints `clips: not played here yet` and only `run_test.py` plays them.
+The C++ version (`vision/cpp/run_test/c_t4.cpp`) tests the Vision that the station runs. It has the same checks, with the same inputs and output, and plays the clips through the C++ VisionNode; only the camera noise of the synthetic clip comes from C++'s random numbers. It also checks a selected target (`target_cell`), which the Python Vision does not know:
 
 ```
 build/<preset>/vision/cpp/run_test C-T4
-build/<preset>/vision/cpp/run_test C-T4 --input <folder with your own params.json and maze file>
+build/<preset>/vision/cpp/run_test C-T4 --input <folder with your own params.json, maze file, clips and placements files>
 ```
+
+Use a Release build: the clips play in real time. `ctest` runs it in the builds without sanitizers.
 
 ## Inputs
 
@@ -29,6 +31,7 @@ build/<preset>/vision/cpp/run_test C-T4 --input <folder with your own params.jso
 | `outside_mm` | The ball is also placed this far outside the marker edge (`exit_radius_mm + outside_mm` from the centre); `is_on_exit` must be false there. |
 | `directions` | Each distance is tried in this many directions around the marker centre, evenly spread. |
 | `roll_step_mm` | The ball rolls in a straight line from `outside_mm` outside the marker edge (on the side of the maze centre) to the marker centre and back again, with a sample every `roll_step_mm`. The first and the last sample are exactly `outside_mm` outside the edge. |
+| `target_cell` | Optional, C++ only: `{"row", "col"}` of a selected target, a cell of the maze other than the exit cell. The direct checks are made again around the centre of this cell (with `exit_radius_mm` of the maze, C-R4), and with this target selected the ball on the exit marker must not count as on the exit. `run_test.py` ignores the field. |
 | `clips` | Optional. Camera clips, each one of:<br>• `{"clip": ..., "placements": ...}`: a clip folder recorded with `python -m vision --record` and its placements file;<br>• `{"synthetic_clip": {...}}`: a clip that the test draws itself (see below).<br>Without `clips` the test makes only the direct checks above. |
 | `read_maze_after_frames` | Needed with `clips`: `read_maze` is sent to Vision before this frame, while the plate is still at the start of the clip. |
 | `min_seen_fraction` | Needed with `clips`: in at least this share of the frames of a placement (from 0 to 1), Vision must measure the ball (visible, not predicted). |
@@ -70,4 +73,4 @@ ASSUMPTIONs (#244):
 
 ## Broken version (end of the demo)
 
-In `vision/event_detector.py`, let `_is_on_exit` accept a marker 6 mm larger (`distance_mm <= maze.exit_radius_mm + 6.0`) and run the test again: the checks 5 mm outside the marker, the rolling ball and the synthetic clip's placements outside the marker FAIL (7 of 10).
+In `is_on_exit` of `vision/cpp/src/event_detector.cpp`, accept a target 6 mm larger (`distance_mm <= maze.exit_radius_mm() + 6.0`), build `vision_run_test` and run the C++ test again: the checks 5 mm outside the marker and the selected target, both rolling balls and the synthetic clip's placements outside the marker FAIL (13 of 18 pass). The same change in `vision/event_detector.py` makes `run_test.py` FAIL (7 of 10 pass).

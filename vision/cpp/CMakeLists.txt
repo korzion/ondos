@@ -81,7 +81,7 @@ ondos_target_settings(ondos_vision_test_helpers)
 # The C-T6 game simulation and its synthetic clip (#307).
 target_sources(ondos_vision_test_helpers PRIVATE tests/c_t6_simulation.cpp)
 
-# vision: the Vision program (main.cpp; python -m vision until the switch, #309).
+# vision: the Vision program (main.cpp), started by the launcher.
 add_executable(vision main.cpp)
 target_link_libraries(vision PRIVATE ondos::vision ondos::shared_runtime)
 target_compile_definitions(vision PRIVATE
@@ -93,12 +93,16 @@ ondos_station_program(vision)
 # The C requirement tests (run_test/), one function each, used by run_test and by their comparison tests.
 add_library(ondos_vision_requirement_tests STATIC
   run_test/test_inputs.cpp
+  run_test/clip_run.cpp
+  run_test/hand_clip.cpp
   run_test/c_t1.cpp
   run_test/c_t2.cpp
   run_test/c_t3.cpp
   run_test/c_t4.cpp
+  run_test/c_t5.cpp
   run_test/c_t6.cpp
   run_test/c_t7.cpp
+  run_test/c_t8.cpp
   run_test/c_t9.cpp
   run_test/c_t9_clip.cpp)
 target_include_directories(ondos_vision_requirement_tests PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/run_test")
@@ -107,21 +111,24 @@ target_compile_definitions(ondos_vision_requirement_tests PRIVATE ONDOS_REPO_DIR
 ondos_target_settings(ondos_vision_requirement_tests)
 
 # run_test <TEST-ID>; the inputs are in vision/fixtures/<TEST-ID>/.
-set(ONDOS_VISION_CTEST_IDS C-T2 C-T3 C-T4 C-T6 C-T7)
+set(ONDOS_VISION_CTEST_IDS C-T2 C-T3 C-T7)
+# These play clips through VisionNode in real time (C-T1 also measures how fast the frames are processed).
+set(ONDOS_VISION_REAL_TIME_CTEST_IDS C-T1 C-T4 C-T5 C-T6 C-T8 C-T9)
 if(NOT ONDOS_SANITIZE)
-  # C-T1 also measures how fast the frames are processed, and C-T9 plays its clip through VisionNode in real time.
-  # The sanitizers slow that down several times, so ctest runs them in the builds without them; the CT1 and CT9
-  # tests below run their code in every build.
-  list(APPEND ONDOS_VISION_CTEST_IDS C-T1 C-T9)
+  # The sanitizers slow Vision down several times, so it falls behind the clip. ctest runs these tests in the builds
+  # without them; the tests on the fakes below run their code in every build.
+  list(APPEND ONDOS_VISION_CTEST_IDS ${ONDOS_VISION_REAL_TIME_CTEST_IDS})
 endif()
 ondos_add_run_test(vision_run_test
   MODULE_DIR "${PROJECT_SOURCE_DIR}/vision"
   SOURCES run_test.cpp
   TESTS ${ONDOS_VISION_CTEST_IDS})
 if(NOT ONDOS_SANITIZE)
-  set_tests_properties("vision_run_test:C-T1" "vision_run_test:C-T9" PROPERTIES RUN_SERIAL TRUE)
+  list(TRANSFORM ONDOS_VISION_REAL_TIME_CTEST_IDS PREPEND "vision_run_test:"
+    OUTPUT_VARIABLE ONDOS_VISION_REAL_TIME_TESTS)
+  set_tests_properties(${ONDOS_VISION_REAL_TIME_TESTS} PROPERTIES RUN_SERIAL TRUE)
 endif()
-# C-T1 and C-T9 play their clips in real time: the real event loop and clock.
+# The clips play in real time: the real event loop and clock.
 target_link_libraries(vision_run_test PRIVATE ondos_vision_requirement_tests ondos::shared_runtime)
 
 # vision_make_sheet: the printed sheet of C-T1 as an A4 PNG, from sheet.json (#307). A dev tool: it links the test
@@ -133,13 +140,14 @@ target_compile_definitions(vision_make_sheet PRIVATE
   ONDOS_C_T1_SHEET_PNG="${PROJECT_SOURCE_DIR}/vision/fixtures/C-T1/sheet_a4.png")
 ondos_target_settings(vision_make_sheet)
 
-# On the fakes: their virtual clock plays the clips of C-T1 and C-T9 without waiting.
+# On the fakes: their virtual clock plays the clips without waiting.
 ondos_add_gtest(ondos_vision_requirement_test_tests
   run_test/c_t1_test.cpp
   run_test/c_t1_comparison_test.cpp
   run_test/c_t2_comparison_test.cpp
   run_test/c_t3_comparison_test.cpp
   run_test/c_t4_c_t6_comparison_test.cpp
+  run_test/c_t5_c_t8_comparison_test.cpp
   run_test/c_t9_test.cpp)
 target_link_libraries(ondos_vision_requirement_test_tests PRIVATE ondos_vision_requirement_tests ondos::shared_fakes)
 target_compile_definitions(ondos_vision_requirement_test_tests PRIVATE

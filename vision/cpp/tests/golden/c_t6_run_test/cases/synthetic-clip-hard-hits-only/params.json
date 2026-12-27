@@ -1,0 +1,19 @@
+{
+ "games": [
+  {
+   "synthetic_clip": {
+    "game_s": 8.0,
+    "still_s": 0.7,
+    "seed": 243,
+    "noise_sigma": 0.0
+   }
+  }
+ ],
+ "read_maze_after_frames": 10,
+ "match_window_s": 0.25,
+ "min_found_fraction": 0.8,
+ "max_false_hits_per_min": 1.0,
+ "variables": {
+  "wall_hit_min_speed_mm_s": 100.0
+ }
+}
