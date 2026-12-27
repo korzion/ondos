@@ -166,7 +166,9 @@ void compare_cases(bool is_whole_output) {
     std::ofstream(folder.path() / "params.json") << expected.at("params");
     const RunResult run = run_c_t9(folder.path());
     std::string out = run.out;
-    replace_all(out, folder.path().u8string(), "<INPUT>");
+    // The runner prints the input folder as it resolves it: on Windows the temp folder can come in its short 8.3 form
+    // (RUNNER~1), which the resolved path spells out.
+    replace_all(out, fs::weakly_canonical(fs::absolute(folder.path())).u8string(), "<INPUT>");
     const std::string python = expected.at("stdout");
     if (expected.at("whole_output").get<bool>()) {
       EXPECT_EQ(out, python) << name;
