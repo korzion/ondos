@@ -235,6 +235,7 @@ void App::draw_frame() {
   draw_dockspace();
   variables_panel_.update();  // also while its panel is closed: the E-T5 lines follow the replies
   draw_panels();
+  close_question_.draw();
   top_bar_.draw_e_stop();  // after the panels and the menus
   report_open_changes(panels_);
   // EndFrame brings the window that was clicked to the front. The E-stop goes in front of it after that, so it is the
@@ -242,6 +243,10 @@ void App::draw_frame() {
   ImGui::EndFrame();
   ImGui::BringWindowToDisplayFront(ImGui::FindWindowByName(kEStopWindow));
 }
+
+void App::request_close() { close_question_.request_close(game_panel_.current_state()); }
+
+bool App::is_close_confirmed() const { return close_question_.is_close_confirmed(); }
 
 void App::log_display(double display_hz) { twin_panel_.log_display(display_hz); }
 

@@ -4,7 +4,8 @@
 //
 // A console program on Windows too, so that the CTRL_BREAK of the launcher and of the test runners reaches it. A
 // signal and the window's close button stop it the same way: the loop ends, the bus publishes
-// sys/online/cs_app = false, then the window closes.
+// sys/online/cs_app = false, then the window closes. During a game the close button asks first. The exit code is 0
+// after a close: the launcher then stops the station.
 #include <chrono>
 #include <exception>
 #include <iostream>
@@ -39,6 +40,10 @@ void log_screen_if_changed(const AppWindow& window, App& app, double& logged_hz)
 
 void run_frame(EventLoop& loop, AppWindow& window, App& app, double& logged_hz) {
   if (window.is_close_requested()) {
+    window.clear_close_request();
+    app.request_close();  // asks first during a game
+  }
+  if (app.is_close_confirmed()) {
     loop.stop();
     return;
   }

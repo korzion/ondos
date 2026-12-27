@@ -121,6 +121,8 @@ AppWindow::~AppWindow() = default;
 
 bool AppWindow::is_close_requested() const { return glfwWindowShouldClose(window_.get()) != GLFW_FALSE; }
 
+void AppWindow::clear_close_request() { glfwSetWindowShouldClose(window_.get(), GLFW_FALSE); }
+
 void AppWindow::begin_frame() {
   glfwPollEvents();
   const float scale = display_scale(window_.get());

@@ -20,6 +20,8 @@ class AppWindow {
 
   // The window's close button was pressed.
   [[nodiscard]] bool is_close_requested() const;
+  // Forgets the press, so that the window stays open and a new press counts again.
+  void clear_close_request();
 
   // Reads the input, follows the display scale of the screen the window is on, and starts an ImGui frame.
   void begin_frame();

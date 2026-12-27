@@ -102,6 +102,7 @@ add_library(ondos_cs_app STATIC
   app/app.cpp
   app/camera_panel.cpp
   app/closable_panel.cpp
+  app/close_question.cpp
   app/command_sender.cpp
   app/draw_log.cpp
   app/game_panel.cpp

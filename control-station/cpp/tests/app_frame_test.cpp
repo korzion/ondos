@@ -11,8 +11,10 @@
 #include <string_view>
 
 #include "app/app.h"
+#include "app/close_question.h"
 #include "app/theme.h"
 #include "app/top_bar.h"
+#include "app/widgets.h"
 #include "cs_app_test_support.h"
 #include "headless_imgui.h"
 #include "open_room.h"
@@ -42,6 +44,7 @@ constexpr char kTopBarWindow[] = "##top_bar";
 constexpr milliseconds kEStopUnconfirmed{1100};
 constexpr ImVec2 kInWarningCard{-100.0F, 20.0F};  // in the warnings, from the E-stop's top left corner
 constexpr float kPixel = 1.0F;
+constexpr float kInButton = 10.0F;  // from a button's corner into it
 // So short that the Log panel at the bottom of the page is low.
 constexpr ImVec2 kShortDisplaySize{1280.0F, 400.0F};
 constexpr std::string_view kLogChildName = "##log_";  // ImGui names a child window "<parent>/<id>_<hash>"
@@ -312,6 +315,49 @@ TEST_F(AppFrameTest, TheWarningsPopUpHasThePopUpPadding) {
   const ImGuiWindow* popup = ImGui::GetCurrentContext()->OpenPopupStack.back().Window;
   ASSERT_NE(popup, nullptr);
   EXPECT_EQ(popup->WindowPadding.y, ImGui::GetStyle().WindowPadding.y);
+}
+
+TEST_F(AppFrameTest, WithoutAGameTheAppClosesAtOnce) {
+  EXPECT_FALSE(app_.is_close_confirmed());
+  app_.request_close();
+  EXPECT_TRUE(app_.is_close_confirmed());
+}
+
+// Closing the app stops the station, so during a game the operator is asked; the E-stop works meanwhile (E-R2).
+TEST_F(AppFrameTest, DuringAGameTheOperatorIsAskedBeforeTheAppCloses) {
+  Bus game_manager{loop_, "game_manager"};
+  game_manager.connect();
+  msg::GameState playing;
+  playing.state = msg::State::kPlaying;
+  run_for(loop_, kSettle);
+  game_manager.publish(playing);
+  run_for(loop_, kSettle);
+  const auto ask = [this] {
+    app_.request_close();
+    for (int frame = 0; frame < kLayoutFrames; ++frame) {
+      draw_frame();  // the question takes the size of its text
+    }
+  };
+  // The buttons stand side by side at the bottom left of the question.
+  const auto keep_open_button = [] {
+    const ImGuiWindow* question = window_named(kCloseQuestionWindow);
+    return ImVec2{question->DC.CursorStartPos.x + kInButton, question->DC.CursorMaxPos.y - kInButton};
+  };
+  ask();
+  EXPECT_FALSE(app_.is_close_confirmed());
+  click(e_stop_center());
+  EXPECT_EQ(e_stop_commands(), 1);
+
+  click(keep_open_button());
+  draw_frame();
+  EXPECT_FALSE(window_named(kCloseQuestionWindow)->Active);
+  EXPECT_FALSE(app_.is_close_confirmed());
+
+  ask();
+  ImVec2 stop_button = keep_open_button();
+  stop_button.x += action_button_width("Keep open") + ImGui::GetStyle().ItemSpacing.x;
+  click(stop_button);
+  EXPECT_TRUE(app_.is_close_confirmed());
 }
 
 // A window that is short from the start.
