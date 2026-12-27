@@ -27,7 +27,7 @@ namespace {
 namespace fs = std::filesystem;
 
 // A model that was trained with one exit only, and a target in the demo maze that it misses and the PID reaches (the
-// model reaches it with 5 of 300 seeds, not with the first ones of the fixtures).
+// model reaches it with none of the 300 seeds from 1000, the PID with each of the first 20).
 constexpr char kOneExitModel[] = "ppo-20261201-2";
 constexpr Cell kMissedCell{1, 0};
 

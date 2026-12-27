@@ -16,6 +16,7 @@ from ai.evaluator import Evaluator
 from ai.model_metadata import load_model_metadata
 from ai.model_versions import metadata_file
 from ai.ppo_trainer import DEFAULT_ENV_COUNT, STEPS_PER_ENV, PPOTrainer
+from ai.randomised_parameter import RandomisedParameter
 from ai.tests.model_helpers import save_model
 from ai.tests.test_train_env import CORRIDOR, ROOM
 from ai.train_env import TrainEnv
@@ -32,7 +33,9 @@ DEMO_EPISODES = 4
 EVALUATION_RUNS = 3
 COMPARISON_RUNS = 2
 SHORT_TIME_LIMIT_S = 4.0  # the PID reaches the exit of the test mazes in about 2 s, the untrained models do not
-CONFIG = dataclasses.replace(load_train_env_config(), time_limit_s=SHORT_TIME_LIMIT_S)
+# With this tilt limit and latency (config/train_env.json before #442) the PID misses the exit in one demonstration.
+CONFIG = dataclasses.replace(load_train_env_config(), time_limit_s=SHORT_TIME_LIMIT_S, max_tilt_deg=4.0,
+                             latency_ms=RandomisedParameter(nominal=100.0, random_min=70.0, random_max=130.0))
 D_R1_SCENARIOS = [(ROOM, EVALUATION_FIRST_SEED), (CORRIDOR, EVALUATION_FIRST_SEED + 1),
                   (ROOM, EVALUATION_FIRST_SEED + 2)]
 D_R2_SCENARIOS = D_R1_SCENARIOS[:COMPARISON_RUNS]  # the first cases of D-R1

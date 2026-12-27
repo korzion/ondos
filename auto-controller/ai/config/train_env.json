@@ -1,7 +1,7 @@
 {
   "$comment": "TrainEnv configuration (IF-08). A randomised parameter has its nominal value and the range it is drawn from at reset.",
 
-  "max_tilt_deg": {"value": 4.0, "note": "STARTING VALUE (mechanical design: about ±4 deg). Actual value comes from platform/variables_spec (Module A)."},
+  "max_tilt_deg": {"value": 6.0, "note": "The max_tilt_deg of the platform runs (#442). A model learns with this limit, so platform/variables_spec (Module A) must give the same value in a game."},
   "max_tilt_speed_deg_s": {"value": 60.0, "note": "STARTING VALUE. Actual value comes from platform/variables_spec (Module A)."},
 
   "plate_width_mm": {"value": 208.0, "note": "STARTING VALUE (mechanical design v4). Actual value comes from measuring the maze plate."},
@@ -10,7 +10,7 @@
 
   "friction_coeff": {"nominal": 0.003, "random_min": 0.002, "random_max": 0.005, "note": "Rolling resistance coefficient. STARTING VALUE. Actual value comes from fitting to recordings."},
   "restitution": {"nominal": 0.3, "random_min": 0.24, "random_max": 0.36, "note": "STARTING VALUE. Actual value comes from fitting to recordings."},
-  "latency_ms": {"nominal": 100.0, "random_min": 70.0, "random_max": 130.0, "note": "STARTING VALUE. Actual value comes from measuring the delay (IF-06 delay budget)."},
+  "latency_ms": {"nominal": 165.0, "random_min": 100.0, "random_max": 230.0, "note": "Range agreed in #442: about 200 ms was measured on the platform from the command to the movement of the plate."},
   "noise_std_mm": {"nominal": 1.0, "random_min": 0.5, "random_max": 2.0},
   "tilt_offset_deg": {"nominal": 0.0, "random_min": -0.5, "random_max": 0.5},
   "step_dt_s": {"nominal": 0.0333333, "random_min": 0.0166667, "random_max": 0.0333333, "note": "STARTING VALUE for nominal. Actual value comes from Vision's camera frame rate."},
@@ -31,5 +31,5 @@
   "progress_reward_per_mm": {"value": 0.01, "note": "STARTING VALUE. Actual value comes from tuning in training."},
   "time_penalty_per_s": {"value": 0.3, "note": "Tuned in training (#322), so that the model stops on a target instead of rolling past it; a higher penalty makes a long episode cost more."},
   "wall_hit_penalty": {"value": 0.1, "note": "STARTING VALUE. Actual value comes from tuning in training."},
-  "tilt_change_penalty_per_deg2": {"value": 0.001, "note": "STARTING VALUE. Actual value comes from tuning in training."}
+  "tilt_change_penalty_per_deg2": {"value": 0.00045, "note": "Tuned in training (#442). The penalty grows with the square of the tilt, so it was lowered for the higher max_tilt_deg: with 0.001 and a start noise of 0.37 the model learned to keep the plate still."}
 }

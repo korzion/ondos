@@ -39,11 +39,17 @@ const Json& golden() {
 
 std::filesystem::path mazes_dir() { return std::filesystem::path(ONDOS_REPO_DIR) / "shared" / "mazes"; }
 
-// The config of the golden data. The time penalty was tuned later (#322); it changes only the reward.
+// The config of the golden data: these values of the file were changed later (#322, #442).
 TrainEnvConfig default_config() {
   TrainEnvConfig config = load_train_env_config(std::filesystem::path(ONDOS_REPO_DIR) / "auto-controller" / "ai" /
                                                 "config" / "train_env.json");
-  config.time_penalty_per_s = golden().at("config").at("time_penalty_per_s").get<double>();
+  const Json& golden_config = golden().at("config");
+  config.max_tilt_deg = golden_config.at("max_tilt_deg").get<double>();
+  const Json& latency_ms = golden_config.at("latency_ms");
+  config.latency_ms = {latency_ms.at("nominal").get<double>(), latency_ms.at("random_min").get<double>(),
+                       latency_ms.at("random_max").get<double>()};
+  config.time_penalty_per_s = golden_config.at("time_penalty_per_s").get<double>();
+  config.tilt_change_penalty_per_deg2 = golden_config.at("tilt_change_penalty_per_deg2").get<double>();
   return config;
 }
 
