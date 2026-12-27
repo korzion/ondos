@@ -11,4 +11,8 @@ namespace ondos::control_station::requirement_tests {
 // always enabled. Starts the app and the real GameManager; the fixture plays the other modules.
 void e_t2(TestContext& t, const BusOptions& broker);
 
+// E-T3 Commands (E-R2): a person presses every button, and its correct command is on the bus within 100 ms. Starts
+// the app; the test plays GameManager, so that the button to press is enabled.
+void e_t3(TestContext& t, const BusOptions& broker);
+
 }  // namespace ondos::control_station::requirement_tests

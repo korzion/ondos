@@ -1,10 +1,12 @@
 # control-station/cpp: the C++ part of E · Control Station (docs/porting/PORTING.md, section 13).
-# ondos_control_station_fixtures: the stand-ins for other modules that the E tests use (PretendPlatform, GameWorld).
+# ondos_control_station_fixtures: the stand-ins for other modules that the E tests use (PretendPlatform,
+# PretendGameManager, GameWorld).
 # It links ondos::shared only. The program that uses it links ondos::shared_runtime, and the tests link
 # ondos::shared_fakes, never both: they define the same functions.
 
 add_library(ondos_control_station_fixtures STATIC
   fixtures/game_world.cpp
+  fixtures/pretend_game_manager.cpp
   fixtures/pretend_platform.cpp
   fixtures/timer_period.cpp)
 add_library(ondos::control_station_fixtures ALIAS ondos_control_station_fixtures)
@@ -15,6 +17,7 @@ ondos_target_settings(ondos_control_station_fixtures)
 ondos_add_gtest(ondos_control_station_tests
   tests/game_world_test.cpp
   tests/game_world_comparison_test.cpp
+  tests/pretend_game_manager_test.cpp
   tests/pretend_platform_test.cpp
   tests/pretend_platform_comparison_test.cpp)
 target_link_libraries(ondos_control_station_tests PRIVATE
@@ -188,22 +191,28 @@ target_compile_definitions(ondos_replay_tests PRIVATE
 
 add_library(ondos_control_station_requirement_tests STATIC
   run_test/button_table.cpp
+  run_test/command_timing.cpp
   run_test/e_t2_timeline.cpp
+  run_test/e_t3_presses.cpp
   run_test/fixture_lines.cpp
+  run_test/request_ids.cpp
   run_test/ui_log_reader.cpp)
 target_include_directories(ondos_control_station_requirement_tests PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(ondos_control_station_requirement_tests PUBLIC
   ondos::control_station_fixtures ondos::testing)
 ondos_target_settings(ondos_control_station_requirement_tests)
 
-# run_test <TEST-ID>; the inputs are in control-station/fixtures/<TEST-ID>/. E-T2 is not in TESTS: it opens the
-# app's window, which the CI machines do not have.
+# run_test <TEST-ID>; the inputs are in control-station/fixtures/<TEST-ID>/. E-T2 and E-T3 are not in TESTS:
+# they open the app's window, which the CI machines do not have, and E-T3 needs a person.
 ondos_add_run_test(control_station_run_test
   MODULE_DIR "${PROJECT_SOURCE_DIR}/control-station"
   SOURCES
     run_test.cpp
     run_test/app_session.cpp
     run_test/e_t2.cpp
+    run_test/e_t3.cpp
+    run_test/press_prompt.cpp
+    run_test/stand_in_loop.cpp
   BUS)
 target_link_libraries(control_station_run_test PRIVATE
   ondos_control_station_requirement_tests ondos_launcher_parts ondos::program_support ondos::shared_runtime)
@@ -218,7 +227,8 @@ target_compile_definitions(control_station_run_test PRIVATE
   ONDOS_MOSQUITTO_EXECUTABLE="${ONDOS_MOSQUITTO_EXECUTABLE}")
 
 ondos_add_gtest(ondos_control_station_run_test_tests
-  tests/run_test_parts_test.cpp)
+  tests/run_test_parts_test.cpp
+  tests/run_test_presses_test.cpp)
 target_link_libraries(ondos_control_station_run_test_tests PRIVATE
   ondos_control_station_requirement_tests ondos::shared_fakes)
 target_compile_definitions(ondos_control_station_run_test_tests PRIVATE
