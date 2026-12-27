@@ -7,6 +7,8 @@ Requirement: B-R4
 **Pass if:** Within 1 s the glove plays the "disconnected" pattern; GloveData keeps arriving.
 
 Run: `python run_test.py B-T3` (from `glove-controller/`), or with a new capture: `python run_test.py B-T3 --input DIR`.
+The C++ version has the same test, with the same inputs, checks and output (`cpp/run_test/b_t3.cpp`):
+`build/<preset>/glove-controller/cpp/run_test B-T3`, or `... B-T3 --input DIR`.
 
 ## Inputs
 
