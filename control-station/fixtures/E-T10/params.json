@@ -4,6 +4,7 @@
   "state_timeout_s": 3,
   "mode": "glove",
   "set_mode_to": "simple",
+  "set_target_to": {"row": 1, "col": 1},
   "replay_file": "e-t10.jsonl",
   "replay_speed": 1,
   "paths": {

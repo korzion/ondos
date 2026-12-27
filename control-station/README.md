@@ -6,7 +6,7 @@ Team: `@korzion/control-station` · Design: *Ondos Module Design*, Part II-E
 | --- | --- |
 | Members | Mohammed, Arif, Beyzanur, Süleyman, Yağmur |
 | Runs on | Station laptop: desktop app plus background services (Windows and Linux) |
-| Languages | TypeScript: Electron app, 3D Twin (Three.js), GameManager and Recorder (Node.js background processes); being ported to C++ |
+| Languages | C++: GameManager. TypeScript: Electron app, 3D Twin (Three.js) and Recorder (Node.js background process); being ported to C++ |
 | Interfaces | Owns IF-05, IF-07 and IF-09. |
 
 ## Port to C++
@@ -95,12 +95,22 @@ The Start tab's right column shows the maze, north (+y) up: walls, the start cel
 
 ## GameManager
 
-A Node.js background process in `game-manager/`, separate from the Electron app. Run `npm ci` once at the repository root (GameManager takes `mqtt`, `ajv` and `tsx` from there), then from this folder:
+A C++ background process in `cpp/game_manager/`, separate from the app. The [launcher](../shared/cpp/launcher/README.md) starts it with the rest of the station. To start it alone, build it ([above](#build-and-test-the-c-part)), then from the repository root:
 
 ```
-npm run game-manager                 # broker at mqtt://127.0.0.1:1883
-npm run game-manager <broker-url>    # another broker
+build/windows-msvc/bin/Release/game_manager.exe                       # broker at mqtt://127.0.0.1:1883
+build/windows-msvc/bin/Release/game_manager.exe mqtt://host:port      # another broker
+build/windows-msvc/bin/Release/game_manager.exe --config <file>       # another variables file
 ```
+
+On Linux: `build/linux-gcc-release/bin/Release/game_manager`.
+
+- Its variables are kept in `cpp/config/game_manager_config.json` (IF-07). It creates the file at the first change; git ignores it. A value out of range is limited; a file that cannot be used gives the defaults of E.7, with a warning.
+- Without a broker it waits and connects when the broker is there.
+- To leave `e_stop`, release the E-stop button first, then press Clear E-stop. While the platform still reports the E-stop, GameManager gives up after 1 s (IF-07), and the TypeScript app shows no message.
+- Unit tests and the comparison with the TypeScript GameManager: `ctest --preset windows-release -R "^(GameManager|GameVariables|GameId|WarningRules|Variables(File|Saver))"`.
+- E-T2, E-T10 … E-T13 and E-T15 start it themselves (see [Tests](#tests-and-dec-4-demo)).
+- The TypeScript GameManager it replaces is still in `game-manager/` (`npm run game-manager`; `python` mode in the launcher). It is deleted after INT-06 passes again on the platform with the C++ one (#324).
 
 ## Recorder
 
@@ -114,6 +124,8 @@ npm run recorder -- <broker-url> # another broker
 It writes one IF-09 JSONL file per game into `recordings/` in this folder by default. The recording folder and tail duration come from the Control Station variable spec and applied settings (`recording_folder` and `recording_tail_s`). The tail defaults to 2 seconds.
 
 ## Station: the background programs in one terminal
+
+The [launcher](../shared/cpp/launcher/README.md) starts the whole station, with the C++ GameManager. `npm run station` is the older way and still starts the TypeScript GameManager, so do not run it next to the launcher.
 
 GameManager, the Recorder and the shared replay tool (`listen` mode, for the app's replay controls) run outside the app. Run `npm ci` once at the repository root and once in this folder (`concurrently` comes from here). Start the broker first, activate the Python venv (the replay tool is Python), then from this folder:
 
@@ -161,6 +173,8 @@ python run_test.py <TEST-ID>
 ```
 
 which prints PASS or FAIL for every check. The test computes the expected result itself and never needs another module.
+
+The tests that need GameManager (E-T2, E-T10 … E-T13, E-T15) start the C++ program, so build it first ([above](#build-and-test-the-c-part)). They take it from `build/windows-msvc/bin/Release` (Linux: `build/linux-gcc-release/bin/Release`); `ONDOS_CPP_FOLDER` names another folder, relative to the repository, for example `build/windows-msvc/bin/Debug`. Each test gives it a variables file of its own in `out/`, so it neither reads nor changes the station's values.
 
 | Test | Requirement | Fixtures |
 | --- | --- | --- |

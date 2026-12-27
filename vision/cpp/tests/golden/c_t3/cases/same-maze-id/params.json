@@ -1,0 +1,35 @@
+{
+ "maze_files": [
+  "vision/fixtures/C-T3/c-t3-demo.json",
+  "vision/fixtures/C-T3/c-t3-demo.json"
+ ],
+ "scans_per_maze": 2,
+ "min_correct_scans": 2,
+ "read_maze_after_frames": 3,
+ "vision_config": "vision/tests/synthetic_plate_config.json",
+ "variables": {},
+ "synthetic": {
+  "frames_per_clip": 6,
+  "fps_hz": 30.0,
+  "seed": 302,
+  "gain": [
+   0.75,
+   1.25
+  ],
+  "offset": [
+   -20.0,
+   20.0
+  ],
+  "noise_sigma": [
+   0.0,
+   0.0
+  ],
+  "blur_sigma_px": [
+   0.0,
+   0.8
+  ],
+  "shift_px": 8.0,
+  "rotation_deg": 3.0,
+  "perspective_per_mm": 0.0003
+ }
+}

@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <filesystem>
 #include <iostream>
 #include <limits>
@@ -20,40 +19,14 @@
 #include "ondos/json.h"
 #include "ondos/maze_grid.h"
 #include "pid_test_inputs.h"
+#include "run_test/train_env_inputs.h"
 
 namespace ondos::auto_controller::test_runner {
 namespace {
 
 namespace fs = std::filesystem;
 
-// An input the test cannot use: the check that fails and why.
-struct RefusedInput {
-  std::string check;
-  std::string detail;
-};
-
-// read(); an exception becomes a RefusedInput of this check.
-template <typename Read>
-auto required(const std::string& check, Read read) -> decltype(read()) {
-  try {
-    return read();
-  } catch (const std::exception& error) {
-    throw RefusedInput{check, error.what()};
-  }
-}
-
-fs::path repo_dir() { return fs::path(ONDOS_MODULE_DIR).parent_path(); }
-
 // ------------------------------------------------------------------ params.json
-
-// A whole number of at least 0; get<int>() would take 99.7 as 99.
-std::uint64_t whole_number(const Json& params, const char* name) {
-  const Json& value = params.at(name);
-  if (!value.is_number_unsigned()) {
-    throw std::invalid_argument(std::string(name) + " must be a whole number of at least 0, got " + value.dump());
-  }
-  return value.get<std::uint64_t>();
-}
 
 // The number of runs; no runs have no median time.
 std::uint64_t run_count(const Json& params, const char* name) {
@@ -115,24 +88,12 @@ OtherTargets other_targets_from(const Json& params) {
 
 // ------------------------------------------------------------------ the parts the tests play with
 
-// The maze file: a name in the fixture folder, or a path from the repository root (e.g. shared/mazes/).
-MazeGrid load_maze(const TestContext& t, const std::string& name) {
-  return required("the maze file can be used", [&] {
-    const fs::path in_fixture = t.fixture_dir() / fs::u8path(name);
-    return MazeGrid::load(fs::exists(in_fixture) ? in_fixture : repo_dir() / fs::u8path(name));
-  });
-}
-
 AIController load_model(const std::optional<std::string>& model_version) {
   return required("a saved model is loaded", [&] {
     AIController controller{fs::path(ONDOS_MODELS_DIR)};
     controller.load(model_version);
     return controller;
   });
-}
-
-TrainEnvConfig load_config() {
-  return load_train_env_config(repo_dir() / "auto-controller" / "ai" / "config" / "train_env.json");
 }
 
 // ASSUMPTION (#68): D-T1 says "fixed seeds" and D-T2 "same 20 maze/seed cases" without naming them. The seeds count up
@@ -155,7 +116,7 @@ EvaluationReport play(const TrainEnvConfig& config, const Controller& controller
   try {
     runs = Evaluator(config).run(controller, scenarios);
   } catch (const std::invalid_argument& error) {  // a maze TrainEnv refuses, or a target that cannot be played
-    throw RefusedInput{"TrainEnv accepts maze " + scenarios.front().maze.maze_id(), error.what()};
+    throw refused_maze(scenarios.front().maze, error);
   }
   const auto count = static_cast<double>(runs.size());
   EvaluationReport report;
@@ -175,14 +136,6 @@ EvaluationReport play(const TrainEnvConfig& config, const Controller& controller
 
 // ------------------------------------------------------------------ the output
 
-// The value as printf writes it ("%.2f", "%g").
-std::string number_text(const char* format, double value) {
-  constexpr std::size_t kTextSize = 64;
-  char text[kTextSize];
-  std::snprintf(text, sizeof text, format, value);
-  return text;
-}
-
 std::string reached_text(const EvaluationReport& report) {
   return std::to_string(report.reached_exit) + "/" + std::to_string(report.runs);
 }
@@ -200,8 +153,6 @@ std::string scenarios_text(const std::vector<Scenario>& scenarios) {
 }
 
 // ------------------------------------------------------------------ D-T1 and D-T2
-
-constexpr const char* kParamsCheck = "params.json has the inputs of the test";
 
 // Prints how the AI and the PID play the other targets. Nothing here fails the test, also not a target that cannot be
 // played (the cells may belong to another maze file).
@@ -273,18 +224,9 @@ void d_t2(TestContext& t) {
               number_text("%.2f", pid_report.median_time_s) + " s");
 }
 
-// An input that cannot be used is one failed check.
-void run(TestContext& t, void (*test)(TestContext&)) {
-  try {
-    test(t);
-  } catch (const RefusedInput& refused) {
-    t.check(refused.check, false, refused.detail);
-  }
-}
-
 }  // namespace
 
-void run_d_t1(TestContext& t) { run(t, d_t1); }
-void run_d_t2(TestContext& t) { run(t, d_t2); }
+void run_d_t1(TestContext& t) { run_with_inputs(t, d_t1); }
+void run_d_t2(TestContext& t) { run_with_inputs(t, d_t2); }
 
 }  // namespace ondos::auto_controller::test_runner

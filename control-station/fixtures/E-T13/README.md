@@ -82,14 +82,14 @@ python run_test.py E-T13
 python run_test.py E-T13 --input fixtures/E-T13/demo
 ```
 
-A broker must run on 127.0.0.1:1883. Node and the Control Station packages (`npm install`) are needed, because
-the test starts GameManager through tsx.
+A broker must run on 127.0.0.1:1883. The test starts the C++ GameManager, so build it
+first: [Build the C++ part](../../README.md#build-and-test-the-c-part).
 
 ## Showing a FAIL
 
 Editing a game does not give a FAIL by itself, because the test computes the warnings from the same steps. To show
-a FAIL, break a rule in `game-manager/game_manager.ts`, `warn_if_held`:
+a FAIL, break a rule in `cpp/game_manager/game_manager.cpp`, `warn_if_held`, and build again:
 
-- `if (held_s < threshold_s) return;` to `if (held_s < threshold_s + 0.6) return;`: every warning is 0.6 s late;
-- `this.last_warning_s[kind] = now_s;` to `this.last_warning_s = { not_moving: now_s, away_from_exit: now_s };`:
+- `if (held_s < threshold_s)` to `if (held_s < threshold_s + 0.6)`: every warning is 0.6 s late;
+- `last_s = now_s;` to `last_warning_s_.fill(now_s);`:
   one cooldown for both kinds, FAIL for "stuck away from the exit: both warnings".

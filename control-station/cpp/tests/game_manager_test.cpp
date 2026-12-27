@@ -660,12 +660,35 @@ Json spec_value(const GameManagerHarness& h, std::string_view name) {
   return Json();
 }
 
+// main.cpp passes the values of the variables file (IF-07, C++ versions); a game uses them from the start.
+TEST(GameManager, StartsWithTheVariablesItIsGiven) {
+  GameVariables saved = default_game_variables();
+  saved.exit_hold_frames = 3;
+  GameManagerHarness h(std::nullopt, saved);
+  h.tick();
+  EXPECT_EQ(spec_value(h, "exit_hold_frames"), 3);
+  h.start_playing();
+  send_exit_frames(h, 3);
+  EXPECT_EQ(h.state(), "finished");
+}
+
 TEST(GameManager, ClampsVariablesAndReportsThemBack) {
   GameManagerHarness h;
-  h.variables({{"exit_hold_frames", 1000}, {"not_moving_time_s", 4.5}});
+  EXPECT_TRUE(h.variables({{"exit_hold_frames", 1000}, {"not_moving_time_s", 4.5}}));  // changed: main.cpp saves them
   EXPECT_EQ(spec_value(h, "exit_hold_frames"), 120);
   EXPECT_EQ(spec_value(h, "not_moving_time_s"), 4.5);
   EXPECT_TRUE(h.messages_on(topics::sys_reply(kGameManagerProgram)).empty());  // no request_id, no reply
+}
+
+// main.cpp writes the variables file only when on_variables says that a value changed.
+TEST(GameManager, SaysThatNothingChangedWhenTheValuesAreTheSame) {
+  GameManagerHarness h;
+  EXPECT_FALSE(h.variables(Json::object()));
+  EXPECT_FALSE(h.variables({{"exit_hold_frames", 15}, {"request_id", "v1"}}));  // the default
+  EXPECT_EQ(h.last_reply().at("result"), "done");                               // the message is still accepted
+  EXPECT_TRUE(h.variables({{"exit_hold_frames", 1000}}));
+  EXPECT_FALSE(h.variables({{"exit_hold_frames", 2000}}));                            // limited to 120 again
+  EXPECT_TRUE(h.variables({{"exit_hold_frames", 120}, {"not_moving_time_s", 4.5}}));  // one of the two is new
 }
 
 // IF-07 (#367): the owner of the key answers done, with cmd = null; a limited value is named in the reason.
@@ -693,7 +716,7 @@ TEST(GameManager, LogsAWarningForALimitedValue) {
 // IF-07 checks: a value of the wrong type makes the whole message rejected; no value of it is taken.
 TEST(GameManager, RejectsVariablesWithAValueThatIsNotANumber) {
   GameManagerHarness h;
-  h.variables({{"exit_hold_frames", 20}, {"not_moving_time_s", "3"}, {"request_id", "v1"}});
+  EXPECT_FALSE(h.variables({{"exit_hold_frames", 20}, {"not_moving_time_s", "3"}, {"request_id", "v1"}}));
   EXPECT_EQ(h.last_reply().at("result"), "rejected");
   EXPECT_EQ(h.last_reply().at("reason"), "not_moving_time_s must be a number");
   h.tick();

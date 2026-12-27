@@ -1,0 +1,3751 @@
+{
+ "start_s": 1797256800.0,
+ "arrival_delay_ms": 20,
+ "mazes": {
+  "maze-1": {
+   "maze_id": "maze-1",
+   "cell_size_mm": 25.0,
+   "rows": 8,
+   "cols": 8,
+   "origin_x_mm": -100.0,
+   "origin_y_mm": -100.0,
+   "walls": [
+    [
+     12,
+     5,
+     5,
+     5,
+     5,
+     6,
+     12,
+     7
+    ],
+    [
+     9,
+     6,
+     12,
+     5,
+     6,
+     10,
+     9,
+     6
+    ],
+    [
+     12,
+     3,
+     10,
+     12,
+     3,
+     9,
+     6,
+     10
+    ],
+    [
+     8,
+     5,
+     3,
+     9,
+     6,
+     12,
+     3,
+     10
+    ],
+    [
+     11,
+     12,
+     6,
+     12,
+     3,
+     9,
+     6,
+     10
+    ],
+    [
+     12,
+     3,
+     10,
+     8,
+     6,
+     12,
+     3,
+     10
+    ],
+    [
+     9,
+     6,
+     10,
+     11,
+     10,
+     10,
+     12,
+     2
+    ],
+    [
+     13,
+     3,
+     9,
+     5,
+     3,
+     9,
+     3,
+     11
+    ]
+   ],
+   "wall_thickness_mm": 2.0,
+   "wall_height_mm": 10.0,
+   "start_cell": {
+    "row": 7,
+    "col": 0
+   },
+   "exit_cell": {
+    "row": 0,
+    "col": 7
+   },
+   "exit_x_mm": 87.5,
+   "exit_y_mm": -87.5,
+   "exit_radius_mm": 7.5,
+   "ball_diameter_mm": 14.0
+  },
+  "moved": {
+   "maze_id": "moved",
+   "cell_size_mm": 25.0,
+   "rows": 8,
+   "cols": 8,
+   "origin_x_mm": -100.0,
+   "origin_y_mm": -100.0,
+   "walls": [
+    [
+     12,
+     5,
+     5,
+     5,
+     5,
+     6,
+     12,
+     7
+    ],
+    [
+     9,
+     6,
+     12,
+     5,
+     6,
+     10,
+     9,
+     6
+    ],
+    [
+     12,
+     3,
+     10,
+     12,
+     3,
+     9,
+     6,
+     10
+    ],
+    [
+     8,
+     5,
+     3,
+     11,
+     14,
+     12,
+     3,
+     10
+    ],
+    [
+     11,
+     12,
+     6,
+     12,
+     3,
+     9,
+     6,
+     10
+    ],
+    [
+     12,
+     3,
+     10,
+     8,
+     6,
+     12,
+     3,
+     10
+    ],
+    [
+     9,
+     6,
+     10,
+     11,
+     10,
+     10,
+     12,
+     2
+    ],
+    [
+     13,
+     3,
+     9,
+     5,
+     3,
+     9,
+     3,
+     11
+    ]
+   ],
+   "wall_thickness_mm": 2.0,
+   "wall_height_mm": 10.0,
+   "start_cell": {
+    "row": 7,
+    "col": 0
+   },
+   "exit_cell": {
+    "row": 0,
+    "col": 7
+   },
+   "exit_x_mm": 87.5,
+   "exit_y_mm": -87.5,
+   "exit_radius_mm": 7.5,
+   "ball_diameter_mm": 14.0
+  }
+ },
+ "steps": [
+  {
+   "t_ms": 0,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -12.5,
+    -12.5
+   ],
+   "frame_checksums": [
+    57648702,
+    29028955254
+   ]
+  },
+  {
+   "t_ms": 33,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -12.5,
+    -12.5
+   ],
+   "frame_checksums": [
+    57648702,
+    29028955254
+   ]
+  },
+  {
+   "t_ms": 50,
+   "kind": "read_maze"
+  },
+  {
+   "t_ms": 66,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -12.5,
+    -12.5
+   ],
+   "frame_checksums": [
+    57648702,
+    29028955254
+   ]
+  },
+  {
+   "t_ms": 99,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -12.038462,
+    -12.269231
+   ],
+   "frame_checksums": [
+    57648702,
+    29029273662
+   ]
+  },
+  {
+   "t_ms": 132,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -11.576923,
+    -12.038462
+   ],
+   "frame_checksums": [
+    57648755,
+    29029436173
+   ]
+  },
+  {
+   "t_ms": 165,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -11.115385,
+    -11.807692
+   ],
+   "frame_checksums": [
+    57648422,
+    29032128839
+   ]
+  },
+  {
+   "t_ms": 198,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -10.653846,
+    -11.576923
+   ],
+   "frame_checksums": [
+    57649060,
+    29032751517
+   ]
+  },
+  {
+   "t_ms": 231,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -10.192308,
+    -11.346154
+   ],
+   "frame_checksums": [
+    57648437,
+    29035056999
+   ]
+  },
+  {
+   "t_ms": 264,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -9.730769,
+    -11.115385
+   ],
+   "frame_checksums": [
+    57648437,
+    29035323327
+   ]
+  },
+  {
+   "t_ms": 297,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -9.269231,
+    -10.884615
+   ],
+   "frame_checksums": [
+    57649125,
+    29036170505
+   ]
+  },
+  {
+   "t_ms": 330,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -8.807692,
+    -10.653846
+   ],
+   "frame_checksums": [
+    57648786,
+    29036411725
+   ]
+  },
+  {
+   "t_ms": 363,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -8.346154,
+    -10.423077
+   ],
+   "frame_checksums": [
+    57648531,
+    29036554420
+   ]
+  },
+  {
+   "t_ms": 396,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -7.884615,
+    -10.192308
+   ],
+   "frame_checksums": [
+    57648726,
+    29036740562
+   ]
+  },
+  {
+   "t_ms": 429,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -7.423077,
+    -9.961538
+   ],
+   "frame_checksums": [
+    57648726,
+    29036463065
+   ]
+  },
+  {
+   "t_ms": 462,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -6.961538,
+    -9.730769
+   ],
+   "frame_checksums": [
+    57648531,
+    29036774244
+   ]
+  },
+  {
+   "t_ms": 495,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -6.5,
+    -9.5
+   ],
+   "frame_checksums": [
+    57649060,
+    29035875940
+   ]
+  },
+  {
+   "t_ms": 528,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": null,
+   "frame_checksums": [
+    57511430,
+    28963734106
+   ]
+  },
+  {
+   "t_ms": 561,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": null,
+   "frame_checksums": [
+    57511430,
+    28963734106
+   ]
+  },
+  {
+   "t_ms": 594,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": null,
+   "frame_checksums": [
+    57511430,
+    28963734106
+   ]
+  },
+  {
+   "t_ms": 627,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": null,
+   "frame_checksums": [
+    57511430,
+    28963734106
+   ]
+  },
+  {
+   "t_ms": 660,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": null,
+   "frame_checksums": [
+    57511430,
+    28963734106
+   ]
+  },
+  {
+   "t_ms": 693,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": null,
+   "frame_checksums": [
+    57511430,
+    28963734106
+   ]
+  },
+  {
+   "t_ms": 726,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": null,
+   "frame_checksums": [
+    57511430,
+    28963734106
+   ]
+  },
+  {
+   "t_ms": 759,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": null,
+   "frame_checksums": [
+    57511430,
+    28963734106
+   ]
+  },
+  {
+   "t_ms": 792,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": null,
+   "frame_checksums": [
+    57511430,
+    28963734106
+   ]
+  },
+  {
+   "t_ms": 825,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -37.5,
+    -12.5
+   ],
+   "frame_checksums": [
+    57648702,
+    29027252067
+   ]
+  },
+  {
+   "t_ms": 858,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -37.5,
+    -13.214286
+   ],
+   "frame_checksums": [
+    57648755,
+    29028366936
+   ]
+  },
+  {
+   "t_ms": 891,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -37.5,
+    -13.928571
+   ],
+   "frame_checksums": [
+    57648510,
+    29029502191
+   ]
+  },
+  {
+   "t_ms": 924,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -37.5,
+    -14.642857
+   ],
+   "frame_checksums": [
+    57648726,
+    29032607561
+   ]
+  },
+  {
+   "t_ms": 957,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -37.5,
+    -15.357143
+   ],
+   "frame_checksums": [
+    57648726,
+    29033931564
+   ]
+  },
+  {
+   "t_ms": 990,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -37.5,
+    -16.071429
+   ],
+   "frame_checksums": [
+    57648510,
+    29036294475
+   ]
+  },
+  {
+   "t_ms": 1023,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -37.5,
+    -16.785714
+   ],
+   "frame_checksums": [
+    57648755,
+    29036991906
+   ]
+  },
+  {
+   "t_ms": 1056,
+   "kind": "frame",
+   "maze": "maze-1",
+   "ball_mm": [
+    -37.5,
+    -17.5
+   ],
+   "frame_checksums": [
+    57648702,
+    29037070006
+   ]
+  },
+  {
+   "t_ms": 1089,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    -37.5,
+    -12.5
+   ],
+   "frame_checksums": [
+    57725496,
+    29066531178
+   ]
+  },
+  {
+   "t_ms": 1122,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    -37.5,
+    -12.5
+   ],
+   "frame_checksums": [
+    57725496,
+    29066531178
+   ]
+  },
+  {
+   "t_ms": 1139,
+   "kind": "read_maze"
+  },
+  {
+   "t_ms": 1155,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    -37.5,
+    -12.5
+   ],
+   "frame_checksums": [
+    57725496,
+    29066531178
+   ]
+  },
+  {
+   "t_ms": 1188,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    -37.055556,
+    -12.277778
+   ],
+   "frame_checksums": [
+    57725496,
+    29066849586
+   ]
+  },
+  {
+   "t_ms": 1221,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    -36.611111,
+    -12.055556
+   ],
+   "frame_checksums": [
+    57725549,
+    29067017631
+   ]
+  },
+  {
+   "t_ms": 1254,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    -36.166667,
+    -11.833333
+   ],
+   "frame_checksums": [
+    57725216,
+    29067378148
+   ]
+  },
+  {
+   "t_ms": 1287,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    -35.722222,
+    -11.611111
+   ],
+   "frame_checksums": [
+    57725854,
+    29068077114
+   ]
+  },
+  {
+   "t_ms": 1320,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    -35.277778,
+    -11.388889
+   ],
+   "frame_checksums": [
+    57725231,
+    29069621640
+   ]
+  },
+  {
+   "t_ms": 1353,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    -34.833333,
+    -11.166667
+   ],
+   "frame_checksums": [
+    57725231,
+    29069887968
+   ]
+  },
+  {
+   "t_ms": 1386,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    -34.388889,
+    -10.944444
+   ],
+   "frame_checksums": [
+    57725919,
+    29073329693
+   ]
+  },
+  {
+   "t_ms": 1419,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    -33.944444,
+    -10.722222
+   ],
+   "frame_checksums": [
+    57725580,
+    29073571193
+   ]
+  },
+  {
+   "t_ms": 1452,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    -33.5,
+    -10.5
+   ],
+   "frame_checksums": [
+    57725231,
+    29074617850
+   ]
+  },
+  {
+   "t_ms": 1485,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    79.5,
+    -87.5
+   ],
+   "frame_checksums": [
+    57688789,
+    29055140836
+   ]
+  },
+  {
+   "t_ms": 1518,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    81.1,
+    -87.5
+   ],
+   "frame_checksums": [
+    57672995,
+    29046779980
+   ]
+  },
+  {
+   "t_ms": 1551,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    82.7,
+    -87.5
+   ],
+   "frame_checksums": [
+    57661827,
+    29040907692
+   ]
+  },
+  {
+   "t_ms": 1584,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    84.3,
+    -87.5
+   ],
+   "frame_checksums": [
+    57651915,
+    29035985193
+   ]
+  },
+  {
+   "t_ms": 1617,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    85.9,
+    -87.5
+   ],
+   "frame_checksums": [
+    57644127,
+    29032337199
+   ]
+  },
+  {
+   "t_ms": 1650,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    87.5,
+    -87.5
+   ],
+   "frame_checksums": [
+    57640196,
+    29030919130
+   ]
+  },
+  {
+   "t_ms": 1683,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    87.5,
+    -87.5
+   ],
+   "frame_checksums": [
+    57640196,
+    29030919130
+   ]
+  },
+  {
+   "t_ms": 1716,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    87.5,
+    -87.5
+   ],
+   "frame_checksums": [
+    57640196,
+    29030919130
+   ]
+  },
+  {
+   "t_ms": 1749,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    87.5,
+    -87.5
+   ],
+   "frame_checksums": [
+    57640196,
+    29030919130
+   ]
+  },
+  {
+   "t_ms": 1766,
+   "kind": "read_maze"
+  },
+  {
+   "t_ms": 1782,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    87.5,
+    -87.5
+   ],
+   "frame_checksums": [
+    57640196,
+    29030919130
+   ]
+  },
+  {
+   "t_ms": 1815,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    87.5,
+    -87.5
+   ],
+   "frame_checksums": [
+    57640196,
+    29030919130
+   ]
+  },
+  {
+   "t_ms": 1848,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    87.5,
+    -87.5
+   ],
+   "frame_checksums": [
+    57640196,
+    29030919130
+   ]
+  },
+  {
+   "t_ms": 1881,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    87.5,
+    -87.5
+   ],
+   "frame_checksums": [
+    57640196,
+    29030919130
+   ]
+  },
+  {
+   "t_ms": 1914,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    87.5,
+    -87.5
+   ],
+   "frame_checksums": [
+    57640196,
+    29030919130
+   ]
+  },
+  {
+   "t_ms": 1947,
+   "kind": "frame",
+   "maze": "moved",
+   "ball_mm": [
+    87.5,
+    -87.5
+   ],
+   "frame_checksums": [
+    57640196,
+    29030919130
+   ]
+  }
+ ],
+ "published": {
+  "vision/ball": [
+   {
+    "timestamp_s": 1798236346.7166624,
+    "seq": 0,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -12.622633864713313,
+    "y_mm": -11.96895508621792,
+    "vx_mm_s": 0.0,
+    "vy_mm_s": 0.0,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -12.622633864713313,
+    "meas_y_mm": -11.96895508621792
+   },
+   {
+    "timestamp_s": 1798236346.756303,
+    "seq": 1,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -12.622633864713313,
+    "y_mm": -11.96895508621792,
+    "vx_mm_s": 0.0,
+    "vy_mm_s": 0.0,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -12.622633864713313,
+    "meas_y_mm": -11.96895508621792
+   },
+   {
+    "timestamp_s": 1798236346.7951603,
+    "seq": 2,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -12.622633864713313,
+    "y_mm": -11.96895508621792,
+    "vx_mm_s": 0.0,
+    "vy_mm_s": 0.0,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -12.622633864713313,
+    "meas_y_mm": -11.96895508621792
+   },
+   {
+    "timestamp_s": 1798236346.831206,
+    "seq": 3,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -12.14354477425061,
+    "y_mm": -11.968955086217905,
+    "vx_mm_s": 7.61603338805283,
+    "vy_mm_s": 2.2766047291145916e-13,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -11.9689555117059,
+    "meas_y_mm": -11.9689550862179
+   },
+   {
+    "timestamp_s": 1798236346.864252,
+    "seq": 4,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -11.68779632383946,
+    "y_mm": -12.031372265179016,
+    "vx_mm_s": 10.77846412597349,
+    "vy_mm_s": -0.9656128471198613,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -11.593177848869345,
+    "meas_y_mm": -12.060262957996569
+   },
+   {
+    "timestamp_s": 1798236346.8939145,
+    "seq": 5,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -11.194431451791127,
+    "y_mm": -11.749105552259323,
+    "vx_mm_s": 12.936143305119414,
+    "vy_mm_s": 3.957523395700676,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -11.126092314856358,
+    "meas_y_mm": -11.593177421192213
+   },
+   {
+    "timestamp_s": 1798236346.922353,
+    "seq": 6,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -10.652313754453788,
+    "y_mm": -11.588897204264663,
+    "vx_mm_s": 14.755430383444114,
+    "vy_mm_s": 4.425036974906088,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -10.594464559563118,
+    "meas_y_mm": -11.574031334837176
+   },
+   {
+    "timestamp_s": 1798236346.950661,
+    "seq": 7,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -10.12848305211344,
+    "y_mm": -11.235452716870363,
+    "vx_mm_s": 15.338609583793563,
+    "vy_mm_s": 7.7029977872182265,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -10.109950554432528,
+    "meas_y_mm": -11.13128439070939
+   },
+   {
+    "timestamp_s": 1798236346.9796867,
+    "seq": 8,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -9.583045852602345,
+    "y_mm": -11.081116000839978,
+    "vx_mm_s": 15.958798281970594,
+    "vy_mm_s": 6.125607820771807,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -9.563320946862751,
+    "meas_y_mm": -11.131284390709371
+   },
+   {
+    "timestamp_s": 1798236347.0091302,
+    "seq": 9,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -9.091772282212352,
+    "y_mm": -10.669176572640586,
+    "vx_mm_s": 15.400294255273703,
+    "vy_mm_s": 9.438644898030558,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -9.109549668207329,
+    "meas_y_mm": -10.563721399315469
+   },
+   {
+    "timestamp_s": 1798236347.0396369,
+    "seq": 10,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -8.512438257826892,
+    "y_mm": -10.478508728089256,
+    "vx_mm_s": 16.52346373103208,
+    "vy_mm_s": 7.530901776322205,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -8.476676019547504,
+    "meas_y_mm": -10.53925215601079
+   },
+   {
+    "timestamp_s": 1798236347.069594,
+    "seq": 11,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -8.058314274475855,
+    "y_mm": -10.139796736873997,
+    "vx_mm_s": 15.08401957229857,
+    "vy_mm_s": 8.955218717368423,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -8.104149655297547,
+    "meas_y_mm": -10.094443043222496
+   },
+   {
+    "timestamp_s": 1798236347.0995722,
+    "seq": 12,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -7.6319780964536,
+    "y_mm": -10.029333761536167,
+    "vx_mm_s": 13.955885577277918,
+    "vy_mm_s": 6.032735455492524,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -7.667900661575148,
+    "meas_y_mm": -10.122392826997137
+   },
+   {
+    "timestamp_s": 1798236347.1290462,
+    "seq": 13,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -7.115287065767707,
+    "y_mm": -9.644357628387388,
+    "vx_mm_s": 14.842566689214584,
+    "vy_mm_s": 8.968433649604204,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -7.0870529645783575,
+    "meas_y_mm": -9.550877798087516
+   },
+   {
+    "timestamp_s": 1798236347.1569614,
+    "seq": 14,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -6.642331330400492,
+    "y_mm": -9.501725679449168,
+    "vx_mm_s": 14.576487138537033,
+    "vy_mm_s": 6.547082281774589,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -6.65080397085371,
+    "meas_y_mm": -9.578827581862514
+   },
+   {
+    "timestamp_s": 1798236347.1840615,
+    "seq": 15,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -6.490284011632719,
+    "y_mm": -9.148024308718215,
+    "vx_mm_s": 9.381241125337407,
+    "vy_mm_s": 8.72083443771799,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -6.655713887543884,
+    "meas_y_mm": -9.078806499108103
+   },
+   {
+    "timestamp_s": 1798236347.2128108,
+    "seq": 16,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -6.1807008894075945,
+    "y_mm": -8.860234759599253,
+    "vx_mm_s": 9.381241125337407,
+    "vy_mm_s": 8.72083443771799,
+    "is_visible": true,
+    "is_predicted": true,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": null,
+    "meas_y_mm": null
+   },
+   {
+    "timestamp_s": 1798236347.2420604,
+    "seq": 17,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -5.87112000384465,
+    "y_mm": -8.572447289689245,
+    "vx_mm_s": 9.381241125337407,
+    "vy_mm_s": 8.72083443771799,
+    "is_visible": true,
+    "is_predicted": true,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": null,
+    "meas_y_mm": null
+   },
+   {
+    "timestamp_s": 1798236347.271784,
+    "seq": 18,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -5.87112000384465,
+    "y_mm": -8.572447289689245,
+    "vx_mm_s": 0.0,
+    "vy_mm_s": 0.0,
+    "is_visible": true,
+    "is_predicted": true,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": null,
+    "meas_y_mm": null
+   },
+   {
+    "timestamp_s": 1798236347.3010604,
+    "seq": 19,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -5.87112000384465,
+    "y_mm": -8.572447289689245,
+    "vx_mm_s": 0.0,
+    "vy_mm_s": 0.0,
+    "is_visible": true,
+    "is_predicted": true,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": null,
+    "meas_y_mm": null
+   },
+   {
+    "timestamp_s": 1798236347.3303204,
+    "seq": 20,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -5.87112000384465,
+    "y_mm": -8.572447289689245,
+    "vx_mm_s": 0.0,
+    "vy_mm_s": 0.0,
+    "is_visible": true,
+    "is_predicted": true,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": null,
+    "meas_y_mm": null
+   },
+   {
+    "timestamp_s": 1798236347.3583739,
+    "seq": 21,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -5.87112000384465,
+    "y_mm": -8.572447289689245,
+    "vx_mm_s": 0.0,
+    "vy_mm_s": 0.0,
+    "is_visible": true,
+    "is_predicted": true,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": null,
+    "meas_y_mm": null
+   },
+   {
+    "timestamp_s": 1798236347.3864744,
+    "seq": 22,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -5.87112000384465,
+    "y_mm": -8.572447289689245,
+    "vx_mm_s": 0.0,
+    "vy_mm_s": 0.0,
+    "is_visible": false,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": null,
+    "meas_y_mm": null
+   },
+   {
+    "timestamp_s": 1798236347.4140432,
+    "seq": 23,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -5.87112000384465,
+    "y_mm": -8.572447289689245,
+    "vx_mm_s": 0.0,
+    "vy_mm_s": 0.0,
+    "is_visible": false,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": null,
+    "meas_y_mm": null
+   },
+   {
+    "timestamp_s": 1798236347.4422982,
+    "seq": 24,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -5.87112000384465,
+    "y_mm": -8.572447289689245,
+    "vx_mm_s": 0.0,
+    "vy_mm_s": 0.0,
+    "is_visible": false,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": null,
+    "meas_y_mm": null
+   },
+   {
+    "timestamp_s": 1798236347.4700503,
+    "seq": 25,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -37.21422324122349,
+    "y_mm": -11.968955086218731,
+    "vx_mm_s": 0.0,
+    "vy_mm_s": 0.0,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -37.21422324122349,
+    "meas_y_mm": -11.968955086218731
+   },
+   {
+    "timestamp_s": 1798236347.4977183,
+    "seq": 26,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -37.123827265148165,
+    "y_mm": -12.9881298871746,
+    "vx_mm_s": 2.7132945194781506,
+    "vy_mm_s": -30.591200204744865,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -37.122915369566854,
+    "meas_y_mm": -12.99841110806431
+   },
+   {
+    "timestamp_s": 1798236347.5249627,
+    "seq": 27,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -37.16156090090622,
+    "y_mm": -13.51393293411671,
+    "vx_mm_s": 0.28657275210879174,
+    "vy_mm_s": -21.368295017055523,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -37.18625839131495,
+    "meas_y_mm": -13.42006860427204
+   },
+   {
+    "timestamp_s": 1798236347.5527377,
+    "seq": 28,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -37.17094272132617,
+    "y_mm": -14.402394683288033,
+    "vx_mm_s": -0.012904560468878723,
+    "vy_mm_s": -24.282327545351716,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -37.17780791223169,
+    "meas_y_mm": -14.469195702168099
+   },
+   {
+    "timestamp_s": 1798236347.5809402,
+    "seq": 29,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -37.175770442523344,
+    "y_mm": -15.0922856881243,
+    "vx_mm_s": -0.08100284793931345,
+    "vy_mm_s": -22.558539144468938,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -37.17780791200252,
+    "meas_y_mm": -15.040710731017114
+   },
+   {
+    "timestamp_s": 1798236347.608259,
+    "seq": 30,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -37.18366604995274,
+    "y_mm": -16.005872793130926,
+    "vx_mm_s": -0.16285109658546734,
+    "vy_mm_s": -25.209576566515786,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -37.186258390244184,
+    "meas_y_mm": -16.089837828876497
+   },
+   {
+    "timestamp_s": 1798236347.6359067,
+    "seq": 31,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -37.145017236324314,
+    "y_mm": -16.620557207752856,
+    "vx_mm_s": 0.5322258743854587,
+    "vy_mm_s": -21.779712515635705,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -37.12291536816025,
+    "meas_y_mm": -16.51149532505616
+   },
+   {
+    "timestamp_s": 1798236347.6630623,
+    "seq": 32,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -37.18521484201965,
+    "y_mm": -17.03838859157569,
+    "vx_mm_s": -0.38060812085627815,
+    "vy_mm_s": -17.024418481333996,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -37.214223239249414,
+    "meas_y_mm": -16.887272990041982
+   },
+   {
+    "timestamp_s": 1798236347.6901524,
+    "seq": 33,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -37.20872311819828,
+    "y_mm": -13.851973030713701,
+    "vx_mm_s": -0.5535424904221242,
+    "vy_mm_s": 42.18126103155444,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -37.21422324122349,
+    "meas_y_mm": -11.968955086218731
+   },
+   {
+    "timestamp_s": 1798236347.7185571,
+    "seq": 34,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -37.218493896937545,
+    "y_mm": -12.13321336565283,
+    "vx_mm_s": -0.41937324790196284,
+    "vy_mm_s": 47.341688470558836,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -37.21422324122349,
+    "meas_y_mm": -11.968955086218731
+   },
+   {
+    "timestamp_s": 1798236347.752229,
+    "seq": 35,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -37.22028249120364,
+    "y_mm": -11.501205272157767,
+    "vx_mm_s": -0.2290729492874885,
+    "vy_mm_s": 32.65126810758777,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -37.21422324122349,
+    "meas_y_mm": -11.968955086218731
+   },
+   {
+    "timestamp_s": 1798236347.7848856,
+    "seq": 36,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -36.78382250422488,
+    "y_mm": -11.451917224048707,
+    "vx_mm_s": 6.782882757815886,
+    "vy_mm_s": 16.41387426024741,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -36.56054488821599,
+    "meas_y_mm": -11.968955086218708
+   },
+   {
+    "timestamp_s": 1798236347.813488,
+    "seq": 37,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -36.310316851960025,
+    "y_mm": -11.675468895577021,
+    "vx_mm_s": 10.725719282875874,
+    "vy_mm_s": 4.329568436604655,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -36.184767225355166,
+    "meas_y_mm": -12.060262957997386
+   },
+   {
+    "timestamp_s": 1798236347.8415878,
+    "seq": 38,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -35.79754680115391,
+    "y_mm": -11.57290577730276,
+    "vx_mm_s": 13.233852401338702,
+    "vy_mm_s": 3.6929452402493093,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -35.717681691465984,
+    "meas_y_mm": -11.593177421193001
+   },
+   {
+    "timestamp_s": 1798236347.87034,
+    "seq": 39,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -35.244534407618154,
+    "y_mm": -11.53287763465235,
+    "vx_mm_s": 15.070405911450841,
+    "vy_mm_s": 2.40053136826116,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -35.18605393617774,
+    "meas_y_mm": -11.574031334837963
+   },
+   {
+    "timestamp_s": 1798236347.8977194,
+    "seq": 40,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -34.7168216477619,
+    "y_mm": -11.239152256953576,
+    "vx_mm_s": 15.5503209013516,
+    "vy_mm_s": 5.788070039658425,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -34.701539931164554,
+    "meas_y_mm": -11.131284390710146
+   },
+   {
+    "timestamp_s": 1798236347.9285302,
+    "seq": 41,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -34.17122250708233,
+    "y_mm": -11.103466029281348,
+    "vx_mm_s": 16.062596997048303,
+    "vy_mm_s": 4.914448087562177,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -34.1549103235947,
+    "meas_y_mm": -11.131284390710128
+   },
+   {
+    "timestamp_s": 1798236347.9602418,
+    "seq": 42,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -33.681068845410714,
+    "y_mm": -10.690056767506238,
+    "vx_mm_s": 15.43230229159944,
+    "vy_mm_s": 8.881947910909426,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -33.701139045089754,
+    "meas_y_mm": -10.563721399316188
+   },
+   {
+    "timestamp_s": 1798236347.9916515,
+    "seq": 43,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -33.102909391458475,
+    "y_mm": -10.49163827351213,
+    "vx_mm_s": 16.520279841806197,
+    "vy_mm_s": 7.386657451354407,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -33.068265396436324,
+    "meas_y_mm": -10.539252156011502
+   },
+   {
+    "timestamp_s": 1798236348.0209932,
+    "seq": 44,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": -32.94089964376134,
+    "y_mm": -10.156101421758802,
+    "vx_mm_s": 10.469372262370033,
+    "vy_mm_s": 8.836016348644744,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": -33.13357605718444,
+    "meas_y_mm": -10.109950117937569
+   },
+   {
+    "timestamp_s": 1798236348.0494356,
+    "seq": 45,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": 40.928942106688176,
+    "y_mm": -60.42660496935996,
+    "vx_mm_s": 1171.576490300798,
+    "vy_mm_s": -789.6477909112114,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": 77.90157024837076,
+    "meas_y_mm": -85.8523769970503
+   },
+   {
+    "timestamp_s": 1798236348.0781815,
+    "seq": 46,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": 79.7028664821363,
+    "y_mm": -86.0887769122218,
+    "vx_mm_s": 1173.343775390046,
+    "vy_mm_s": -783.390957399161,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": 79.75914137144908,
+    "meas_y_mm": -85.88954328801411
+   },
+   {
+    "timestamp_s": 1798236348.1066365,
+    "seq": 47,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": 93.67426035023773,
+    "y_mm": -94.59943656951515,
+    "vx_mm_s": 782.5010951837884,
+    "vy_mm_s": -509.53312569754553,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": true,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": 81.2289025382621,
+    "meas_y_mm": -85.87915376073956
+   },
+   {
+    "timestamp_s": 1798236348.134586,
+    "seq": 48,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": 95.11112694165476,
+    "y_mm": -94.45059218392691,
+    "vx_mm_s": 397.3995223640993,
+    "vy_mm_s": -241.64437392208765,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": true,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": 82.84851008806503,
+    "meas_y_mm": -85.92033067822554
+   },
+   {
+    "timestamp_s": 1798236348.163992,
+    "seq": 49,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": 92.32312616152383,
+    "y_mm": -91.46052725665558,
+    "vx_mm_s": 146.27001101793377,
+    "vy_mm_s": -68.4941615558223,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": true,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": 84.32651778965179,
+    "meas_y_mm": -85.94697996236367
+   },
+   {
+    "timestamp_s": 1798236348.1942627,
+    "seq": 50,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": 89.68082477078927,
+    "y_mm": -88.5334035302352,
+    "vx_mm_s": 28.315158954562733,
+    "vy_mm_s": 13.426489901519304,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": true,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": 85.92484011218245,
+    "meas_y_mm": -85.9248401289472
+   },
+   {
+    "timestamp_s": 1798236348.224196,
+    "seq": 51,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": 87.4942571321668,
+    "y_mm": -86.64941946476979,
+    "vx_mm_s": -20.971611331782803,
+    "vy_mm_s": 36.181547877937454,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": true,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": 85.92484011218245,
+    "meas_y_mm": -85.9248401289472
+   },
+   {
+    "timestamp_s": 1798236348.252866,
+    "seq": 52,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": 86.21840544344529,
+    "y_mm": -85.76777361738512,
+    "vx_mm_s": -30.190885806547197,
+    "vy_mm_s": 31.248951529944044,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": true,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": 85.92484011218245,
+    "meas_y_mm": -85.9248401289472
+   },
+   {
+    "timestamp_s": 1798236348.2843902,
+    "seq": 53,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": 85.68970327516153,
+    "y_mm": -85.52723744367444,
+    "vx_mm_s": -22.806529593155155,
+    "vy_mm_s": 18.762435607328435,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": true,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": 85.92484011218245,
+    "meas_y_mm": -85.9248401289472
+   },
+   {
+    "timestamp_s": 1798236348.3214643,
+    "seq": 54,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": 85.59433522098128,
+    "y_mm": -85.58462814271554,
+    "vx_mm_s": -12.427186817246845,
+    "vy_mm_s": 8.07824630913881,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": 85.92484011218245,
+    "meas_y_mm": -85.9248401289472
+   },
+   {
+    "timestamp_s": 1798236348.3516264,
+    "seq": 55,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": 85.67703242739314,
+    "y_mm": -85.72180498022472,
+    "vx_mm_s": -4.644908941788629,
+    "vy_mm_s": 1.7020278024902868,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": 85.92484011218245,
+    "meas_y_mm": -85.9248401289472
+   },
+   {
+    "timestamp_s": 1798236348.3797982,
+    "seq": 56,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": 85.79063428859865,
+    "y_mm": -85.83811032799137,
+    "vx_mm_s": -0.43024137491498404,
+    "vy_mm_s": -1.021678735785621,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": 85.92484011218245,
+    "meas_y_mm": -85.9248401289472
+   },
+   {
+    "timestamp_s": 1798236348.4086523,
+    "seq": 57,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": 85.8751837509286,
+    "y_mm": -85.9071013448185,
+    "vx_mm_s": 1.1291921106560412,
+    "vy_mm_s": -1.578756485042749,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": 85.92484011218245,
+    "meas_y_mm": -85.9248401289472
+   },
+   {
+    "timestamp_s": 1798236348.4361637,
+    "seq": 58,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": 85.92069336631118,
+    "y_mm": -85.93633714635122,
+    "vx_mm_s": 1.2594186154564975,
+    "vy_mm_s": -1.217698335197558,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": 85.92484011218245,
+    "meas_y_mm": -85.9248401289472
+   },
+   {
+    "timestamp_s": 1798236348.464298,
+    "seq": 59,
+    "version": 1,
+    "writer": "vision",
+    "x_mm": 85.93735897086877,
+    "y_mm": -85.94213276764211,
+    "vx_mm_s": 0.8662700451417071,
+    "vy_mm_s": -0.6746315628800771,
+    "is_visible": true,
+    "is_predicted": false,
+    "is_on_exit": false,
+    "frame_age_ms": 19.999980926513672,
+    "meas_x_mm": 85.92484011218245,
+    "meas_y_mm": -85.9248401289472
+   }
+  ],
+  "plan/route": [
+   {
+    "timestamp_s": 1798236346.8314984,
+    "seq": 0,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 3,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 3
+    },
+    "target_points_mm": [
+     [
+      -12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -62.5
+     ]
+    ],
+    "distance_to_exit_cells": 41
+   },
+   {
+    "timestamp_s": 1798236346.864629,
+    "seq": 1,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 4,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 3
+    },
+    "target_points_mm": [
+     [
+      -12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -62.5
+     ]
+    ],
+    "distance_to_exit_cells": 41
+   },
+   {
+    "timestamp_s": 1798236346.8942883,
+    "seq": 2,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 5,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 3
+    },
+    "target_points_mm": [
+     [
+      -12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -62.5
+     ]
+    ],
+    "distance_to_exit_cells": 41
+   },
+   {
+    "timestamp_s": 1798236346.9227006,
+    "seq": 3,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 6,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 3
+    },
+    "target_points_mm": [
+     [
+      -12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -62.5
+     ]
+    ],
+    "distance_to_exit_cells": 41
+   },
+   {
+    "timestamp_s": 1798236346.9509957,
+    "seq": 4,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 7,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 3
+    },
+    "target_points_mm": [
+     [
+      -12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -62.5
+     ]
+    ],
+    "distance_to_exit_cells": 41
+   },
+   {
+    "timestamp_s": 1798236346.9800768,
+    "seq": 5,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 8,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 3
+    },
+    "target_points_mm": [
+     [
+      -12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -62.5
+     ]
+    ],
+    "distance_to_exit_cells": 41
+   },
+   {
+    "timestamp_s": 1798236347.0095253,
+    "seq": 6,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 9,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 3
+    },
+    "target_points_mm": [
+     [
+      -12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -62.5
+     ]
+    ],
+    "distance_to_exit_cells": 41
+   },
+   {
+    "timestamp_s": 1798236347.0399837,
+    "seq": 7,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 10,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 3
+    },
+    "target_points_mm": [
+     [
+      -12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -62.5
+     ]
+    ],
+    "distance_to_exit_cells": 41
+   },
+   {
+    "timestamp_s": 1798236347.0699477,
+    "seq": 8,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 11,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 3
+    },
+    "target_points_mm": [
+     [
+      -12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -62.5
+     ]
+    ],
+    "distance_to_exit_cells": 41
+   },
+   {
+    "timestamp_s": 1798236347.0999286,
+    "seq": 9,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 12,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 3
+    },
+    "target_points_mm": [
+     [
+      -12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -62.5
+     ]
+    ],
+    "distance_to_exit_cells": 41
+   },
+   {
+    "timestamp_s": 1798236347.129411,
+    "seq": 10,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 13,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 3
+    },
+    "target_points_mm": [
+     [
+      -12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -62.5
+     ]
+    ],
+    "distance_to_exit_cells": 41
+   },
+   {
+    "timestamp_s": 1798236347.1572897,
+    "seq": 11,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 14,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 3
+    },
+    "target_points_mm": [
+     [
+      -12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -62.5
+     ]
+    ],
+    "distance_to_exit_cells": 41
+   },
+   {
+    "timestamp_s": 1798236347.1844,
+    "seq": 12,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 15,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 3
+    },
+    "target_points_mm": [
+     [
+      -12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -62.5
+     ]
+    ],
+    "distance_to_exit_cells": 41
+   },
+   {
+    "timestamp_s": 1798236347.2131925,
+    "seq": 13,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 16,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 3
+    },
+    "target_points_mm": [
+     [
+      -12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -62.5
+     ]
+    ],
+    "distance_to_exit_cells": 41
+   },
+   {
+    "timestamp_s": 1798236347.2424443,
+    "seq": 14,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 17,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 3
+    },
+    "target_points_mm": [
+     [
+      -12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -62.5
+     ]
+    ],
+    "distance_to_exit_cells": 41
+   },
+   {
+    "timestamp_s": 1798236347.2721584,
+    "seq": 15,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 18,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 3
+    },
+    "target_points_mm": [
+     [
+      -12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -62.5
+     ]
+    ],
+    "distance_to_exit_cells": 41
+   },
+   {
+    "timestamp_s": 1798236347.3014162,
+    "seq": 16,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 19,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 3
+    },
+    "target_points_mm": [
+     [
+      -12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -62.5
+     ]
+    ],
+    "distance_to_exit_cells": 41
+   },
+   {
+    "timestamp_s": 1798236347.3306954,
+    "seq": 17,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 20,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 3
+    },
+    "target_points_mm": [
+     [
+      -12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -62.5
+     ]
+    ],
+    "distance_to_exit_cells": 41
+   },
+   {
+    "timestamp_s": 1798236347.35873,
+    "seq": 18,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 21,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 3
+    },
+    "target_points_mm": [
+     [
+      -12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -37.5
+     ],
+     [
+      12.5,
+      -62.5
+     ]
+    ],
+    "distance_to_exit_cells": 41
+   },
+   {
+    "timestamp_s": 1798236347.3868322,
+    "seq": 19,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 22,
+    "status": "invalid",
+    "ball_cell": null,
+    "target_points_mm": [],
+    "distance_to_exit_cells": null
+   },
+   {
+    "timestamp_s": 1798236347.4144342,
+    "seq": 20,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 23,
+    "status": "invalid",
+    "ball_cell": null,
+    "target_points_mm": [],
+    "distance_to_exit_cells": null
+   },
+   {
+    "timestamp_s": 1798236347.4426463,
+    "seq": 21,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 24,
+    "status": "invalid",
+    "ball_cell": null,
+    "target_points_mm": [],
+    "distance_to_exit_cells": null
+   },
+   {
+    "timestamp_s": 1798236347.4703927,
+    "seq": 22,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 25,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 2
+    },
+    "target_points_mm": [
+     [
+      -62.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -37.5
+     ]
+    ],
+    "distance_to_exit_cells": 34
+   },
+   {
+    "timestamp_s": 1798236347.498059,
+    "seq": 23,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 26,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 2
+    },
+    "target_points_mm": [
+     [
+      -62.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -37.5
+     ]
+    ],
+    "distance_to_exit_cells": 34
+   },
+   {
+    "timestamp_s": 1798236347.525302,
+    "seq": 24,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 27,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 2
+    },
+    "target_points_mm": [
+     [
+      -62.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -37.5
+     ]
+    ],
+    "distance_to_exit_cells": 34
+   },
+   {
+    "timestamp_s": 1798236347.5531247,
+    "seq": 25,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 28,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 2
+    },
+    "target_points_mm": [
+     [
+      -62.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -37.5
+     ]
+    ],
+    "distance_to_exit_cells": 34
+   },
+   {
+    "timestamp_s": 1798236347.5812812,
+    "seq": 26,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 29,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 2
+    },
+    "target_points_mm": [
+     [
+      -62.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -37.5
+     ]
+    ],
+    "distance_to_exit_cells": 34
+   },
+   {
+    "timestamp_s": 1798236347.6085975,
+    "seq": 27,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 30,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 2
+    },
+    "target_points_mm": [
+     [
+      -62.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -37.5
+     ]
+    ],
+    "distance_to_exit_cells": 34
+   },
+   {
+    "timestamp_s": 1798236347.6363604,
+    "seq": 28,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 31,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 2
+    },
+    "target_points_mm": [
+     [
+      -62.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -37.5
+     ]
+    ],
+    "distance_to_exit_cells": 34
+   },
+   {
+    "timestamp_s": 1798236347.6633992,
+    "seq": 29,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 32,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 2
+    },
+    "target_points_mm": [
+     [
+      -62.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -37.5
+     ]
+    ],
+    "distance_to_exit_cells": 34
+   },
+   {
+    "timestamp_s": 1798236347.690502,
+    "seq": 30,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 33,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 2
+    },
+    "target_points_mm": [
+     [
+      -62.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -37.5
+     ]
+    ],
+    "distance_to_exit_cells": 34
+   },
+   {
+    "timestamp_s": 1798236347.7189026,
+    "seq": 31,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 34,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 2
+    },
+    "target_points_mm": [
+     [
+      -62.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -37.5
+     ]
+    ],
+    "distance_to_exit_cells": 34
+   },
+   {
+    "timestamp_s": 1798236347.7525594,
+    "seq": 32,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "target_cell": null,
+    "ball_seq": 35,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 2
+    },
+    "target_points_mm": [
+     [
+      -62.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -37.5
+     ]
+    ],
+    "distance_to_exit_cells": 34
+   },
+   {
+    "timestamp_s": 1798236347.7851667,
+    "seq": 33,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "scan-20261214-170001",
+    "target_cell": null,
+    "ball_seq": 36,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 2
+    },
+    "target_points_mm": [
+     [
+      -62.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -37.5
+     ]
+    ],
+    "distance_to_exit_cells": 34
+   },
+   {
+    "timestamp_s": 1798236347.813829,
+    "seq": 34,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "scan-20261214-170001",
+    "target_cell": null,
+    "ball_seq": 37,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 2
+    },
+    "target_points_mm": [
+     [
+      -62.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -37.5
+     ]
+    ],
+    "distance_to_exit_cells": 34
+   },
+   {
+    "timestamp_s": 1798236347.841942,
+    "seq": 35,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "scan-20261214-170001",
+    "target_cell": null,
+    "ball_seq": 38,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 2
+    },
+    "target_points_mm": [
+     [
+      -62.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -37.5
+     ]
+    ],
+    "distance_to_exit_cells": 34
+   },
+   {
+    "timestamp_s": 1798236347.8706822,
+    "seq": 36,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "scan-20261214-170001",
+    "target_cell": null,
+    "ball_seq": 39,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 2
+    },
+    "target_points_mm": [
+     [
+      -62.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -37.5
+     ]
+    ],
+    "distance_to_exit_cells": 34
+   },
+   {
+    "timestamp_s": 1798236347.8980722,
+    "seq": 37,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "scan-20261214-170001",
+    "target_cell": null,
+    "ball_seq": 40,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 2
+    },
+    "target_points_mm": [
+     [
+      -62.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -37.5
+     ]
+    ],
+    "distance_to_exit_cells": 34
+   },
+   {
+    "timestamp_s": 1798236347.9289563,
+    "seq": 38,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "scan-20261214-170001",
+    "target_cell": null,
+    "ball_seq": 41,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 2
+    },
+    "target_points_mm": [
+     [
+      -62.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -37.5
+     ]
+    ],
+    "distance_to_exit_cells": 34
+   },
+   {
+    "timestamp_s": 1798236347.9606986,
+    "seq": 39,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "scan-20261214-170001",
+    "target_cell": null,
+    "ball_seq": 42,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 2
+    },
+    "target_points_mm": [
+     [
+      -62.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -37.5
+     ]
+    ],
+    "distance_to_exit_cells": 34
+   },
+   {
+    "timestamp_s": 1798236347.992035,
+    "seq": 40,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "scan-20261214-170001",
+    "target_cell": null,
+    "ball_seq": 43,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 2
+    },
+    "target_points_mm": [
+     [
+      -62.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -37.5
+     ]
+    ],
+    "distance_to_exit_cells": 34
+   },
+   {
+    "timestamp_s": 1798236348.0213842,
+    "seq": 41,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "scan-20261214-170001",
+    "target_cell": null,
+    "ball_seq": 44,
+    "status": "valid",
+    "ball_cell": {
+     "row": 3,
+     "col": 2
+    },
+    "target_points_mm": [
+     [
+      -62.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -12.5
+     ],
+     [
+      -87.5,
+      -37.5
+     ]
+    ],
+    "distance_to_exit_cells": 34
+   },
+   {
+    "timestamp_s": 1798236348.0497756,
+    "seq": 42,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "scan-20261214-170001",
+    "target_cell": null,
+    "ball_seq": 45,
+    "status": "valid",
+    "ball_cell": {
+     "row": 1,
+     "col": 5
+    },
+    "target_points_mm": [
+     [
+      37.5,
+      -37.5
+     ],
+     [
+      62.5,
+      -37.5
+     ],
+     [
+      62.5,
+      -12.5
+     ]
+    ],
+    "distance_to_exit_cells": 21
+   },
+   {
+    "timestamp_s": 1798236348.0785236,
+    "seq": 43,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "scan-20261214-170001",
+    "target_cell": null,
+    "ball_seq": 46,
+    "status": "valid",
+    "ball_cell": {
+     "row": 0,
+     "col": 7
+    },
+    "target_points_mm": [
+     [
+      87.50394759673779,
+      -87.50394759673779
+     ]
+    ],
+    "distance_to_exit_cells": 0
+   },
+   {
+    "timestamp_s": 1798236348.106974,
+    "seq": 44,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "scan-20261214-170001",
+    "target_cell": null,
+    "ball_seq": 47,
+    "status": "valid",
+    "ball_cell": {
+     "row": 0,
+     "col": 7
+    },
+    "target_points_mm": [
+     [
+      87.50394759673779,
+      -87.50394759673779
+     ]
+    ],
+    "distance_to_exit_cells": 0
+   },
+   {
+    "timestamp_s": 1798236348.134929,
+    "seq": 45,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "scan-20261214-170001",
+    "target_cell": null,
+    "ball_seq": 48,
+    "status": "valid",
+    "ball_cell": {
+     "row": 0,
+     "col": 7
+    },
+    "target_points_mm": [
+     [
+      87.50394759673779,
+      -87.50394759673779
+     ]
+    ],
+    "distance_to_exit_cells": 0
+   },
+   {
+    "timestamp_s": 1798236348.1647038,
+    "seq": 46,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "scan-20261214-170001",
+    "target_cell": null,
+    "ball_seq": 49,
+    "status": "valid",
+    "ball_cell": {
+     "row": 0,
+     "col": 7
+    },
+    "target_points_mm": [
+     [
+      87.50394759673779,
+      -87.50394759673779
+     ]
+    ],
+    "distance_to_exit_cells": 0
+   },
+   {
+    "timestamp_s": 1798236348.194611,
+    "seq": 47,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "scan-20261214-170001",
+    "target_cell": null,
+    "ball_seq": 50,
+    "status": "valid",
+    "ball_cell": {
+     "row": 0,
+     "col": 7
+    },
+    "target_points_mm": [
+     [
+      87.50394759673779,
+      -87.50394759673779
+     ]
+    ],
+    "distance_to_exit_cells": 0
+   },
+   {
+    "timestamp_s": 1798236348.224608,
+    "seq": 48,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "scan-20261214-170001",
+    "target_cell": null,
+    "ball_seq": 51,
+    "status": "valid",
+    "ball_cell": {
+     "row": 0,
+     "col": 7
+    },
+    "target_points_mm": [
+     [
+      87.50394759673779,
+      -87.50394759673779
+     ]
+    ],
+    "distance_to_exit_cells": 0
+   },
+   {
+    "timestamp_s": 1798236348.2532523,
+    "seq": 49,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "scan-20261214-170001",
+    "target_cell": null,
+    "ball_seq": 52,
+    "status": "valid",
+    "ball_cell": {
+     "row": 0,
+     "col": 7
+    },
+    "target_points_mm": [
+     [
+      87.50394759673779,
+      -87.50394759673779
+     ]
+    ],
+    "distance_to_exit_cells": 0
+   },
+   {
+    "timestamp_s": 1798236348.2850375,
+    "seq": 50,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "scan-20261214-170001",
+    "target_cell": null,
+    "ball_seq": 53,
+    "status": "valid",
+    "ball_cell": {
+     "row": 0,
+     "col": 7
+    },
+    "target_points_mm": [
+     [
+      87.50394759673779,
+      -87.50394759673779
+     ]
+    ],
+    "distance_to_exit_cells": 0
+   }
+  ],
+  "vision/maze": [
+   {
+    "timestamp_s": 1798236346.8278015,
+    "seq": 0,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "cell_size_mm": 25.0,
+    "rows": 8,
+    "cols": 8,
+    "origin_x_mm": -100.0,
+    "origin_y_mm": -100.0,
+    "walls": [
+     [
+      12,
+      5,
+      5,
+      5,
+      5,
+      6,
+      12,
+      7
+     ],
+     [
+      9,
+      6,
+      12,
+      5,
+      6,
+      10,
+      9,
+      6
+     ],
+     [
+      12,
+      3,
+      10,
+      12,
+      3,
+      9,
+      6,
+      10
+     ],
+     [
+      8,
+      5,
+      3,
+      9,
+      6,
+      12,
+      3,
+      10
+     ],
+     [
+      11,
+      12,
+      6,
+      12,
+      3,
+      9,
+      6,
+      10
+     ],
+     [
+      12,
+      3,
+      10,
+      8,
+      6,
+      12,
+      3,
+      10
+     ],
+     [
+      9,
+      6,
+      10,
+      11,
+      10,
+      10,
+      12,
+      2
+     ],
+     [
+      13,
+      3,
+      9,
+      5,
+      3,
+      9,
+      3,
+      11
+     ]
+    ],
+    "wall_thickness_mm": 2.0,
+    "wall_height_mm": 10.0,
+    "start_cell": {
+     "row": 7,
+     "col": 0
+    },
+    "exit_cell": {
+     "row": 0,
+     "col": 7
+    },
+    "exit_x_mm": 87.5,
+    "exit_y_mm": -87.5,
+    "exit_radius_mm": 7.5,
+    "target_cell": null,
+    "ball_diameter_mm": 12.7,
+    "source": "file_checked"
+   },
+   {
+    "timestamp_s": 1798236347.7827344,
+    "seq": 1,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "scan-20261214-170001",
+    "cell_size_mm": 25.0,
+    "rows": 8,
+    "cols": 8,
+    "origin_x_mm": -100.0,
+    "origin_y_mm": -100.0,
+    "walls": [
+     [
+      12,
+      5,
+      5,
+      5,
+      5,
+      6,
+      12,
+      7
+     ],
+     [
+      9,
+      6,
+      12,
+      5,
+      6,
+      10,
+      9,
+      6
+     ],
+     [
+      12,
+      3,
+      10,
+      12,
+      3,
+      9,
+      6,
+      10
+     ],
+     [
+      8,
+      5,
+      3,
+      11,
+      14,
+      12,
+      3,
+      10
+     ],
+     [
+      11,
+      12,
+      6,
+      12,
+      3,
+      9,
+      6,
+      10
+     ],
+     [
+      12,
+      3,
+      10,
+      8,
+      6,
+      12,
+      3,
+      10
+     ],
+     [
+      9,
+      6,
+      10,
+      11,
+      10,
+      10,
+      12,
+      2
+     ],
+     [
+      13,
+      3,
+      9,
+      5,
+      3,
+      9,
+      3,
+      11
+     ]
+    ],
+    "wall_thickness_mm": 2.0,
+    "wall_height_mm": 10.0,
+    "start_cell": null,
+    "exit_cell": {
+     "row": 0,
+     "col": 7
+    },
+    "exit_x_mm": 87.50394759673779,
+    "exit_y_mm": -87.50394759673779,
+    "exit_radius_mm": 7.5,
+    "target_cell": null,
+    "ball_diameter_mm": 12.7,
+    "source": "scan"
+   }
+  ],
+  "plan/distance_map": [
+   {
+    "timestamp_s": 1798236346.8291647,
+    "seq": 0,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "maze-1",
+    "rows": 8,
+    "cols": 8,
+    "target_cell": null,
+    "steps": [
+     [
+      27,
+      26,
+      25,
+      24,
+      23,
+      22,
+      1,
+      0
+     ],
+     [
+      28,
+      29,
+      36,
+      37,
+      38,
+      21,
+      2,
+      3
+     ],
+     [
+      31,
+      30,
+      35,
+      40,
+      39,
+      20,
+      19,
+      4
+     ],
+     [
+      32,
+      33,
+      34,
+      41,
+      42,
+      17,
+      18,
+      5
+     ],
+     [
+      33,
+      54,
+      53,
+      44,
+      43,
+      16,
+      15,
+      6
+     ],
+     [
+      56,
+      55,
+      52,
+      45,
+      46,
+      13,
+      14,
+      7
+     ],
+     [
+      57,
+      58,
+      51,
+      46,
+      47,
+      12,
+      9,
+      8
+     ],
+     [
+      60,
+      59,
+      50,
+      49,
+      48,
+      11,
+      10,
+      9
+     ]
+    ]
+   },
+   {
+    "timestamp_s": 1798236347.7834594,
+    "seq": 1,
+    "version": 1,
+    "writer": "vision",
+    "maze_id": "scan-20261214-170001",
+    "rows": 8,
+    "cols": 8,
+    "target_cell": null,
+    "steps": [
+     [
+      27,
+      26,
+      25,
+      24,
+      23,
+      22,
+      1,
+      0
+     ],
+     [
+      28,
+      29,
+      36,
+      37,
+      38,
+      21,
+      2,
+      3
+     ],
+     [
+      31,
+      30,
+      35,
+      40,
+      39,
+      20,
+      19,
+      4
+     ],
+     [
+      32,
+      33,
+      34,
+      41,
+      -1,
+      17,
+      18,
+      5
+     ],
+     [
+      33,
+      -1,
+      -1,
+      -1,
+      -1,
+      16,
+      15,
+      6
+     ],
+     [
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      13,
+      14,
+      7
+     ],
+     [
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      12,
+      9,
+      8
+     ],
+     [
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      11,
+      10,
+      9
+     ]
+    ]
+   }
+  ],
+  "vision/event": [
+   {
+    "timestamp_s": 1798236348.1352458,
+    "seq": 0,
+    "version": 1,
+    "writer": "vision",
+    "kind": "wall_hit",
+    "cell": {
+     "row": 0,
+     "col": 7
+    },
+    "x_mm": 82.84851008806503,
+    "y_mm": -85.92033067822554,
+    "wall_side": "e",
+    "impact_speed_mm_s": 1173.343775390046
+   },
+   {
+    "timestamp_s": 1798236348.135719,
+    "seq": 1,
+    "version": 1,
+    "writer": "vision",
+    "kind": "wall_hit",
+    "cell": {
+     "row": 0,
+     "col": 7
+    },
+    "x_mm": 82.84851008806503,
+    "y_mm": -85.92033067822554,
+    "wall_side": "s",
+    "impact_speed_mm_s": 789.6477909112114
+   }
+  ]
+ }
+}

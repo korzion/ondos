@@ -3,10 +3,10 @@
 DEV TOOL, not a fixture: a test that passes against it proves the test script works, not the firmware.
 The real A-T3 / A-T4 results come from a run on the board (README in this folder).
 
-It listens on a TCP port instead of a serial port. The bridge connects to it with a pyserial URL:
+It listens on a TCP port instead of a serial port. The bridge connects to it with a socket:// URL:
 
     python tools/pretend_esp32.py                       # terminal 1, from tilting-platform/
-    python -m bridge --port socket://127.0.0.1:7000     # terminal 2, from tilting-platform/
+    platform_bridge --port socket://127.0.0.1:7000      # terminal 2, the built C++ bridge (README of the module)
 
 Over that link it speaks IF-02 like the board: COBS + CRC-16 frames, the packets of shared/protocol.
 It follows the firmware's rules in a simplified form (firmware/src/SafetyManager.cpp and PlatformController.cpp):

@@ -25,13 +25,13 @@ You may edit any pose (`hand_tilt_x_deg`, `hand_tilt_y_deg`, `hold_s`), `toleran
 
 ## Running
 
-Flash the ESP32 test build (`pio run -e esp32-s3-n16r8-test -t upload` from `tilting-platform/firmware/`), keep the physical glove off, start a local MQTT broker, and start the Platform Bridge with `--inject tilting-platform/fixtures/A-T2/glove_data.json` (or `fixtures/A-T2/glove_data.json` when running from `tilting-platform/`, or `--inject /path/to/custom/dir/glove_data.json` when using `--input`), then run:
+Flash the ESP32 test build (`pio run -e esp32-s3-n16r8-test -t upload` from `tilting-platform/firmware/`), keep the physical glove off, start a local MQTT broker, and start the Platform Bridge (build it first, see [the module README](../../README.md#platform-bridge)) with `--inject tilting-platform/fixtures/A-T2/glove_data.json` (or `--inject /path/to/custom/dir/glove_data.json` when using `--input`), then run:
 
 ~~~bash
-mosquitto -c shared/bus/mosquitto.conf                                      # from repo root
-python -m bridge --inject fixtures/A-T2/glove_data.json                      # from tilting-platform/
-# or from repo root: PYTHONPATH=tilting-platform python -m bridge --inject tilting-platform/fixtures/A-T2/glove_data.json
-python tilting-platform/run_test.py A-T2                                     # from repo root
+# all from the repository root, each program in its own terminal
+mosquitto -c shared/bus/mosquitto.conf
+build/windows-msvc/bin/Release/platform_bridge.exe --port <PORT> --inject tilting-platform/fixtures/A-T2/glove_data.json
+python tilting-platform/run_test.py A-T2
 python tilting-platform/run_test.py A-T2 --input /path/to/custom/dir
 ~~~
 

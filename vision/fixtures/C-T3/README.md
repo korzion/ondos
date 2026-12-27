@@ -11,6 +11,13 @@ python run_test.py C-T3
 python run_test.py C-T3 --input <folder with your own params.json, maze files and clips>
 ```
 
+The C++ version has the same test, with the same inputs, checks and output (`vision/cpp/run_test/c_t3.cpp`). It plays every clip through the C++ VisionNode and takes the reason of a scan that ends without a maze from the `read_maze` reply (`sys/reply/vision`). Its synthetic clips use Python's random numbers for the light and the plate pose, so they are the same clips, but the camera noise of a frame comes from C++'s random numbers:
+
+```
+build/<preset>/vision/cpp/run_test C-T3
+build/<preset>/vision/cpp/run_test C-T3 --input <folder with your own params.json, maze files and clips>
+```
+
 ## Inputs
 
 `params.json`

@@ -112,7 +112,7 @@ bool RepeatFilter::is_repeat(const std::string& topic, const Json& message) {
 }
 
 ReceiveVerdict check_received(const TopicInfo& info, ReceivedMessage& received, bool check_messages,
-                              RepeatFilter& repeats, CheckLog& log) {
+                              RepeatFilter* repeats, CheckLog& log) {
   if (info.payload == Payload::Jpeg) {
     return ReceiveVerdict::Accept;
   }
@@ -130,10 +130,28 @@ ReceiveVerdict check_received(const TopicInfo& info, ReceivedMessage& received, 
     return ReceiveVerdict::Reject;
   }
   // Repeated QoS 1 deliveries are dropped; retained deliveries (a new subscription) always pass.
-  if (!received.is_retained && repeats.is_repeat(received.topic, received.message)) {
+  if (repeats != nullptr && !received.is_retained && repeats->is_repeat(received.topic, received.message)) {
     return ReceiveVerdict::Ignore;
   }
   return ReceiveVerdict::Accept;
+}
+
+std::set<std::string> patterns_of_copy(const std::map<std::string, std::uint32_t>& id_by_pattern,
+                                       const std::vector<std::uint32_t>& copy_ids, const TopicInfo& info,
+                                       const ReceivedMessage& received,
+                                       std::map<std::uint32_t, RepeatFilter>& repeats_by_id) {
+  const bool can_repeat = info.payload == Payload::Json && !received.is_retained;
+  std::set<std::string> patterns;
+  for (const auto& [pattern, id] : id_by_pattern) {
+    if (std::find(copy_ids.begin(), copy_ids.end(), id) == copy_ids.end()) {
+      continue;
+    }
+    if (can_repeat && repeats_by_id[id].is_repeat(received.topic, received.message)) {
+      continue;
+    }
+    patterns.insert(pattern);
+  }
+  return patterns;
 }
 
 bool is_replay(const Json& message) { return message.is_object() && message.value("writer", "") == "replay"; }

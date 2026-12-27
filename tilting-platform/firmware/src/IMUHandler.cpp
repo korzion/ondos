@@ -19,6 +19,14 @@ class ValueRange {
   float max_ = -INFINITY;
 };
 
+// The MPU6050 on this platform is mounted turned by 90 degrees: turn a sensor x/y
+// pair (accel or gyro) into the sensor frame the board-frame formulas below expect.
+void turnToMounting(float& x, float& y) {
+  const float sensor_x = x;
+  x = -y;
+  y = sensor_x;
+}
+
 }  // namespace
 
 bool IMUHandler::writeRegister(uint8_t reg, uint8_t value) {
@@ -95,12 +103,16 @@ bool IMUHandler::readIMU() {
     return false;
   }
 
-  const float ax_g = ax_raw / ACCEL_LSB_PER_G;
-  const float ay_g = ay_raw / ACCEL_LSB_PER_G;
+  float ax_g = ax_raw / ACCEL_LSB_PER_G;
+  float ay_g = ay_raw / ACCEL_LSB_PER_G;
   const float az_g = az_raw / ACCEL_LSB_PER_G;
+  turnToMounting(ax_g, ay_g);
 
-  const float gx_deg_s = (gx_raw / GYRO_LSB_PER_DEG_S) - gyro_bias_x_deg_s_;
-  const float gy_deg_s = (gy_raw / GYRO_LSB_PER_DEG_S) - gyro_bias_y_deg_s_;
+  float gx_deg_s = gx_raw / GYRO_LSB_PER_DEG_S;
+  float gy_deg_s = gy_raw / GYRO_LSB_PER_DEG_S;
+  turnToMounting(gx_deg_s, gy_deg_s);
+  gx_deg_s -= gyro_bias_x_deg_s_;
+  gy_deg_s -= gyro_bias_y_deg_s_;
 
   const uint32_t now_us = micros();
   float dt_s = (now_us - last_read_us_) * US_TO_S;
@@ -152,16 +164,20 @@ bool IMUHandler::calibrate(uint16_t samples) {
       const int16_t gy_raw = static_cast<int16_t>((raw[10] << 8) | raw[11]);
 
       if (ax_raw != 0 || ay_raw != 0 || az_raw != 0) {
-        const float ax_g = ax_raw / ACCEL_LSB_PER_G;
-        const float ay_g = ay_raw / ACCEL_LSB_PER_G;
+        float ax_g = ax_raw / ACCEL_LSB_PER_G;
+        float ay_g = ay_raw / ACCEL_LSB_PER_G;
         const float az_g = az_raw / ACCEL_LSB_PER_G;
+        turnToMounting(ax_g, ay_g);
+        float gx_deg_s = gx_raw / GYRO_LSB_PER_DEG_S;
+        float gy_deg_s = gy_raw / GYRO_LSB_PER_DEG_S;
+        turnToMounting(gx_deg_s, gy_deg_s);
 
         sum_x_deg += SIGN_X * (std::atan2(-ax_g, az_g) * RAD_TO_DEG_F);
         sum_y_deg += SIGN_Y * (std::atan2(-ay_g, az_g) * RAD_TO_DEG_F);
-        sum_gx_deg_s += gx_raw / GYRO_LSB_PER_DEG_S;
-        sum_gy_deg_s += gy_raw / GYRO_LSB_PER_DEG_S;
-        range_gx_deg_s.add(gx_raw / GYRO_LSB_PER_DEG_S);
-        range_gy_deg_s.add(gy_raw / GYRO_LSB_PER_DEG_S);
+        sum_gx_deg_s += gx_deg_s;
+        sum_gy_deg_s += gy_deg_s;
+        range_gx_deg_s.add(gx_deg_s);
+        range_gy_deg_s.add(gy_deg_s);
         ++valid;
       }
     }

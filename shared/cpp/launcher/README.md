@@ -26,10 +26,10 @@ launcher starts the station broker itself, with the topic ACL of `shared/bus/sta
   "serial_port": "COM3",
   "camera_index": 0,
   "programs": {
-    "bridge": {"mode": "python"},
+    "bridge": {"mode": "cpp"},
     "vision": {"mode": "cpp"},
     "auto_controller": {"mode": "stub", "stub_script": "auto-controller/fixtures/stand_in.py"},
-    "game_manager": {"mode": "python"},
+    "game_manager": {"mode": "cpp"},
     "recorder": {"mode": "python"},
     "cs_app": {"mode": "python"},
     "replay": {"mode": "off"}
@@ -76,7 +76,10 @@ exist, and lists each problem with what to do.
   every program that did not start, exited or is not online.
 - Programs are started directly, never through a shell. Each one's stdout and stderr go to `logs/<program>.log`
   (`logs/broker.log` for the broker), emptied at every start.
-- A program that exits on its own is reported and not restarted; the station goes on. What it started is killed, and
+- Closing the app's window stops the station, as Ctrl+C does: the app then ends with exit code 0. If the app ends in
+  any other way (a crash), the station goes on, so a game and its recording do too, and the app is started again; an
+  app that fails within 3 s of its start is not. A `stub` app does neither.
+- Any other program that exits on its own is reported and not restarted; the station goes on. What it started is killed, and
   its retained topics are cleared (connected as the user `launcher`, bus fix 4), except `game/state` (GameManager
   restores its game from it), `cs/variables/*` (the Python modules read their values from it) and
   `sys/online/<program>` (its Last Will has set it to false). If the launcher is not connected to the broker at that

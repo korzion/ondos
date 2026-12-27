@@ -31,6 +31,12 @@ constexpr std::string_view kInterfacesFolder = "shared/interfaces";
 // Online only while it plays a recording (shared/tools/replay), not while it waits for cs/command replay, so the
 // launcher does not wait for its sys/online/replay at start.
 constexpr std::string_view kOnlineWhilePlayingOnly = "replay";
+constexpr std::string_view kApp = "cs_app";
+constexpr int kClosedExitCode = 0;  // the app's, when its window was closed
+// An app that fails sooner than this after its start would fail again at once, so it is not started again.
+constexpr milliseconds kMinAppRunTime{3000};
+constexpr char kSavedSettings[] = "with the saved settings";
+constexpr char kAfterFailure[] = "after it failed";
 
 std::string seconds_text(milliseconds duration) {
   return std::to_string(std::chrono::duration_cast<std::chrono::seconds>(duration).count()) + " s";
@@ -45,8 +51,8 @@ std::string joined(const std::vector<std::string>& texts) {
 }
 
 // A line in the program's log between its old and its new output.
-void note_restart_in_log(const std::filesystem::path& log_file) {
-  std::ofstream(log_file, std::ios::app) << "[launcher] restarted with the saved settings\n";
+void note_restart_in_log(const std::filesystem::path& log_file, const std::string& reason) {
+  std::ofstream(log_file, std::ios::app) << "[launcher] restarted " << reason << '\n';
 }
 
 }  // namespace
@@ -95,6 +101,7 @@ bool Station::start() {
 bool Station::run() {
   while (!is_stopping()) {
     tick();
+    restart_failed_app();
     check_config();
   }
   return !is_broker_lost_;
@@ -149,6 +156,7 @@ bool Station::launch(RunningProgram& running, const ProgramSetting& setting, Log
     log_line(running.program + ": " + error.what());
     return false;
   }
+  running.started_at = Clock::now();
   running.is_exit_reported = false;
   running.is_clear_pending = false;
   log_line("started " + running.program + " (" + std::string(mode_name(setting.mode)) + "), log: " +
@@ -185,7 +193,7 @@ void Station::log_start_summary() {
     }
   }
   const std::string state = missing.empty() ? "station started" : "station started without " + joined(missing);
-  log_line(state + "; Ctrl+C stops it");
+  log_line(state + "; Ctrl+C or closing the app stops it");
 }
 
 // Done only when nothing of the program runs any more: what it started may outlive it.
@@ -226,6 +234,9 @@ void Station::handle_exit(RunningProgram& running) {
     running.is_exit_reported = true;
     log_line(running.program + " exited with code " + std::to_string(*running.process->exit_code()) + ", see " +
              running.log_file.string());
+    if (running.program == kApp) {
+      handle_app_exit(running, *running.process->exit_code());
+    }
     running.process->kill();
     running.is_clear_pending = !topics_cleared_on_exit_.at(running.program).empty();
     if (running.is_clear_pending && !client_.is_connected()) {
@@ -240,6 +251,31 @@ void Station::handle_exit(RunningProgram& running) {
                ": trying again once it is back");
     }
   }
+}
+
+// Only notes what has to be done: this also runs inside the waits of start() and of a restart. The end of a stub says
+// nothing about the operator.
+void Station::handle_app_exit(const RunningProgram& app, int exit_code) {
+  const ProgramSetting* setting = find_setting(app.program);
+  if (setting == nullptr || setting->mode == RunMode::Stub) {
+    return;
+  }
+  if (exit_code == kClosedExitCode) {
+    is_app_closed_ = true;
+    log_line("the app was closed: the station stops");
+  } else if (Clock::now() - app.started_at < kMinAppRunTime) {
+    log_line("the app failed within " + seconds_text(kMinAppRunTime) + " of its start: not starting it again");
+  } else {
+    is_app_restart_pending_ = true;
+  }
+}
+
+void Station::restart_failed_app() {
+  if (!is_app_restart_pending_ || is_stopping()) {
+    return;
+  }
+  is_app_restart_pending_ = false;
+  restart_program(std::string(kApp), kAfterFailure);
 }
 
 // False if the connection was lost on the way.
@@ -288,17 +324,17 @@ void Station::check_config() {
     if (is_stopping()) {
       return;
     }
-    restart_program(program);
+    restart_program(program, kSavedSettings);
   }
 }
 
-void Station::restart_program(const std::string& program) {
+void Station::restart_program(const std::string& program, const std::string& reason) {
   RunningProgram* running = find_running(program);
   const ProgramSetting* setting = find_setting(program);
   if (running == nullptr || setting == nullptr) {
     return;
   }
-  log_line("restarting " + program + " with the saved settings");
+  log_line("restarting " + program + " " + reason);
   if (running->is_running()) {
     stop_program(*running);
   }
@@ -307,7 +343,7 @@ void Station::restart_program(const std::string& program) {
     return;  // the station stops
   }
   client_.forget_online(program);
-  note_restart_in_log(running->log_file);
+  note_restart_in_log(running->log_file, reason);
   if (launch(*running, *setting, LogStart::Append)) {
     wait_until_online(*running);
   }
@@ -342,7 +378,7 @@ bool Station::clear_topics_before_restart(const std::string& program) {
   return !is_stopping();
 }
 
-bool Station::is_stopping() const { return stop_requested_() || is_broker_lost_; }
+bool Station::is_stopping() const { return stop_requested_() || is_broker_lost_ || is_app_closed_; }
 
 const Station::RunningProgram* Station::find_running(const std::string& program) const {
   for (const auto& running : programs_) {

@@ -6,8 +6,7 @@
 // The physics is in PlateWorld (Bullet) and the ball as Vision sees it (noise, short occlusions near walls, Vision's
 // filter) in SimulatedVision. The observation is the raw state of IF-08 with the bus names and units (D4);
 // ObservationBuilder (D.5) turns it into the network input with the same code as at runtime. Used only for training
-// and offline evaluation, never during a game. The Gymnasium interface for the Python trainer is the pybind11 module
-// of #318, which wraps this class.
+// and offline evaluation, never during a game.
 #pragma once
 
 #include <array>
@@ -33,8 +32,7 @@
 
 namespace ondos::auto_controller {
 
-// The raw state of IF-08 (step table), with the bus names. The Python TrainEnv gives the numbers as float32; the
-// pybind11 module (#318) converts them.
+// The raw state of IF-08 (step table), with the bus names. The Python TrainEnv gives the numbers as float32.
 struct TrainObservation {
   double x_mm = 0.0;
   double y_mm = 0.0;

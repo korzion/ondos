@@ -82,6 +82,21 @@ TEST_F(EditStateFlowTest, AValidMazeWithoutAPathIsClearWithNoPath) {
   EXPECT_EQ(values(), Values(EditState::kClear, EditReason::kNoPath));
 }
 
+TEST_F(EditStateFlowTest, AnotherTargetChangesNoPathWhileItIsClear) {
+  rescan_after_a_hand();
+  flow.scan_succeeded(kMazeId, true);
+  EXPECT_TRUE(flow.target_changed(false).is_publish_due);
+  EXPECT_EQ(values(), Values(EditState::kClear, EditReason::kNoPath));
+  EXPECT_TRUE(flow.target_changed(true).is_publish_due);
+  EXPECT_EQ(values(), Values(EditState::kClear, std::nullopt));
+}
+
+TEST_F(EditStateFlowTest, AnotherTargetDoesNotEndAnEdit) {
+  flow.update(kHand);
+  EXPECT_FALSE(flow.target_changed(true).is_publish_due);
+  EXPECT_EQ(values(), Values(EditState::kHandPresent, EditReason::kHand));
+}
+
 TEST_F(EditStateFlowTest, AFailedScanIsNotClearAndShowsItsReason) {
   for (const EditReason reason : {EditReason::kScanInvalid, EditReason::kScanDiffers, EditReason::kExitHidden,
                                   EditReason::kPlateNotLevel, EditReason::kMarkersHidden}) {

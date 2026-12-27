@@ -1,0 +1,16 @@
+{
+ "games": [
+  {
+   "recording": "vision/fixtures/C-T6/simulated_game.jsonl",
+   "hits": "vision/fixtures/C-T6/simulated_game_hits.json"
+  }
+ ],
+ "read_maze_after_frames": 10,
+ "match_window_s": 0.25,
+ "min_found_fraction": 0.8,
+ "max_false_hits_per_min": 1.0,
+ "variables": {
+  "wall_hit_margin_mm": 1.0,
+  "wall_hit_min_speed_mm_s": 60.0
+ }
+}

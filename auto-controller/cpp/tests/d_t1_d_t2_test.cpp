@@ -7,10 +7,8 @@
 #include <fstream>
 #include <functional>
 #include <iomanip>
-#include <random>
 #include <sstream>
 #include <string>
-#include <system_error>
 #include <vector>
 
 #include "ondos/auto_controller/ai_controller.h"
@@ -19,46 +17,25 @@
 #include "ondos/auto_controller/train_env_config.h"
 #include "ondos/json.h"
 #include "ondos/maze_grid.h"
-#include "ondos/test_suite.h"
 #include "pid_test_inputs.h"
 #include "run_test/d_t1_d_t2.h"
+#include "run_test_fixture.h"
 
 namespace ondos::auto_controller::test_runner {
 namespace {
 
 namespace fs = std::filesystem;
 
-// A target in the demo maze that the PID reaches and the saved model misses (5 of 300 seeds reach it, not the first
-// seeds of the fixtures).
+// A model that was trained with one exit only, and a target in the demo maze that it misses and the PID reaches (the
+// model reaches it with 5 of 300 seeds, not with the first ones of the fixtures).
+constexpr char kOneExitModel[] = "ppo-20261201-2";
 constexpr Cell kMissedCell{1, 0};
 
 fs::path demo_maze_file() { return fs::path(ONDOS_REPO_DIR) / "shared" / "mazes" / "demo.json"; }
-Json json_from(const fs::path& path) {
-  std::ifstream file(path);
-  return Json::parse(file);
-}
 Json cell_json(Cell cell) { return {{"row", cell.row}, {"col", cell.col}}; }
 
-struct Outcome {
-  bool passed = false;
-  int failed_count = 0;
-  std::string out;
-};
-
-class ModelTests : public ::testing::Test {
+class ModelTests : public RunTestFixture {
  protected:
-  void SetUp() override {
-    folder_ = fs::temp_directory_path() / ("ondos_d_t1_d_t2_" + std::to_string(std::random_device{}()));
-    fs::create_directories(folder_);
-  }
-  void TearDown() override {
-    std::error_code ignored;
-    fs::remove_all(folder_, ignored);
-  }
-
-  static Json fixture(const std::string& test_id) {
-    return json_from(fs::path(ONDOS_MODULE_DIR) / "fixtures" / test_id / "params.json");
-  }
   // D-T1 without other targets.
   static Json d_t1_params(int runs) {
     Json params = fixture("D-T1");
@@ -79,21 +56,7 @@ class ModelTests : public ::testing::Test {
     params["cases"] = cases;
     return params;
   }
-
-  Outcome run(void (*test)(TestContext&), const Json& params) {
-    std::ofstream(folder_ / "params.json") << params;
-    TestContext context("D-T", folder_, "localhost", 0);
-    ::testing::internal::CaptureStdout();
-    test(context);
-    return {context.all_passed(), context.failed_count(), ::testing::internal::GetCapturedStdout()};
-  }
-
-  fs::path folder_;
 };
-
-void expect_line(const Outcome& outcome, const std::string& text) {
-  EXPECT_NE(outcome.out.find(text), std::string::npos) << "no '" << text << "' in\n" << outcome.out;
-}
 
 // The reports of the Evaluator for the first runs of the fixtures (the demo maze, seeds from 1000).
 struct ExpectedReports {
@@ -143,7 +106,9 @@ TEST_F(ModelTests, DT1FailsWhenTooFewRunsReachTheExit) {
 }
 
 TEST_F(ModelTests, DT1ReportsOtherTargetsWithoutJudgingThem) {
-  const Outcome outcome = run(run_d_t1, d_t1_params_with_target(cell_json(kMissedCell)));
+  Json params = d_t1_params_with_target(cell_json(kMissedCell));
+  params["model_version"] = kOneExitModel;
+  const Outcome outcome = run(run_d_t1, params);
   EXPECT_TRUE(outcome.passed) << outcome.out;
   expect_line(outcome, "target (1, 0): AI success rate 0.00 (0/1), median time 120.00 s");
   expect_line(outcome, "PID success rate 1.00 (1/1), median time ");
@@ -188,6 +153,7 @@ TEST_F(ModelTests, DT2FailsWhenTheAiReachesTheExitLessOften) {
   std::ofstream(folder_ / "maze.json") << maze;
   Json params = d_t2_params(1);
   params["maze_file"] = "maze.json";
+  params["model_version"] = kOneExitModel;
   const Outcome outcome = run(run_d_t2, params);
   EXPECT_FALSE(outcome.passed);
   expect_line(outcome, "FAIL  AI success rate >= PID success rate  (AI 0.00 (0/1), PID 1.00 (1/1))");

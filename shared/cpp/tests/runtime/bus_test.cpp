@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <functional>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -459,6 +460,161 @@ TEST_F(RuntimeBus, UnsubscribeByIdKeepsTheOtherPanel) {
   vision.publish(msg::VisionBall{});
   ASSERT_TRUE(run_until(loop_, [&] { return open_panel == 1; }));
   EXPECT_EQ(closed_panel, 0);
+}
+
+// ------------------------------------------------------------------ overlapping subscriptions (#357)
+// Mosquitto sends one copy of a message per matching subscription; each copy reaches only the callbacks of its own
+// pattern, so a message that matches two patterns reaches each callback once.
+
+// Counts what each callback of a station bus got, per topic.
+struct Counts {
+  std::map<std::string, std::map<std::string, int>> by_pattern;  // pattern -> topic -> deliveries
+  int of(const std::string& pattern, std::string_view topic) {
+    return by_pattern[pattern][std::string(topic)];
+  }
+};
+
+class RuntimeBusOverlap : public RuntimeBus {
+ protected:
+  // One callback per pattern on the station bus; Counts keeps what each got.
+  void subscribe_each(Bus& station, const std::vector<std::string>& patterns) {
+    for (const auto& pattern : patterns) {
+      ids_[pattern] = station.subscribe(pattern, [this, pattern](const ReceivedMessage& m) {
+        ++counts_.by_pattern[pattern][m.topic];
+      });
+    }
+  }
+
+  // vision publishes a vision/status after what it published before; once the callback of `pattern` has it, every
+  // copy of the earlier messages has arrived too: one publisher's messages reach a client in order.
+  void wait_marker(Bus& vision, const std::string& pattern) {
+    const int before = counts_.of(pattern, topics::kVisionStatus);
+    vision.publish(msg::VisionStatus{});
+    ASSERT_TRUE(run_until(loop_, [&] { return counts_.of(pattern, topics::kVisionStatus) > before; }));
+  }
+
+  Counts counts_;
+  std::map<std::string, SubscriptionId> ids_;
+};
+
+const std::vector<std::uint8_t> kJpeg{0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 0xFF, 0xD9};
+
+TEST_F(RuntimeBusOverlap, AJpegMatchingTwoPatternsReachesEachCallbackOnce) {
+  Bus vision(loop_, "vision", options());
+  Bus station(loop_, "cs_app", options());
+  subscribe_each(station, {std::string(topics::kVisionImage), "vision/#"});
+  connect(vision);
+  connect(station);
+  settle(station, "cs_app");
+  for (int i = 0; i < 3; ++i) {
+    vision.publish_jpeg(topics::kVisionImage, kJpeg);
+  }
+  wait_marker(vision, "vision/#");
+  EXPECT_EQ(counts_.of(std::string(topics::kVisionImage), topics::kVisionImage), 3);
+  EXPECT_EQ(counts_.of("vision/#", topics::kVisionImage), 3);
+}
+
+TEST_F(RuntimeBusOverlap, PartlyOverlappingPatternsEachGetAJpegOnce) {
+  // Neither pattern covers the other, but both match vision/image.
+  Bus vision(loop_, "vision", options());
+  Bus station(loop_, "cs_app", options());
+  subscribe_each(station, {"+/image", "vision/+"});
+  connect(vision);
+  connect(station);
+  settle(station, "cs_app");
+  vision.publish_jpeg(topics::kVisionImage, kJpeg);
+  wait_marker(vision, "vision/+");
+  EXPECT_EQ(counts_.of("+/image", topics::kVisionImage), 1);
+  EXPECT_EQ(counts_.of("vision/+", topics::kVisionImage), 1);
+}
+
+TEST_F(RuntimeBusOverlap, AJsonMessageMatchingTwoPatternsReachesEachCallbackOnce) {
+  // The second copy is for the other pattern, so the repeat filter must not drop it.
+  Bus vision(loop_, "vision", options());
+  Bus station(loop_, "cs_app", options());
+  subscribe_each(station, {std::string(topics::kVisionBall), "vision/#"});
+  connect(vision);
+  connect(station);
+  settle(station, "cs_app");
+  for (int i = 0; i < 3; ++i) {
+    vision.publish(msg::VisionBall{});
+  }
+  wait_marker(vision, "vision/#");
+  EXPECT_EQ(counts_.of(std::string(topics::kVisionBall), topics::kVisionBall), 3);
+  EXPECT_EQ(counts_.of("vision/#", topics::kVisionBall), 3);
+}
+
+TEST_F(RuntimeBusOverlap, AReplayMessageReachesOnlyTheOverlappingPatternThatAcceptsReplay) {
+  Bus replay(loop_, "replay", options());
+  Bus vision(loop_, "vision", options());
+  Bus station(loop_, "cs_app", options());
+  int live_only = 0;
+  int with_replay = 0;
+  station.subscribe(std::string(topics::kVisionBall), [&](const ReceivedMessage&) { ++live_only; });
+  station.subscribe("vision/#", [&](const ReceivedMessage& m) { with_replay += m.topic == topics::kVisionBall; },
+                    ReplayMessages::Accept);
+  connect(replay);
+  connect(vision);
+  connect(station);
+  settle(station, "cs_app");
+  replay.publish_raw(topics::kVisionBall, ball_message("replay", 0));
+  ASSERT_TRUE(run_until(loop_, [&] { return with_replay == 1; }));
+  // The broker queued both copies of the replay message before this one, so once it arrives, both have.
+  vision.publish(msg::VisionBall{});
+  ASSERT_TRUE(run_until(loop_, [&] { return live_only == 1 && with_replay == 2; }));
+  EXPECT_EQ(live_only, 1);  // only the live message
+}
+
+TEST_F(RuntimeBusOverlap, TheRetainedMessageForANewPatternReachesOnlyTheNewCallback) {
+  Bus game(loop_, "game_manager", options());
+  Bus station(loop_, "cs_app", options());
+  connect(game);
+  game.publish(msg::GameState{});
+  wait_retained(game, topics::kGameState);
+  subscribe_each(station, {"game/#"});
+  connect(station);
+  ASSERT_TRUE(run_until(loop_, [&] { return counts_.of("game/#", topics::kGameState) == 1; }));
+  subscribe_each(station, {std::string(topics::kGameState)});
+  ASSERT_TRUE(run_until(loop_, [&] { return counts_.of(std::string(topics::kGameState), topics::kGameState) == 1; }));
+  settle(station, "cs_app");
+  EXPECT_EQ(counts_.of("game/#", topics::kGameState), 1);  // not again for the older pattern
+  EXPECT_EQ(counts_.of(std::string(topics::kGameState), topics::kGameState), 1);
+}
+
+TEST_F(RuntimeBusOverlap, AfterUnsubscribeTheOtherPatternStillGetsEachMessageOnce) {
+  Bus vision(loop_, "vision", options());
+  Bus station(loop_, "cs_app", options());
+  subscribe_each(station, {std::string(topics::kVisionImage), "vision/#"});
+  connect(vision);
+  connect(station);
+  settle(station, "cs_app");
+  EXPECT_TRUE(station.unsubscribe(ids_.at(std::string(topics::kVisionImage))));
+  settle(station, "cs_app");
+  vision.publish_jpeg(topics::kVisionImage, kJpeg);
+  wait_marker(vision, "vision/#");
+  EXPECT_EQ(counts_.of("vision/#", topics::kVisionImage), 1);
+  EXPECT_EQ(counts_.of(std::string(topics::kVisionImage), topics::kVisionImage), 0);
+}
+
+TEST_F(RuntimeBusOverlap, AfterAReconnectEachCallbackStillGetsAJpegOnce) {
+  testing::TestProxy proxy(broker_.port());
+  BusOptions through_proxy = options();
+  through_proxy.port = proxy.port();
+  Bus vision(loop_, "vision", options());
+  Bus station(loop_, "cs_app", through_proxy);
+  subscribe_each(station, {std::string(topics::kVisionImage), "vision/#"});
+  connect(vision);
+  connect(station);
+  settle(station, "cs_app");
+  proxy.cut();
+  ASSERT_TRUE(run_until(loop_, [&] { return !station.is_connected(); }));
+  proxy.reopen();
+  ASSERT_TRUE(run_until(loop_, [&] { return station.is_connected(); }));  // subscribed again with the identifiers
+  settle(station, "cs_app");
+  vision.publish_jpeg(topics::kVisionImage, kJpeg);
+  wait_marker(vision, "vision/#");
+  EXPECT_EQ(counts_.of(std::string(topics::kVisionImage), topics::kVisionImage), 1);
+  EXPECT_EQ(counts_.of("vision/#", topics::kVisionImage), 1);
 }
 
 }  // namespace
