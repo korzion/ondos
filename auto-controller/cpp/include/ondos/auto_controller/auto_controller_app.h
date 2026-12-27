@@ -16,6 +16,7 @@
 #include "ondos/auto_controller/ai_controller.h"
 #include "ondos/auto_controller/output_shaper.h"
 #include "ondos/auto_controller/pid_controller.h"
+#include "ondos/auto_controller/stuck_ball_rescue.h"
 #include "ondos/auto_controller/target_tilt.h"
 #include "ondos/freshness.h"
 #include "ondos/generated/messages.h"
@@ -30,6 +31,7 @@ struct AutoControllerAppOptions {
   std::optional<std::filesystem::path> config_path;
   bool load_default_model = true;
   std::optional<AIController> initial_ai_controller;
+  bool rescue_stuck_ball = false;  // StuckBallRescue
 };
 
 class AutoControllerApp {
@@ -115,6 +117,9 @@ class AutoControllerApp {
   void publish_pid_command(const Delivered<msg::VisionBall>& ball,
                            const Delivered<msg::PlanRoute>& route, const std::string& maze_id,
                            double max_tilt_deg);
+  // The command of the controller, or the shake while the ball is stuck.
+  TargetTiltDeg with_rescue(const TargetTiltDeg& command, const Delivered<msg::VisionBall>& ball,
+                            const Delivered<msg::PlanRoute>& route, double max_tilt_deg);
 
   PublishFn publish_;
   ClockFn clock_;
@@ -125,6 +130,7 @@ class AutoControllerApp {
   PIDController pid_;
   OutputShaper ai_shaper_;
   OutputShaper pid_shaper_;
+  StuckBallRescue stuck_ball_rescue_;
 
   struct PendingModelSwitch {
     std::string version;

@@ -60,6 +60,9 @@ class EditStateFlow {
   EditStateStep begin_manual_scan();
   // The end of the running scan: a valid maze, has_path when the planner found a way from the start to the exit.
   EditStateStep scan_succeeded(const std::string& maze_id, bool has_path);
+  // Another target was selected on the current maze (#308): clear shows no_path when it cannot be reached. In any other
+  // state nothing changes, because the next valid scan says whether there is a path.
+  EditStateStep target_changed(bool has_path);
   // The end of the running scan without a valid maze; without a reason it shows scan_invalid.
   EditStateStep scan_failed(std::optional<msg::EditReason> reason);
   // Only the 1 Hz repeat, when no new observation is there.

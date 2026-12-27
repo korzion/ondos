@@ -77,6 +77,8 @@ class EditMonitor {
   // The end of the scan that is running: a valid maze (has_path: the planner found a way to the exit) or a failure.
   void scan_succeeded(const std::string& maze_id, bool has_path);
   void scan_failed(std::optional<msg::EditReason> reason);
+  // Another target was selected on the current maze.
+  void target_changed(bool has_path);
 
   // ---- the thread
   // Publishes the first state (retained, so a late reader has one) and starts the thread. Throws std::logic_error

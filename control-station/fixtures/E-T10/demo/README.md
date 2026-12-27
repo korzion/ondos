@@ -13,7 +13,7 @@ full folder, so this table can stay short.
 
 ## Run
 
-Broker and `npm ci` as in `../README.md`, then from the repository root:
+Broker and the C++ GameManager as in `../README.md`, then from the repository root:
 
 ```
 python control-station/run_test.py E-T10 --input control-station/fixtures/E-T10/demo

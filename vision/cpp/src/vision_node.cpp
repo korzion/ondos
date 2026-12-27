@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "maze_copy.h"
 #include "ondos/clock.h"
 #include "ondos/generated/topics.h"
 #include "ondos/vision/command_rules.h"
@@ -15,9 +16,6 @@
 namespace ondos::vision {
 namespace {
 
-// The Python Vision had no target selection (set_target comes in #308), so the target is always the exit marker:
-// target_cell = null in vision/maze, plan/distance_map and plan/route (IF-04, #268).
-constexpr std::optional<Cell> kExitMarkerTarget = std::nullopt;
 const cv::Size kEditFrameSizePx(kEditFrameWidthPx, kEditFrameHeightPx);
 
 std::chrono::milliseconds timer_period(double period_s) {
@@ -83,19 +81,19 @@ BallState lost_ball(BallState last_ball) {
 }
 
 // vision/maze: the maze file fields and where the maze came from (IF-04).
-Json maze_fields(const MazeGrid& maze, msg::MazeSource source) {
+Json maze_fields(const MazeGrid& maze, msg::MazeSource source, std::optional<Cell> target_cell) {
   Json fields = maze.to_json();
-  fields["target_cell"] = nullptr;
+  fields["target_cell"] = target_cell ? Json{{"row", target_cell->row}, {"col", target_cell->col}} : Json(nullptr);
   fields["source"] = std::string(msg::to_string(source));
   return fields;
 }
 
-Json distance_map_fields(const MazeGrid& maze, const DistanceMap& steps) {
+Json distance_map_fields(const MazeGrid& maze, const DistanceMap& steps, std::optional<Cell> target_cell) {
   msg::PlanDistanceMap fields;
   fields.maze_id = maze.maze_id();
   fields.rows = maze.rows();
   fields.cols = maze.cols();
-  fields.target_cell = kExitMarkerTarget;
+  fields.target_cell = target_cell;
   fields.steps = steps;
   return message_fields(fields);
 }
@@ -196,6 +194,10 @@ void VisionNode::on_command(const Delivered<msg::CsCommand>& command) {
     reply(request_id, cmd, msg::ReplyResult::kRejected, std::string(kReasonWrongState));
     return;
   }
+  if (cmd == msg::Command::kSetTarget) {
+    set_target(request_id, command.message.target_cell);
+    return;
+  }
   if (last_frame_.empty()) {
     reply(request_id, cmd, msg::ReplyResult::kRejected, std::string(kReasonNoFrame));
     return;
@@ -240,8 +242,11 @@ void VisionNode::on_game_state(const Delivered<msg::GameState>& game_state) { ga
 // ------------------------------------------------------------ frame source and timers
 
 void VisionNode::open_camera() {
-  last_open_attempt_s_ = now_s();
-  if (!grabber_.open(options_.camera_index)) {
+  const bool is_open = grabber_.open(options_.camera_index);
+  // Counted from the end of the attempt: opening can take longer than kCameraRetryPeriodS (5 s with DirectShow), and
+  // counted from its start the camera would be opened again before its first frame, without end.
+  next_open_attempt_s_ = now_s() + (is_open ? kFirstFrameTimeoutS : kCameraRetryPeriodS);
+  if (!is_open) {
     log_warning("camera " + std::to_string(options_.camera_index) + " cannot be opened; retrying every 1 s");
     return;
   }
@@ -266,7 +271,7 @@ void VisionNode::check_missing_frames() {
   if (is_camera_ok(now)) {
     return;
   }
-  if (!options_.clip_dir && now - last_open_attempt_s_ >= kCameraRetryPeriodS) {
+  if (!options_.clip_dir && now >= next_open_attempt_s_) {
     open_camera();
   }
   fail_scan_of_a_lost_camera();
@@ -316,7 +321,7 @@ std::optional<std::string> VisionNode::calibrate(const cv::Mat& frame, std::stri
 }
 
 void VisionNode::feed_maze_scan(const cv::Mat& frame) {
-  if (const std::optional<ScanOutcome> outcome = maze_scan_path_.feed(frame)) {
+  if (const std::optional<ScanOutcome> outcome = maze_scan_path_.feed(frame, target_cell_)) {
     use_scan_outcome(*outcome);
   }
 }
@@ -326,7 +331,7 @@ EventDetection VisionNode::detect_events(const BallState& ball) {
   if (!maze_) {
     return {};
   }
-  return event_detector_.update(ball, *maze_);
+  return event_detector_.update(ball, *maze_, target_cell_);
 }
 
 // vision/ball for a ball sample whose frame is age_ms old, then the plan/route that answers it.
@@ -408,6 +413,7 @@ void VisionNode::publish_image_if_due(const cv::Mat& frame, const BallState& bal
   const double period_s = 1.0 / rate_hz;
   const bool is_on_schedule = now - next_image_s_ < period_s;
   next_image_s_ = (is_on_schedule ? next_image_s_ : now) + period_s;
+  overlay_extras_.target_cell = target_cell_;
   overlay_extras_.is_on_exit = is_on_exit;
   options_.publish_image(overlay_renderer_.render(frame, ball, maze_, overlay_extras_));
 }
@@ -446,6 +452,11 @@ void VisionNode::stop_routes() {
 void VisionNode::use_scan_outcome(const ScanOutcome& outcome) {
   maze_match_ = outcome.maze_match;
   maze_ = outcome.maze;
+  is_exit_marker_found_ = outcome.is_exit_marker_found;
+  if (outcome.target_cell != target_cell_) {
+    log_info("the exit marker is the target again");  // a scan only drops a target, it never selects one
+    target_cell_ = outcome.target_cell;
+  }
   overlay_extras_.differing_walls = outcome.differing_walls;
   overlay_extras_.scan_failure_reason = outcome.reason;
   if (!outcome.maze || !outcome.source) {
@@ -457,11 +468,12 @@ void VisionNode::use_scan_outcome(const ScanOutcome& outcome) {
     answer_scan_requests(msg::ReplyResult::kFailed, reason);
     return;
   }
-  use_scanned_maze(*outcome.maze, *outcome.source);
+  maze_source_ = *outcome.source;
+  use_scanned_maze(*outcome.maze);
 }
 
-void VisionNode::use_scanned_maze(const MazeGrid& maze, msg::MazeSource source) {
-  const std::optional<DistanceMap> steps = path_planner_.build(maze, kExitMarkerTarget);
+void VisionNode::use_scanned_maze(const MazeGrid& maze) {
+  const std::optional<DistanceMap> steps = path_planner_.build(maze, target_cell_);
   overlay_extras_.distance_steps = steps;
   if (!steps) {
     // New guard: MazeScanPath only gives mazes that validate, and build() refuses only the ones that do not, so this
@@ -471,14 +483,14 @@ void VisionNode::use_scanned_maze(const MazeGrid& maze, msg::MazeSource source) 
     answer_scan_requests(msg::ReplyResult::kFailed, std::string(msg::to_string(msg::EditReason::kScanInvalid)));
     return;
   }
-  publish_(topics::kVisionMaze, maze_fields(maze, source));
-  publish_(topics::kPlanDistanceMap, distance_map_fields(maze, *steps));
+  publish_maze(maze);
+  publish_(topics::kPlanDistanceMap, distance_map_fields(maze, *steps, target_cell_));
   ball_tracker_.set_ball_diameter_mm(maze.ball_diameter_mm());
   edit_monitor_.set_maze(maze);
   edit_monitor_.scan_succeeded(maze.maze_id(), has_path(maze, *steps, last_visible_ball_cell(maze)));
   answer_scan_requests(msg::ReplyResult::kDone);
-  log_info("maze " + maze.maze_id() + " published (source " + std::string(msg::to_string(source)) + ", maze_match " +
-           maze_match_ + ")");
+  log_info("maze " + maze.maze_id() + " published (source " + std::string(msg::to_string(maze_source_)) +
+           ", maze_match " + maze_match_ + ")");
 }
 
 // Agreed with Arif (#300, 2026-12-23): no timer of its own; a scan running while the camera counts as lost (C.8) ends
@@ -500,6 +512,64 @@ std::optional<Cell> VisionNode::last_visible_ball_cell(const MazeGrid& maze) con
     return std::nullopt;
   }
   return maze.cell_of(BoardPoint{last_visible_ball_->x_mm, last_visible_ball_->y_mm});
+}
+
+// ------------------------------------------------------------ target selection
+
+void VisionNode::set_target(const std::optional<std::string>& request_id, std::optional<Cell> cell) {
+  if (const std::optional<std::string_view> rejection = target_rejection(cell)) {
+    log_warning("set_target refused: " + std::string(*rejection));
+    reply(request_id, msg::Command::kSetTarget, msg::ReplyResult::kRejected, std::string(*rejection));
+    return;
+  }
+  reply(request_id, msg::Command::kSetTarget, msg::ReplyResult::kAccepted);
+  // Agreed with Arif (#308): the cell of the exit marker is the exit marker itself, so that the route and is_on_exit
+  // both use the marker. Without a marker exit_cell is the selected target, which null would lose.
+  const bool is_marker_cell = is_exit_marker_found_ && cell == maze_->exit_cell();
+  use_target(is_marker_cell ? std::nullopt : cell);
+  reply(request_id, msg::Command::kSetTarget, msg::ReplyResult::kDone);
+}
+
+std::optional<std::string_view> VisionNode::target_rejection(std::optional<Cell> cell) const {
+  if (!maze_) {
+    return kReasonNoMaze;
+  }
+  if (!cell) {
+    return is_exit_marker_found_ ? std::nullopt : std::optional<std::string_view>(kReasonNoExitMarker);
+  }
+  if (cell->row < 0 || cell->row >= maze_->rows() || cell->col < 0 || cell->col >= maze_->cols()) {
+    return kReasonOutsideMaze;
+  }
+  if (cell == maze_->start_cell()) {
+    return kReasonStartCell;
+  }
+  return std::nullopt;
+}
+
+// The current maze with a new target: the maze_id stays (IF-04).
+void VisionNode::use_target(std::optional<Cell> cell) {
+  target_cell_ = cell;
+  if (cell && !is_exit_marker_found_) {
+    maze_ = with_exit_at_target(*maze_, *cell);
+  }
+  publish_maze(*maze_);
+  // ASSUMPTION (#308): while an edit is open the routes are stopped (C.8), and set_target must not start them again.
+  // The next valid scan plans to the new target; until then plan/distance_map has another target_cell than vision/maze,
+  // so nobody uses it.
+  if (!path_planner_.maze_id()) {
+    return;
+  }
+  const std::optional<DistanceMap> steps = path_planner_.build(*maze_, target_cell_);
+  overlay_extras_.distance_steps = steps;
+  if (!steps) {
+    return;  // cannot happen: the maze is valid and target_rejection() checked the cell
+  }
+  publish_(topics::kPlanDistanceMap, distance_map_fields(*maze_, *steps, target_cell_));
+  edit_monitor_.target_changed(has_path(*maze_, *steps, last_visible_ball_cell(*maze_)));
+}
+
+void VisionNode::publish_maze(const MazeGrid& maze) {
+  publish_(topics::kVisionMaze, maze_fields(maze, maze_source_, target_cell_));
 }
 
 // ------------------------------------------------------------ bus
@@ -555,9 +625,8 @@ bool has_path(const MazeGrid& maze, const DistanceMap& steps, std::optional<Cell
   }
   for (int row = 0; row < maze.rows(); ++row) {
     for (int col = 0; col < maze.cols(); ++col) {
-      const bool is_exit_cell = Cell{row, col} == maze.exit_cell();
-      if (!is_exit_cell &&
-          steps.at(static_cast<std::size_t>(row)).at(static_cast<std::size_t>(col)) != kUnreachableSteps) {
+      // The target itself is the only cell with 0 steps.
+      if (steps.at(static_cast<std::size_t>(row)).at(static_cast<std::size_t>(col)) > 0) {
         return true;
       }
     }
