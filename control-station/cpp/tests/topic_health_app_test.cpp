@@ -22,7 +22,7 @@ using std::chrono::milliseconds;
 // Longer than every max delay of game/state and the app's bus status check (250 ms).
 constexpr milliseconds kPastGameStateMaxDelay{500};
 constexpr int kLayoutFrames = 3;
-constexpr std::string_view kPanelWindow = "TopicHealth";
+constexpr char kPanelWindow[] = "TopicHealth";
 constexpr int kStatusColumn = 2;
 
 void set_environment(const char* name, const std::string& value) {
@@ -60,13 +60,26 @@ class UiLogFile {
 class TopicHealthAppTest : public ::testing::Test {
  protected:
   TopicHealthAppTest() {
-    theme::apply_style();
+    theme::apply_style(1.0F);  // a screen at 100 % display scale
     theme::load_fonts(ONDOS_CS_FONT_DIR);
     app_.start();
     run_for(loop_, kPastGameStateMaxDelay);
+    draw_frames();
+  }
+
+  void draw_frames() {
     for (int frame = 0; frame < kLayoutFrames; ++frame) {
       imgui_.draw_frame([this] { app_.draw_frame(); });
     }
+  }
+
+  // The panel is a tab behind another one at start; a hidden panel keeps no current table.
+  void show_panel() {
+    imgui_.draw_frame([this] {
+      ImGui::SetWindowFocus(kPanelWindow);
+      app_.draw_frame();
+    });
+    draw_frames();
   }
 
   // The fonts belong to this test's ImGui context: the next test must not keep them.
@@ -92,6 +105,10 @@ class TopicHealthAppTest : public ::testing::Test {
 };
 
 TEST_F(TopicHealthAppTest, TheStatusColumnFitsItsTextAtTheDefaultWindowSize) {
+  show_panel();
+  const ImGuiWindow* panel = ImGui::FindWindowByName(kPanelWindow);
+  ASSERT_NE(panel, nullptr);
+  ASSERT_TRUE(panel->DockTabIsVisible);
   const ImGuiTable* table = panel_table();
   ASSERT_NE(table, nullptr);
   const theme::FontScope font(theme::fonts().body, theme::kBodySize);
