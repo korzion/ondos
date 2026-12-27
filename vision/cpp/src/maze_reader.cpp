@@ -117,7 +117,7 @@ struct MazeReader::Edge {
 MazeReader::~MazeReader() = default;
 MazeReader::MazeReader(MazeReader&&) noexcept = default;
 
-std::optional<MazeGrid> MazeReader::scan(const cv::Mat& frame) {
+std::optional<MazeGrid> MazeReader::scan(const cv::Mat& frame, std::optional<Cell> target_cell) {
   last_failure_reason_.reset();
   if (!plate_->is_calibrated()) {
     return fail(msg::EditReason::kMarkersHidden);
@@ -128,25 +128,30 @@ std::optional<MazeGrid> MazeReader::scan(const cv::Mat& frame) {
   cv::cvtColor(image, hsv, cv::COLOR_BGR2HSV);
   const cv::Mat exit_mask = colour_mask(hsv, variables_, kLowestExitColour, kHighestExitColour);
   const std::optional<BoardPoint> exit_centre_mm = find_exit_mm(exit_mask, plate_layout);
-  if (!exit_centre_mm) {
+  is_exit_marker_found_ = exit_centre_mm.has_value();
+  if (!exit_centre_mm && !target_cell) {
     return fail(msg::EditReason::kExitHidden);
   }
   const cv::Mat walls_seen = wall_mask(image, hsv, exit_mask, plate_layout);
-  std::optional<MazeGrid> maze = build_maze(read_walls(walls_seen, plate_layout), *exit_centre_mm);
+  std::optional<MazeGrid> maze = build_maze(read_walls(walls_seen, plate_layout), exit_centre_mm, target_cell);
   if (!maze || !maze->validate()) {
     return fail(msg::EditReason::kScanInvalid);
   }
   return maze;
 }
 
-std::optional<MazeGrid> MazeReader::match(const MazeGrid& scan, const std::vector<MazeGrid>& files) const {
+std::optional<MazeGrid> MazeReader::match(const MazeGrid& scan, const std::vector<MazeGrid>& files,
+                                          bool is_exit_marker_found) const {
   for (const MazeGrid& maze_file : files) {
-    if (is_same_layout(scan, maze_file)) {
-      return with_field(maze_file, "ball_diameter_mm", scan.ball_diameter_mm());
+    if (is_exit_marker_found ? is_same_layout(scan, maze_file) : is_same_walls(scan, maze_file)) {
+      const MazeGrid matched = with_field(maze_file, "ball_diameter_mm", scan.ball_diameter_mm());
+      return is_exit_marker_found ? matched : with_exit(matched, scan.exit_cell(), scan.exit_mm());
     }
   }
   return std::nullopt;
 }
+
+bool MazeReader::is_exit_marker_found() const { return is_exit_marker_found_; }
 
 std::optional<msg::EditReason> MazeReader::last_failure_reason() const { return last_failure_reason_; }
 
@@ -315,8 +320,9 @@ cv::Rect MazeReader::band_px(const Layout& layout, const Edge& edge) const {
 // ---- maze
 
 std::optional<MazeGrid> MazeReader::build_maze(const std::vector<std::vector<int>>& walls,
-                                               BoardPoint exit_centre_mm) const {
-  // The scanned maze; nothing when the exit marker is outside the grid.
+                                               std::optional<BoardPoint> exit_centre_mm,
+                                               std::optional<Cell> target_cell) const {
+  // The scanned maze; nothing when the exit marker is outside the grid. Without the marker the exit is the target.
   const Json fields = {
       {"maze_id", kScannedMazeId},
       {"cell_size_mm", grid_.cell_size_mm},
@@ -328,26 +334,34 @@ std::optional<MazeGrid> MazeReader::build_maze(const std::vector<std::vector<int
       {"wall_thickness_mm", grid_.wall_thickness_mm},
       {"wall_height_mm", grid_.wall_height_mm},
       {"start_cell", nullptr},
-      {"exit_cell", {{"row", 0}, {"col", 0}}},  // set below from the exit centre, with the cell lookup of MazeGrid
-      {"exit_x_mm", exit_centre_mm.x_mm},
-      {"exit_y_mm", exit_centre_mm.y_mm},
+      // The exit is set below, with the cell lookup of MazeGrid.
+      {"exit_cell", {{"row", 0}, {"col", 0}}},
+      {"exit_x_mm", 0.0},
+      {"exit_y_mm", 0.0},
       // ASSUMPTION (#48): the exit marker is a square; its inscribed circle is the exit_radius_mm of IF-04.
       {"exit_radius_mm", grid_.exit_marker_side_mm * kHalf},
       // C.7: ball_diameter_mm is used from the next read_maze, so it is read at every scan.
       {"ball_diameter_mm", variables_.get("ball_diameter_mm").get<double>()},
   };
   const MazeGrid maze = MazeGrid::from_json(fields);
-  const std::optional<Cell> exit_cell = maze.cell_of(exit_centre_mm);
+  if (!exit_centre_mm) {
+    return target_cell ? std::optional<MazeGrid>(with_exit_at_target(maze, *target_cell)) : std::nullopt;
+  }
+  const std::optional<Cell> exit_cell = maze.cell_of(*exit_centre_mm);
   if (!exit_cell) {
     return std::nullopt;
   }
-  return with_field(maze, "exit_cell", {{"row", exit_cell->row}, {"col", exit_cell->col}});
+  return with_exit(maze, *exit_cell, *exit_centre_mm);
 }
 
 bool is_same_layout(const MazeGrid& first, const MazeGrid& second) {
+  return is_same_walls(first, second) && first.exit_cell() == second.exit_cell();
+}
+
+bool is_same_walls(const MazeGrid& first, const MazeGrid& second) {
   if (first.rows() != second.rows() || first.cols() != second.cols() ||
       first.cell_size_mm() != second.cell_size_mm() || first.origin_mm().x_mm != second.origin_mm().x_mm ||
-      first.origin_mm().y_mm != second.origin_mm().y_mm || first.exit_cell() != second.exit_cell()) {
+      first.origin_mm().y_mm != second.origin_mm().y_mm) {
     return false;
   }
   for (int row = 0; row < first.rows(); ++row) {

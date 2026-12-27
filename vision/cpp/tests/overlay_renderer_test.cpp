@@ -149,6 +149,15 @@ TEST(OverlayRenderer, TheExitIsOnlyAnOutlineWhileTheBallIsNotOnIt) {
                          kOverlayExitBgr));
 }
 
+TEST(OverlayRenderer, TheExitIsDrawnOnTheSelectedTarget) {
+  OverlayExtras extras;
+  extras.target_cell = Cell{6, 5};
+  extras.is_on_exit = true;
+  const cv::Mat image = Overlay().draw(extras);
+  EXPECT_TRUE(has_colour(image, maze_1().cell_centre_mm(*extras.target_cell), kOverlayExitBgr));
+  EXPECT_TRUE(has_colour(image, maze_1().exit_mm(), bgr_of(kExitHsv)));  // only the green square of the plate
+}
+
 TEST(OverlayRenderer, TheMarkersAreGreenWithAllFourFoundAndRedOtherwise) {
   Overlay overlay;
   const MarkerConfig& marker = config().markers.front();

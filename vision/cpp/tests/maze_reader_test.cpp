@@ -189,6 +189,31 @@ TEST(MazeReader, AMissingExitMarkerIsHidden) {
   expect_failure(scene(mazes()[0], options), msg::EditReason::kExitHidden);
 }
 
+TEST(MazeReader, WithASelectedTargetAHiddenExitMarkerGivesTheTargetAsTheExit) {
+  const MazeGrid& maze = mazes()[0];
+  const Cell target{4, 2};
+  SceneOptions options;
+  options.ball_mm = maze.exit_mm();
+  const VisionVariables variables;
+  const StubCalibrator calibrator;
+  MazeReader reader = reader_of(calibrator, variables);
+  const std::optional<MazeGrid> scanned = reader.scan(scene(maze, options), target);
+  ASSERT_TRUE(scanned);
+  EXPECT_FALSE(reader.is_exit_marker_found());
+  EXPECT_EQ(walls_of(*scanned).dump(), walls_of(maze).dump());
+  EXPECT_EQ(scanned->exit_cell(), target);
+  EXPECT_DOUBLE_EQ(scanned->exit_mm().x_mm, -37.5);  // 8 x 8 cells of 25 mm around the board centre
+  EXPECT_DOUBLE_EQ(scanned->exit_mm().y_mm, 12.5);
+}
+
+TEST(MazeReader, WithASelectedTargetAVisibleExitMarkerIsStillTheExit) {
+  const VisionVariables variables;
+  const StubCalibrator calibrator;
+  MazeReader reader = reader_of(calibrator, variables);
+  expect_reads(mazes()[0], reader.scan(scene(mazes()[0]), Cell{4, 2}), "target selected");
+  EXPECT_TRUE(reader.is_exit_marker_found());
+}
+
 TEST(MazeReader, NoScanWithoutTheMarkers) {
   expect_failure(scene(mazes()[0]), msg::EditReason::kMarkersHidden, StubCalibrator(false));
 }
