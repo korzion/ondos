@@ -29,6 +29,7 @@
 #include "ondos/generated/topics.h"
 #include "ondos/json.h"
 #include "ondos/message.h"
+#include "ondos/recording.h"
 #include "ondos/topic_info.h"
 
 namespace ondos::auto_controller::test_runner {
@@ -171,27 +172,16 @@ DT4Expected load_d_t4_expected(const TestContext& t) {
   return exp;
 }
 
-std::pair<bool, std::string> validate_d_t4_fixture(const std::vector<Json>& lines) {
+std::pair<bool, std::string> validate_d_t4_fixture(const std::vector<FixtureLine>& lines) {
   std::map<std::string, std::int64_t> seq_counters;
   for (std::size_t i = 0; i < lines.size(); ++i) {
     const std::size_t line_no = i + 1;
-    const Json& entry = lines[i];
-    if (!entry.is_object() || !entry.contains("t_s") || !entry.contains("topic") || !entry.contains("msg")) {
-      return {false, "line " + std::to_string(line_no) + ": missing t_s, topic, or msg"};
-    }
-    if (!entry["t_s"].is_number() || !entry["topic"].is_string()) {
-      return {false, "line " + std::to_string(line_no) + ": invalid t_s or topic type"};
-    }
-    const double t_s = entry["t_s"].get<double>();
-    if (!std::isfinite(t_s) || t_s < 0.0) {
-      return {false, "line " + std::to_string(line_no) + ": invalid t_s value"};
-    }
-    const std::string topic = entry["topic"].get<std::string>();
-    const TopicInfo* info = find_topic(topic);
+    const FixtureLine& entry = lines[i];
+    const TopicInfo* info = find_topic(entry.topic);
     if (info == nullptr) {
-      return {false, "line " + std::to_string(line_no) + ": unknown topic " + topic};
+      return {false, "line " + std::to_string(line_no) + ": unknown topic " + entry.topic};
     }
-    const Json& raw_msg = entry["msg"];
+    const Json& raw_msg = entry.message;
     if (info->payload == Payload::Bool) {
       if (!raw_msg.is_boolean()) {
         return {false, "line " + std::to_string(line_no) + ": expected bool payload"};
@@ -205,16 +195,16 @@ std::pair<bool, std::string> validate_d_t4_fixture(const std::vector<Json>& line
       return {false, "line " + std::to_string(line_no) + ": JSON topic msg must be an object"};
     }
     Json full;
-    full["timestamp_s"] = t_s;
-    full["seq"] = ++seq_counters[topic];
+    full["timestamp_s"] = entry.t_s;
+    full["seq"] = ++seq_counters[entry.topic];
     full["version"] = info->version;
     full["writer"] = info->writer;
     for (auto it = raw_msg.begin(); it != raw_msg.end(); ++it) {
       full[it.key()] = it.value();
     }
     CheckLog log;
-    if (!check_message(topic, full, log)) {
-      return {false, "line " + std::to_string(line_no) + ": " + topic + ": " + log.rejection};
+    if (!check_message(entry.topic, full, log)) {
+      return {false, "line " + std::to_string(line_no) + ": " + entry.topic + ": " + log.rejection};
     }
   }
   return {true, std::to_string(lines.size()) + " fixture lines valid"};
@@ -468,6 +458,16 @@ class ScopedAppRunner {
   ScopedAppRunner(const ScopedAppRunner&) = delete;
   ScopedAppRunner& operator=(const ScopedAppRunner&) = delete;
 
+  void stop() {
+    stop_requested_.store(true);
+    if (thread_.joinable()) {
+      thread_.join();
+    }
+  }
+
+  // Call only after stop() has joined the app thread.
+  [[nodiscard]] const std::string& error() const { return error_; }
+
  private:
   void run() {
     try {
@@ -511,13 +511,6 @@ class ScopedAppRunner {
     }
   }
 
-  void stop() {
-    stop_requested_.store(true);
-    if (thread_.joinable()) {
-      thread_.join();
-    }
-  }
-
   std::string host_;
   int port_ = 0;
   std::atomic<bool> ready_{false};
@@ -532,7 +525,13 @@ class ScopedAppRunner {
 void run_d_t4(TestContext& t, const std::string& host, int port) {
   const fs::path fixture_path = find_d_t4_fixture_path(t);
   const std::string fixture_name = fixture_path.filename().u8string();
-  const std::vector<Json> lines = t.load_jsonl(fixture_name);
+  std::vector<FixtureLine> lines;
+  try {
+    lines = read_fixture(fixture_path);
+  } catch (const std::exception& exc) {
+    t.check("fixture lines pass IF-09 and topic schemas", false, exc.what());
+    return;
+  }
   const auto [schema_ok, schema_detail] = validate_d_t4_fixture(lines);
   t.check("fixture lines pass IF-09 and topic schemas", !lines.empty() && schema_ok, schema_detail);
   if (lines.empty() || !schema_ok) {
@@ -547,8 +546,8 @@ void run_d_t4(TestContext& t, const std::string& host, int port) {
   t.require_broker();
 
   double max_t_s = 0.0;
-  for (const Json& entry : lines) {
-    max_t_s = std::max(max_t_s, entry.at("t_s").get<double>());
+  for (const FixtureLine& entry : lines) {
+    max_t_s = std::max(max_t_s, entry.t_s);
   }
   const auto observe_duration = std::chrono::duration_cast<std::chrono::milliseconds>(
       std::chrono::duration<double>(max_t_s + kDT4ObserveTailS));
@@ -565,19 +564,21 @@ void run_d_t4(TestContext& t, const std::string& host, int port) {
   } guard{host, port};
 
   clear_d_t4_retained(host, port);
-  std::vector<ObservedMessage> observed;
-  {
-    ScopedAppRunner app(host, port);
-    observed = t.observe(
-        {
-            std::string(topics::kAiTargetTilt),
-            std::string(topics::kControlTargetTilt),
-            std::string(topics::kAiStatus),
-            topics::variables_spec("ai"),
-            std::string(topics::kVisionBall),
-            std::string(topics::kPlanRoute),
-        },
-        observe_duration, [&] { t.play_fixture(fixture_name); });
+  ScopedAppRunner app(host, port);
+  const std::vector<ObservedMessage> observed = t.observe(
+      {
+          std::string(topics::kAiTargetTilt),
+          std::string(topics::kControlTargetTilt),
+          std::string(topics::kAiStatus),
+          topics::variables_spec("ai"),
+          std::string(topics::kVisionBall),
+          std::string(topics::kPlanRoute),
+      },
+      observe_duration, [&] { t.play_fixture(fixture_name); });
+  app.stop();
+  if (!app.error().empty()) {
+    t.check("auto_controller runtime ran without error", false, app.error());
+    return;
   }
   verify_d_t4_results(t, observed, exp);
 }
