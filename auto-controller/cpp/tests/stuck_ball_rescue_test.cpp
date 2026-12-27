@@ -75,7 +75,7 @@ TEST_F(StuckBall, ShakesAfterTwoSecondsFirstAwayFromTheRoute) {
 TEST_F(StuckBall, TiltsFromCornerToCornerAndThenLetsTheControllerTry) {
   const int changes = side_changes(wait_for_shake());
   EXPECT_NEAR(time_s_ - kFrameS, 2.0 + 1.4, 3 * kFrameS);
-  EXPECT_EQ(changes, 6);  // 2.5 Hz for 1.4 s: 3.5 periods with two sides each
+  EXPECT_EQ(changes, 4);  // 1.5 Hz for 1.4 s: another side after every 0.33 s
   EXPECT_FALSE(rescue_.is_shaking());
   EXPECT_FALSE(send(kStuckMm).has_value());
 }
@@ -136,15 +136,15 @@ TEST_F(StuckBall, StopsWhenTheBallHasMoved) {
   EXPECT_FALSE(rescue_.is_shaking());
 }
 
-TEST_F(StuckBall, TriesTheOtherDiagonalAndAnotherFrequencyNext) {
+TEST_F(StuckBall, TriesTheOtherDiagonalAndAFasterShakeNext) {
   const int first_changes = side_changes(wait_for_shake());
   const TargetTiltDeg second = wait_for_shake();
   expect_tilt(second, -kShakeTiltDeg, -kShakeTiltDeg);
   const int second_changes = side_changes(second);
-  EXPECT_GT(second_changes, first_changes);  // 3.3 Hz
+  EXPECT_GT(second_changes, first_changes);  // 2.5 Hz
   const TargetTiltDeg third = wait_for_shake();
   expect_tilt(third, -kShakeTiltDeg, kShakeTiltDeg);
-  EXPECT_LT(side_changes(third), first_changes);  // 1.5 Hz
+  EXPECT_GT(side_changes(third), second_changes);  // 3.3 Hz
 }
 
 TEST_F(StuckBall, StartsWithTheFirstShakeAgainAfterTheBallMoved) {
