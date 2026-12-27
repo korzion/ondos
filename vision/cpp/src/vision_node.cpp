@@ -240,8 +240,11 @@ void VisionNode::on_game_state(const Delivered<msg::GameState>& game_state) { ga
 // ------------------------------------------------------------ frame source and timers
 
 void VisionNode::open_camera() {
+  const bool is_open = grabber_.open(options_.camera_index);
+  // Counted from the end of the attempt: opening can take longer than kCameraRetryPeriodS (5 s with DirectShow), and
+  // counted from its start the camera would be opened again before its first frame, without end.
   last_open_attempt_s_ = now_s();
-  if (!grabber_.open(options_.camera_index)) {
+  if (!is_open) {
     log_warning("camera " + std::to_string(options_.camera_index) + " cannot be opened; retrying every 1 s");
     return;
   }

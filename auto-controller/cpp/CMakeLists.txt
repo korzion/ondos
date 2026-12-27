@@ -102,6 +102,7 @@ target_compile_definitions(auto_controller PRIVATE
   ONDOS_MODELS_DIR="${PROJECT_SOURCE_DIR}/auto-controller/ai/models"
   ONDOS_AUTO_CONTROLLER_DEFAULT_CONFIG="${ONDOS_AUTO_CONTROLLER_DEFAULT_CONFIG}")
 ondos_target_settings(auto_controller)
+ondos_station_program(auto_controller)
 
 # Unit tests and the comparison tests with the Python classes (tests/golden/<part>/README.md).
 ondos_add_gtest(ondos_auto_controller_tests

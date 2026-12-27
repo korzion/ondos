@@ -168,6 +168,26 @@ TEST(VisionNode, TheCameraOfTheStartIsOpenedAndALostOneIsRetriedEverySecond) {
   }
 }
 
+// Opening a camera takes about 5 s with DirectShow. Counted from its start, the next try came at once, so the camera was
+// closed before its first frame, without end.
+TEST(VisionNode, ACameraThatOpensSlowlyIsNotOpenedAgainBeforeTheRetryPeriod) {
+  constexpr double kOpeningS = 5.0;
+  std::vector<double> begun_s;
+  std::vector<double> opened_s;
+  NodeRig rig;
+  rig.options().open_camera = [&](int, const CameraSettings&) -> std::unique_ptr<Camera> {
+    begun_s.push_back(now_s());
+    fakes::advance_s(kOpeningS);
+    opened_s.push_back(now_s());
+    return nullptr;
+  };
+  rig.run_until(3.0 * kOpeningS);
+  ASSERT_GE(begun_s.size(), 2U);
+  for (std::size_t i = 1; i < begun_s.size(); ++i) {
+    EXPECT_GE(begun_s[i] - opened_s[i - 1], kCameraRetryPeriodS);
+  }
+}
+
 TEST(VisionNode, TheStatusShowsAWorkingCameraTheCalibrationAndTheMarkers) {
   NodeRig rig;
   rig.frames_from(0.0, repeated(frame_of(maze_1()), 40));
