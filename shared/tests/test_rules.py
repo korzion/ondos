@@ -3,7 +3,6 @@
 The tables in the modules stay until #280 moves them to the shared rules. Until then the tests at the end check that
 both say the same.
 """
-import ast
 import copy
 import json
 import re
@@ -120,17 +119,10 @@ def test_game_manager_has_the_same_rules():
 
 
 def test_auto_controller_has_the_same_rules():
-    """Read from the source text: importing the app needs the AI packages."""
-    tree = ast.parse((ROOT / "auto-controller/auto_controller_app.py").read_text(encoding="utf-8"))
-    tables = {node.target.id: node.value for node in tree.body
-              if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)}
-    for key in ("ai", "pid"):
-        bounds = ast.literal_eval(tables[f"{key.upper()}_NUMERIC_BOUNDS"])
-        settings = tables[f"DEFAULT_{key.upper()}_SETTINGS"]
-        defaults = {name.value: value.value for name, value in zip(settings.keys, settings.values)
-                    if isinstance(value, ast.Constant)}
-        assert {name: (defaults[name], low, high, step) for name, (low, high, step, _) in bounds.items()} \
-            == {n: numbers(r) for n, r in rules.VARIABLE_RULES[key].items() if r["type"] == "float"}
+    """The C++ runtime reads its AI and PID defaults and bounds from generated default_variables()."""
+    text = (ROOT / "auto-controller/cpp/src/auto_controller_app.cpp").read_text(encoding="utf-8")
+    assert "ai_values_(ondos::default_variables(kAiKey))" in text
+    assert "pid_values_(ondos::default_variables(kPidKey))" in text
 
 
 def test_the_firmware_has_the_same_limits():
