@@ -69,6 +69,17 @@ how well the servos follow them (that is A-T1). The whole run takes about 25 s.
 python run_test.py A-T3
 ```
 
+The test is also there in C++ (`cpp/run_test/a_t3.cpp`, #293), with the same checks and output. From the repository
+root, after the build:
+
+```
+build/windows-msvc/tilting-platform/cpp/Release/run_test.exe A-T3
+```
+
+On Linux: `build/linux-gcc-release/tilting-platform/cpp/run_test A-T3`. It always starts the `platform_bridge` of its
+own build, so `ONDOS_BRIDGE_CMD` and `ONDOS_CPP_FOLDER` do not change it. A value in `cases.json` that the C++ test does
+not know (for example a typing mistake in `expect`) stops it with a FAIL.
+
 A broker must run on 127.0.0.1:1883, and GameManager, the controllers and any other bridge must not run: the test
 is their only stand-in. On the board, the plate must be free to move, the E-stop released, and the plate level for
 a moment after power-on so the IMU is calibrated.

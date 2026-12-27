@@ -1,0 +1,430 @@
+{
+ "max_tilt_deg": 12.0,
+ "tolerance_deg": 0.05,
+ "cases": [
+  {
+   "name": "follows the ai target",
+   "topic": "ai/target_tilt",
+   "target": [
+    5.0,
+    -3.0
+   ],
+   "states": [
+    [
+     "none",
+     0.0,
+     0.0
+    ],
+    [
+     "ai",
+     2.5,
+     -1.5
+    ],
+    [
+     "ai",
+     5.0,
+     -3.0
+    ]
+   ],
+   "applied": {
+    "name": "follows the ai target: applied",
+    "ok": true,
+    "detail": "target (5, -3) -> want (5, -3) from ai; got (5.00, -3.00) from ai"
+   },
+   "rejected": {
+    "name": "follows the ai target: rejected",
+    "ok": false,
+    "detail": "3 platform/state, 2 followed the target, largest applied tilt 5.00 deg"
+   }
+  },
+  {
+   "name": "follows the simple target",
+   "topic": "control/target_tilt",
+   "target": [
+    -4.0,
+    2.5
+   ],
+   "states": [
+    [
+     "none",
+     0.0,
+     0.0
+    ],
+    [
+     "simple",
+     -4.0,
+     2.5
+    ]
+   ],
+   "applied": {
+    "name": "follows the simple target: applied",
+    "ok": true,
+    "detail": "target (-4, 2.5) -> want (-4, 2.5) from simple; got (-4.00, 2.50) from simple"
+   },
+   "rejected": {
+    "name": "follows the simple target: rejected",
+    "ok": false,
+    "detail": "2 platform/state, 1 followed the target, largest applied tilt 4.00 deg"
+   }
+  },
+  {
+   "name": "clamped",
+   "topic": "ai/target_tilt",
+   "target": [
+    20.0,
+    -18.0
+   ],
+   "states": [
+    [
+     "ai",
+     12.0,
+     -12.0
+    ]
+   ],
+   "applied": {
+    "name": "clamped: applied",
+    "ok": true,
+    "detail": "target (20, -18) -> want (12, -12) from ai; got (12.00, -12.00) from ai"
+   },
+   "rejected": {
+    "name": "clamped: rejected",
+    "ok": false,
+    "detail": "1 platform/state, 1 followed the target, largest applied tilt 12.00 deg"
+   }
+  },
+  {
+   "name": "within the tolerance",
+   "topic": "ai/target_tilt",
+   "target": [
+    5.0,
+    -3.0
+   ],
+   "states": [
+    [
+     "ai",
+     5.04,
+     -3.04
+    ]
+   ],
+   "applied": {
+    "name": "within the tolerance: applied",
+    "ok": true,
+    "detail": "target (5, -3) -> want (5, -3) from ai; got (5.04, -3.04) from ai"
+   },
+   "rejected": {
+    "name": "within the tolerance: rejected",
+    "ok": false,
+    "detail": "1 platform/state, 1 followed the target, largest applied tilt 5.04 deg"
+   }
+  },
+  {
+   "name": "x off",
+   "topic": "ai/target_tilt",
+   "target": [
+    5.0,
+    -3.0
+   ],
+   "states": [
+    [
+     "ai",
+     5.06,
+     -3.0
+    ]
+   ],
+   "applied": {
+    "name": "x off: applied",
+    "ok": false,
+    "detail": "target (5, -3) -> want (5, -3) from ai; got (5.06, -3.00) from ai"
+   },
+   "rejected": {
+    "name": "x off: rejected",
+    "ok": false,
+    "detail": "1 platform/state, 1 followed the target, largest applied tilt 5.06 deg"
+   }
+  },
+  {
+   "name": "y off",
+   "topic": "ai/target_tilt",
+   "target": [
+    5.0,
+    -3.0
+   ],
+   "states": [
+    [
+     "ai",
+     5.0,
+     -2.9
+    ]
+   ],
+   "applied": {
+    "name": "y off: applied",
+    "ok": false,
+    "detail": "target (5, -3) -> want (5, -3) from ai; got (5.00, -2.90) from ai"
+   },
+   "rejected": {
+    "name": "y off: rejected",
+    "ok": false,
+    "detail": "1 platform/state, 1 followed the target, largest applied tilt 5.00 deg"
+   }
+  },
+  {
+   "name": "another source",
+   "topic": "ai/target_tilt",
+   "target": [
+    5.0,
+    -3.0
+   ],
+   "states": [
+    [
+     "simple",
+     5.0,
+     -3.0
+    ]
+   ],
+   "applied": {
+    "name": "another source: applied",
+    "ok": false,
+    "detail": "target (5, -3) -> want (5, -3) from ai; got (5.00, -3.00) from simple"
+   },
+   "rejected": {
+    "name": "another source: rejected",
+    "ok": false,
+    "detail": "1 platform/state, 1 followed the target, largest applied tilt 5.00 deg"
+   }
+  },
+  {
+   "name": "beyond the limit on the way",
+   "topic": "ai/target_tilt",
+   "target": [
+    20.0,
+    0.0
+   ],
+   "states": [
+    [
+     "ai",
+     12.5,
+     0.0
+    ],
+    [
+     "ai",
+     0.0,
+     -13.0
+    ],
+    [
+     "ai",
+     12.0,
+     0.0
+    ]
+   ],
+   "applied": {
+    "name": "beyond the limit on the way: applied",
+    "ok": false,
+    "detail": "target (20, 0) -> want (12, 0) from ai; got (12.00, 0.00) from ai; 2 messages beyond max_tilt_deg"
+   },
+   "rejected": {
+    "name": "beyond the limit on the way: rejected",
+    "ok": false,
+    "detail": "3 platform/state, 3 followed the target, largest applied tilt 13.00 deg"
+   }
+  },
+  {
+   "name": "stops following",
+   "topic": "ai/target_tilt",
+   "target": [
+    5.0,
+    5.0
+   ],
+   "states": [
+    [
+     "ai",
+     5.0,
+     5.0
+    ],
+    [
+     "none",
+     0.0,
+     0.0
+    ]
+   ],
+   "applied": {
+    "name": "stops following: applied",
+    "ok": false,
+    "detail": "target (5, 5) -> want (5, 5) from ai; got (0.00, 0.00) from none"
+   },
+   "rejected": {
+    "name": "stops following: rejected",
+    "ok": false,
+    "detail": "2 platform/state, 1 followed the target, largest applied tilt 5.00 deg"
+   }
+  },
+  {
+   "name": "no state",
+   "topic": "ai/target_tilt",
+   "target": [
+    5.0,
+    5.0
+   ],
+   "states": [],
+   "applied": {
+    "name": "no state: applied",
+    "ok": false,
+    "detail": "no platform/state during the stream"
+   },
+   "rejected": {
+    "name": "no state: rejected",
+    "ok": false,
+    "detail": "no platform/state during the stream"
+   }
+  },
+  {
+   "name": "never moves",
+   "topic": "ai/target_tilt",
+   "target": [
+    5.0,
+    5.0
+   ],
+   "states": [
+    [
+     "none",
+     0.0,
+     0.0
+    ],
+    [
+     "none",
+     0.0,
+     0.0
+    ],
+    [
+     "none",
+     0.0,
+     0.0
+    ]
+   ],
+   "applied": {
+    "name": "never moves: applied",
+    "ok": false,
+    "detail": "target (5, 5) -> want (5, 5) from ai; got (0.00, 0.00) from none"
+   },
+   "rejected": {
+    "name": "never moves: rejected",
+    "ok": true,
+    "detail": "3 platform/state, 0 followed the target, largest applied tilt 0.00 deg"
+   }
+  },
+  {
+   "name": "moves without a source",
+   "topic": "ai/target_tilt",
+   "target": [
+    5.0,
+    5.0
+   ],
+   "states": [
+    [
+     "none",
+     0.0,
+     0.0
+    ],
+    [
+     "none",
+     0.0,
+     -0.06
+    ],
+    [
+     "none",
+     0.0,
+     0.0
+    ]
+   ],
+   "applied": {
+    "name": "moves without a source: applied",
+    "ok": false,
+    "detail": "target (5, 5) -> want (5, 5) from ai; got (0.00, 0.00) from none"
+   },
+   "rejected": {
+    "name": "moves without a source: rejected",
+    "ok": false,
+    "detail": "3 platform/state, 1 followed the target, largest applied tilt 0.06 deg"
+   }
+  },
+  {
+   "name": "a source without a move",
+   "topic": "ai/target_tilt",
+   "target": [
+    5.0,
+    5.0
+   ],
+   "states": [
+    [
+     "none",
+     0.0,
+     0.0
+    ],
+    [
+     "glove",
+     0.0,
+     0.0
+    ]
+   ],
+   "applied": {
+    "name": "a source without a move: applied",
+    "ok": false,
+    "detail": "target (5, 5) -> want (5, 5) from ai; got (0.00, 0.00) from glove"
+   },
+   "rejected": {
+    "name": "a source without a move: rejected",
+    "ok": false,
+    "detail": "2 platform/state, 1 followed the target, largest applied tilt 0.00 deg"
+   }
+  },
+  {
+   "name": "a small tilt within the tolerance",
+   "topic": "ai/target_tilt",
+   "target": [
+    5.0,
+    5.0
+   ],
+   "states": [
+    [
+     "none",
+     0.04,
+     -0.04
+    ]
+   ],
+   "applied": {
+    "name": "a small tilt within the tolerance: applied",
+    "ok": false,
+    "detail": "target (5, 5) -> want (5, 5) from ai; got (0.04, -0.04) from none"
+   },
+   "rejected": {
+    "name": "a small tilt within the tolerance: rejected",
+    "ok": true,
+    "detail": "1 platform/state, 0 followed the target, largest applied tilt 0.04 deg"
+   }
+  },
+  {
+   "name": "level target",
+   "topic": "ai/target_tilt",
+   "target": [
+    0.0,
+    0.0
+   ],
+   "states": [
+    [
+     "ai",
+     0.0,
+     0.0
+    ]
+   ],
+   "applied": {
+    "name": "level target: applied",
+    "ok": true,
+    "detail": "target (0, 0) -> want (0, 0) from ai; got (0.00, 0.00) from ai"
+   },
+   "rejected": {
+    "name": "level target: rejected",
+    "ok": false,
+    "detail": "1 platform/state, 1 followed the target, largest applied tilt 0.00 deg"
+   }
+  }
+ ]
+}

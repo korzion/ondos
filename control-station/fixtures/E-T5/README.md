@@ -71,13 +71,17 @@ For every case, once the person has left the control alone for `settle_ms`:
 - the panel shows the value the module reports now, not what the person set (unless the module took it).
 
 After the changed spec, the person changes one more variable: the first one in `changed_spec.json` that keeps its
-control (a variable whose control changed would replace its own old value). The app sends all the values the person
-set on every change (IF-07, retained), so this send shows what the app still keeps:
+control (a variable whose control changed would replace its own old value). The TypeScript app sends all the values the
+person set on every change (IF-07, retained), so this send shows what the app still keeps. The C++ app sends one change
+per message; there the check covers every message after the changed spec:
 
 - the same two checks as a case (the module applies it);
 - no value from the old spec goes out: every value sent is of a variable in the changed spec, of its type, one of its
   choices or within its `min`..`max` (#78). Steps are not checked: the app sends a number within the limits as the
   person set it, and the module checks it.
+
+The C++ test also checks that every `cs/variables/<key>` message carries one change and a `request_id` of its own
+(IF-07), and that the value on screen at the end was put there by the app, not left over from the person.
 
 The cases in the file therefore check: a switch the module takes, a slider the module takes, a slider the module
 answers with its own value (25), a choice taken 1.5 s late (after the app has already put the old value back), and a
@@ -85,7 +89,46 @@ choice the module never answers. `changed_spec.json` then gives the slider new l
 and leaves the switch out. The last change, of the slider, then checks that the choice set in cases 4 and 5 (a
 string) is not sent again for what is now a number.
 
-## How to run
+## How to run (C++)
+
+Build `control_station_run_test` (it builds the app too), then start it from the repository folder:
+
+```
+cmake --preset windows-msvc                                                    # Linux: linux-gcc-release
+cmake --build --preset windows-release --target control_station_run_test       # Linux: linux-gcc-release
+build/windows-msvc/control-station/cpp/Release/run_test.exe E-T5               # Linux: build/linux-gcc-release/control-station/cpp/run_test E-T5
+```
+
+The test always starts its own app, and the MQTT broker (`shared/bus/mosquitto.conf`) if none runs. It stops them
+again at the end. No other station program may run, also not the Control Station app: the test checks their
+`sys/online` flags and names the ones to close. It plays the module itself, with `PretendModule`
+(`cpp/fixtures/pretend_module.h`). After every change that the module answers, it first publishes the spec with the
+value in use, then replies on `sys/reply/<program>` (IF-07): `done`, `done` with a reason when it used another value, or
+`rejected`.
+
+The app opens maximized, in front of the terminal. Make its window smaller first, so that you see both; every change
+has `press_timeout_s` (60 s). Open the Variables tab (beside Plots) and do what the test asks (`>>> 3/6: in the
+Variables panel, move the vibration_intensity_pct slider (now 75) to anything but 25 and let go, then wait`). It prints
+`OK, set to 50` once you have left the control alone for `settle_ms`, and moves on by itself. A change to another
+control is reported and skipped.
+
+The test clears the retained `<key>/variables_spec` and `cs/variables/<key>` before it starts the app and after it has
+closed it. (`cs/variables/<key>` stays retained until the switch to the C++ app, #338.) On demo day, run E-T5 before
+setting real values for that key on the same broker.
+
+These files are written to `control-station/out/`:
+
+| File | What it holds |
+| --- | --- |
+| `e-t5-ui-log.jsonl` | The app's UI log (`ONDOS_UI_LOG`): every row built or removed and every value change on screen. |
+| `test-app-output.txt`, `test-broker-output.txt` | What the programs printed. The broker's file (only when the test started it) also has every connect and disconnect. |
+
+**Broken version (end of the demo):** in `VariablesPanel::render` (`cpp/app/variables_panel.cpp`), remove the line
+`row.spec = entry;` under `const bool is_rebuilt`, build again and run the test. The controls still appear, but the
+panel never follows the module again: every case shows the first value instead of the module's answer, and so do the
+rows after the changed spec, so the test prints FAIL. Put the line back afterwards.
+
+## How to run (Python, with the TypeScript app)
 
 With the venv active, in `control-station/`:
 
@@ -108,7 +151,7 @@ The UI log gets a line each time the Variables tab builds a row (`variable_built
 read from the row), removes one (`variable_removed`), and each time a value on screen changes (`variable_value`, with
 `by` = `user` for the person's change or `app` for a value the app shows).
 
-## Broken version (end of the demo)
+## Broken version of the TypeScript app (end of the demo)
 
 In `src/renderer/variablesTab.ts`, `on_spec()`, let the tab take a spec only for variables it does not know yet:
 

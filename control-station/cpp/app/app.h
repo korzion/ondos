@@ -3,9 +3,8 @@
 // the default layout is built at every start (no layout file) and again by View > Reset layout.
 //
 // The look is the redesign of #327 (app/theme.h): dark panels framed in grey lines on a darker page, a thin top bar,
-// and a default layout with Game and Status in a fixed column on the left and the Log across the bottom. The panels of
-// later issues (TopicHealthMonitor #330, ReplayController #331) each add one ClosablePanel entry and dock it in its
-// slot of that layout.
+// and a default layout with Game and Status in a fixed column on the left and the Log across the bottom. The panel of
+// a later issue (ReplayController #331) adds one ClosablePanel entry and docks it in its slot of that layout.
 #pragma once
 
 #include <memory>
@@ -21,6 +20,7 @@
 #include "app/plots_panel.h"
 #include "app/status_panel.h"
 #include "app/top_bar.h"
+#include "app/topic_health_monitor.h"
 #include "app/twin_panel.h"
 #include "app/ui_log.h"
 #include "app/variables_panel.h"
@@ -60,6 +60,8 @@ class App {
 
  private:
   void show_bus_status();
+  // What a missing topic turns on outside the health panel (E.8, IF-07 "What the app reads").
+  void show_missing_data(std::string_view topic, bool is_missing);
   void draw_menu_bar();
   void draw_top_bar();
   void draw_dockspace();
@@ -79,6 +81,7 @@ class App {
   CameraPanel camera_panel_;
   VariablesPanel variables_panel_;
   TwinPanel twin_panel_;
+  TopicHealthMonitor topic_health_;
   CloseQuestion close_question_;
   std::vector<ClosablePanel> panels_;
   bool is_layout_reset_pending_ = true;  // at every start, after View > Reset layout and at a new display scale

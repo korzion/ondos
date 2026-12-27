@@ -88,6 +88,8 @@ python run_test.py <TEST-ID>
 
 which prints PASS or FAIL for every check. Set up Python once, from the repository root: `pip install -e ".[serial]"`. The test computes the expected result itself and never needs another module.
 
+A-T3 and A-T4 are already ported to C++ (#293) and run with `run_test A-T3` and `run_test A-T4`, see [fixtures/A-T3](fixtures/A-T3/README.md) and [fixtures/A-T4](fixtures/A-T4/README.md). `run_test.py` stays until all five tests are ported.
+
 | Test | Requirement | Fixtures |
 | --- | --- | --- |
 | A-T1 Two-axis tilt | A-R1 | [fixtures/A-T1](fixtures/A-T1/) |
