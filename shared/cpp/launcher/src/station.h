@@ -1,7 +1,10 @@
 // The running station (IF-03 "Launcher"): starts the broker and then the programs in the fixed start order, waits
 // for each sys/online/<program>, and stops everything cleanly.
 //
-// A program that exits on its own is not restarted and the station goes on (#279). What it started is killed, and its
+// The app is the operator's window: when it is closed (it ends with exit code 0), the station stops. When it ends in
+// any other way, the station goes on and the app is started again, unless it had only just started.
+//
+// Any other program that exits on its own is not restarted and the station goes on (#279). What it started is killed, and its
 // retained topics are cleared (bus fix 4), except the ones that must outlive it (topics_cleared_on_exit()). If the
 // broker exits, the station stops: nothing works without it. On a clean stop nothing is cleared: the station broker
 // keeps no retained messages once it stops (persistence false in shared/bus/station.conf).
@@ -56,8 +59,8 @@ class Station {
   // Starts the broker, then every program that is not off. False if the broker did not start or exited.
   bool start();
 
-  // Handles programs that exit and a saved configuration, until a stop is requested (true) or the broker exits
-  // (false).
+  // Handles programs that exit and a saved configuration, until a stop is requested or the app is closed (true), or
+  // the broker exits (false).
   bool run();
 
   // Stops the programs in reverse start order, then the broker.
@@ -71,6 +74,7 @@ class Station {
     std::string program;
     std::filesystem::path log_file;
     std::optional<ChildProcess> process;  // empty if it could not be started
+    std::chrono::steady_clock::time_point started_at;
     bool is_exit_reported = false;        // also set when the launcher stops it
     // Exited on its own: its topics are cleared once nothing of it runs and the launcher is connected.
     bool is_clear_pending = false;
@@ -84,9 +88,11 @@ class Station {
   void stop_program(RunningProgram& running);
   void check_broker();
   void handle_exit(RunningProgram& running);
+  void handle_app_exit(const RunningProgram& app, int exit_code);
+  void restart_failed_app();
   bool clear_topics(const std::string& program);
   void check_config();
-  void restart_program(const std::string& program);
+  void restart_program(const std::string& program, const std::string& reason);
   bool clear_topics_before_restart(const std::string& program);
   [[nodiscard]] bool is_stopping() const;
   [[nodiscard]] const RunningProgram* find_running(const std::string& program) const;
@@ -104,6 +110,8 @@ class Station {
   StationClient client_;
   std::optional<RunningProgram> broker_;
   bool is_broker_lost_ = false;
+  bool is_app_closed_ = false;
+  bool is_app_restart_pending_ = false;  // the app has failed: run() starts it again
   std::deque<RunningProgram> programs_;  // every program that is not off, in start order; a deque keeps them in place
 };
 

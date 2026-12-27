@@ -1,7 +1,7 @@
 // The launcher (#279, IF-03 "Launcher"): starts the station broker and the programs, writes each program's output
 // to its own log file in logs/, restarts the bridge or Vision when serial_port or camera_index is saved in the
-// configuration file (#401), and stops everything cleanly on Ctrl+C or when the broker exits. Start it from the
-// repository root:
+// configuration file (#401), and stops everything cleanly on Ctrl+C, when the app is closed or when the broker
+// exits. Start it from the repository root:
 //   launcher [--config <file>]
 // The configuration format is in shared/cpp/launcher/README.md.
 #include <csignal>
