@@ -38,6 +38,7 @@ constexpr milliseconds kWaitLimit{20000};
 constexpr milliseconds kPollStep{100};
 // How long a program that exits by itself runs: long enough for the station to see it online first.
 constexpr milliseconds kExitAfter{1500};
+constexpr milliseconds kAppExitAfter{4000};  // longer than the launcher asks of an app before it starts it again
 constexpr std::string_view kStartedLine = "started with:";  // fake_program's first line
 constexpr std::string_view kStopBrokerFile = "stop_broker";  // broker_that_goes_away() goes once it exists
 // The settings the station starts with. A stand-in publishes its topics only with these, so that a test sees whether
@@ -132,7 +133,7 @@ class StationTest : public ::testing::Test {
   [[nodiscard]] Command fake_command(const ProgramSetting& setting, const LauncherConfig& config) const {
     const bool is_exiting = is_in(exiting_, setting.program);
     std::vector<std::string> arguments = {std::to_string(port_), setting.program,
-                                          std::to_string(is_exiting ? kExitAfter.count() : 0)};
+                                          std::to_string(is_exiting ? exit_after_.count() : 0)};
     if (has_first_setting(setting.program, config)) {
       for (const auto& topic : retained_topics_of(setting.program, ONDOS_INTERFACES_DIR)) {
         if (topic != topics::sys_online(setting.program)) {
@@ -146,6 +147,9 @@ class StationTest : public ::testing::Test {
     }
     if (setting.program == "vision") {
       arguments.insert(arguments.end(), {"--camera", std::to_string(config.camera_index)});
+    }
+    if (setting.program == "cs_app" && is_app_closed_by_operator_) {
+      arguments.emplace_back("closed");
     }
     if (is_in(orphaning_, setting.program)) {
       arguments.insert(arguments.begin(), {"exit-after", std::to_string(kExitAfter.count()),
@@ -205,7 +209,9 @@ class StationTest : public ::testing::Test {
   std::filesystem::path log_folder_ = folder_.path() / "logs";
   std::optional<std::filesystem::file_time_type> file_time_;
   int port_ = ondos::testing::TestBroker().port();
-  Programs exiting_;    // the programs that exit by themselves after kExitAfter
+  Programs exiting_;    // the programs that exit by themselves after exit_after_
+  milliseconds exit_after_ = kExitAfter;
+  bool is_app_closed_by_operator_ = false;  // the app exits with code 0
   Programs orphaning_;  // the programs that exit after kExitAfter and leave what they started running
   std::atomic<bool> is_stop_requested_{false};
   std::unique_ptr<Station> station_;
@@ -239,6 +245,34 @@ TEST_F(StationTest, StopsWhenTheBrokerExits) {
   stop_broker();
   ASSERT_EQ(run_.wait_for(kWaitLimit), std::future_status::ready);
   EXPECT_FALSE(run_.get());
+}
+
+TEST_F(StationTest, StopsWhenTheAppIsClosed) {
+  exiting_ = {"cs_app"};
+  is_app_closed_by_operator_ = true;
+  start({"bridge", "cs_app"}, broker());
+  ASSERT_EQ(run_.wait_for(kWaitLimit), std::future_status::ready);
+  EXPECT_TRUE(run_.get()) << "a clean stop, not an error";
+  EXPECT_EQ(count_of(log_of("cs_app"), kStartedLine), 1U);
+}
+
+TEST_F(StationTest, StartsAnAppThatFailsAgainAndGoesOn) {
+  exiting_ = {"cs_app"};
+  exit_after_ = kAppExitAfter;
+  start({"bridge", "cs_app"}, broker());
+  EXPECT_TRUE(eventually([&] { return count_of(log_of("cs_app"), kStartedLine) == 2U; }));
+  EXPECT_TRUE(contains(log_of("cs_app"), "[launcher] restarted after it failed"));
+  EXPECT_TRUE(is_running());
+  EXPECT_EQ(count_of(log_of("bridge"), kStartedLine), 1U) << "only the app starts again";
+}
+
+TEST_F(StationTest, DoesNotStartAnAppAgainThatFailsAtItsStart) {
+  exiting_ = {"cs_app"};
+  start({"cs_app"}, broker());
+  ASSERT_TRUE(eventually([&] { return retained_payload(topics::sys_online("cs_app")) == "false"; }));
+  std::this_thread::sleep_for(kExitAfter);
+  EXPECT_EQ(count_of(log_of("cs_app"), kStartedLine), 1U);
+  EXPECT_TRUE(is_running()) << "the station goes on without it";
 }
 
 TEST_F(StationTest, ASavedSerialPortRestartsOnlyTheBridge) {
