@@ -164,8 +164,10 @@ GamePanel::GamePanel(Bus& bus, CommandSender& sender, UiLog& ui_log) : bus_(bus)
   // Grey until game/state arrives.
   update_buttons(std::nullopt);
 
-  subscriptions_.push_back(
-      bus.subscribe<msg::GameState>([this](const Delivered<msg::GameState>& m) { update_buttons(m.message.state); }));
+  subscriptions_.push_back(bus.subscribe<msg::GameState>([this](const Delivered<msg::GameState>& m) {
+    last_known_state_ = m.message.state;
+    update_buttons(m.message.state);
+  }));
   subscriptions_.push_back(bus.subscribe<msg::VisionMaze>([this](const Delivered<msg::VisionMaze>& m) {
     maze_id_ = m.message.maze_id;
     update_buttons(current_state_);

@@ -13,6 +13,7 @@
 
 #include "app/camera_panel.h"
 #include "app/closable_panel.h"
+#include "app/close_question.h"
 #include "app/command_sender.h"
 #include "app/game_panel.h"
 #include "app/maze_view.h"
@@ -49,6 +50,11 @@ class App {
   // in front; ImGui::Render() comes next.
   void draw_frame();
 
+  // The window's close button was pressed: during a game the operator is asked first.
+  void request_close();
+  [[nodiscard]] bool is_close_confirmed() const;
+  [[nodiscard]] bool is_close_question_open() const;
+
   // The window was shown, or moved to a screen with this refresh rate (0 when unknown): the E-T14 screen line of the
   // Twin's frame log.
   void log_display(double display_hz);
@@ -77,6 +83,7 @@ class App {
   VariablesPanel variables_panel_;
   TwinPanel twin_panel_;
   TopicHealthMonitor topic_health_;
+  CloseQuestion close_question_;
   std::vector<ClosablePanel> panels_;
   bool is_layout_reset_pending_ = true;  // at every start, after View > Reset layout and at a new display scale
   float layout_scale_ = 0.0F;            // the display scale the layout was built at
