@@ -246,10 +246,8 @@ class _NoDelayBus(Bus):
 
 @suite.test("D-T3", "Decision time", requirement="D-R3")
 def d_t3(t):
-    t.check("D-T3 runs in C++ auto_controller_run_test (auto_controller_app.py was removed in #315)", False,
-            "run build/<preset>/auto-controller/cpp/auto_controller_run_test D-T3")
-    return
-    # Kept unreachable until the Python runner is deleted with the rest of the Python tests.
+    # Imported here, so the other tests of this file run without PyTorch.
+    from auto_controller_app import AutoControllerApp
     from shared.mazes import build_distance_map
 
     params = t.load_json("params.json")

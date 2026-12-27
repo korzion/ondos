@@ -67,9 +67,8 @@ def test_save_evaluation_replaces_only_the_evaluation_of_a_saved_model(tmp_path)
 
 
 def test_pid_settings_are_the_defaults_of_the_auto_controller_app():
-    from shared import rules
-    expected = {name: rule["default"] for name, rule in rules.VARIABLE_RULES["pid"].items()}
-    assert PID_SETTINGS == expected
+    from auto_controller_app import DEFAULT_PID_SETTINGS  # not imported by the script: it pulls in the bus
+    assert PID_SETTINGS == DEFAULT_PID_SETTINGS
 
 
 def test_evaluation_seeds_are_above_every_seed_that_training_gives_to_an_environment():

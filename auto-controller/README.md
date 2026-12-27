@@ -11,7 +11,7 @@ Team: `@korzion/auto-controller` · Design: *Ondos Module Design*, Part II-D
 
 ## Runtime (C++)
 
-The station runs the C++ `auto_controller` binary (`shared/cpp/launcher/station.json`: `"auto_controller": {"mode": "cpp"}`). `auto_controller_app.py` has been removed; `pid_controller.py` and the Python files under `ai/` stay while Python training and tests still import them.
+The station runs the C++ `auto_controller` binary (`shared/cpp/launcher/station.json`: `"auto_controller": {"mode": "cpp"}`). `auto_controller_app.py` and its tests stay temporarily as a fallback for `"mode": "python"` until `INT-01` and `INT-06` pass on the platform; `pid_controller.py` and the Python files under `ai/` also stay while Python training and tests still import them.
 
 Build, run, and test from the repository root:
 
