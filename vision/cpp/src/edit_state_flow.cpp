@@ -81,6 +81,13 @@ EditStateStep EditStateFlow::scan_succeeded(const std::string& maze_id, bool has
   return step();
 }
 
+EditStateStep EditStateFlow::target_changed(bool has_path) {
+  if (phase_ == Phase::kClear) {
+    has_path_ = has_path;
+  }
+  return step();
+}
+
 EditStateStep EditStateFlow::scan_failed(std::optional<msg::EditReason> reason) {
   if (phase_ == Phase::kScanning) {
     is_manual_scan_ = false;

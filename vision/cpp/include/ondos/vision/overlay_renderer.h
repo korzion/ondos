@@ -50,6 +50,7 @@ const cv::Scalar kWarningBgr(0, 0, 255);
 struct OverlayExtras {
   std::vector<BoardPoint> route_points_mm;
   std::optional<DistanceMap> distance_steps;
+  std::optional<Cell> target_cell;  // the selected target; empty = the exit marker
   bool is_on_exit = false;
   std::vector<DifferingWall> differing_walls;
   std::optional<msg::EditReason> scan_failure_reason;

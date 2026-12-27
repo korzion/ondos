@@ -2,8 +2,8 @@
 // (IF-04 vision/ball, vision/event).
 //
 // Both use the measured (unfiltered) ball centre; a predicted or lost ball has none, so it is not on the exit and hits
-// nothing. The exit is the exit marker of the maze (exit_x_mm, exit_y_mm, exit_radius_mm); the selected target cell
-// of PORTING.md section 8 is added on the Vision side by #308.
+// nothing. The exit is the exit marker of the maze (exit_x_mm, exit_y_mm), or the centre of the selected target cell
+// (PORTING.md section 8), which the Python detector does not know; exit_radius_mm counts for both.
 #pragma once
 
 #include <array>
@@ -42,12 +42,14 @@ class EventDetector {
 
   struct Side;  // one side of a cell (N, E, S, W), defined in event_detector.cpp
 
-  // is_on_exit for this sample and the wall hits found in it. Contacts and steps belong to the walls of one maze: a
+  // is_on_exit for this sample and the wall hits found in it. target_cell is the selected target; empty = the exit
+  // marker. Contacts and steps belong to the walls of one maze: a
   // different maze than in the previous call starts without them.
   // ASSUMPTION: the Python EventDetector starts again for every new maze object, so also for a rescan that finds the
   // same maze. A C++ caller keeps its maze in one place, so a maze counts as new when its contents differ. A rescan
   // runs with the plate level and still (5.5), so no contact is in progress across one.
-  EventDetection update(const BallState& state, const MazeGrid& maze);
+  EventDetection update(const BallState& state, const MazeGrid& maze,
+                        std::optional<Cell> target_cell = std::nullopt);
 
  private:
   // The ball came within reach of the wall on one side: the last cell where it was within reach of it, the highest

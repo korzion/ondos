@@ -23,6 +23,7 @@ const std::set<msg::State> kAllStates = {msg::State::kSetup,  msg::State::kReady
 const std::map<msg::Command, std::set<msg::State>> kExpectedStates = {
     {msg::Command::kReadMaze, {msg::State::kSetup, msg::State::kReady, msg::State::kPaused}},
     {msg::Command::kCalibrateCamera, {msg::State::kSetup, msg::State::kReady}},
+    {msg::Command::kSetTarget, {msg::State::kSetup, msg::State::kReady}},
 };
 
 Delivered<msg::GameState> game_state(msg::State state, double age_s) {
@@ -42,7 +43,7 @@ TEST(VisionCommandRules, FreshGameStateDecides) {
   }
 }
 
-TEST(VisionCommandRules, WithoutGameStateBothCommandsAreAccepted) {
+TEST(VisionCommandRules, WithoutGameStateTheVisionCommandsAreAccepted) {
   for (const auto& entry : kExpectedStates) {
     EXPECT_TRUE(is_command_allowed(entry.first, std::nullopt, kNowS)) << to_string(entry.first);
   }
@@ -55,11 +56,13 @@ TEST(VisionCommandRules, StaleGameStateCountsAsMissing) {
   }
 }
 
-// Every command name is checked against Python in command_rules_comparison_test.cpp.
-TEST(VisionCommandRules, ReadMazeAndCalibrateCameraAreVisionCommands) {
+// Every command name but set_target, which the Python Vision does not know, is checked against Python in
+// command_rules_comparison_test.cpp.
+TEST(VisionCommandRules, ReadMazeCalibrateCameraAndSetTargetAreVisionCommands) {
   EXPECT_TRUE(is_vision_command(msg::Command::kReadMaze));
   EXPECT_TRUE(is_vision_command(msg::Command::kCalibrateCamera));
-  EXPECT_FALSE(is_vision_command(msg::Command::kSetTarget));
+  EXPECT_TRUE(is_vision_command(msg::Command::kSetTarget));
+  EXPECT_FALSE(is_vision_command(msg::Command::kStart));
 }
 
 TEST(VisionCommandRules, OtherCommandsAreNeverAllowed) {

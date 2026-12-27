@@ -57,6 +57,11 @@ void EditMonitor::scan_failed(std::optional<msg::EditReason> reason) {
   publish_if_due(flow_.scan_failed(reason));
 }
 
+void EditMonitor::target_changed(bool has_path) {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  publish_if_due(flow_.target_changed(has_path));
+}
+
 void EditMonitor::start() {
   if (thread_.joinable()) {
     throw std::logic_error("EditMonitor::start: the thread is already running");

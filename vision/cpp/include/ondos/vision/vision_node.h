@@ -67,6 +67,11 @@ inline constexpr std::string_view kReasonWrongState = "wrong_state";    // not a
 inline constexpr std::string_view kReasonNoFrame = "no_frame";          // no camera frame yet
 inline constexpr std::string_view kReasonHandPresent = "hand_present";  // a hand cancelled the scan (5.5)
 inline constexpr std::string_view kReasonCameraLost = "camera_lost";    // the camera was lost during the scan (C.8)
+// Reasons of a rejected set_target (#375), besides wrong_state.
+inline constexpr std::string_view kReasonNoMaze = "no_maze";                // no validated maze
+inline constexpr std::string_view kReasonOutsideMaze = "outside_maze";      // the cell is not in the maze
+inline constexpr std::string_view kReasonStartCell = "start_cell";          // the start cell cannot be the target
+inline constexpr std::string_view kReasonNoExitMarker = "no_exit_marker";  // null, but the scan found no exit marker
 
 struct VisionNodeOptions {
   // Set at start (C.7, IF-03): a different camera means a restart of Vision, never a live change.
@@ -109,7 +114,7 @@ class VisionNode {
   // ---- inputs (in the loop thread)
   // One frame of the source, with its laptop arrival time. FrameGrabber calls it; the tests call it with their frames.
   void on_frame(const cv::Mat& frame, double t_arrival_s);
-  // cs/command: read_maze and calibrate_camera, answered on sys/reply/vision.
+  // cs/command: read_maze, calibrate_camera and set_target, answered on sys/reply/vision.
   void on_command(const Delivered<msg::CsCommand>& command);
   // cs/variables/vision: checked and applied, answered on sys/reply/vision; the spec is published again.
   void on_variables(const Json& message);
@@ -142,9 +147,16 @@ class VisionNode {
   void cancel_scan();  // a hand came back during the automatic scan (5.5)
   void stop_routes();  // an edit started (C.8)
   void use_scan_outcome(const ScanOutcome& outcome);
-  void use_scanned_maze(const MazeGrid& maze, msg::MazeSource source);
+  void use_scanned_maze(const MazeGrid& maze);
   void fail_scan_of_a_lost_camera();
   [[nodiscard]] std::optional<Cell> last_visible_ball_cell(const MazeGrid& maze) const;
+
+  // ---- target selection (IF-04, #375)
+  void set_target(const std::optional<std::string>& request_id, std::optional<Cell> cell);
+  // Why the cell (empty = the exit marker) cannot be the target now; empty when it can.
+  [[nodiscard]] std::optional<std::string_view> target_rejection(std::optional<Cell> cell) const;
+  void use_target(std::optional<Cell> cell);
+  void publish_maze(const MazeGrid& maze);
 
   // ---- bus
   void publish_variables_spec();
@@ -176,6 +188,9 @@ class VisionNode {
   CpuMeter cpu_meter_;
 
   std::optional<MazeGrid> maze_;  // the maze of the last valid scan; EventDetector needs it
+  msg::MazeSource maze_source_ = msg::MazeSource::kScan;
+  bool is_exit_marker_found_ = false;  // in the scan of maze_; without it the exit fields of maze_ give the target
+  std::optional<Cell> target_cell_;    // the selected target; empty = the exit marker. Kept on a new maze_id
   std::string maze_match_ = std::string(kNoMazeMatch);
   std::vector<std::string> scan_request_ids_;  // read_maze requests answered at the end of the running scan
   std::optional<Delivered<msg::GameState>> game_state_;
@@ -195,10 +210,11 @@ class VisionNode {
 // The node's bus inputs: cs/command, cs/variables/vision and game/state (used by main() and the tests).
 void subscribe_inputs(Bus& bus, VisionNode& node);
 
-// False when the maze has no path to the exit (edit_state reason no_path, C-R8 "closing the exit gives no_path").
+// False when the maze has no path to the target of the distance map (edit_state reason no_path, C-R8 "closing the exit
+// gives no_path").
 // ASSUMPTION (#50): the design gives no rule for "a valid maze without a path". It is read, in this order, from the cell
 // where the ball was last seen (as plan/route does), from the start cell, and, when there is neither (a scanned maze
-// has no start cell, IF-04), as "no cell other than the exit cell reaches the exit".
+// has no start cell, IF-04), as "no cell other than the target reaches the target".
 [[nodiscard]] bool has_path(const MazeGrid& maze, const DistanceMap& steps, std::optional<Cell> ball_cell);
 
 }  // namespace ondos::vision

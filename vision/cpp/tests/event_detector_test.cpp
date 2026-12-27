@@ -147,6 +147,21 @@ TEST(EventDetector, ABallWithoutAMeasurementIsNotOnExitAndHasNoEvents) {
   }
 }
 
+TEST(EventDetector, WithASelectedTargetTheExitIsTheCentreOfItsCell) {
+  // C-R4: within exit_radius_mm of the centre of the target cell, false 5 mm outside; the marker does not count.
+  const VisionVariables variables = test_variables();
+  const Cell target{1, 1};  // x and y 0..40
+  constexpr double kTargetCentreMm = 20.0;
+  const auto is_on_exit = [&](double x_mm, double y_mm) {
+    EventDetector detector(variables);
+    return detector.update(ball(x_mm, y_mm), example_maze(), target).is_on_exit;
+  };
+  EXPECT_TRUE(is_on_exit(kTargetCentreMm, kTargetCentreMm));
+  EXPECT_TRUE(is_on_exit(kTargetCentreMm + kExitRadiusMm - kJustInsideMm, kTargetCentreMm));
+  EXPECT_FALSE(is_on_exit(kTargetCentreMm + kExitRadiusMm + kOutsideExitMm, kTargetCentreMm));
+  EXPECT_FALSE(is_on_exit(kExitXMm, kExitYMm));
+}
+
 // ------------------------------------------------------------ wall hits (C-R6)
 
 TEST(EventDetector, AFastBallStoppedByAWallIsOneHit) {

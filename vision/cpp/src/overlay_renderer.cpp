@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "ondos/vision/target_point.h"
 #include "ondos/vision/vision_config.h"
 
 namespace ondos::vision {
@@ -273,10 +274,11 @@ void OverlayRenderer::draw_maze(const Canvas& canvas, const MazeGrid& maze, cons
   for (const WallHit& hit : wall_hits_) {
     canvas.line(side_ends_mm(maze, hit.cell, hit.side), kWallHitBgr, kThickLinePx);
   }
+  const BoardPoint exit_mm = target_mm(maze, extras.target_cell);
   if (extras.is_on_exit) {
-    canvas.filled_circle(maze.exit_mm(), maze.exit_radius_mm(), kOverlayExitBgr);
+    canvas.filled_circle(exit_mm, maze.exit_radius_mm(), kOverlayExitBgr);
   } else {
-    canvas.circle(maze.exit_mm(), maze.exit_radius_mm(), kOverlayExitBgr);
+    canvas.circle(exit_mm, maze.exit_radius_mm(), kOverlayExitBgr);
   }
   if (const std::optional<Cell> start_cell = maze.start_cell()) {
     canvas.text(maze.cell_centre_mm(*start_cell), "S", kTextBgr, kFontScale);

@@ -7,6 +7,8 @@
 #include <string_view>
 #include <utility>
 
+#include "ondos/vision/target_point.h"
+
 namespace ondos::vision {
 namespace {
 
@@ -66,9 +68,9 @@ double python_hypot(double x, double y) {
   return length / scale;
 }
 
-// IF-04: the measured ball centre is inside the exit marker.
-bool is_on_exit(const BallState& state, const MazeGrid& maze) {
-  const BoardPoint exit_mm = maze.exit_mm();
+// IF-04: the measured ball centre is within exit_radius_mm of the target.
+bool is_on_exit(const BallState& state, const MazeGrid& maze, std::optional<Cell> target_cell) {
+  const BoardPoint exit_mm = target_mm(maze, target_cell);
   const double distance_mm = python_hypot(*state.meas_x_mm - exit_mm.x_mm, *state.meas_y_mm - exit_mm.y_mm);
   return distance_mm <= maze.exit_radius_mm();
 }
@@ -141,7 +143,8 @@ msg::VisionEvent wall_hit_event(const BallState& state, Cell cell, const Side& s
 
 EventDetector::EventDetector(const VisionVariables& variables) : variables_(variables) {}
 
-EventDetection EventDetector::update(const BallState& state, const MazeGrid& maze) {
+EventDetection EventDetector::update(const BallState& state, const MazeGrid& maze,
+                                     std::optional<Cell> target_cell) {
   Json maze_json = maze.to_json();
   if (maze_json != maze_json_) {
     maze_json_ = std::move(maze_json);
@@ -151,7 +154,7 @@ EventDetection EventDetector::update(const BallState& state, const MazeGrid& maz
     return {};
   }
   EventDetection detection;
-  detection.is_on_exit = is_on_exit(state, maze);
+  detection.is_on_exit = is_on_exit(state, maze, target_cell);
   detection.wall_hits = wall_hits(state, maze);
   return detection;
 }

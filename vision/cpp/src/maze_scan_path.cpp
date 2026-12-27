@@ -48,10 +48,10 @@ std::string local_time_text(double t_s) {
   return std::string(text.data(), std::strftime(text.data(), text.size(), kScanIdTimeFormat, &local));
 }
 
-bool has_same_grid_and_exit(const MazeGrid& first, const MazeGrid& second) {
+bool has_same_grid(const MazeGrid& first, const MazeGrid& second) {
   return first.rows() == second.rows() && first.cols() == second.cols() &&
          first.cell_size_mm() == second.cell_size_mm() && first.origin_mm().x_mm == second.origin_mm().x_mm &&
-         first.origin_mm().y_mm == second.origin_mm().y_mm && first.exit_cell() == second.exit_cell();
+         first.origin_mm().y_mm == second.origin_mm().y_mm;
 }
 
 void log_warning(const std::string& text) { std::cerr << "maze-scan: " << text << std::endl; }
@@ -67,7 +67,9 @@ MazeScanPath::MazeScanPath(MazeReader reader, std::function<bool()> is_plate_lev
 
 bool MazeScanPath::is_running() const { return is_running_; }
 
-const std::optional<MazeGrid>& MazeScanPath::current_maze() const { return current_maze_; }
+std::optional<MazeGrid> MazeScanPath::current_maze() const {
+  return current_maze_ ? std::optional<MazeGrid>(current_maze_->maze) : std::nullopt;
+}
 
 void MazeScanPath::start() {
   MazeFiles files = load_maze_files(maze_files_dir_);
@@ -84,56 +86,70 @@ void MazeScanPath::cancel() {
   scans_.clear();
 }
 
-std::optional<ScanOutcome> MazeScanPath::feed(const cv::Mat& frame) {
+std::optional<ScanOutcome> MazeScanPath::feed(const cv::Mat& frame, std::optional<Cell> target_cell) {
   if (!is_running_) {
     return std::nullopt;
   }
   if (scans_.empty() && !is_plate_level_()) {
-    return failed(msg::EditReason::kPlateNotLevel);
+    return failed(msg::EditReason::kPlateNotLevel, target_cell);
   }
-  std::optional<MazeGrid> scan = reader_.scan(frame);
+  std::optional<MazeGrid> scan = reader_.scan(frame, target_cell);
   if (!scan) {
-    return failed(reader_.last_failure_reason());
+    return failed(reader_.last_failure_reason(), target_cell);
   }
-  scans_.push_back(std::move(*scan));
+  scans_.push_back({std::move(*scan), reader_.is_exit_marker_found()});
   if (scans_.size() < static_cast<std::size_t>(kScansToAgree)) {
     return std::nullopt;
   }
-  if (!is_same_layout(scans_.front(), scans_.back())) {
-    return failed(msg::EditReason::kScanDiffers);
+  if (!is_same_maze(scans_.front(), scans_.back())) {
+    return failed(msg::EditReason::kScanDiffers, target_cell);
   }
-  return succeeded(scans_.back());
+  return succeeded(scans_.back(), target_cell);
 }
 
-ScanOutcome MazeScanPath::failed(std::optional<msg::EditReason> reason) {
+bool MazeScanPath::is_same_maze(const ScannedMaze& first, const ScannedMaze& second) {
+  const bool is_exit_known = first.is_exit_marker_found && second.is_exit_marker_found;
+  return is_exit_known ? is_same_layout(first.maze, second.maze) : is_same_walls(first.maze, second.maze);
+}
+
+ScanOutcome MazeScanPath::failed(std::optional<msg::EditReason> reason, std::optional<Cell> target_cell) {
   is_running_ = false;
   log_warning("maze scan failed: " + (reason ? std::string(to_string(*reason)) : std::string("no reason")));
   ScanOutcome outcome;
   outcome.reason = reason;
+  outcome.target_cell = target_cell;
   return outcome;
 }
 
-ScanOutcome MazeScanPath::succeeded(const MazeGrid& scan) {
+ScanOutcome MazeScanPath::succeeded(const ScannedMaze& scan, std::optional<Cell> target_cell) {
   is_running_ = false;
   ScanOutcome outcome;
-  std::optional<MazeGrid> matched = reader_.match(scan, maze_files_);
+  std::optional<MazeGrid> matched = reader_.match(scan.maze, maze_files_, scan.is_exit_marker_found);
+  // Only a maze file has a start cell.
+  const bool is_target_on_start = target_cell && matched && matched->start_cell() == target_cell;
+  if (is_target_on_start && !scan.is_exit_marker_found) {
+    return failed(msg::EditReason::kExitHidden, std::nullopt);
+  }
+  const bool is_target_on_marker = scan.is_exit_marker_found && target_cell == scan.maze.exit_cell();
+  outcome.target_cell = is_target_on_start || is_target_on_marker ? std::nullopt : target_cell;
+  outcome.is_exit_marker_found = scan.is_exit_marker_found;
   if (matched) {
     outcome.source = msg::MazeSource::kFileChecked;
     outcome.maze_match = matched->maze_id();
     outcome.maze = std::move(matched);
   } else {
     outcome.source = msg::MazeSource::kScan;
-    outcome.maze = with_field(scan, "maze_id", scan_maze_id(scan));
-    outcome.differing_walls = nearest_file_differences(scan, maze_files_);
+    outcome.maze = with_field(scan.maze, "maze_id", scan_maze_id(scan));
+    outcome.differing_walls = nearest_file_differences(scan.maze, maze_files_, scan.is_exit_marker_found);
   }
-  current_maze_ = outcome.maze;
+  current_maze_ = ScannedMaze{*outcome.maze, scan.is_exit_marker_found};
   issued_ids_.insert(outcome.maze->maze_id());
   return outcome;
 }
 
-std::string MazeScanPath::scan_maze_id(const MazeGrid& scan) const {
-  if (current_maze_ && is_same_layout(*current_maze_, scan)) {
-    return current_maze_->maze_id();
+std::string MazeScanPath::scan_maze_id(const ScannedMaze& scan) const {
+  if (current_maze_ && is_same_maze(*current_maze_, scan)) {
+    return current_maze_->maze.maze_id();
   }
   const std::string base_id = kScanIdPrefix + local_time_text(clock_());
   std::string maze_id = base_id;
@@ -143,10 +159,12 @@ std::string MazeScanPath::scan_maze_id(const MazeGrid& scan) const {
   return maze_id;
 }
 
-std::vector<DifferingWall> nearest_file_differences(const MazeGrid& scan, const std::vector<MazeGrid>& files) {
+std::vector<DifferingWall> nearest_file_differences(const MazeGrid& scan, const std::vector<MazeGrid>& files,
+                                                    bool is_exit_marker_found) {
   std::optional<std::vector<DifferingWall>> nearest;
   for (const MazeGrid& maze_file : files) {
-    if (!has_same_grid_and_exit(scan, maze_file)) {
+    const bool is_same_exit = !is_exit_marker_found || scan.exit_cell() == maze_file.exit_cell();
+    if (!is_same_exit || !has_same_grid(scan, maze_file)) {
       continue;
     }
     std::vector<DifferingWall> differences = differing_walls(scan, maze_file);
