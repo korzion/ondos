@@ -25,6 +25,7 @@
 #include "camera_frames.h"
 #include "maze_layouts.h"
 #include "ondos/bus.h"
+#include "ondos/cell.h"
 #include "ondos/clock.h"
 #include "ondos/event_loop.h"
 #include "ondos/fakes/fakes.h"
@@ -32,6 +33,7 @@
 #include "ondos/generated/topics.h"
 #include "ondos/json.h"
 #include "ondos/maze_grid.h"
+#include "ondos/message.h"
 #include "ondos/vision/vision_config.h"
 #include "ondos/vision/vision_node.h"
 #include "ondos/vision/vision_variables.h"
@@ -134,6 +136,17 @@ class NodeRig {
       station_bus_.publish(command);
     });
   }
+  void set_target_at(double t_s, Cell cell, std::optional<std::string> request_id) {
+    at(t_s, [this, cell, request_id] { station_bus_.publish(set_target_command(cell, request_id)); });
+  }
+  // set_target with target_cell = null. The bus schema does not allow it yet (#375), so the node gets it directly.
+  void clear_target_at(double t_s, std::optional<std::string> request_id) {
+    at(t_s, [this, request_id] {
+      Delivered<msg::CsCommand> command;
+      command.message = set_target_command(std::nullopt, request_id);
+      node().on_command(command);
+    });
+  }
   void variables_at(double t_s, Json values) {
     at(t_s, [this, values = std::move(values)] { station_bus_.publish(topics::cs_variables(kConfigKey), values); });
   }
@@ -184,6 +197,13 @@ class NodeRig {
   std::vector<cv::Mat> images;  // publish_images()
 
  private:
+  static msg::CsCommand set_target_command(std::optional<Cell> cell, std::optional<std::string> request_id) {
+    msg::CsCommand command;
+    command.cmd = msg::Command::kSetTarget;
+    command.target_cell = cell;
+    command.request_id = std::move(request_id);
+    return command;
+  }
   void at(double t_s, std::function<void()> task) {
     const double delay_s = start_s_ + t_s - now_s();
     loop_.call_after(std::chrono::milliseconds(static_cast<long long>(std::lround(std::max(0.0, delay_s) * 1000.0))),
