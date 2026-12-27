@@ -90,7 +90,37 @@ This is the "Allowed in" column of the IF-07 `cs/command` table, plus E-stop in 
 disabled while the route is not valid (section 5.3). It also checks that every one of the six states was
 reached, so an edited step list that skips a state fails.
 
-## How to run
+## How to run (C++)
+
+Build `control_station_run_test` (it builds the app and GameManager too), then start it from the repository folder:
+
+```
+cmake --preset windows-msvc                                                    # Linux: linux-gcc-release
+cmake --build --preset windows-release --target control_station_run_test       # Linux: linux-gcc-release
+build/windows-msvc/control-station/cpp/Release/run_test.exe E-T2               # Linux: build/linux-gcc-release/control-station/cpp/run_test E-T2
+```
+
+The test always starts its own app and its own GameManager, and the MQTT broker (`shared/bus/mosquitto.conf`) if none
+runs. It stops them again at the end. No other station program may run, also not the Control Station app: the test
+checks their `sys/online` flags and names the ones to close. The app's window opens during the test. Do not close
+it or press its buttons; it may be covered or minimized.
+
+The test clears the retained `game/state`, `vision/maze` and `plan/distance_map` before and after the run. The steps
+take about 21 s. These files are written to `control-station/out/`:
+
+| File | What it holds |
+| --- | --- |
+| `e-t2-ui-log.jsonl` | The app's UI log (`ONDOS_UI_LOG`), described below. |
+| `e-t2-input.jsonl` | Every message the test sent, with its time. |
+| `test-app-output.txt`, `test-game-manager-output.txt`, `test-broker-output.txt` | What the programs printed. The broker's file (only when the test started it) also has every connect and disconnect. |
+
+Every command carries a `request_id` (`e-t2-<step>`), as the C++ app sends it.
+
+**Broken version (end of the demo):** in `GamePanel::update_buttons` (`cpp/app/game_panel.cpp`), write
+`const bool is_allowed = is_command_allowed(cmd, *state) || cmd == Command::kStop;`, build again and run the test. Stop
+is then enabled in every state, so the test prints FAIL. Remove the change afterwards.
+
+## How to run (Python, with the TypeScript app)
 
 With the venv active, in `control-station/`:
 
@@ -132,7 +162,7 @@ Each line of the UI log is one change of the enabled buttons of one panel: `t_s`
 enabled; Set mode stands for the mode select too). The buttons enabled at a moment are the latest `start_tab` line
 and the latest `top_bar` line before it, together.
 
-## Broken version (end of the demo)
+## Broken version of the TypeScript app (end of the demo)
 
 Add `"stop"` to `ready` in `ALLOWED_COMMANDS` in `src/renderer/startTab.ts`, restart the app as in step 2 and run
 the test again. The `ready` check fails, so the test prints FAIL. Remove it afterwards.

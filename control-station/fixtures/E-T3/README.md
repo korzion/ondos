@@ -34,7 +34,7 @@ what E-R2 asks of the app. GameManager and the app together are tested in E-T2.
 | `ui_log_path` | UI log file, relative to `control-station/`. |
 | `max_delay_ms` | Longest allowed time from the click to the command on the bus (E-R2: 100 ms). |
 | `press_timeout_s` | How long the test waits for the person to press a button before that press fails. |
-| `state_settle_ms` | Time after the state changes before the test asks for the press, so the button is enabled. |
+| `state_settle_ms` | Time after the state changes before the test asks for the press, so the button is enabled. The C++ test fails the press at once if the app still shows the button disabled. |
 
 ### What the instructor can edit
 
@@ -56,15 +56,54 @@ For every press:
 - exactly one `cs/command` arrives for each click since the prompt (a click on another button before the named one
   must send its own command too);
 - its fields are `cmd` = the pressed command, `mode` = the selected mode for `set_mode` and `null` otherwise,
-  `file` and `speed` = `null` (IF-07), and `writer` = `cs_app`;
-- it arrives at most `max_delay_ms` after the click. The click time comes from the UI log (the app's `Date.now()`),
-  the arrival time from the test's own subscriber (Python's `time.time()`). Both read the same computer's clock,
+  `file` and `speed` = `null` (IF-07), and `writer` = `cs_app`. The C++ test also checks that `target_cell` is `null`
+  and that the command has a `request_id`, which no other command of the run has (the replies need it, IF-07);
+- it arrives at most `max_delay_ms` after the click. The click time comes from the UI log (the app's clock),
+  the arrival time from the test's own subscriber. Both read the same computer's clock,
   but they can differ by a few ms that change between runs, so a command can look a little earlier than its
   click. The test therefore collects clicks and commands from the prompt, not from the click. A delay down to
-  20 ms below 0 is shown but is not a fault (`CLOCK_SKEW_MS` in `run_test.py`); a command earlier than that
-  belongs to another click, and the press fails.
+  20 ms below 0 is shown but is not a fault (`kClockDifferenceMs` in `cpp/run_test/command_timing.h`,
+  `CLOCK_SKEW_MS` in `run_test.py`); a command earlier than that belongs to another click, and the press fails.
 
-## How to run
+The C++ test also checks that the app ran and that its own connection to the broker stayed up until the end, so a
+closed window or a lost connection is not taken for a command that the app did not send.
+
+## How to run (C++)
+
+Build `control_station_run_test` (it builds the app too), then start it from the repository folder:
+
+```
+cmake --preset windows-msvc                                                    # Linux: linux-gcc-release
+cmake --build --preset windows-release --target control_station_run_test       # Linux: linux-gcc-release
+build/windows-msvc/control-station/cpp/Release/run_test.exe E-T3               # Linux: build/linux-gcc-release/control-station/cpp/run_test E-T3
+```
+
+The test always starts its own app, and the MQTT broker (`shared/bus/mosquitto.conf`) if none runs. It stops them
+again at the end. No other station program may run, also not the Control Station app: the test checks their
+`sys/online` flags and names the ones to close.
+
+The app opens maximized, in front of the terminal. Make its window smaller first, so that you see both; every press
+has `press_timeout_s` (30 s). Then press each button the test names (`>>> 5/11: press Start`). For Set mode, select the
+named mode first. The test prints `OK, got Start`, collects commands for 1 s and moves on by itself. A click on another
+button, or on a cell of the maze, is reported (`that was Resume, still waiting for Start`) and does not count.
+
+The app shows some warnings during the test: no other module runs, nobody answers its commands ("no reply") and
+nobody confirms the E-stop. They do not matter here.
+
+The test clears the retained `game/state`, `vision/maze` and `plan/distance_map` before and after the run. These files
+are written to `control-station/out/`:
+
+| File | What it holds |
+| --- | --- |
+| `e-t3-ui-log.jsonl` | The app's UI log (`ONDOS_UI_LOG`) with every click: `t_s` (wall clock), `kind` (`click`) and `command`. |
+| `e-t3-input.jsonl` | The maze messages the test sent. |
+| `test-app-output.txt`, `test-broker-output.txt` | What the programs printed. The broker's file (only when the test started it) also has every connect and disconnect. |
+
+**Broken version (end of the demo):** in `GamePanel::draw_command_grid` (`cpp/app/game_panel.cpp`), write
+`command.cmd = Command::kPause;`, build again and run the test. Every button except Set mode, Pause and E-STOP then
+sends the wrong command, so the test prints FAIL. Remove the change afterwards.
+
+## How to run (Python, with the TypeScript app)
 
 With the venv active, in `control-station/`:
 
@@ -100,7 +139,7 @@ named button, up to `press_timeout_s`. Afterwards it clears the retained `game/s
 
 Each click adds a line to the UI log: `t_s` (wall clock), `kind` (`click`) and `command`.
 
-## Broken version (end of the demo)
+## Broken version of the TypeScript app (end of the demo)
 
 In `send_command` in `src/renderer/startTab.ts`, send `{ cmd: "pause", ... }` for every button. Restart the app and
 run the test again: every press except Pause and E-stop gets the wrong command, so the test prints FAIL. Undo the
