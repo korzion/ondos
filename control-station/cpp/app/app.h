@@ -53,6 +53,7 @@ class App {
   // The window's close button was pressed: during a game the operator is asked first.
   void request_close();
   [[nodiscard]] bool is_close_confirmed() const;
+  [[nodiscard]] bool is_close_question_open() const;
 
   // The window was shown, or moved to a screen with this refresh rate (0 when unknown): the E-T14 screen line of the
   // Twin's frame log.

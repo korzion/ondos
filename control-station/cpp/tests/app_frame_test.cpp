@@ -323,21 +323,65 @@ TEST_F(AppFrameTest, WithoutAGameTheAppClosesAtOnce) {
   EXPECT_TRUE(app_.is_close_confirmed());
 }
 
-// Closing the app stops the station, so during a game the operator is asked; the E-stop works meanwhile (E-R2).
-TEST_F(AppFrameTest, DuringAGameTheOperatorIsAskedBeforeTheAppCloses) {
-  Bus game_manager{loop_, "game_manager"};
-  game_manager.connect();
-  msg::GameState playing;
-  playing.state = msg::State::kPlaying;
-  run_for(loop_, kSettle);
-  game_manager.publish(playing);
-  run_for(loop_, kSettle);
-  const auto ask = [this] {
+// Closing the app stops the station, so during a game the operator is asked first.
+class CloseQuestionTest : public AppFrameTest {
+ protected:
+  CloseQuestionTest() {
+    game_manager_.connect();
+    run_for(loop_, kSettle);
+  }
+
+  void publish_state(msg::State state) {
+    msg::GameState message;
+    message.state = state;
+    game_manager_.publish(message);
+    run_for(loop_, kSettle);
+  }
+
+  // Presses the window's close button.
+  void ask() {
     app_.request_close();
     for (int frame = 0; frame < kLayoutFrames; ++frame) {
       draw_frame();  // the question takes the size of its text
     }
-  };
+  }
+
+ private:
+  Bus game_manager_{loop_, "game_manager"};
+};
+
+TEST_F(CloseQuestionTest, APausedGameAsksToo) {
+  publish_state(msg::State::kPaused);
+  ask();
+  EXPECT_TRUE(app_.is_close_question_open());
+  EXPECT_FALSE(app_.is_close_confirmed());
+}
+
+// The game may go on without the app's connection, so the last known state counts.
+TEST_F(CloseQuestionTest, AGameIsNotForgottenWhenTheBusIsLost) {
+  publish_state(msg::State::kPlaying);
+  fakes::set_broker_up(false);
+  run_for(loop_, kBusSettle);
+  ask();
+  EXPECT_TRUE(app_.is_close_question_open());
+  EXPECT_FALSE(app_.is_close_confirmed());
+}
+
+TEST_F(CloseQuestionTest, TheQuestionGoesAwayWhenTheGameEnds) {
+  for (const msg::State end : {msg::State::kFinished, msg::State::kEStop}) {
+    publish_state(msg::State::kPlaying);
+    ask();
+    ASSERT_TRUE(app_.is_close_question_open());
+    publish_state(end);
+    draw_frame();
+    EXPECT_FALSE(app_.is_close_question_open()) << msg::to_string(end);
+    EXPECT_FALSE(app_.is_close_confirmed()) << msg::to_string(end);  // the operator did not answer
+  }
+}
+
+// The E-stop works while the question is open (E-R2).
+TEST_F(CloseQuestionTest, DuringAGameTheOperatorIsAskedBeforeTheAppCloses) {
+  publish_state(msg::State::kPlaying);
   // The buttons stand side by side at the bottom left of the question.
   const auto keep_open_button = [] {
     const ImGuiWindow* question = window_named(kCloseQuestionWindow);

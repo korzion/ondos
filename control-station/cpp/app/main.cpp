@@ -42,6 +42,9 @@ void run_frame(EventLoop& loop, AppWindow& window, App& app, double& logged_hz) 
   if (window.is_close_requested()) {
     window.clear_close_request();
     app.request_close();  // asks first during a game
+    if (app.is_close_question_open()) {
+      window.bring_to_front();  // a minimized window can be closed from the task bar
+    }
   }
   if (app.is_close_confirmed()) {
     loop.stop();

@@ -17,17 +17,23 @@ constexpr ImGuiWindowFlags kQuestionFlags = ImGuiWindowFlags_AlwaysAutoResize | 
                                             ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove |
                                             ImGuiWindowFlags_NoSavedSettings;
 
+bool is_game_running(std::optional<msg::State> state) {
+  return state == msg::State::kPlaying || state == msg::State::kPaused;
+}
+
 }  // namespace
 
 void CloseQuestion::request_close(std::optional<msg::State> state) {
-  const bool is_game_running = state == msg::State::kPlaying || state == msg::State::kPaused;
-  is_open_ = is_game_running;
-  is_close_confirmed_ = !is_game_running;
+  is_open_ = is_game_running(state);
+  is_close_confirmed_ = !is_open_;
 }
 
 bool CloseQuestion::is_close_confirmed() const { return is_close_confirmed_; }
 
-void CloseQuestion::draw() {
+bool CloseQuestion::is_open() const { return is_open_; }
+
+void CloseQuestion::draw(std::optional<msg::State> state) {
+  is_open_ = is_open_ && is_game_running(state);
   if (!is_open_) {
     return;
   }

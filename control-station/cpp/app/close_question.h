@@ -16,9 +16,10 @@ class CloseQuestion {
   void request_close(std::optional<msg::State> state);
   // The app may close: there was no game, or the operator said yes.
   [[nodiscard]] bool is_close_confirmed() const;
+  [[nodiscard]] bool is_open() const;
   // An ordinary window, not a modal one, which would take the clicks on the E-stop (E-R2). Draws nothing while there
-  // is no question.
-  void draw();
+  // is no question, and takes the question away when the game has ended; the app then stays open.
+  void draw(std::optional<msg::State> state);
 
  private:
   bool is_open_ = false;

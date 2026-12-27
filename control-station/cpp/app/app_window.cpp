@@ -123,6 +123,13 @@ bool AppWindow::is_close_requested() const { return glfwWindowShouldClose(window
 
 void AppWindow::clear_close_request() { glfwSetWindowShouldClose(window_.get(), GLFW_FALSE); }
 
+void AppWindow::bring_to_front() {
+  if (glfwGetWindowAttrib(window_.get(), GLFW_ICONIFIED) == GLFW_TRUE) {
+    glfwRestoreWindow(window_.get());
+  }
+  glfwFocusWindow(window_.get());
+}
+
 void AppWindow::begin_frame() {
   glfwPollEvents();
   const float scale = display_scale(window_.get());

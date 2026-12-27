@@ -40,8 +40,9 @@ class GamePanel {
   void start_replay(const std::string& file, double speed);
   // No state (no game/state yet, no GameManager, bus not connected) greys out every button.
   void update_buttons(std::optional<msg::State> state);
-  // The state the buttons follow; empty without a GameManager or a connected bus.
-  [[nodiscard]] std::optional<msg::State> current_state() const { return current_state_; }
+  // The state of the last game/state. Unlike the buttons it stays when the bus or GameManager is lost: the game may
+  // still be running. Empty before the first game/state.
+  [[nodiscard]] std::optional<msg::State> last_known_state() const { return last_known_state_; }
   void add_log(std::string_view topic, const Json& msg);
 
   // Not in the E.5 table (rule 9, noted on #327): every panel of the ImGui app draws itself once per frame. The log
@@ -75,6 +76,7 @@ class GamePanel {
   UiLog& ui_log_;
   std::vector<SubscriptionId> subscriptions_;
   std::optional<msg::State> current_state_;
+  std::optional<msg::State> last_known_state_;
   std::optional<std::string> maze_id_;
   std::optional<msg::PlanRoute> route_;
   std::vector<msg::Command> enabled_;
