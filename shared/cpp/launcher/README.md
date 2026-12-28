@@ -64,6 +64,10 @@ Modes:
 | `stub` | The Python script `stub_script` (relative to the repository), with `.venv` Python, from the repository root |
 | `off` | Not started |
 
+In `cpp` mode Vision also gets `--variables-file vision/cpp/config/vision_variables.json`: it loads the values set in
+the app from this file at start and saves them after every change, so they stay after a restart. Git ignores the file;
+delete it to go back to the defaults.
+
 Before anything starts the launcher checks the file and that every program's executable, interpreter and files
 exist, and lists each problem with what to do.
 

@@ -54,6 +54,15 @@ TEST_F(ProgramCommandTest, PythonVisionGetsTheCameraIndex) {
   EXPECT_EQ(command.working_folder, folder_.path());
 }
 
+TEST_F(ProgramCommandTest, CppVisionGetsTheCameraIndexAndTheFileOfItsVariables) {
+  const LauncherConfig config = config_with(RunMode::Cpp);
+  const Command command = program_command(setting_of(config, "vision"), config, paths_).command;
+  EXPECT_EQ(command.executable, folder_.path() / "build/test/bin" / executable_file_name("vision"));
+  EXPECT_EQ(command.arguments, (std::vector<std::string>{"--camera", "2", "--variables-file",
+                                                         "vision/cpp/config/vision_variables.json"}));
+  EXPECT_EQ(command.working_folder, folder_.path());  // the variables file is relative to it
+}
+
 TEST_F(ProgramCommandTest, TypeScriptProgramsRunWithNodeAndTsx) {
   const LauncherConfig config = config_with(RunMode::Python);
   const Command command = program_command(setting_of(config, "game_manager"), config, paths_).command;
