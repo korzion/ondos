@@ -4,77 +4,174 @@
 
 ### A physical maze, a digital twin, and an intelligent way through.
 
-Glove-controlled motion · Camera-based tracking · Real-time simulation · AI path planning
+Tilt a real ball maze with your hand, or let an AI or a PID controller play it.
 
-![Status](https://img.shields.io/badge/status-concept%20in%20development-13A3A3)
 ![Course](https://img.shields.io/badge/GTU-CSE%20396-1B2026)
+[![C++ checks](https://github.com/korzion/ondos/actions/workflows/cpp-checks.yml/badge.svg?branch=main)](https://github.com/korzion/ondos/actions/workflows/cpp-checks.yml)
+![C++17](https://img.shields.io/badge/C%2B%2B-17-13A3A3)
+![Platforms](https://img.shields.io/badge/Windows%20%7C%20Linux-13A3A3)
+
+CSE 396 Computer Engineering Project · Gebze Technical University · Group 2 · **Korzion**
+
+[How it works](#how-it-works) · [Control Station](#control-station) · [Modules](#modules) · [Status](#status) · [Run it](#run-it) · [Tests](#tests) · [Documents](#documents)
+
+<img src="docs/media/ondos-ai-game.webp" width="560" alt="The AI rolls the ball through the real maze to the exit, seen by the camera above the plate">
+
+*The AI plays on the real platform, 27 December 2026. Vision draws the walls it read (blue), the ball (yellow), the next part of the route (magenta) and the exit (green).*
 
 </div>
 
-## Product concept films
+Ondos is a ball-maze game on a platform that tilts in two directions. The player wears a glove with a motion sensor, and the plate follows the hand. A camera above the maze reads the walls, follows the ball and plans the route to the exit. The Control Station runs the game, shows it live and records it.
 
-Ondos is being explored through multiple visual directions. The films below are two evolving interpretations of the same product concept—not final marketing material. Their visual language, interaction details, and hardware representation may change as the prototype develops.
-
-### Concept 01 — Blueprint
-
-A technical, interface-led interpretation focused on the relationship between the glove, vision system, maze platform, and AI solver.
-
-[![Ondos Concept 01 — Blueprint](docs/media/ondos-concept-01-blueprint.webp)](docs/media/ondos-concept-01-blueprint.mp4)
-
-[Watch with sound (MP4)](docs/media/ondos-concept-01-blueprint.mp4)
-
-### Concept 02 — Product Film
-
-A cinematic, hardware-led interpretation that presents Ondos as a complete physical product and follows the system from assembly to autonomous maze solving.
-
-[![Ondos Concept 02 — Product Film](docs/media/ondos-concept-02-product-film.webp)](docs/media/ondos-concept-02-product-film.mp4)
-
-[Watch with sound (MP4)](docs/media/ondos-concept-02-product-film.mp4)
-
-> [!NOTE]
-> Both films are living concept studies. They represent different creative directions and remain open to revision as the mechanical design, interaction model, and software architecture evolve.
-
-## The experience
-
-| Stage | What happens |
+| Mode | Who tilts the plate |
 | --- | --- |
-| **Control** | The player tilts the physical maze with a sensor-equipped glove. |
-| **Perception** | An overhead camera tracks the ball and maps the maze state. |
-| **Simulation** | A digital twin mirrors the platform and movement in real time. |
-| **Intelligence** | The AI module plans and demonstrates a path through the maze. |
+| **Glove** | The player's hand, with vibration warnings in the glove |
+| **AI** | A trained neural network that follows the planned route |
+| **PID** | A classic controller on the same route, to compare with the AI |
 
-## System
+The walls can be moved during a game: the game pauses, Vision reads the new maze and plans a new route, and the operator presses Resume.
 
-| Module | Folder | Role |
+## How it works
+
+![Devices and programs: the glove ESP32-C3 talks to the platform ESP32-S3 over ESP-NOW; the platform and the USB camera are connected to the station laptop](docs/module-design/ondos-diagrams/fig02-devices.png)
+
+- **Separate programs, one bus.** The laptop programs exchange JSON messages over MQTT. Modules never call each other's code, and every topic has one writer.
+- **One source for the interfaces.** Topic names, message fields, packet layouts and variable ranges come only from [`shared/interfaces/`](shared/interfaces/).
+- **Safety on the platform itself.** The ESP32 enforces the tilt limits, the command timeout and the E-stop. If AI or PID commands stop coming, the plate levels.
+
+## Control Station
+
+![The Control Station app during a game: game buttons, status, the maze with the ball and its route, and live plots](docs/media/ondos-control-station.webp)
+
+One page for the operator: game controls, the maze with the ball and its route, live plots, control variables and the E-stop. The 3D Twin shows the plate, the ball and the tilt live:
+
+<img src="docs/media/ondos-3d-twin.webp" width="420" alt="3D Twin: the maze plate with its walls, the ball and the exit">
+
+*Both screenshots show the C++ app with test data.*
+
+## Modules
+
+| Module | Folder | What it does |
 | --- | --- | --- |
-| A Tilting Platform | [`tilting-platform/`](tilting-platform/) | Two-axis tilting maze, servos, IMU, safety; platform bridge to the bus |
-| B Glove Controller | [`glove-controller/`](glove-controller/) | Hand tilt over ESP-NOW and haptic warnings |
-| C Vision | [`vision/`](vision/) | Ball tracking, maze reading, hand detection and route planning |
-| D Auto Controller | [`auto-controller/`](auto-controller/) | AI and PID controllers; offline Learning (AI parts in `auto-controller/ai/`) |
-| E Control Station | [`control-station/`](control-station/) | GameManager, operator app with plots, camera and 3D Twin, Recorder |
-| Shared | [`shared/`](shared/) | Interfaces (topic names, schemas), bus helpers, mazes, replay tool, test base |
+| A Tilting Platform | [`tilting-platform/`](tilting-platform/) | Two servos, plate IMU, limits and E-stop; the bridge between the ESP32 and the bus |
+| B Glove Controller | [`glove-controller/`](glove-controller/) | Measures the hand tilt, sends it over ESP-NOW and plays the vibration warnings |
+| C Vision | [`vision/`](vision/) | Follows the ball, reads the maze, detects a hand and plans the route |
+| D Auto Controller | [`auto-controller/`](auto-controller/) | AI and PID controllers; offline training in [`ai/`](auto-controller/ai/) |
+| E Control Station | [`control-station/`](control-station/) | Game states and rules, operator app with live plots, camera and 3D Twin, game recorder and replay |
+| Shared | [`shared/`](shared/) | Interfaces, bus helpers, maze files, launcher and test base |
 
-The design is described in the *Ondos Module Design* document (CSE396 Group 2).
+Each module folder has its own README with its parts, commands and tests.
 
-## C++ port
+## Status
 
-The laptop programs are being ported to C++ (target: 27 December 2026). Goal, current phase, calendar and who does what: [docs/porting/PORTING.md](docs/porting/PORTING.md). Rules: [CONTRIBUTING.md](CONTRIBUTING.md#c-port).
+*28 December 2026*
 
-## Getting started (developers)
+On 27 December the whole station ran in C++ on the real platform for the first time. Glove, PID and AI games all reached the exit, and a PID game continued after a wall was added in the middle of it.
 
-> **Being replaced:** these steps set up today's Python and TypeScript programs. Each module's README gets its C++ build, run and test steps when the module switches (PORTING.md, section 13).
+The laptop programs are moving from Python and TypeScript to C++17. All seven have a C++ version. An old version is deleted only after its C++ version passes the integration tests on the platform, so both are still in the repository:
+
+| Program | Launcher starts by default |
+| --- | --- |
+| Platform bridge, GameManager | C++ |
+| Vision, Auto Controller | Python |
+| Recorder, Control Station app | TypeScript |
+| Replay tool | Python |
+
+Still open:
+
+- Integration tests INT-01 (platform and glove) and INT-06 (E-stop and lost connections) with the C++ programs
+- Replay controls in the C++ app ([#331](https://github.com/korzion/ondos/issues/331))
+- The remaining switches to C++ and the final cleanup ([#339](https://github.com/korzion/ondos/issues/339))
+
+The plan is in [PORTING.md](docs/porting/PORTING.md); daily progress is on the [team activity page](https://korzion.github.io/ondos/).
+
+## Run it
+
+These steps run the whole station in C++; they need no Python or Node.js.
+
+**You need**
+
+- Windows with Visual Studio 2022 (C++), or Ubuntu 24.04 with gcc
+- CMake 3.25 or newer, and [vcpkg](https://github.com/microsoft/vcpkg) with `VCPKG_ROOT` set to its folder
+- [Mosquitto](https://mosquitto.org/download/) installed but not running: the launcher starts its own broker on port 1883
+- For a real game: the platform, the glove and a USB camera above the maze
+
+On Linux, first install the [system packages](control-station/README.md#build-and-test-the-c-part).
+
+**1. Build**, from the repository root. The first configure takes long, because vcpkg builds OpenCV and the other libraries.
 
 ```
-pip install -e .                              # Python 3.11: shared library (bus, interfaces, replay, tests)
-npm install                                   # TypeScript parts of shared/
-mosquitto -c shared/bus/mosquitto.conf        # local broker for standalone work
-python <module>/run_test.py --list            # tests of a module
+# Windows
+cmake --preset windows-msvc
+cmake --build --preset windows-release
+
+# Linux
+cmake --preset linux-gcc-release
+cmake --build --preset linux-gcc-release
 ```
 
-Topic names, message fields and packet layouts come only from [`shared/interfaces/`](shared/interfaces/).
+**2. Configure.** Copy [`shared/cpp/launcher/station.json`](shared/cpp/launcher/station.json) to `my_station.json` in the repository root (keep it out of git) and change:
 
-## Project status
+- every program's `mode` to `"cpp"`
+- `serial_port` to the port of the platform, for example `COM3` or `/dev/ttyUSB0`
+- `camera_index` to the camera above the maze
+- on Linux, `cpp_folder` to `build/linux-gcc-release/bin/Release`
 
-Ondos is an evolving prototype developed by **Korzion** for **CSE 396 at Gebze Technical University**. The repository documents the work in progress across hardware, embedded systems, computer vision, simulation, and AI.
+For a real game, the marker size and positions in [`vision/config/vision_config.json`](vision/config/vision_config.json) must match your maze plate.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the team workflow and contribution rules.
+**3. Start**, from the repository root:
+
+```
+build/windows-msvc/bin/Release/launcher.exe --config my_station.json      # Windows
+build/linux-gcc-release/bin/Release/launcher --config my_station.json     # Linux
+```
+
+The launcher starts the broker and every program, and opens the app. Each program writes its log to `logs/`. Closing the app or pressing Ctrl+C stops the station. All settings are in the [launcher README](shared/cpp/launcher/README.md).
+
+**Firmware** is built with [PlatformIO](https://platformio.org/): run `pio run -t upload` in [`tilting-platform/firmware/`](tilting-platform/firmware/) (ESP32-S3) and in [`glove-controller/firmware/`](glove-controller/firmware/) (ESP32-C3).
+
+## Tests
+
+The C++ unit, comparison and requirement tests that need no hardware run with one command, and on every pull request on Windows and Linux:
+
+```
+ctest --preset windows-release          # Linux: linux-gcc-release
+```
+
+The design has 41 requirement tests, from A-T1 to E-T16. Each has its inputs in `<module>/fixtures/<TEST-ID>/` and prints PASS or FAIL. Each module's README lists its tests and how to run them.
+
+## Repository layout
+
+```
+tilting-platform/     A: ESP32-S3 firmware, platform bridge
+glove-controller/     B: ESP32-C3 firmware, test receiver
+vision/               C: camera, ball, maze and route
+auto-controller/      D: PID and AI controllers, training, models
+control-station/      E: app, GameManager, Recorder, replay
+shared/               interfaces, bus helpers, mazes, launcher, test base
+docs/                 design document, port plan, proposal, presentation, films
+dashboard/            source of the team activity page
+```
+
+The C++ code of a module is in `<module>/cpp/`; the Python and TypeScript next to it is the version being replaced.
+
+## Documents
+
+| Document | What it is |
+| --- | --- |
+| [Module Design Document](docs/module-design/Ondos%20Module%20Design.md) | Architecture, interfaces, requirements and tests; the code follows it |
+| [PORTING.md](docs/porting/PORTING.md) | The move to C++: goal, plan and reasons |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Team workflow and code rules (English and Turkish) |
+| [docs/](docs/) | Project proposal and presentation |
+
+## Concept films
+
+Two early design studies of Ondos. They show the idea, not the finished product. Click a film to watch it with sound.
+
+| Blueprint | Product film |
+| --- | --- |
+| [![Ondos concept film: Blueprint](docs/media/ondos-concept-01-blueprint.webp)](docs/media/ondos-concept-01-blueprint.mp4) | [![Ondos concept film: Product film](docs/media/ondos-concept-02-product-film.webp)](docs/media/ondos-concept-02-product-film.mp4) |
+
+## Team
+
+Ahmet Arif Aygün · Beyzanur Bilir · Enis Talha Şahin · Süleyman Mevlid Uzun · Mohammed Z A Alaklouk · Talha Tanrıverdi · Mert Sezer Güler · İbrahim Ahmetoğlu · Yağmur Gül · Aayan Mustafa
