@@ -9,4 +9,6 @@ Used by `tests/command_rules_comparison_test.cpp` (issue #300). Made once with t
 
 Each case keeps the envelope `timestamp_s` and `now_s` that Python used, so C++ computes the same age, bit for bit, also at the limit of `GAME_STATE_MAX_AGE_MS` (300 ms).
 
+Known difference: the Python Vision does not know `set_target` and answers `false`; the C++ Vision acts on it (#308), so the test leaves that command out. `command_rules_test.cpp` covers it.
+
 How it was made: a Python script (Python 3.11, from the repository root) built each game/state with `vision/tests/message_helpers.with_envelope` and wrote the answers with `json.dumps(..., indent=1)`.

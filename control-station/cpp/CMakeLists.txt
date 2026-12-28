@@ -1,10 +1,13 @@
 # control-station/cpp: the C++ part of E · Control Station (docs/porting/PORTING.md, section 13).
-# ondos_control_station_fixtures: the stand-ins for other modules that the E tests use (PretendPlatform, GameWorld).
+# ondos_control_station_fixtures: the stand-ins for other modules that the E tests use (PretendPlatform,
+# PretendGameManager, PretendModule, GameWorld).
 # It links ondos::shared only. The program that uses it links ondos::shared_runtime, and the tests link
 # ondos::shared_fakes, never both: they define the same functions.
 
 add_library(ondos_control_station_fixtures STATIC
   fixtures/game_world.cpp
+  fixtures/pretend_game_manager.cpp
+  fixtures/pretend_module.cpp
   fixtures/pretend_platform.cpp
   fixtures/timer_period.cpp)
 add_library(ondos::control_station_fixtures ALIAS ondos_control_station_fixtures)
@@ -15,6 +18,8 @@ ondos_target_settings(ondos_control_station_fixtures)
 ondos_add_gtest(ondos_control_station_tests
   tests/game_world_test.cpp
   tests/game_world_comparison_test.cpp
+  tests/pretend_game_manager_test.cpp
+  tests/pretend_module_test.cpp
   tests/pretend_platform_test.cpp
   tests/pretend_platform_comparison_test.cpp)
 target_link_libraries(ondos_control_station_tests PRIVATE
@@ -114,6 +119,7 @@ add_library(ondos_cs_app STATIC
   app/app.cpp
   app/camera_panel.cpp
   app/closable_panel.cpp
+  app/close_question.cpp
   app/command_sender.cpp
   app/draw_log.cpp
   app/game_panel.cpp
@@ -126,6 +132,7 @@ add_library(ondos_cs_app STATIC
   app/test_log.cpp
   app/theme.cpp
   app/top_bar.cpp
+  app/topic_health_monitor.cpp
   app/twin_panel.cpp
   app/twin_scene.cpp
   app/ui_log.cpp
@@ -142,9 +149,10 @@ ondos_target_settings(ondos_cs_app)
 add_executable(cs_app app/main.cpp app/app_window.cpp app/gl_camera_texture.cpp)
 target_link_libraries(cs_app PRIVATE
   ondos::cs_app ondos::program_support ondos::shared_runtime glfw OpenGL::GL)
-# The fonts of the design (#327), read from the repository at start: Archivo and JetBrains Mono, both SIL OFL 1.1.
+# The fonts of the design (#327), read from the repository at start: IBM Plex Sans and IBM Plex Mono, SIL OFL 1.1.
 target_compile_definitions(cs_app PRIVATE ONDOS_CS_FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/app/fonts")
 ondos_target_settings(cs_app)
+ondos_station_program(cs_app)
 
 ondos_add_gtest(ondos_cs_app_tests
   tests/app_frame_test.cpp
@@ -162,6 +170,9 @@ ondos_add_gtest(ondos_cs_app_tests
   tests/status_panel_test.cpp
   tests/test_log_test.cpp
   tests/top_bar_test.cpp
+  tests/topic_health_app_test.cpp
+  tests/topic_health_comparison_test.cpp
+  tests/topic_health_monitor_test.cpp
   tests/twin_panel_comparison_test.cpp
   tests/twin_panel_test.cpp
   tests/variable_row_test.cpp
@@ -170,6 +181,7 @@ ondos_add_gtest(ondos_cs_app_tests
   tests/variables_panel_test.cpp)
 target_link_libraries(ondos_cs_app_tests PRIVATE ondos::cs_app ondos::shared_fakes opencv_core opencv_imgcodecs)
 target_compile_definitions(ondos_cs_app_tests PRIVATE
+  ONDOS_CS_FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/app/fonts"
   ONDOS_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden")
 
 # ondos_replay: the replay and listen modes of the playback tool (#326). It links ondos::shared only. The replay
@@ -201,4 +213,58 @@ target_link_libraries(ondos_replay_tests PRIVATE
   ondos::replay ondos::recorder ondos::game_manager ondos::fixture_player ondos::shared_fakes)
 target_compile_definitions(ondos_replay_tests PRIVATE
   ONDOS_REPLAY_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/replay"
+  ONDOS_E_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../fixtures")
+
+# The parts of the E requirement tests (run_test/, #334) that need no broker and no window. They link ondos::shared
+# only, so their unit tests can use ondos::shared_fakes.
+
+add_library(ondos_control_station_requirement_tests STATIC
+  run_test/button_table.cpp
+  run_test/command_timing.cpp
+  run_test/e_t2_timeline.cpp
+  run_test/e_t3_presses.cpp
+  run_test/e_t4_cases.cpp
+  run_test/e_t5_variables.cpp
+  run_test/fixture_lines.cpp
+  run_test/request_ids.cpp
+  run_test/ui_log_reader.cpp)
+target_include_directories(ondos_control_station_requirement_tests PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(ondos_control_station_requirement_tests PUBLIC
+  ondos::control_station_fixtures ondos::testing)
+ondos_target_settings(ondos_control_station_requirement_tests)
+
+# run_test <TEST-ID>; the inputs are in control-station/fixtures/<TEST-ID>/. E-T2 to E-T5 are not in TESTS:
+# they open the app's window, which the CI machines do not have, and E-T3 to E-T5 need a person.
+ondos_add_run_test(control_station_run_test
+  MODULE_DIR "${PROJECT_SOURCE_DIR}/control-station"
+  SOURCES
+    run_test.cpp
+    run_test/app_session.cpp
+    run_test/e_t2.cpp
+    run_test/e_t3.cpp
+    run_test/e_t4.cpp
+    run_test/e_t5.cpp
+    run_test/press_prompt.cpp
+    run_test/stand_in_loop.cpp
+  BUS)
+target_link_libraries(control_station_run_test PRIVATE
+  ondos_control_station_requirement_tests ondos_launcher_parts ondos::program_support ondos::shared_runtime)
+add_dependencies(control_station_run_test cs_app game_manager)
+if(NOT ONDOS_MOSQUITTO_EXECUTABLE)  # found in shared/cpp; without it the tests need a broker that already runs
+  set(ONDOS_MOSQUITTO_EXECUTABLE "")
+endif()
+target_compile_definitions(control_station_run_test PRIVATE
+  ONDOS_CS_APP_EXECUTABLE="$<TARGET_FILE:cs_app>"
+  ONDOS_GAME_MANAGER_EXECUTABLE="$<TARGET_FILE:game_manager>"
+  ONDOS_MOSQUITTO_CONFIG="${PROJECT_SOURCE_DIR}/shared/bus/mosquitto.conf"
+  ONDOS_MOSQUITTO_EXECUTABLE="${ONDOS_MOSQUITTO_EXECUTABLE}")
+
+ondos_add_gtest(ondos_control_station_run_test_tests
+  tests/run_test_e_stop_test.cpp
+  tests/run_test_parts_test.cpp
+  tests/run_test_presses_test.cpp
+  tests/run_test_variables_test.cpp)
+target_link_libraries(ondos_control_station_run_test_tests PRIVATE
+  ondos_control_station_requirement_tests ondos::shared_fakes)
+target_compile_definitions(ondos_control_station_run_test_tests PRIVATE
   ONDOS_E_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../fixtures")

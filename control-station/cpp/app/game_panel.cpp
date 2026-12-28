@@ -43,9 +43,9 @@ std::vector<Command> panel_buttons() {
 constexpr std::array<msg::Mode, 3> kModes{msg::Mode::kGlove, msg::Mode::kAi, msg::Mode::kSimple};
 constexpr char kModeChoiceControl[] = "<select>";  // as the TypeScript app logged a choice list (E-T16)
 constexpr char kModeChoiceId[] = "##mode";
-constexpr char kLogTitle[] = "Log";
-// The buttons stand in columns of equal width, as many as fit (one column on a narrow panel), as in the prototype.
-constexpr float kMinButtonWidth = 168.0F;
+// The buttons stand in columns of equal width, as many as fit (one column on a narrow panel), as in the prototype;
+// two in the left column of the redesign.
+constexpr float kMinButtonWidth = 150.0F;
 constexpr ImVec2 kLogLineSpacing{10.0F, 4.0F};
 // The log keeps room for this many lines; with less room left, the panel scrolls (review of #419).
 constexpr float kLogMinLines = 5.0F;
@@ -147,6 +147,12 @@ std::string format_log_summary(std::string_view topic, const Json& msg) {
   return format_fields(msg);
 }
 
+// How many command buttons stand side by side in this width.
+int command_columns(float width) {
+  const float spacing = ImGui::GetStyle().ItemSpacing.x;
+  return std::max(1, static_cast<int>((width + spacing) / (theme::scaled(kMinButtonWidth) + spacing)));
+}
+
 double message_time_s(const Json& msg) {
   const auto timestamp = msg.find("timestamp_s");
   return timestamp != msg.end() && timestamp->is_number() ? timestamp->get<double>() : now_s();
@@ -158,8 +164,10 @@ GamePanel::GamePanel(Bus& bus, CommandSender& sender, UiLog& ui_log) : bus_(bus)
   // Grey until game/state arrives.
   update_buttons(std::nullopt);
 
-  subscriptions_.push_back(
-      bus.subscribe<msg::GameState>([this](const Delivered<msg::GameState>& m) { update_buttons(m.message.state); }));
+  subscriptions_.push_back(bus.subscribe<msg::GameState>([this](const Delivered<msg::GameState>& m) {
+    last_known_state_ = m.message.state;
+    update_buttons(m.message.state);
+  }));
   subscriptions_.push_back(bus.subscribe<msg::VisionMaze>([this](const Delivered<msg::VisionMaze>& m) {
     maze_id_ = m.message.maze_id;
     update_buttons(current_state_);
@@ -232,9 +240,25 @@ void GamePanel::draw() {
   }
   const std::string status = last_command_status();
   if (!status.empty()) {
+    ImGui::PushTextWrapPos(0.0F);  // a long reply wraps at the panel's edge
     ImGui::TextDisabled("%s", status.c_str());
+    ImGui::PopTextWrapPos();
   }
-  draw_log();
+}
+
+float GamePanel::content_height(float width) const {
+  const ImGuiStyle& style = ImGui::GetStyle();
+  const float button_height = action_button_height();
+  const int columns = command_columns(width);
+  float height = std::max(ImGui::GetFrameHeight(), button_height);  // the mode row
+  for (const std::vector<Command>& group : command_rows()) {
+    const int rows = (static_cast<int>(group.size()) + columns - 1) / columns;
+    height += static_cast<float>(rows) * (style.ItemSpacing.y + button_height);
+  }
+  height += static_cast<float>(command_rows().size() - 1) * (style.ItemSpacing.y + style.SeparatorSize);
+  // The last command's status, wrapped as draw() wraps it; room for one line is kept while there is none.
+  const float status_height = ImGui::CalcTextSize(last_command_status().c_str(), nullptr, false, width).y;
+  return height + style.ItemSpacing.y + std::max(ImGui::GetTextLineHeight(), status_height);
 }
 
 std::vector<std::string> GamePanel::controls() const {
@@ -266,9 +290,9 @@ void GamePanel::draw_mode_row() {
   const float button_width = action_button_width(button_label(Command::kSetMode));
   ImGui::BeginDisabled(!is_enabled(Command::kSetMode));
   ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - button_width - ImGui::GetStyle().ItemSpacing.x);
-  if (ImGui::BeginCombo(kModeChoiceId, std::string(msg::to_string(selected_mode_)).c_str())) {
+  if (ImGui::BeginCombo(kModeChoiceId, mode_label(selected_mode_))) {
     for (const msg::Mode mode : kModes) {
-      if (ImGui::Selectable(std::string(msg::to_string(mode)).c_str(), mode == selected_mode_)) {
+      if (ImGui::Selectable(mode_label(mode), mode == selected_mode_)) {
         selected_mode_ = mode;
       }
     }
@@ -287,7 +311,7 @@ void GamePanel::draw_mode_row() {
 void GamePanel::draw_command_grid(const std::vector<Command>& commands) {
   const float spacing = ImGui::GetStyle().ItemSpacing.x;
   const float available = ImGui::GetContentRegionAvail().x;
-  const int columns = std::max(1, static_cast<int>((available + spacing) / (kMinButtonWidth + spacing)));
+  const int columns = command_columns(available);
   const float width =
       std::floor((available - spacing * static_cast<float>(columns - 1)) / static_cast<float>(columns));
   int column = 0;
@@ -313,12 +337,8 @@ bool GamePanel::draw_command_button(Command cmd, float width) {
 }
 
 void GamePanel::draw_log() const {
-  {
-    const theme::FontScope heading(theme::fonts().black, theme::kHeadingSize);
-    ImGui::TextUnformatted(kLogTitle);
-  }
   const theme::FontScope mono(theme::fonts().mono, theme::kLogSize);
-  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, kLogLineSpacing);
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, theme::scaled(kLogLineSpacing));
   const float min_height = ImGui::GetTextLineHeightWithSpacing() * kLogMinLines;
   if (ImGui::BeginChild(kLogChildId, ImVec2(0.0F, std::max(ImGui::GetContentRegionAvail().y, min_height)))) {
     ImGui::PushTextWrapPos(0.0F);  // a long line wraps at the panel's edge

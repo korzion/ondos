@@ -3,11 +3,14 @@
 #include "app/game_panel.h"
 
 #include <gtest/gtest.h>
+#include <imgui.h>
+#include <imgui_internal.h>  // the size of a window's content
 
 #include <string>
 #include <vector>
 
 #include "cs_app_test_support.h"
+#include "headless_imgui.h"
 
 namespace ondos::control_station {
 namespace {
@@ -172,6 +175,41 @@ TEST_F(GamePanelTest, TheLogKeepsAtMostLogMaxLines) {
     panel_.add_log(topics::kGameWarning, warning);
   }
   EXPECT_EQ(panel_.log_lines().size(), kDefaultLogMaxLines);
+}
+
+// Seen on the platform laptop on 27 Dec: a long reply ran out of the panel and could not be read.
+TEST_F(GamePanelTest, ALongReplyWrapsInsideThePanel) {
+  constexpr char kWindow[] = "narrow panel";
+  constexpr ImVec2 kWindowSize{360.0F, 600.0F};
+  constexpr int kFrames = 3;  // ImGui knows a window's content one frame later
+  HeadlessImGui imgui;
+  float needed_height = 0.0F;
+  float content_width = 0.0F;
+  const auto draw_panel = [&] {
+    ImGui::SetNextWindowSize(kWindowSize);
+    ImGui::Begin(kWindow);
+    content_width = ImGui::GetContentRegionAvail().x;
+    needed_height = panel_.content_height(content_width);
+    panel_.draw();
+    ImGui::End();
+  };
+  msg::CsCommand calibrate;
+  calibrate.cmd = Command::kCalibrateCamera;
+  panel_.send_command(calibrate);
+  run_for(loop_, kSettle);
+  imgui.draw_frame(draw_panel);
+  const float one_line_height = needed_height;
+
+  publish_reply(vision_, "vision", published_commands().at(0).at("request_id").get<std::string>(),
+                msg::ReplyResult::kFailed, "calibrate_camera needs 4 markers, 0 seen");
+  for (int frame = 0; frame < kFrames; ++frame) {
+    imgui.draw_frame(draw_panel);
+  }
+  const ImGuiWindow* window = ImGui::FindWindowByName(kWindow);
+  ASSERT_NE(window, nullptr);
+  EXPECT_LE(window->ContentSize.x, content_width);
+  EXPECT_GT(needed_height, one_line_height);
+  EXPECT_NEAR(window->ContentSize.y, needed_height, 1.0F);
 }
 
 TEST_F(GamePanelTest, ControlsAreTheModeChoiceAndTheButtonsInOrder) {

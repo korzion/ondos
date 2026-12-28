@@ -2,16 +2,19 @@
 // loop until Ctrl+C or the end of a clip. Exit code 0, 1 for an error at start, 2 for a wrong option.
 #include <chrono>
 #include <csignal>
+#include <cstdint>
 #include <exception>
 #include <iostream>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "ondos/bus.h"
 #include "ondos/event_loop.h"
+#include "ondos/generated/topics.h"
 #include "ondos/json.h"
 #include "ondos/vision/command_line.h"
 #include "ondos/vision/variables_file.h"
@@ -51,6 +54,9 @@ int run(const ondos::vision::CommandLine& command_line) {
   options.record_dir = command_line.record_dir;
   options.maze_files_dir = command_line.maze_files_dir;
   options.variables_file = command_line.variables_file;
+  options.publish_image = [&bus](std::vector<std::uint8_t> jpeg) {
+    bus.publish_jpeg(ondos::topics::kVisionImage, std::move(jpeg));
+  };
   vision::VisionNode node(
       loop, config, variables,
       [&bus](std::string_view topic, const ondos::Json& fields) { return bus.publish(topic, fields); }, options);

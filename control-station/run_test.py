@@ -47,9 +47,12 @@ MS_PER_S = 1000
 # E-T1: the fields the fixture moves (the plotted ones, from params.json) swing this far around the example value.
 FIXTURE_AMPLITUDE = 20.0
 FIXTURE_PERIOD_S = 8.0
-NODE_STARTUP_TIMEOUT_S = 15  # tsx compiles the .ts program on first start, slow on a cold machine
+PROGRAM_STARTUP_TIMEOUT_S = 15  # tsx compiles a .ts program on first start, slow on a cold machine
 RECORDER_PROGRAM = "recorder"  # program ids, as in sys/online/<program> (IF-03)
 GAME_MANAGER_PROGRAM = "game_manager"
+# Folder of the C++ programs, relative to the repository like cpp_folder of the launcher; the variable names another.
+CPP_FOLDER_ENV = "ONDOS_CPP_FOLDER"
+DEFAULT_CPP_FOLDER = f"build/{'windows-msvc' if os.name == 'nt' else 'linux-gcc-release'}/bin/Release"
 
 # Tests that read the app's log start the broker and the app themselves when they are not running (app_session).
 MOSQUITTO_CONF = MODULE_DIR.parent / "shared" / "bus" / "mosquitto.conf"
@@ -81,39 +84,60 @@ def clear_retained(t, topic: str) -> None:
 
 def start_recorder(t, recording_folder: Path) -> subprocess.Popen:
     """Start Recorder against the test broker and wait until it reports online."""
-    return start_node_program(t, RECORDER_PROGRAM, MODULE_DIR / "recorder.ts", recording_folder)
+    tsx = MODULE_DIR.parent / "node_modules" / "tsx" / "dist" / "cli.mjs"
+    return start_program(t, RECORDER_PROGRAM, ["node", str(tsx), str(MODULE_DIR / "recorder.ts"), broker_url(t)],
+                         recording_folder)
 
 
 def start_game_manager(t, output=subprocess.PIPE) -> subprocess.Popen:
     """Start GameManager against the test broker and wait until it reports online."""
-    return start_node_program(t, GAME_MANAGER_PROGRAM, MODULE_DIR / "game-manager" / "main.ts", MODULE_DIR, output)
+    # A variables file of its own, removed before the start: GameManager starts with the E.7 defaults, and the values a
+    # test sends do not reach the station's file (IF-07).
+    variables_file = MODULE_DIR / "out" / f"{t.test_id}-game-manager-config.json"
+    variables_file.parent.mkdir(parents=True, exist_ok=True)
+    variables_file.unlink(missing_ok=True)
+    command = [str(cpp_program(GAME_MANAGER_PROGRAM)), broker_url(t), "--config", str(variables_file)]
+    return start_program(t, GAME_MANAGER_PROGRAM, command, MODULE_DIR, output)
 
 
-def start_node_program(t, program: str, script: Path, cwd: Path, output=subprocess.PIPE) -> subprocess.Popen:
-    """Start one of E's background programs with tsx and wait until sys/online/<program> is true.
+def cpp_program(program: str) -> Path:
+    """The built C++ program, in ONDOS_CPP_FOLDER or the Release folder of this system."""
+    folder = MODULE_DIR.parent / (os.environ.get(CPP_FOLDER_ENV) or DEFAULT_CPP_FOLDER)
+    executable = folder / (f"{program}.exe" if os.name == "nt" else program)
+    if not executable.is_file():
+        raise AssertionError(f"{executable} is missing: build the C++ programs (control-station/README.md), "
+                             f"or set {CPP_FOLDER_ENV} to their folder")
+    return executable
+
+
+def broker_url(t) -> str:
+    return f"mqtt://{t.host}:{t.port}"
+
+
+def start_program(t, program: str, command: list[str], cwd: Path, output=subprocess.PIPE) -> subprocess.Popen:
+    """Start one of E's background programs and wait until sys/online/<program> is true.
     A program that logs a lot needs a file as output: a full pipe that nobody reads blocks it."""
     t.require_broker()
     # A retained `true` left by an earlier run would make the wait below return before this program is online.
     clear_retained(t, T.sys_online(program))
     process = subprocess.Popen(
-        ["node", str(MODULE_DIR.parent / "node_modules" / "tsx" / "dist" / "cli.mjs"),
-         str(script), f"mqtt://{t.host}:{t.port}"],
+        command,
         cwd=cwd,
         stdout=output,
         stderr=subprocess.STDOUT,
         text=True,
-        # Own process group, so stop_node_program() reaches the node child that tsx starts.
+        # Own process group, so stop_program() also reaches the node child that tsx starts.
         creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
         start_new_session=os.name != "nt",
     )
-    online = wait_for_online(t, program, process, NODE_STARTUP_TIMEOUT_S)
+    online = wait_for_online(t, program, process, PROGRAM_STARTUP_TIMEOUT_S)
     if online is True:
         time.sleep(0.5)
         return process
     if online is None:
         output = process.stdout.read() if process.stdout else ""
         raise AssertionError(f"{program} exited during startup: {output}")
-    output = stop_node_program(process)
+    output = stop_program(process)
     raise AssertionError(f"{program} did not come online: {output}")
 
 
@@ -155,17 +179,17 @@ def fixture_game_ids(t, name: str) -> list[str]:
 
 
 def kill_process_tree(process: subprocess.Popen) -> None:
-    """Kill the tsx launcher and the node child it runs the program in."""
+    """Kill a program and the processes it started (tsx runs a .ts program in a node child)."""
     if os.name == "nt":
-        # process.kill() would end only the launcher; /T also ends the child holding the MQTT connection.
+        # process.kill() would end only the tsx launcher; /T also ends the child holding the MQTT connection.
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
     else:
         os.killpg(process.pid, signal.SIGKILL)
 
 
-def stop_node_program(process: subprocess.Popen) -> str:
-    """Stop a program from start_node_program() without leaving its MQTT client running after a test.
+def stop_program(process: subprocess.Popen) -> str:
+    """Stop a program from start_program() without leaving its MQTT client running after a test.
     Returns what it printed."""
     if process.poll() is None:
         if os.name == "nt":
@@ -775,11 +799,11 @@ def run_e_t2(t, params: dict, log_path: Path, steps: list[dict], lines: list[dic
         not_reached = [state for state in T.STATE_VALUES if state not in reached]
         t.check("every game state was reached", not not_reached, f"not reached: {', '.join(not_reached)}")
         t.check("E-stop enabled at every step", not e_stop_missing, f"disabled: {'; '.join(e_stop_missing)}")
-        output = stop_node_program(process)
+        output = stop_program(process)
         check_no_game_manager(t, log_path, params["no_game_manager_wait_s"])
     finally:
         if process.poll() is None:
-            output = stop_node_program(process)
+            output = stop_program(process)
         report_log_on_failure(t, GAME_MANAGER_PROGRAM, output)
         # The next app that starts would show this run's game and maze as if they were live.
         for topic in (T.GAME_STATE, T.VISION_MAZE, T.PLAN_DISTANCE_MAP):
@@ -1905,7 +1929,7 @@ def e_t7(t):
         finally:
             if app_connected:
                 app.close()
-            report_log_on_failure(t, RECORDER_PROGRAM, stop_node_program(process))
+            report_log_on_failure(t, RECORDER_PROGRAM, stop_program(process))
 
 
 @suite.test("E-T8", "No replay in the recording", requirement="E-R5")
@@ -1952,7 +1976,7 @@ def e_t8(t):
             t.check("live messages remain recorded", len(live_platform_rows) >= 2,
                     f"recorded {len(live_platform_rows)} live platform rows")
         finally:
-            report_log_on_failure(t, RECORDER_PROGRAM, stop_node_program(process))
+            report_log_on_failure(t, RECORDER_PROGRAM, stop_program(process))
 
 
 E_T9_GAME_ID_FORMAT = "%Y%m%d-%H%M%S"  # IF-09 game_id: time the game entered ready (D4)
@@ -2082,13 +2106,15 @@ class GameRun(NamedTuple):
 
 
 def send_command(run: GameRun, cmd: str, mode: str | None = None) -> None:
-    """cs/command as the app sends it (IF-07): mode only for set_mode, file and speed only for replay."""
+    """cs/command as the app sends it (IF-07): mode only for set_mode, file and speed only for replay, target_cell only
+    for set_target."""
     is_replay = cmd == "replay"
     run.app.publish(T.CS_COMMAND, {
         "cmd": cmd,
         "mode": (mode or run.params["set_mode_to"]) if cmd == "set_mode" else None,
         "file": run.params["replay_file"] if is_replay else None,
         "speed": run.params["replay_speed"] if is_replay else None,
+        "target_cell": run.params["set_target_to"] if cmd == "set_target" else None,
     })
 
 
@@ -2246,10 +2272,10 @@ def running_game_manager(t, params: dict) -> Iterator[GameRun | None]:
     process = start_game_manager(t, game_manager_output)
     try:
         is_ready = t.check("GameManager reaches ready with the maze",
-                           wait_for_state(states, "ready", NODE_STARTUP_TIMEOUT_S))
+                           wait_for_state(states, "ready", PROGRAM_STARTUP_TIMEOUT_S))
         yield GameRun(world, app, states, variables, params) if is_ready else None
     finally:
-        stop_node_program(process)
+        stop_program(process)
         app.close()
         world.close()
         clear_game_topics(t)
@@ -3024,7 +3050,7 @@ def e_t15(t):
                                                            E_T15_LIVE_PROGRAMS - E_T15_OFFLINE_IN_PHASE_2))
                 check_live_recording(t, folder / "recordings", run.states, replay_lines)
         finally:
-            report_log_on_failure(t, RECORDER_PROGRAM, stop_node_program(recorder))
+            report_log_on_failure(t, RECORDER_PROGRAM, stop_program(recorder))
 
 
 E_T16_BUILD_SCRIPTS = ("typecheck", "build")  # npm scripts of package.json, in this order

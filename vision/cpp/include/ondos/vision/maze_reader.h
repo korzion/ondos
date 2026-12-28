@@ -34,12 +34,18 @@ class MazeReader {
   MazeReader& operator=(const MazeReader&) = delete;
 
   // The maze seen in this frame (plate level), or empty with last_failure_reason() set. The maze_id is a placeholder
-  // and start_cell is empty: there is no start marker (IF-04).
-  std::optional<MazeGrid> scan(const cv::Mat& frame);
+  // and start_cell is empty: there is no start marker (IF-04). With a selected target the exit marker is not needed:
+  // when it is not found, the exit fields give the target (its cell and the cell centre).
+  std::optional<MazeGrid> scan(const cv::Mat& frame, std::optional<Cell> target_cell = std::nullopt);
+  // Whether the last valid scan() found the exit marker.
+  [[nodiscard]] bool is_exit_marker_found() const;
 
   // The maze file with the same grid, walls and exit cell as the scan, or empty. The file is returned with the scan's
   // ball_diameter_mm, which comes from the control variable (C.7).
-  [[nodiscard]] std::optional<MazeGrid> match(const MazeGrid& scan, const std::vector<MazeGrid>& files) const;
+  // ASSUMPTION (#308): a scan without the exit marker does not know the exit cell of the file. The first file with the
+  // same grid and walls matches it and gets the exit fields of the scan, so unchanged walls keep the maze_id (IF-04).
+  [[nodiscard]] std::optional<MazeGrid> match(const MazeGrid& scan, const std::vector<MazeGrid>& files,
+                                              bool is_exit_marker_found = true) const;
 
   // Why the last scan() gave nothing (an edit_state reason, IF-04); empty after a valid scan.
   // ASSUMPTION (#48): an addition to C.5, so that the reason reaches vision/edit_state.
@@ -92,13 +98,18 @@ class MazeReader {
   [[nodiscard]] bool has_wall(const cv::Mat& wall_mask, const Layout& layout, const Edge& edge) const;
   [[nodiscard]] cv::Rect band_px(const Layout& layout, const Edge& edge) const;
   [[nodiscard]] std::optional<MazeGrid> build_maze(const std::vector<std::vector<int>>& walls,
-                                                   BoardPoint exit_centre_mm) const;
+                                                   std::optional<BoardPoint> exit_centre_mm,
+                                                   std::optional<Cell> target_cell) const;
 
   MazeGridConfig grid_;
   const VisionVariables& variables_;
   std::unique_ptr<PlateImage> plate_;
   std::optional<msg::EditReason> last_failure_reason_;
+  bool is_exit_marker_found_ = false;
 };
+
+// Same grid and walls; the exit cell may differ.
+[[nodiscard]] bool is_same_walls(const MazeGrid& first, const MazeGrid& second);
 
 // Same grid, walls and exit cell: the maze_id stays (IF-04 "unchanged walls keep the maze_id").
 [[nodiscard]] bool is_same_layout(const MazeGrid& first, const MazeGrid& second);

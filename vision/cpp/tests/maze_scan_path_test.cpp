@@ -78,6 +78,14 @@ MazeGrid with_one_wall_moved(const MazeGrid& maze, int row = 3, int col = 3) {
   return with_field(maze, "walls", walls);
 }
 
+ScanOutcome scan_with_target(MazeScanPath& path, const cv::Mat& image, std::optional<Cell> target_cell) {
+  path.start();
+  EXPECT_FALSE(path.feed(image, target_cell));
+  const std::optional<ScanOutcome> outcome = path.feed(image, target_cell);
+  EXPECT_TRUE(outcome);
+  return outcome.value_or(ScanOutcome{});
+}
+
 ScanOutcome scan_twice(MazeScanPath& path, const cv::Mat& first_image, const cv::Mat& second_image = cv::Mat()) {
   path.start();
   EXPECT_FALSE(path.feed(first_image));  // the first scan alone ends nothing
@@ -238,6 +246,91 @@ TEST(MazeScanPath, UnreadableAndInvalidMazeFilesAreSkipped) {
   ASSERT_EQ(loaded.warnings.size(), 2U);
   EXPECT_NE(loaded.warnings[0].find("broken.json"), std::string::npos);
   EXPECT_NE(loaded.warnings[1].find("open-border.json"), std::string::npos);
+}
+
+// ------------------------------------------------------------ with a selected target (#308)
+const Cell kTarget{4, 4};
+const Cell kOtherTarget{2, 5};
+
+TEST(MazeScanPath, WithAVisibleMarkerTheTargetIsKeptAndTheExitIsTheMarker) {
+  const TempFolder folder;
+  save_files(folder.path(), mazes());
+  MazeScanPath path = new_path(folder.path());
+  const ScanOutcome outcome = scan_with_target(path, scene(mazes()[0]), kTarget);
+  ASSERT_TRUE(outcome.maze);
+  EXPECT_EQ(outcome.target_cell, kTarget);
+  EXPECT_TRUE(outcome.is_exit_marker_found);
+  EXPECT_EQ(outcome.maze->exit_cell(), mazes()[0].exit_cell());
+}
+
+TEST(MazeScanPath, WithoutTheMarkerTheSameWallsStillGiveTheFileWithTheTargetAsTheExit) {
+  const TempFolder folder;
+  save_files(folder.path(), mazes());
+  MazeScanPath path = new_path(folder.path());
+  const ScanOutcome outcome = scan_with_target(path, exit_hidden_scene(mazes()[0]), kTarget);
+  ASSERT_TRUE(outcome.maze);
+  EXPECT_EQ(outcome.source, msg::MazeSource::kFileChecked);
+  EXPECT_EQ(outcome.maze->maze_id(), mazes()[0].maze_id());
+  EXPECT_EQ(outcome.maze->start_cell(), mazes()[0].start_cell());
+  EXPECT_EQ(outcome.maze->exit_cell(), kTarget);
+  EXPECT_TRUE(outcome.maze->validate());
+  EXPECT_EQ(outcome.target_cell, kTarget);
+  EXPECT_FALSE(outcome.is_exit_marker_found);
+}
+
+TEST(MazeScanPath, UnchangedWallsKeepTheScanIdWithoutTheMarkerAndForAnotherTarget) {
+  const TempFolder folder;
+  MazeScanPath path = new_path(folder.path());
+  std::vector<std::string> ids;
+  ids.push_back(scan_with_target(path, scene(mazes()[0]), std::nullopt).maze.value().maze_id());
+  ids.push_back(scan_with_target(path, exit_hidden_scene(mazes()[0]), kTarget).maze.value().maze_id());
+  ids.push_back(scan_with_target(path, exit_hidden_scene(mazes()[0]), kOtherTarget).maze.value().maze_id());
+  ids.push_back(scan_with_target(path, scene(mazes()[0]), kOtherTarget).maze.value().maze_id());
+  EXPECT_EQ(ids, std::vector<std::string>(4, kScanIdAtClock));
+}
+
+TEST(MazeScanPath, AMovedWallIsMarkedAlsoWithoutTheMarker) {
+  const TempFolder folder;
+  save_files(folder.path(), mazes());
+  MazeScanPath path = new_path(folder.path());
+  const ScanOutcome outcome = scan_with_target(path, exit_hidden_scene(with_one_wall_moved(mazes()[2])), kTarget);
+  EXPECT_EQ(outcome.source, msg::MazeSource::kScan);
+  EXPECT_EQ(outcome.differing_walls, std::vector<DifferingWall>{east_of(3, 3)});
+}
+
+TEST(MazeScanPath, ATargetOnTheCellOfTheFoundMarkerIsTheMarkerAgain) {
+  const TempFolder folder;
+  MazeScanPath path = new_path(folder.path());
+  EXPECT_FALSE(scan_with_target(path, scene(mazes()[0]), mazes()[0].exit_cell()).target_cell);
+  // Without the marker the exit cell is the target itself: null would lose it.
+  EXPECT_EQ(scan_with_target(path, exit_hidden_scene(mazes()[0]), mazes()[0].exit_cell()).target_cell,
+            mazes()[0].exit_cell());
+}
+
+TEST(MazeScanPath, ATargetOnTheStartCellIsDroppedAndNeedsTheMarker) {
+  const TempFolder folder;
+  save_files(folder.path(), mazes());
+  MazeScanPath path = new_path(folder.path());
+  const std::optional<Cell> start_cell = mazes()[0].start_cell();
+  ASSERT_TRUE(start_cell);
+  const ScanOutcome with_marker = scan_with_target(path, scene(mazes()[0]), start_cell);
+  ASSERT_TRUE(with_marker.maze);
+  EXPECT_FALSE(with_marker.target_cell);
+  EXPECT_EQ(with_marker.maze->start_cell(), start_cell);
+  const ScanOutcome without_marker = scan_with_target(path, exit_hidden_scene(mazes()[0]), start_cell);
+  EXPECT_FALSE(without_marker.maze);
+  EXPECT_FALSE(without_marker.target_cell);
+  EXPECT_EQ(without_marker.reason, msg::EditReason::kExitHidden);
+}
+
+TEST(MazeScanPath, AFailedScanKeepsTheTarget) {
+  const TempFolder folder;
+  MazeScanPath path = new_path(folder.path(), [] { return false; });
+  path.start();
+  const std::optional<ScanOutcome> outcome = path.feed(scene(mazes()[0]), kTarget);
+  ASSERT_TRUE(outcome);
+  EXPECT_EQ(outcome->reason, msg::EditReason::kPlateNotLevel);
+  EXPECT_EQ(outcome->target_cell, kTarget);
 }
 
 // ------------------------------------------------------------ differing walls (#52)

@@ -43,6 +43,10 @@ out, then the route is valid again) `→ playing → finished → ready → play
 last step the test always stops GameManager and checks the "No GameManager" case: no `game/state` for 300 ms, game
 buttons disabled, E-stop still enabled (E.8).
 
+The E-stop is released (`reset` of `platform/state`) before `clear_e_stop`: GameManager gives up a `clear_e_stop`
+after 1 s while the platform still reports the E-stop (IF-07). In the other order the game would stay in `e_stop`, and
+the test would still pass.
+
 The design document gives the app no age limit for `plan/route` (only GameManager's 300 ms), so the test takes the
 status of the last route sent: a route stream that stops keeps its last status.
 
@@ -86,7 +90,37 @@ This is the "Allowed in" column of the IF-07 `cs/command` table, plus E-stop in 
 disabled while the route is not valid (section 5.3). It also checks that every one of the six states was
 reached, so an edited step list that skips a state fails.
 
-## How to run
+## How to run (C++)
+
+Build `control_station_run_test` (it builds the app and GameManager too), then start it from the repository folder:
+
+```
+cmake --preset windows-msvc                                                    # Linux: linux-gcc-release
+cmake --build --preset windows-release --target control_station_run_test       # Linux: linux-gcc-release
+build/windows-msvc/control-station/cpp/Release/run_test.exe E-T2               # Linux: build/linux-gcc-release/control-station/cpp/run_test E-T2
+```
+
+The test always starts its own app and its own GameManager, and the MQTT broker (`shared/bus/mosquitto.conf`) if none
+runs. It stops them again at the end. No other station program may run, also not the Control Station app: the test
+checks their `sys/online` flags and names the ones to close. The app's window opens during the test. Do not close
+it or press its buttons; it may be covered or minimized.
+
+The test clears the retained `game/state`, `vision/maze` and `plan/distance_map` before and after the run. The steps
+take about 21 s. These files are written to `control-station/out/`:
+
+| File | What it holds |
+| --- | --- |
+| `e-t2-ui-log.jsonl` | The app's UI log (`ONDOS_UI_LOG`), described below. |
+| `e-t2-input.jsonl` | Every message the test sent, with its time. |
+| `test-app-output.txt`, `test-game-manager-output.txt`, `test-broker-output.txt` | What the programs printed. The broker's file (only when the test started it) also has every connect and disconnect. |
+
+Every command carries a `request_id` (`e-t2-<step>`), as the C++ app sends it.
+
+**Broken version (end of the demo):** in `GamePanel::update_buttons` (`cpp/app/game_panel.cpp`), write
+`const bool is_allowed = is_command_allowed(cmd, *state) || cmd == Command::kStop;`, build again and run the test. Stop
+is then enabled in every state, so the test prints FAIL. Remove the change afterwards.
+
+## How to run (Python, with the TypeScript app)
 
 With the venv active, in `control-station/`:
 
@@ -97,7 +131,7 @@ python run_test.py E-T2
 The test starts what it needs and is not running yet, and stops only what it started:
 
 - the MQTT broker (`mosquitto -c shared/bus/mosquitto.conf`; on Windows also found in `C:\Program Files\mosquitto`);
-- the app, with the UI log on (`ONDOS_UI_LOG` = `out/e-t2-ui-log.jsonl`). It takes 5 to 90 s to build and connect; its output goes to
+- the app (`npm ci` first, see the module README), with the UI log on (`ONDOS_UI_LOG` = `out/e-t2-ui-log.jsonl`). It takes 5 to 90 s to build and connect; its output goes to
   `out/test-app-output.txt`.
 
 An app that is already running is used as it is, if it writes this test's UI log. Start it, in `control-station/`,
@@ -112,7 +146,8 @@ If it does not write this log (started without the variable, or for the other te
 writes its UI log": close the app and run the test again.
 
 GameManager, the fixture publisher and the other modules' programs must not run; the test checks their
-`sys/online` flags and names any that are running. The test starts its own GameManager.
+`sys/online` flags and names any that are running. The test starts its own GameManager, the C++ program, so build it first:
+[Build the C++ part](../../README.md#build-and-test-the-c-part).
 
 The test clears the retained `game/state`, `vision/maze` and `plan/distance_map`, starts GameManager, plays the
 steps (about 21 s), stops GameManager and prints PASS or FAIL for each step. Afterwards it clears the three
@@ -127,7 +162,7 @@ Each line of the UI log is one change of the enabled buttons of one panel: `t_s`
 enabled; Set mode stands for the mode select too). The buttons enabled at a moment are the latest `start_tab` line
 and the latest `top_bar` line before it, together.
 
-## Broken version (end of the demo)
+## Broken version of the TypeScript app (end of the demo)
 
 Add `"stop"` to `ready` in `ALLOWED_COMMANDS` in `src/renderer/startTab.ts`, restart the app as in step 2 and run
 the test again. The `ready` check fails, so the test prints FAIL. Remove it afterwards.

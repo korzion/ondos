@@ -8,7 +8,8 @@ add_library(ondos_auto_controller STATIC
   src/observation_scales.cpp
   src/output_shaper.cpp
   src/pid_controller.cpp
-  src/recording_reader.cpp)
+  src/recording_reader.cpp
+  src/stuck_ball_rescue.cpp)
 add_library(ondos::auto_controller ALIAS ondos_auto_controller)
 target_include_directories(ondos_auto_controller PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/include")
@@ -102,6 +103,7 @@ target_compile_definitions(auto_controller PRIVATE
   ONDOS_MODELS_DIR="${PROJECT_SOURCE_DIR}/auto-controller/ai/models"
   ONDOS_AUTO_CONTROLLER_DEFAULT_CONFIG="${ONDOS_AUTO_CONTROLLER_DEFAULT_CONFIG}")
 ondos_target_settings(auto_controller)
+ondos_station_program(auto_controller)
 
 # Unit tests and the comparison tests with the Python classes (tests/golden/<part>/README.md).
 ondos_add_gtest(ondos_auto_controller_tests
@@ -116,7 +118,8 @@ ondos_add_gtest(ondos_auto_controller_tests
   tests/pid_controller_test.cpp
   tests/pid_comparison_test.cpp
   tests/recording_reader_test.cpp
-  tests/recording_reader_comparison_test.cpp)
+  tests/recording_reader_comparison_test.cpp
+  tests/stuck_ball_rescue_test.cpp)
 target_include_directories(ondos_auto_controller_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(ondos_auto_controller_tests PRIVATE ondos::auto_controller)
 target_compile_definitions(ondos_auto_controller_tests PRIVATE
@@ -169,7 +172,7 @@ target_compile_definitions(ondos_training_tests PRIVATE
 endif()
 
 # run_test <TEST-ID>; the inputs are in auto-controller/fixtures/<TEST-ID>/.
-set(ONDOS_AUTO_CONTROLLER_RUN_TEST_SOURCES run_test.cpp run_test/d_t3.cpp)
+set(ONDOS_AUTO_CONTROLLER_RUN_TEST_SOURCES run_test.cpp run_test/d_t3.cpp run_test/d_t4.cpp)
 set(ONDOS_AUTO_CONTROLLER_CTEST_IDS D-T5 D-T6)
 if(ONDOS_BUILD_TRAIN_ENV)
   list(APPEND ONDOS_AUTO_CONTROLLER_RUN_TEST_SOURCES

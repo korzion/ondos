@@ -48,13 +48,13 @@ double number_or(const Json& value, double fallback) { return value.is_number() 
 
 float text_width(std::string_view text) { return ImGui::CalcTextSize(text.data(), text.data() + text.size()).x; }
 
-// The bar of a section: the key, and the program that owns it on the right. In paper colour, since yellow is for
-// buttons (#327). True while the section is open.
+// The bar of a section: the key, and the program that owns it on the right. Raised, not the selection colour, since
+// it is a heading and not a chosen entry. True while the section is open.
 bool draw_section_bar(const std::string& key, bool is_open_at_start) {
-  ImGui::PushStyleColor(ImGuiCol_Header, theme::kPaper);
+  ImGui::PushStyleColor(ImGuiCol_Header, theme::kRaised);
   bool is_open = false;
   {
-    const theme::FontScope heading(theme::fonts().black, theme::kHeadingSize);
+    const theme::FontScope heading(theme::fonts().bold, theme::kHeadingSize);
     is_open = ImGui::CollapsingHeader(key.c_str(), is_open_at_start ? ImGuiTreeNodeFlags_DefaultOpen : 0);
   }
   ImGui::PopStyleColor();
@@ -63,7 +63,7 @@ bool draw_section_bar(const std::string& key, bool is_open_at_start) {
   const ImVec2 bottom_right = ImGui::GetItemRectMax();
   const ImVec2 place{bottom_right.x - ImGui::GetStyle().FramePadding.x - text_width(owner),
                      (top_left.y + bottom_right.y - ImGui::GetFontSize()) / 2.0F};
-  ImGui::GetWindowDrawList()->AddText(place, color_of(theme::kMuted), owner.c_str());
+  ImGui::GetWindowDrawList()->AddText(place, color_of(theme::kTextMuted), owner.c_str());
   return is_open;
 }
 
@@ -153,9 +153,9 @@ void VariablesPanel::update() {
 }
 
 void VariablesPanel::draw() {
-  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, kRowFramePadding);
-  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, kRowSpacingY));
-  ImGui::PushStyleVar(ImGuiStyleVar_SeparatorSize, kRowRule);
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, theme::scaled(kRowFramePadding));
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, theme::scaled(kRowSpacingY)));
+  ImGui::PushStyleVar(ImGuiStyleVar_SeparatorSize, theme::scaled(kRowRule));
   const RowLayout layout = row_layout();
   std::vector<Change> changes;
   bool has_rows = false;
@@ -337,7 +337,7 @@ VariablesPanel::RowLayout VariablesPanel::row_layout() const {
   layout.note_left = ImGui::GetContentRegionAvail().x - note_width;
   layout.control_left = name_width + spacing;
   layout.control_width = layout.note_left - spacing - layout.control_left;
-  if (layout.control_width < kMinControlWidth) {
+  if (layout.control_width < theme::scaled(kMinControlWidth)) {
     layout.is_stacked = true;
     layout.control_left = 0.0F;
     layout.control_width = ImGui::GetContentRegionAvail().x;

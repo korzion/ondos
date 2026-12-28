@@ -55,7 +55,9 @@ For every case:
 - the `e_stop` command reached the bus between the prompt and 1 s after the click, so a missing warning cannot come
   from nothing being sent. The window starts at the prompt, not the click: the click is timed by the app's clock
   and the command by the test's, which can differ by a few ms, so a command sent right after the click can look a
-  little earlier. Its delay is shown, and a few ms below 0 is not a fault;
+  little earlier. Its delay is shown, and a few ms below 0 is not a fault (the C++ test allows 20 ms,
+  `kClockDifferenceMs` in `cpp/run_test/command_timing.h`, also for a warning that looks cleared just before the
+  confirmation);
 - the warning is expected unless a live confirmation (`writer` not `replay`) comes before `confirm_timeout_ms`;
 - if it is expected, it turns on between `confirm_timeout_ms - early_tolerance_ms` and
   `confirm_timeout_ms + late_tolerance_ms` after the click and stays on until a live confirmation (a replayed one
@@ -67,7 +69,42 @@ The cases in the file therefore check: no answer (warning at 1 s), a quick answe
 (warning at 1 s, gone at 1.5 s), a replayed answer (warning at 1 s, the replay does not count) and a late replayed
 answer (warning at 1 s, still on after the replay at 1.5 s).
 
-## How to run
+The C++ test also checks that the app ran and that its own connection to the broker stayed up until the end.
+
+## How to run (C++)
+
+Build `control_station_run_test` (it builds the app too), then start it from the repository folder:
+
+```
+cmake --preset windows-msvc                                                    # Linux: linux-gcc-release
+cmake --build --preset windows-release --target control_station_run_test       # Linux: linux-gcc-release
+build/windows-msvc/control-station/cpp/Release/run_test.exe E-T4               # Linux: build/linux-gcc-release/control-station/cpp/run_test E-T4
+```
+
+The test always starts its own app, and the MQTT broker (`shared/bus/mosquitto.conf`) if none runs. It stops them
+again at the end. No other station program may run, also not the Control Station app: the test checks their
+`sys/online` flags and names the ones to close. It plays the platform itself, with `PretendPlatform`
+(`cpp/fixtures/pretend_platform.h`).
+
+The app opens maximized, in front of the terminal. Make its window smaller first, so that you see both; every press
+has `press_timeout_s` (30 s). Then press E-STOP **once** each time the test asks (`>>> 2/5: press E-STOP`). The test
+prints `OK, got E-STOP`, watches the warning for `watch_s` and moves on by itself. A press between two prompts is not
+counted against the app: the test waits until its warning is due, resets again and then goes on.
+
+These files are written to `control-station/out/`:
+
+| File | What it holds |
+| --- | --- |
+| `e-t4-ui-log.jsonl` | The app's UI log (`ONDOS_UI_LOG`): every click and every change of a banner. |
+| `test-app-output.txt`, `test-broker-output.txt` | What the programs printed. The broker's file (only when the test started it) also has every connect and disconnect. |
+
+**Broken version (end of the demo):** in `TopBar::send_e_stop` (`cpp/app/top_bar.cpp`), write
+`loop_.call_after(std::chrono::milliseconds(3000), [this] {`, build again and run the test. The warning then comes 2 s
+late without an answer and with the replayed ones, and not at all with the late answer (it cancels the timer first),
+so the test prints FAIL. `watch_s` is 4 s so that the warning at 3 s still falls inside the watch and the test prints
+its time. Remove the change afterwards.
+
+## How to run (Python, with the TypeScript app)
 
 With the venv active, in `control-station/`:
 
@@ -103,7 +140,7 @@ the test waits until its warning is due, resets again and then goes on.
 Each change of a banner adds a line to the UI log: `t_s` (wall clock), `kind` (`banner`), `banner` (e.g.
 `e_stop_not_confirmed`) and `is_on`.
 
-## Broken version (end of the demo)
+## Broken version of the TypeScript app (end of the demo)
 
 In `src/renderer/topBar.ts`, set `E_STOP_CONFIRM_TIMEOUT_MS` to `3000`. Restart the app and run the test again: the
 warning comes 2 s late without an answer and with the replayed ones, and not at all with the late answer (it

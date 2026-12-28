@@ -34,6 +34,7 @@ change). The test does not read GameManager's code to decide what is right.
 | `state_timeout_s` | How long the test waits for each state on the way to a case's start state. |
 | `mode` | The mode every case starts in. Glove mode also checks the glove rules. |
 | `set_mode_to` | The mode `set_mode` asks for. |
+| `set_target_to` | The cell `set_target` asks for. Vision acts on it, not GameManager, so the state must not change. |
 | `replay_file`, `replay_speed` | Fields of the `replay` command (GameManager ignores it). |
 | `paths` | How the test reaches each start state from ready: `[command, state reached]` pairs. |
 
@@ -48,7 +49,7 @@ steps of an event or new events, and the values in `params.json`. Another folder
 
 ## How the test runs
 
-The test starts GameManager itself (`game-manager/main.ts` through tsx, as E-T7 starts Recorder) and stands in for
+The test starts GameManager itself (the C++ `game_manager` program) and stands in for
 the other programs:
 
 - `GameWorld` (`control-station/fixtures/game_world.py`) publishes as Vision and the bridge: the demo maze and its distance
@@ -62,7 +63,7 @@ Before each case the world is set back to healthy and the game is brought to its
 
 ## How to run
 
-1. In the repository root, once: `npm ci` (tsx and mqtt for GameManager).
+1. Build GameManager: [Build the C++ part](../../README.md#build-and-test-the-c-part).
 2. Start a local broker: `mosquitto -c shared/bus/mosquitto.conf`.
    On Windows, if `mosquitto` is not on the PATH:
    `& "C:\Program Files\mosquitto\mosquitto.exe" -c shared/bus/mosquitto.conf`

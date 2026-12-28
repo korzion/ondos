@@ -61,7 +61,7 @@ constexpr double kBallHighlightShare = 0.35;  // radius of the spot, as a share 
 constexpr double kBallHighlightOffset = 0.35;  // how far the spot lies from the centre, as a share of the radius
 constexpr float kAiTargetLineThickness = 2.0F;
 
-// With the minus sign U+2212, as the TypeScript view; Archivo (#419) has it.
+// With the minus sign U+2212, as the TypeScript view; IBM Plex Sans has it.
 const std::array<const char*, 4> kSideLabelNames = {"+x", "\xE2\x88\x92x", "+y", "\xE2\x88\x92y"};
 
 double dot(const Vec3& a, const Vec3& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -222,7 +222,7 @@ class SceneDrawer {
       }
     }
     draw_list_.AddPolyline(points.data(), static_cast<int>(points.size()), colour(rgb), ImDrawFlags_None,
-                           kAiTargetLineThickness);
+                           theme::scaled(kAiTargetLineThickness));
   }
 
   void draw_text(const Vec3& plate_point_mm, const char* text) const {
@@ -480,7 +480,7 @@ void TwinScene::draw(ImDrawList& draw_list, ImVec2 view_min, ImVec2 view_size) c
   }
   for (const Vec3& point : target_points) {
     drawables.push_back({drawer.depth_of(point), [&drawer, point] {
-                           drawer.draw_sphere(point, kAiTargetRadiusMm, theme::kBlue, 1.0, false);
+                           drawer.draw_sphere(point, kAiTargetRadiusMm, theme::kAccent, 1.0, false);
                          }});
   }
   std::stable_sort(drawables.begin(), drawables.end(),
@@ -489,7 +489,7 @@ void TwinScene::draw(ImDrawList& draw_list, ImVec2 view_min, ImVec2 view_size) c
     drawable.draw();
   }
   if (target_points.size() > 1) {
-    drawer.draw_line(target_points, theme::kBlue);
+    drawer.draw_line(target_points, theme::kAccent);
   }
   for (std::size_t i = 0; i < parts.side_label_mm.size(); ++i) {
     drawer.draw_text({parts.side_label_mm[i].x_mm, parts.side_label_mm[i].y_mm, 0.0}, kSideLabelNames[i]);

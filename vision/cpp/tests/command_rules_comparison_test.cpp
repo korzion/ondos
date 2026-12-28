@@ -49,6 +49,9 @@ TEST(VisionCommandRulesComparison, SameVisionCommandsAsPython) {
   const Json& python = golden().at("is_vision_command");
   ASSERT_EQ(python.size(), kCommandCount);
   for (const auto& item : python.items()) {
+    if (command_of(item.key()) == msg::Command::kSetTarget) {
+      continue;  // known difference: only the C++ Vision has the target selection (#308)
+    }
     EXPECT_EQ(is_vision_command(command_of(item.key())), item.value().get<bool>()) << item.key();
   }
 }

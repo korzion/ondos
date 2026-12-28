@@ -48,8 +48,8 @@ python run_test.py E-T12
 python run_test.py E-T12 --input fixtures/E-T12/demo
 ```
 
-A broker must run on 127.0.0.1:1883. Run `npm ci` once in the repository root (tsx and mqtt), because the test
-starts GameManager through tsx.
+A broker must run on 127.0.0.1:1883. The test starts the C++ GameManager, so build it first:
+[Build the C++ part](../../README.md#build-and-test-the-c-part).
 
 Keep the laptop plugged in and awake for the 10 minutes: if Windows goes to sleep (Modern Standby), GameManager
 stops sending, the log has a long gap and the game pauses, so the test shows FAIL. This is not a GameManager
@@ -57,5 +57,5 @@ fault.
 
 ## Showing a FAIL
 
-In `game-manager/game_limits.ts`, change `HEARTBEAT_PERIOD_MS = 100` to `HEARTBEAT_PERIOD_MS = 250`. GameManager
-then sends game/state at 4 Hz: the rate and both gap checks show FAIL. Change it back afterwards.
+In `cpp/game_manager/game_limits.h`, change `kHeartbeatPeriod{100}` to `kHeartbeatPeriod{250}` and build again.
+GameManager then sends game/state at 4 Hz: the rate and both gap checks show FAIL. Change it back afterwards.
