@@ -68,14 +68,9 @@ Each module folder has its own README with its parts, commands and tests.
 
 On 27 December the whole station ran in C++ on the real platform for the first time. Glove, PID and AI games all reached the exit, and a PID game continued after a wall was added in the middle of it.
 
-The laptop programs are moving from Python and TypeScript to C++17. All seven have a C++ version. An old version is deleted only after its C++ version passes the integration tests on the platform, so both are still in the repository:
+All seven laptop programs (platform bridge, Vision, Auto Controller, GameManager, recorder, Control Station app and replay tool) now have a C++17 version, and that station ran all of them in C++. The steps in [Run it](#run-it) start the same setup.
 
-| Program | Launcher starts by default |
-| --- | --- |
-| Platform bridge, GameManager | C++ |
-| Vision, Auto Controller | Python |
-| Recorder, Control Station app | TypeScript |
-| Replay tool | Python |
+The old Python and TypeScript versions stay in the repository until the C++ versions pass the last integration tests on the platform. Until every switch is merged, the default [`station.json`](shared/cpp/launcher/station.json) still starts some of the old versions.
 
 Still open:
 
