@@ -14,7 +14,7 @@ coming. A stopped topic stays silent for its max delay + `warning_window_s` + `s
 
 | Key | Meaning |
 | --- | --- |
-| `topics` | Each topic with a Control Station max delay (interface appendix, "Control Station" reader rows): its publish rate `rate_hz` and `max_delay_ms`. The app's own values are in `src/renderer/topicHealthMonitor.ts`. |
+| `topics` | Each topic with a Control Station max delay (interface appendix, "Control Station" reader rows): its publish rate `rate_hz` and `max_delay_ms`. The app's own values are in `cpp/app/topic_health_monitor.cpp`. |
 | `health_log_path` | Health log file, relative to `control-station/`. |
 | `warm_up_s` | Time with every topic coming before the first one is stopped. |
 | `recovery_s` | Time between a topic coming back and the next one stopping. |
@@ -34,10 +34,11 @@ The design document gives no timing tolerances; `early_tolerance_ms` and the mar
 1. Start a local broker: `mosquitto -c shared/bus/mosquitto.conf`.
    On Windows, if `mosquitto` is not on the PATH:
    `& "C:\Program Files\mosquitto\mosquitto.exe" -c shared/bus/mosquitto.conf -v`
-2. Start the app with the health log on (PowerShell, in `control-station/`):
-   `$env:ONDOS_HEALTH_LOG = "out/e-t6-health-log.jsonl"; npm run dev`
-   Without the variable the app writes no log. Keep the window visible: a minimized or covered window slows its
-   timers down and the warnings come late.
+2. Start the app ([Build the C++ part](../../README.md#build-and-test-the-c-part)) with the health log on, in `control-station/`:
+   - PowerShell: `$env:ONDOS_HEALTH_LOG = "out/e-t6-health-log.jsonl"; ../build/windows-msvc/bin/Release/cs_app.exe`
+   - bash: `ONDOS_HEALTH_LOG=out/e-t6-health-log.jsonl ../build/linux-gcc-release/bin/Release/cs_app`
+
+   Without the variable the app writes no log. Keep the window visible.
    Run only the broker and the app: no GameManager, no fixture publishers and no real modules. Anything else
    that publishes these topics keeps them coming during their pause (for example `game/state` from GameManager),
    and the test fails.
@@ -48,6 +49,6 @@ Each line of the health log is one change of a warning: `t_s` (wall clock), `top
 
 ## Broken version (end of the demo)
 
-In `src/renderer/topicHealthMonitor.ts`, change the `platform/state` max delay from `200` to `2000`, restart the
-app as in step 2 and run the test again. `platform/state` misses its window and the test prints FAIL; its
-"warning shown" check fails too, because the 1.7 s pause is shorter than the new delay. Set it back to `200` afterwards.
+In `cpp/app/topic_health_monitor.cpp`, change `kDeviceStateMaxDelayMs` from `200` to `2000`, build again, restart the app as
+in step 2 and run the test again. `platform/state` and `glove/state` miss their window and the test prints FAIL; their
+"warning shown" checks fail too, because the 1.7 s pause is shorter than the new delay. Set it back to `200` afterwards.

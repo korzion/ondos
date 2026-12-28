@@ -35,10 +35,10 @@ Agreed in #101 (marked ASSUMPTION in the code, as the design document does not s
 - "≤ 20 ms" is checked on the 99th percentile of all delays (the measure D-T3 uses), not on the worst single value,
   so one hiccup does not fail the test. The worst delay of each second, as the Twin shows it in its corner, is
   printed too.
-- "60 FPS" is checked as a mean of at least 58 over the run, leaving out the first `settle_s`: the app draws on
-  every screen refresh (requestAnimationFrame), so a 60 Hz screen gives just under 60.
-- The test also prints the refresh rate of the screen the window is on, as Electron reports it ("unknown" when
-  Electron gives 0). The frame rate cannot go above it, so a result on one screen says little about another one.
+- "60 FPS" is checked as a mean of at least 58 over the run, leaving out the first `settle_s`: the app draws at a
+  fixed 60 Hz (`kFrameRateHz` in `cpp/app/main.cpp`), so it gives just under 60.
+- The test also prints the refresh rate of the screen the window is on, as the app reports it ("unknown" when
+  it gives 0). The frame rate cannot go above it, so a result on one screen says little about another one.
 - The test needs a screen faster than 60 Hz. On a 60 Hz screen the wait for the next frame alone can be 16.7 ms,
   so the 99th percentile sits at the 20 ms limit whatever else runs. E-T14 is shown on the demo laptop, whose
   screen is faster than 60 Hz; on Windows it passed at 240 Hz (p99 about 10 ms).
@@ -48,24 +48,24 @@ Agreed in #101 (marked ASSUMPTION in the code, as the design document does not s
 1. Start a local broker: `mosquitto -c shared/bus/mosquitto.conf`.
    On Windows, if `mosquitto` is not on the PATH:
    `& "C:\Program Files\mosquitto\mosquitto.exe" -c shared/bus/mosquitto.conf -v`
-2. Start the app with the twin log on, in `control-station/`:
-   - PowerShell: `$env:ONDOS_TWIN_LOG = "out/e-t14-twin-log.jsonl"; npm run dev`
-   - bash: `ONDOS_TWIN_LOG=out/e-t14-twin-log.jsonl npm run dev`
+2. Start the app ([Build the C++ part](../../README.md#build-and-test-the-c-part)) with the twin log on, in `control-station/`:
+   - PowerShell: `$env:ONDOS_TWIN_LOG = "out/e-t14-twin-log.jsonl"; ../build/windows-msvc/bin/Release/cs_app.exe`
+   - bash: `ONDOS_TWIN_LOG=out/e-t14-twin-log.jsonl ../build/linux-gcc-release/bin/Release/cs_app`
 
-   Without the variable the app writes no log. Open the **Twin** tab and keep the window visible: a minimized window,
+   Without the variable the app writes no log. Bring the **Twin** panel to the front and keep the window visible: a minimized window,
    or one covered by other windows, draws fewer frames and the test then correctly fails. Do not switch to another
    tab while the test runs: the Twin draws nothing while another tab is open.
 3. In another terminal (venv active, in `control-station/`): `python run_test.py E-T14` and answer `y` to the one
    manual check. The test plays the fixture for about 30 s, reads the twin log and prints PASS or FAIL.
 
-Each line of the twin log is either one frame the Twin drew, written by the app page: `t_s` (wall clock, end of the
+Each line of the twin log is either one frame the Twin drew, with: `t_s` (wall clock, end of the
 frame), `drawn_s` (the same moment on the bus clock of the envelopes) and `sent_s`, the envelope `timestamp_s` of
 each message the frame drew first (empty when no new message came); the test computes each delay as
-`drawn_s - sent_s`. Or the screen line, written by the app's main process when the window is shown and after
-it was moved: `t_s` and `display_hz`. Keep the window on one screen during the test.
+`drawn_s - sent_s`. Or the screen line, written when the window is shown and when the
+refresh rate under it changes: `t_s` and `display_hz`. Keep the window on one screen during the test.
 
 ## Broken version (end of the demo)
 
-Run the test again and, about 10 s into it, open another tab (for example Start) for 5 s, then go back to the Twin
-tab. The Twin draws nothing while the tab is closed (E.10), so the mean frame rate falls below `min_fps` and the test
+Run the test again and, about 10 s into it, open the Maze tab for 5 s, then go back to the Twin
+tab. The Twin draws nothing while it is not shown (E.10), so the mean frame rate falls below `min_fps` and the test
 prints FAIL.

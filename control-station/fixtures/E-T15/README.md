@@ -19,7 +19,7 @@ The test starts GameManager and Recorder and stands in for the other programs. `
 (`../game_world.py`) publishes as Vision and the bridge, and a `cs_app` client sends the commands. Then:
 
 1. GameManager plays the `demo` maze in `simple` mode.
-2. **Phase 1 (live game):** `replay.jsonl` is played with the shared replay tool. It skips every topic whose real
+2. **Phase 1 (live game):** `replay.jsonl` is played with the C++ replay tool. It skips every topic whose real
    writer is online (design document, playback tool), so only the two `control/target_tilt` and two `ai/target_tilt`
    lines go out. Their `maze_id` is `demo`, so in simple mode the bridge's gate would pass the control one if it took it.
 3. GameWorld goes offline (sys/online/vision = false, platform/state stops), and GameManager pauses.
@@ -83,7 +83,7 @@ The waits are our choice; the design document gives none for this test.
 
 ## How to run
 
-1. In the repository root, once: `npm ci` (tsx and mqtt for Recorder). Build GameManager:
+1. Build GameManager, the Recorder and the replay tool:
    [Build the C++ part](../../README.md#build-and-test-the-c-part).
 2. Start a local broker: `mosquitto -c shared/bus/mosquitto.conf`.
    On Windows, if `mosquitto` is not on the PATH:

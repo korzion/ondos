@@ -8,8 +8,8 @@
     "vision": {"mode": "python"},
     "auto_controller": {"mode": "python"},
     "game_manager": {"mode": "cpp"},
-    "recorder": {"mode": "python"},
-    "cs_app": {"mode": "python"},
-    "replay": {"mode": "python"}
+    "recorder": {"mode": "cpp"},
+    "cs_app": {"mode": "cpp"},
+    "replay": {"mode": "cpp"}
   }
 }

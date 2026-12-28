@@ -12,6 +12,7 @@ import json
 import math
 import os
 import platform as host_platform  # "platform" names the pretend platform in E-T4
+import re
 import shutil
 import signal
 import socket
@@ -47,9 +48,13 @@ MS_PER_S = 1000
 # E-T1: the fields the fixture moves (the plotted ones, from params.json) swing this far around the example value.
 FIXTURE_AMPLITUDE = 20.0
 FIXTURE_PERIOD_S = 8.0
-PROGRAM_STARTUP_TIMEOUT_S = 15  # tsx compiles a .ts program on first start, slow on a cold machine
+PROGRAM_STARTUP_TIMEOUT_S = 15
 RECORDER_PROGRAM = "recorder"  # program ids, as in sys/online/<program> (IF-03)
 GAME_MANAGER_PROGRAM = "game_manager"
+APP_PROGRAM = "cs_app"
+REPLAY_PROGRAM = "replay"
+REPLAY_TIMEOUT_S = 120  # the longest recording a test replays takes about 15 s (E-T9)
+REPLAY_SUMMARY = re.compile(r"^replayed (\d+) messages, skipped (\d+)", re.MULTILINE)  # what the replay tool prints
 # Folder of the C++ programs, relative to the repository like cpp_folder of the launcher; the variable names another.
 CPP_FOLDER_ENV = "ONDOS_CPP_FOLDER"
 DEFAULT_CPP_FOLDER = f"build/{'windows-msvc' if os.name == 'nt' else 'linux-gcc-release'}/bin/Release"
@@ -84,9 +89,7 @@ def clear_retained(t, topic: str) -> None:
 
 def start_recorder(t, recording_folder: Path) -> subprocess.Popen:
     """Start Recorder against the test broker and wait until it reports online."""
-    tsx = MODULE_DIR.parent / "node_modules" / "tsx" / "dist" / "cli.mjs"
-    return start_program(t, RECORDER_PROGRAM, ["node", str(tsx), str(MODULE_DIR / "recorder.ts"), broker_url(t)],
-                         recording_folder)
+    return start_program(t, RECORDER_PROGRAM, [str(cpp_program(RECORDER_PROGRAM)), broker_url(t)], recording_folder)
 
 
 def start_game_manager(t, output=subprocess.PIPE) -> subprocess.Popen:
@@ -110,12 +113,32 @@ def cpp_program(program: str) -> Path:
     return executable
 
 
+class ReplayCount(NamedTuple):
+    sent: int
+    skipped: int  # the real writer of the topic was online
+
+
+def replay_file(t, path: Path, speed: float = 1) -> ReplayCount:
+    """Play a recording with the station's replay tool, as the app's Play does, and wait until it has ended."""
+    t.require_broker()
+    command = [str(cpp_program(REPLAY_PROGRAM)), "--host", t.host, "--port", str(t.port),
+               "replay", str(path), "--speed", f"{speed:g}"]
+    result = subprocess.run(command, cwd=MODULE_DIR, capture_output=True, text=True, encoding="utf-8",
+                            errors="replace", timeout=REPLAY_TIMEOUT_S, check=False)
+    summary = REPLAY_SUMMARY.search(result.stdout)
+    if result.returncode != 0 or summary is None:
+        raise AssertionError(f"the replay tool failed (exit code {result.returncode}): "
+                             f"{(result.stdout + result.stderr).strip()}")
+    return ReplayCount(int(summary[1]), int(summary[2]))
+
+
 def broker_url(t) -> str:
     return f"mqtt://{t.host}:{t.port}"
 
 
-def start_program(t, program: str, command: list[str], cwd: Path, output=subprocess.PIPE) -> subprocess.Popen:
-    """Start one of E's background programs and wait until sys/online/<program> is true.
+def start_program(t, program: str, command: list[str], cwd: Path, output=subprocess.PIPE,
+                  env: dict | None = None) -> subprocess.Popen:
+    """Start one of E's programs and wait until sys/online/<program> is true.
     A program that logs a lot needs a file as output: a full pipe that nobody reads blocks it."""
     t.require_broker()
     # A retained `true` left by an earlier run would make the wait below return before this program is online.
@@ -123,10 +146,11 @@ def start_program(t, program: str, command: list[str], cwd: Path, output=subproc
     process = subprocess.Popen(
         command,
         cwd=cwd,
+        env=env,
         stdout=output,
         stderr=subprocess.STDOUT,
         text=True,
-        # Own process group, so stop_program() also reaches the node child that tsx starts.
+        # Own process group, so that the CTRL_BREAK of stop_program() does not reach the test itself.
         creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
         start_new_session=os.name != "nt",
     )
@@ -179,9 +203,9 @@ def fixture_game_ids(t, name: str) -> list[str]:
 
 
 def kill_process_tree(process: subprocess.Popen) -> None:
-    """Kill a program and the processes it started (tsx runs a .ts program in a node child)."""
+    """Kill a program and the processes it started (electron-vite runs the TypeScript app in a child)."""
     if os.name == "nt":
-        # process.kill() would end only the tsx launcher; /T also ends the child holding the MQTT connection.
+        # process.kill() would end only electron-vite; /T also ends the child holding the MQTT connection.
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
     else:
@@ -504,7 +528,7 @@ def check_plot_draws(t, plot: dict, draws: list[dict], start_s: float, params: d
 def e_t1(t):
     params = t.load_json("params.json")
     log_path = MODULE_DIR / params["draw_log_path"]
-    t.checklist([f"App started with ONDOS_DRAW_LOG={log_path} and the Plots tab is open, window visible"])
+    t.checklist([f"App started with ONDOS_DRAW_LOG={log_path} and the Plots panel is shown, window visible"])
     if not all(c.ok for c in t.checks):
         return
     start_s, end_s = play_e_t1_fixture(t, params)
@@ -1949,8 +1973,7 @@ def e_t8(t):
                 return
             t.play_fixture("input.jsonl", background=False)
             t.play_fixture("live.jsonl", background=False)
-            replayer = Replayer(t.path("replay.jsonl"), 1, t.host, t.port)
-            replayer.run()
+            replayed = replay_file(t, t.path("replay.jsonl"))
             t.play_fixture("live.jsonl", background=False)
             recording = folder / "recordings" / f"{game_ids[0]}.jsonl"
             ready = wait_for_file(recording)
@@ -1971,8 +1994,8 @@ def e_t8(t):
                     f"found {len(replay_rows)} replay-tagged rows")
             t.check("replayed ball samples are not in the file", not replayed_ball_rows,
                     f"found {len(replayed_ball_rows)} rows at {sorted(replayed_balls)}")
-            t.check("shared replay tool played its fixture", replayer.sent == len(replay_body),
-                    f"sent {replayer.sent} of {len(replay_body)}, skipped {replayer.skipped}")
+            t.check("replay tool played its recording", replayed.sent == len(replay_body),
+                    f"sent {replayed.sent} of {len(replay_body)}, skipped {replayed.skipped}")
             t.check("live messages remain recorded", len(live_platform_rows) >= 2,
                     f"recorded {len(live_platform_rows)} live platform rows")
         finally:
@@ -2035,25 +2058,23 @@ def e_t9_recording(params: dict) -> list[dict]:
     return rows
 
 
-def replay_recording(t, rows: list[dict]) -> tuple[float, float, Replayer]:
-    """Replay the rows with the shared replay tool (writer = replay), as E-T8 does. Returns the wall-clock start and
-    end (epoch s) and the replayer, which counts what it sent."""
-    t.require_broker()
+def replay_recording(t, rows: list[dict]) -> tuple[float, float, ReplayCount]:
+    """Replay the rows with the replay tool (writer = replay), as E-T8 does. Returns the wall-clock start and
+    end (epoch s) and what the tool counted."""
     with tempfile.TemporaryDirectory(prefix="ondos-e-t9-") as folder:
         path = Path(folder) / f"{rows[0]['game_id']}.jsonl"
         path.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
-        replayer = Replayer(path, 1, t.host, t.port)
         start_s = time.time()
-        replayer.run()
-    return start_s, time.time(), replayer
+        replayed = replay_file(t, path)
+    return start_s, time.time(), replayed
 
 
-def check_twin_replay(t, log: list[dict], rows: list[dict], start_s: float, end_s: float, replayer: Replayer,
-                      params: dict) -> None:
+def check_twin_replay(t, log: list[dict], rows: list[dict], start_s: float, end_s: float,
+                      replayed: ReplayCount, params: dict) -> None:
     """The 3D part of E-R6 during a replay: the replay tool sent the game and the Twin drew its messages."""
     body = [row for row in rows[1:] if Replayer.is_replayable(row["topic"])]
-    t.check("replay tool played the recording", replayer.sent == len(body),
-            f"sent {replayer.sent} of {len(body)}, skipped {replayer.skipped}")
+    t.check("replay tool played the recording", replayed.sent == len(body),
+            f"sent {replayed.sent} of {len(body)}, skipped {replayed.skipped}")
     # The Twin logs the send time of every vision/ball and platform/state message it draws (not of the maze).
     expected = sum(row["topic"] in params["replay_rates_hz"] for row in body)
     drawn = sum(len(line["sent_s"]) for line in log
@@ -2069,19 +2090,19 @@ def e_t9(t):
     camera_log_path = MODULE_DIR / params["camera_log_path"]
     twin_log_path = MODULE_DIR / params["twin_log_path"]
     t.checklist([f"App started with ONDOS_CAMERA_LOG={camera_log_path} and ONDOS_TWIN_LOG={twin_log_path}, "
-                 "the Camera tab is open, window visible"])
+                 "the Camera panel is open (View > Camera), window visible"])
     if not all(c.ok for c in t.checks):
         return
     image_lines = e_t9_image_lines(t, params)
     start_s, end_s = play_lines(t, image_lines)
     check_camera_images(t, read_test_log(camera_log_path, "ONDOS_CAMERA_LOG"), len(image_lines), start_s, end_s,
                         params)
-    t.checklist(["Open the 3D Twin tab now and keep the window visible (answer y when it is open)"])
+    t.checklist(["Bring the Twin panel to the front now and keep the window visible (answer y when it is shown)"])
     if not t.checks[-1].ok:
         return
     rows = e_t9_recording(params)
-    start_s, end_s, replayer = replay_recording(t, rows)
-    check_twin_replay(t, read_test_log(twin_log_path, "ONDOS_TWIN_LOG"), rows, start_s, end_s, replayer, params)
+    start_s, end_s, replayed = replay_recording(t, rows)
+    check_twin_replay(t, read_test_log(twin_log_path, "ONDOS_TWIN_LOG"), rows, start_s, end_s, replayed, params)
     t.checklist(["The Twin showed the replayed game: the maze, the ball circling in its start cell, the plate tilting"])
 
 
@@ -2890,7 +2911,7 @@ def check_twin_frames(t, frames: list[dict], start_s: float, end_s: float, param
 def e_t14(t):
     params = t.load_json("params.json")
     log_path = MODULE_DIR / params["twin_log_path"]
-    t.checklist([f"App started with ONDOS_TWIN_LOG={log_path} and the Twin tab is open, window visible"])
+    t.checklist([f"App started with ONDOS_TWIN_LOG={log_path} and the Twin panel is shown, window visible"])
     if not all(c.ok for c in t.checks):
         return
     lines = e_t14_fixture_lines(params)
@@ -2979,17 +3000,16 @@ def check_game_unchanged(t, label: str, before: dict, states: list[dict]) -> Non
 
 
 def run_replay_phase(t, run: GameRun, seen: list[tuple[str, dict]], phase: ReplayPhase) -> None:
-    """Replay the recording with the shared replay tool while the live game goes on, then compare."""
+    """Replay the recording with the replay tool while the live game goes on, then compare."""
     lines = t.load_jsonl("replay.jsonl")
     expected_sent, expected_skipped = expected_replay_counts(lines, phase.online)
     states_from, seen_from = len(run.states), len(seen)
     before = run.states[-1]
-    replayer = Replayer(t.path("replay.jsonl"), run.params["replay_speed"], t.host, t.port)
-    replayer.run()
+    replayed = replay_file(t, t.path("replay.jsonl"), run.params["replay_speed"])
     time.sleep(run.params["settle_s"])  # the last replayed messages and the game/state after them arrive
     t.check(f"{phase.name}: replay tool published the lines whose writer is offline",
-            replayer.sent == sum(expected_sent.values()) and replayer.skipped == expected_skipped,
-            f"sent {replayer.sent}, skipped {replayer.skipped}; "
+            replayed.sent == sum(expected_sent.values()) and replayed.skipped == expected_skipped,
+            f"sent {replayed.sent}, skipped {replayed.skipped}; "
             f"expected {sum(expected_sent.values())} and {expected_skipped}")
     check_bridge_inputs(t, phase.name, seen[seen_from:], expected_sent)
     check_game_unchanged(t, phase.name, before, run.states[states_from:])
@@ -3053,39 +3073,47 @@ def e_t15(t):
             report_log_on_failure(t, RECORDER_PROGRAM, stop_program(recorder))
 
 
-E_T16_BUILD_SCRIPTS = ("typecheck", "build")  # npm scripts of package.json, in this order
-E_T16_BUILD_OUTPUTS = ("out/main/main.js", "out/preload/preload.js", "out/renderer/index.html")
+# E-T16 builds the programs it starts with the presets of CMakePresets.json, in the folders where the tests look.
+E_T16_CONFIGURE_PRESET = "windows-msvc" if os.name == "nt" else "linux-gcc-release"
+E_T16_BUILD_PRESET = "windows-release" if os.name == "nt" else "linux-gcc-release"
+E_T16_CPP_TESTS_TARGET = "control_station_run_test"
+E_T16_BUILD_TARGETS = (APP_PROGRAM, GAME_MANAGER_PROGRAM, RECORDER_PROGRAM, REPLAY_PROGRAM, E_T16_CPP_TESTS_TARGET)
+E_T16_CPP_RUN_TEST = (MODULE_DIR.parent / "build" / E_T16_CONFIGURE_PRESET / "control-station" / "cpp"
+                      / ("Release/run_test.exe" if os.name == "nt" else "run_test"))
+E_T16_CPP_TESTS = ("E-T2", "E-T3", "E-T4", "E-T5")  # their Python versions test the TypeScript app
 E_T16_OUTPUT_TAIL_LINES = 15  # how much of a failed build's output the FAIL line shows
 
 
-def run_build_script(t, npm: str, script: str, timeout_s: float) -> bool:
+def run_build_step(t, name: str, command: list[str], timeout_s: float) -> bool:
     try:
-        result = subprocess.run([npm, "run", script], cwd=MODULE_DIR, capture_output=True, text=True,
+        result = subprocess.run(command, cwd=MODULE_DIR.parent, capture_output=True, text=True,
                                 encoding="utf-8", errors="replace", timeout=timeout_s, check=False)
     except subprocess.TimeoutExpired:
-        return t.check(f"npm run {script}", False, f"not done after {timeout_s} s")
+        return t.check(name, False, f"not done after {timeout_s} s")
     tail = "\n".join((result.stdout + result.stderr).strip().splitlines()[-E_T16_OUTPUT_TAIL_LINES:])
-    return t.check(f"npm run {script}", result.returncode == 0,
+    return t.check(name, result.returncode == 0,
                    "" if result.returncode == 0 else f"exit code {result.returncode}:\n{tail}")
 
 
 def check_build(t, timeout_s: float) -> bool:
-    """E-T16 step 1: the app builds on this system, and the build wrote the files the app starts from."""
-    npm = shutil.which("npm")  # npm.cmd on Windows, which subprocess does not find by the bare name
-    if not t.check("npm is installed", npm is not None, "" if npm else "install Node.js 22 (it brings npm)"):
+    """E-T16 step 1: the app and the programs the tests start build on this system."""
+    other_folder = os.environ.get(CPP_FOLDER_ENV)
+    if not t.check(f"{CPP_FOLDER_ENV} is not set", not other_folder,
+                   f"it is {other_folder}: the tests would not start the programs this test builds"
+                   if other_folder else ""):
         return False
-    started_s = time.time()
-    for script in E_T16_BUILD_SCRIPTS:
-        if not run_build_script(t, npm, script, timeout_s):
-            return False
-    stale = [name for name in E_T16_BUILD_OUTPUTS
-             if not (MODULE_DIR / name).exists() or (MODULE_DIR / name).stat().st_mtime < started_s]
-    return t.check("the build wrote the app's files", not stale, f"missing or old: {', '.join(stale)}" if stale else "")
+    cmake = shutil.which("cmake")
+    if not t.check("cmake is found", cmake is not None,
+                   "" if cmake else "install CMake; on Windows, use the Developer PowerShell for VS 2022"):
+        return False
+    return (run_build_step(t, "the build is configured", [cmake, "--preset", E_T16_CONFIGURE_PRESET], timeout_s)
+            and run_build_step(t, "the programs build", [cmake, "--build", "--preset", E_T16_BUILD_PRESET, "--target",
+                                                         *E_T16_BUILD_TARGETS], timeout_s))
 
 
 def wait_for_layout(log_path: Path, after_s: float) -> dict | None:
-    """The layout line the app logged after after_s. The app logs it while it builds its window, before its bus
-    connects, so it is there once app_session() returns."""
+    """The layout line the app logged after after_s. The app logs it before its bus connects, so it is there once
+    the app is online."""
     deadline_s = time.time() + APP_LOG_PROBE_S
     while time.time() < deadline_s:
         if log_path.exists():
@@ -3102,42 +3130,48 @@ def check_controls(t, name: str, expected: list[str], shown: list[str]) -> None:
 
 
 def check_layout(t, log_path: Path, expected: dict) -> None:
-    """E-T16 step 2: the app shows the tabs and controls of layout.json, in the same order."""
-    # A running app logged its layout when it started, maybe without this log: the test starts its own.
-    is_running = is_app_running()
-    if not t.check("the app is not running yet", not is_running,
-                   "close the app: the test starts it, so it logs its tabs and controls when it opens"
-                   if is_running else ""):
+    """E-T16 step 2: the app shows the panels and controls of layout.json, in the same order."""
+    running = programs_online(t, (APP_PROGRAM, *PROGRAMS_NOT_ALLOWED))
+    if not t.check("no other station program is running", not running,
+                   f"close first: {', '.join(running)}" if running else ""):
         return
+    log_path.parent.mkdir(parents=True, exist_ok=True)
     started_s = time.time()
-    with app_session(t, UI_LOG_ENV, log_path) as ready:
-        if not ready:
-            return
+    app = start_program(t, APP_PROGRAM, [str(cpp_program(APP_PROGRAM)), broker_url(t)], MODULE_DIR,
+                        env={**os.environ, UI_LOG_ENV: str(log_path)})
+    try:
         layout = wait_for_layout(log_path, started_s)
-        if not t.check("the app logs its tabs and controls", layout is not None,
-                       "" if layout else f"no layout line in {log_path}"):
-            return
-        check_controls(t, "top bar controls", expected["top_bar"], layout["top_bar"])
-        # Lists, not a dict by title, so two tabs with the same title stay two tabs.
-        shown_tabs = layout["tabs"]
-        check_controls(t, "tabs, in order", [tab["title"] for tab in expected["tabs"]],
-                       [tab["title"] for tab in shown_tabs])
-        for i, tab in enumerate(expected["tabs"]):
-            is_same_tab = i < len(shown_tabs) and shown_tabs[i]["title"] == tab["title"]
-            check_controls(t, f"{tab['title']} tab controls", tab["controls"],
-                           shown_tabs[i]["controls"] if is_same_tab else [])
+    finally:
+        report_log_on_failure(t, APP_PROGRAM, stop_program(app))
+    if not t.check("the app logs its panels and controls", layout is not None,
+                   "" if layout else f"no layout line in {log_path}"):
+        return
+    check_controls(t, "top bar controls", expected["top_bar"], layout["top_bar"])
+    # Lists, not a dict by title, so two panels with the same title stay two panels.
+    shown_panels = layout["panels"]
+    check_controls(t, "panels, in order", [panel["title"] for panel in expected["panels"]],
+                   [panel["title"] for panel in shown_panels])
+    for i, panel in enumerate(expected["panels"]):
+        is_same_panel = i < len(shown_panels) and shown_panels[i]["title"] == panel["title"]
+        check_controls(t, f"{panel['title']} panel controls", panel["controls"],
+                       shown_panels[i]["controls"] if is_same_panel else [])
+
+
+def module_test_command(t, test_id: str) -> list[str]:
+    python_runner = [sys.executable, "-u", str(MODULE_DIR / "run_test.py")]
+    program = [str(E_T16_CPP_RUN_TEST)] if test_id in E_T16_CPP_TESTS else python_runner
+    return [*program, test_id, "--host", t.host, "--port", str(t.port)]
 
 
 def run_module_tests(t, test_ids: list[str]) -> None:
-    """E-T16 step 3: the other tests of the module, each in its own process, as `python run_test.py <TEST-ID>` runs
-    it. Their output goes straight to this window, so the manual checks of some of them can still be answered."""
+    """E-T16 step 3: the other tests of the module, each in its own process, as a person runs it. Their output goes
+    straight to this window, so the manual checks of some of them can still be answered."""
     for test_id in test_ids:
         if test_id == t.test_id or test_id not in suite.tests:
             t.check(f"{test_id} passes", False, "not a test E-T16 can run: see params.json")
             continue
         print(f"\n----- {test_id} -----", flush=True)
-        result = subprocess.run([sys.executable, "-u", str(MODULE_DIR / "run_test.py"), test_id,
-                                 "--host", t.host, "--port", str(t.port)], cwd=MODULE_DIR, check=False)
+        result = subprocess.run(module_test_command(t, test_id), cwd=MODULE_DIR, check=False)
         print(f"----- end of {test_id} -----\n", flush=True)
         t.check(f"{test_id} passes", result.returncode == 0,
                 "" if result.returncode == 0 else "not implemented" if result.returncode == 2 else "it failed: see above")
