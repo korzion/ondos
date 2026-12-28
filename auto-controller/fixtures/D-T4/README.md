@@ -44,7 +44,7 @@ You may edit any `t_s`, `state`, `mode`, `maze_id`, `status`, `fault`, `is_e_sto
 
 ## Running
 
-Start a local MQTT broker, then run `D-T4` directly (`run_test.py` clears retained topics and starts/stops a fresh `auto_controller_app.py` itself so repeated runs stay isolated):
+Start a local MQTT broker, then run `D-T4` directly (`run_test.py` clears retained topics and starts/stops a fresh C++ `auto_controller` binary itself so repeated runs stay isolated):
 
 ```bash
 mosquitto -c shared/bus/mosquitto.conf

@@ -6,7 +6,7 @@
   "programs": {
     "bridge": {"mode": "cpp"},
     "vision": {"mode": "python"},
-    "auto_controller": {"mode": "python"},
+    "auto_controller": {"mode": "cpp"},
     "game_manager": {"mode": "cpp"},
     "recorder": {"mode": "python"},
     "cs_app": {"mode": "python"},
