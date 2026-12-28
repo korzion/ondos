@@ -14,7 +14,6 @@
 #include <iostream>
 #include <map>
 #include <optional>
-#include <random>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -24,6 +23,7 @@
 #include "c_tests.h"
 #include "camera_frames.h"
 #include "clip_helpers.h"
+#include "clip_run.h"
 #include "input_fields.h"
 #include "ondos/clock.h"
 #include "ondos/event_loop.h"
@@ -64,7 +64,6 @@ const Cell kChangedWallCell{3, 3};  // the unstable and differs clips move the E
 constexpr std::uint64_t kNoiseSeeds = std::uint64_t{1} << 31;  // each synthetic clip draws its noise seed from this
 constexpr int kFramesPerScan = 2;  // IF-04: two scans in a row must agree, one per frame
 constexpr int kScanNumberWidth = 2;  // scan-01 … scan-10
-constexpr const char* kDefaultVisionConfig = "vision/config/vision_config.json";
 constexpr const char* kRequestId = "c-t3-read-maze";
 // D4 wall flags, written out here so that the test's validity rule does not come from the code it checks.
 constexpr int kWallN = 1;
@@ -102,25 +101,6 @@ struct ScanResult {
   std::vector<std::string> reasons;
 };
 
-// A folder for the maze files and the synthetic clips, deleted with them when the test ends.
-class WorkFolder {
- public:
-  WorkFolder() : path_(fs::temp_directory_path() / ("ondos_c_t3_" + std::to_string(std::random_device{}()))) {
-    fs::create_directories(path_);
-  }
-  ~WorkFolder() {
-    std::error_code ignored;
-    fs::remove_all(path_, ignored);
-  }
-  WorkFolder(const WorkFolder&) = delete;
-  WorkFolder& operator=(const WorkFolder&) = delete;
-
-  [[nodiscard]] const fs::path& path() const { return path_; }
-
- private:
-  fs::path path_;
-};
-
 std::string joined(const std::vector<std::string>& texts, const std::string& separator) {
   std::string result;
   for (const std::string& text : texts) {
@@ -145,45 +125,6 @@ Synthetic synthetic_of(const Json& fields, int read_maze_after_frames) {
   synthetic.rotation_deg = number(fields, "rotation_deg", 0.0);
   synthetic.perspective_per_mm = number(fields, "perspective_per_mm", 0.0);
   return synthetic;
-}
-
-// The test mazes: at least one, each valid, each with its own maze_id.
-std::vector<MazeGrid> maze_files(const TestContext& t, const Json& names) {
-  const auto is_name = [](const Json& name) { return name.is_string(); };
-  const bool is_list_of_names = names.is_array() && !names.empty() && std::all_of(names.begin(), names.end(), is_name);
-  if (!is_list_of_names) {
-    throw InputError("maze_files must be a list of at least one maze file name, got " + python_repr(names));
-  }
-  std::vector<MazeGrid> mazes;
-  Json invalid = Json::array();
-  for (const Json& name : names) {
-    mazes.push_back(MazeGrid::load(input_path(t, name.get<std::string>())));
-    if (!mazes.back().validate()) {
-      invalid.push_back(name);
-    }
-  }
-  if (!invalid.empty()) {
-    throw InputError("maze files that are not valid: " + python_repr(invalid));
-  }
-  for (std::size_t i = 0; i < mazes.size(); ++i) {
-    for (std::size_t j = i + 1; j < mazes.size(); ++j) {
-      if (mazes[i].maze_id() == mazes[j].maze_id()) {
-        throw InputError("two maze files have the same maze_id");
-      }
-    }
-  }
-  return mazes;
-}
-
-// The Vision configuration of the input: vision/config/vision_config.json for null.
-VisionConfig vision_config(const TestContext& t, const Json& name) {
-  if (name.is_null()) {
-    return load_vision_config(input_path(t, kDefaultVisionConfig));
-  }
-  if (!name.is_string()) {
-    throw InputError("vision_config must be a file name or null, got " + python_repr(name));
-  }
-  return load_vision_config(input_path(t, name.get<std::string>()));
 }
 
 // In the order of vision/run_test.py, so the first problem found is the same.
@@ -214,13 +155,6 @@ std::string summary(const Inputs& inputs) {
   }
   return joined(ids, ", ") + "; " + std::to_string(inputs.min_correct_scans) + " of " +
          std::to_string(inputs.scans_per_maze) + " scans";
-}
-
-void save_maze_files(const std::vector<MazeGrid>& mazes, const fs::path& maze_files_dir) {
-  fs::create_directories(maze_files_dir);
-  for (const MazeGrid& maze : mazes) {
-    maze.save(maze_files_dir / (maze.maze_id() + ".json"));
-  }
 }
 
 // ------------------------------------------------------------ synthetic clips
@@ -569,7 +503,7 @@ void c_t3(TestContext& t) {
   if (!inputs) {
     return;
   }
-  const WorkFolder work;
+  const WorkFolder work("c_t3");
   const Setup setup{*inputs, work.path() / "maze_files"};
   save_maze_files(inputs->mazes, setup.maze_files_dir);
   fs::path clips_dir = t.fixture_dir();

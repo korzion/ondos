@@ -1,0 +1,22 @@
+{
+ "hand_within_s": 0.5,
+ "variables": {},
+ "vision_config": "vision/tests/synthetic_plate_config.json",
+ "maze_files": [
+  "vision/fixtures/C-T8/c-t8-start.json",
+  "vision/fixtures/C-T8/c-t8-swapped.json"
+ ],
+ "start_maze_file": "vision/fixtures/C-T8/c-t8-start.json",
+ "synthetic": null,
+ "scenarios": [
+  {
+   "name": "move-wall",
+   "after_maze_file": null,
+   "detection": true,
+   "hand_frames": [
+    90,
+    60
+   ]
+  }
+ ]
+}

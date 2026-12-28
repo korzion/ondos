@@ -6,15 +6,45 @@ Team: `@korzion/vision` · Design: *Ondos Module Design*, Part II-C
 | --- | --- |
 | Members | Talha, Mert, İbrahim, Yağmur |
 | Runs on | Station laptop (own process) |
-| Languages | Python 3.11 (OpenCV, NumPy); being ported to C++ |
+| Languages | C++17 (OpenCV): the Vision the station runs. The Python 3.11 version stays until the C++ one has run on the platform (#309) |
 | Interfaces | Owns IF-04 and the maze file format. |
 
 ## Port to C++
 
-- The C++ Vision goes in `vision/cpp/`; MazeGrid, BFS and route and BallFilter go in `shared/cpp/`.
+- The C++ Vision is in `vision/cpp/`; MazeGrid, BFS and route and BallFilter are in `shared/cpp/`. The [launcher](../shared/cpp/launcher/README.md) starts it (`cpp` mode in `station.json`).
+- The Python Vision is still here: set `vision` to `python` in the launcher configuration to go back to it. It is deleted after the C++ Vision has run on the platform (#309).
+- Only in the Python version so far: `--show`, `--side-by-side`, `--save-view` and `tools/video_to_clip.py` (#306).
 - Plan, owners and status: row C in [PORTING.md, section 13](../docs/porting/PORTING.md#13-modules).
-- All C tests import Python classes, so C-T1 … C-T9 are rewritten in C++ together with the parts they test.
+- C-T1 … C-T9 exist in both languages with the same inputs (`run_test.py` tests the Python Vision, the C++ `run_test` the C++ one).
 - What the module keeps, ports or deletes is listed in its first port issue.
+
+### Build and run the C++ Vision
+
+From the repository root, with `VCPKG_ROOT` set to your vcpkg folder. On Linux first install the system packages listed in [control-station/README.md](../control-station/README.md#build-and-test-the-c-part).
+
+```
+# Windows (MSVC 2022)
+cmake --preset windows-msvc
+cmake --build --preset windows-release
+
+# Linux (gcc)
+cmake --preset linux-gcc-release
+cmake --build --preset linux-gcc-release
+```
+
+The launcher starts Vision with the rest of the station and gives it `camera_index` of `station.json`. To start it alone, with a broker running:
+
+```
+build/windows-msvc/bin/Release/vision.exe                # USB camera (camera_index from config/vision_config.json)
+build/windows-msvc/bin/Release/vision.exe --camera N     # USB camera N instead, for this run
+build/windows-msvc/bin/Release/vision.exe --clip DIR     # play a recorded clip folder instead of the camera
+build/windows-msvc/bin/Release/vision.exe --record DIR   # also save every frame and its arrival time to DIR
+```
+
+On Linux: `build/linux-gcc-release/bin/Release/vision`. `--help` lists every option.
+
+- **Control variables:** the C++ Vision ignores a retained `cs/variables/vision`. With `--variables-file FILE` it loads its values from the file at start and saves them after every change; without it, it starts with the defaults and saves nothing. The launcher does not pass this option, so in the station the values go back to the defaults when Vision restarts.
+- **Picture:** the overlay is on `vision/image`, shown by the Control Station.
 
 ## Parts (from the design document)
 
@@ -25,9 +55,9 @@ Team: `@korzion/vision` · Design: *Ondos Module Design*, Part II-C
 
 The internal folder layout of this module is decided by the module team.
 
-## Layout and running
+## Layout and running the Python version
 
-`vision/` is a Python package with one class per file, named after the parts (`vision_node.py`, `frame_grabber.py`, …). Setup once from the repository root: `pip install -e ".[dev]"` and `pip install -r vision/requirements.txt`.
+`vision/` is also a Python package with one class per file, named after the parts (`vision_node.py`, `frame_grabber.py`, …). Setup once from the repository root: `pip install -e ".[dev]"` and `pip install -r vision/requirements.txt`.
 
 ```
 python -m vision                       # USB camera (camera_index from config/vision_config.json)
@@ -77,7 +107,7 @@ python -m shared.tools.replay fixture vision/fixtures/demo/read_maze.jsonl      
 
 - `exit_s_min` is 30 by default now: the exit marker is a pale green with a saturation of 37-54; with the old 80 every scan ended with `exit_hidden`.
 - `edit_detection_enabled = false`: kept for the clip demo. With the floor level at 130 and the marker squares ignored, the detector is `clear` during play on the recording below once `read_maze` has read the first maze; before that first maze the walls are not masked and it reports `hand_present`. INT-03 runs with edit detection on (`edit_detection_enabled = true` from the Control Station), with `read_maze` first.
-- `cs/variables/vision` is retained: the broker keeps the value for every Vision that starts later, until the broker is restarted.
+- `cs/variables/vision` is retained: the broker keeps the value for every Python Vision that starts later, until the broker is restarted. The C++ Vision takes it only while it runs.
 - BallTracker takes only blobs on the plate (`plate_width_mm` × `plate_height_mm`). Before that the ball was measured outside the playing area in 55 of 1106 samples of the recording below, where the red e-stop button is in the frame next to the plate.
 
 Measured on a recording of Dec 3 (1920 × 1080 at 30 fps, 37 s; not in the repository), played with the three commands above, `read_maze` sent while the plate was still: reprojection error 1.1 mm; one maze published (`source = scan`, no maze file of this layout); the ball visible in 1071 of 1106 samples; `plan/route` valid for 689; 12 wall hits; `is_on_exit` true for 138 samples once the ball was rolled onto the exit marker. The clip played in real time (37.2 s). With the old `exit_s_min` of 80 the same clip gives `exit_hidden` and no maze.
@@ -162,7 +192,14 @@ Every test has its inputs in `fixtures/<TEST-ID>/` (input files + a README sayin
 python run_test.py <TEST-ID>
 ```
 
-which prints PASS or FAIL for every check. The test computes the expected result itself and never needs another module.
+which prints PASS or FAIL for every check. This tests the Python Vision; the same tests of the C++ Vision are in the C++ `run_test` (use a Release build, most of them play clips in real time):
+
+```
+build/<preset>/vision/cpp/run_test <TEST-ID>
+ctest --preset windows-release -R vision_run_test   # C-T1 ... C-T9 with their default inputs
+```
+
+The test computes the expected result itself and never needs another module.
 
 | Test | Requirement | Fixtures |
 | --- | --- | --- |

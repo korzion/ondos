@@ -71,6 +71,16 @@
    "stdout": "C-T6 Wall hits (C-R6)  inputs: <INPUT>\n  FAIL  inputs: params.json and the files it names can be used  (InputError: a game needs exactly one of recording, clip, synthetic_clip, got {'clip': 'x', 'hits': 'hits.json', 'recording': 'vision/fixtures/C-T6/simulated_game.jsonl'})\nC-T6: FAIL  (0/1 checks)\n",
    "exit_code": 1,
    "stderr": false
+  },
+  {
+   "name": "synthetic-clip",
+   "stdout": "C-T6 Wall hits (C-R6)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (games: synthetic clip (seed 243))\n  synthetic clip (seed 243): 0.1 min, 9 labelled hits (the simulation), 8 detected\n    missed: 3.15 s e\n  PASS  labelled hits found  (8 of 9 (89 %), at least 80 %)\n  PASS  false hits per minute  (0 in 0.1 min = 0.00, at most 1)\nC-T6: PASS  (3/3 checks)\n",
+   "exit_code": 0
+  },
+  {
+   "name": "synthetic-clip-hard-hits-only",
+   "stdout": "C-T6 Wall hits (C-R6)  inputs: <INPUT>\n  PASS  inputs: params.json and the files it names can be used  (games: synthetic clip (seed 243))\n  Vision variables changed from their defaults: {'wall_hit_min_speed_mm_s': 100.0}\n  synthetic clip (seed 243): 0.1 min, 9 labelled hits (the simulation), 4 detected\n    missed: 2.97 s e, 3.15 s e, 6.48 s s, 6.76 s w, 7.08 s w\n  FAIL  labelled hits found  (4 of 9 (44 %), at least 80 %)\n  PASS  false hits per minute  (0 in 0.1 min = 0.00, at most 1)\nC-T6: FAIL  (2/3 checks)\n",
+   "exit_code": 1
   }
  ]
 }

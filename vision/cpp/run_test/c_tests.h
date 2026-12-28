@@ -1,5 +1,5 @@
 // The C requirement tests of `run_test <TEST-ID>` (vision/cpp/run_test.cpp), one function each, as in
-// vision/run_test.py. C-T5 and C-T8 are still in run_test.py until they are ported.
+// vision/run_test.py.
 #pragma once
 
 #include "ondos/test_suite.h"
@@ -19,17 +19,27 @@ void c_t2(TestContext& t);
 void c_t3(TestContext& t);
 
 // C-T4 Exit detection (C-R4): is_on_exit of EventDetector with the ball on the exit marker, 5 mm outside it, rolled
-// onto it and off again, and predicted or lost on it. The clips of params.json are played only by vision/run_test.py
-// until Vision runs as C++.
+// onto it and off again, and predicted or lost on it; the same with a selected target cell. The clips of params.json
+// play through VisionNode.
 void c_t4(TestContext& t);
 
-// C-T6 Wall hits (C-R6): the wall hits EventDetector finds in recorded games, matched with the labelled ones. The
-// clips of params.json are played only by vision/run_test.py until Vision runs as C++.
+// C-T5 Lost ball (C-R5): clips of the ball covered by a hand, played through VisionNode: is_visible false within the
+// limit, and tracking back within a few frames after the hand is gone.
+void c_t5(TestContext& t);
+
+// C-T6 Wall hits (C-R6): the wall hits EventDetector finds in recorded games, and those
+// VisionNode publishes for camera clips, matched with the labelled ones.
 void c_t6(TestContext& t);
 
 // C-T7 Route (C-R7): PathPlanner gives the expected distance map and routes of every maze file in the list, and
 // no_path for a maze without a path from its start cell.
 void c_t7(TestContext& t);
+
+// C-T8 Maze change (C-R8): clips of a hand that changes the maze play through the whole of Vision in real time, the
+// edit detection in its own thread as in the program: hand_present, rescanning, then a new maze_id and route.
+void c_t8(TestContext& t);
+// C-T8 with EditMonitor in the loop instead of its own thread, as c_t9_with.
+void c_t8_with(TestContext& t, bool is_edit_monitor_threaded);
 
 // C-T9 False pauses (C-R9): each clip (a synthetic one, or recorded ones) plays through the whole of Vision in real
 // time, the edit detection in its own thread as in the program; no vision/edit_state may be hand_present.

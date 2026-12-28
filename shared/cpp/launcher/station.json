@@ -5,7 +5,7 @@
   "camera_index": 0,
   "programs": {
     "bridge": {"mode": "cpp"},
-    "vision": {"mode": "python"},
+    "vision": {"mode": "cpp"},
     "auto_controller": {"mode": "cpp"},
     "game_manager": {"mode": "cpp"},
     "recorder": {"mode": "python"},

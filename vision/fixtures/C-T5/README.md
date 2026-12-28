@@ -11,6 +11,15 @@ python run_test.py C-T5
 python run_test.py C-T5 --input <folder with your own params.json and clips>
 ```
 
+The C++ version (`vision/cpp/run_test/c_t5.cpp`) tests the Vision that the station runs, with the same inputs, checks and output; only the camera noise of the synthetic clips comes from C++'s random numbers:
+
+```
+build/<preset>/vision/cpp/run_test C-T5
+build/<preset>/vision/cpp/run_test C-T5 --input <folder with your own params.json and clips>
+```
+
+Use a Release build: the clips play in real time. `ctest` runs it in the builds without sanitizers.
+
 ## Inputs
 
 `params.json`

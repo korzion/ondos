@@ -1,0 +1,17 @@
+{
+ "lost_within_ms": 200,
+ "back_within_frames": 3,
+ "variables": {},
+ "vision_config": null,
+ "maze_file": "shared/mazes/demo.json",
+ "synthetic": null,
+ "clips": [
+  {
+   "name": "long-cover",
+   "hidden_frames": [
+    15,
+    44
+   ]
+  }
+ ]
+}
