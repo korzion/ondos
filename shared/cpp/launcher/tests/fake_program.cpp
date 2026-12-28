@@ -3,7 +3,7 @@
 // It prints "started with:" and the arguments after "--", connects to the broker with the Last Will
 // sys/online/<program> = false, publishes {} retained on each topic and then sys/online/<program> = true, and runs
 // until it is stopped or the time is over. It then ends without a clean disconnect, so the broker sends the Last Will,
-// and exits with kExitAfterTime.
+// and exits with kExitAfterTime, or with 0 if the first argument after "--" is "closed", as an app that was closed.
 #include <mosquitto.h>
 
 #include <chrono>
@@ -17,6 +17,7 @@
 namespace {
 
 constexpr int kExitAfterTime = 7;
+constexpr std::string_view kClosedArgument = " closed";
 constexpr int kExitUsage = 2;
 constexpr int kExitNoBroker = 3;
 constexpr int kFirstTopicArgument = 4;
@@ -78,5 +79,5 @@ int main(int argc, char** argv) {
   mosquitto_lib_init();
   const int exit_code = run(std::stoi(argv[1]), argv[2], std::stoll(argv[3]), topics);
   mosquitto_lib_cleanup();
-  return exit_code;
+  return exit_code == kExitAfterTime && arguments == kClosedArgument ? 0 : exit_code;
 }

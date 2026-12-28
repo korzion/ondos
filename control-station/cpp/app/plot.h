@@ -43,10 +43,13 @@ class Plot {
   [[nodiscard]] bool has_fields() const;
   // What draw() shows.
   [[nodiscard]] const PlotData& shown() const;
+  // The legend: per line its field and its newest shown value, so the operator reads the live value without the
+  // mouse (Arif, December 2026). "-" when the newest sample has no number.
+  [[nodiscard]] std::vector<std::string> legend() const;
 
  private:
   void drop_samples_before(double cutoff_s);
-  void set_up_axes() const;
+  void set_up_axes(bool has_time_labels) const;
   void log_draw();
 
   std::string title_;

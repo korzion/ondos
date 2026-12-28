@@ -746,9 +746,21 @@ def _stop_d_t4_app(process: subprocess.Popen[str]) -> str:
     return err_output
 
 
+def _auto_controller_binary() -> Path:
+    repo_root = MODULE_DIR.parent
+    station_cfg = json.loads((repo_root / "shared" / "cpp" / "launcher" / "station.json").read_text(encoding="utf-8"))
+    cpp_folder = repo_root / station_cfg["cpp_folder"]
+    exe_name = "auto_controller.exe" if sys.platform == "win32" else "auto_controller"
+    binary = cpp_folder / exe_name
+    if not binary.is_file():
+        raise FileNotFoundError(f"C++ auto_controller binary not found at {binary}; build it first")
+    return binary
+
+
 def _start_d_t4_app(host: str, port: int) -> subprocess.Popen[str]:
+    binary = _auto_controller_binary()
     process = subprocess.Popen(
-        [sys.executable, str(MODULE_DIR / "auto_controller_app.py"), "--host", host, "--port", str(port)],
+        [str(binary), "--host", host, "--port", str(port)],
         cwd=MODULE_DIR.parent,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
@@ -760,7 +772,7 @@ def _start_d_t4_app(host: str, port: int) -> subprocess.Popen[str]:
         return process
     err_output = _stop_d_t4_app(process)
     reason = "exited during startup" if online is None else "did not come online"
-    raise RuntimeError(f"auto_controller_app.py {reason}: {err_output.strip()}")
+    raise RuntimeError(f"{binary.name} {reason}: {err_output.strip()}")
 
 
 @suite.test("D-T4", "Only valid commands", requirement="D-R4")

@@ -9,6 +9,20 @@ Team: `@korzion/auto-controller` · Design: *Ondos Module Design*, Part II-D
 | Languages | Python 3.11 (being ported to C++; the learning step stays Python) |
 | Interfaces | Owns IF-06 and IF-08. Uses IF-04, IF-02, IF-05, IF-07, IF-09. |
 
+## Runtime (C++)
+
+The station runs the C++ `auto_controller` binary (`shared/cpp/launcher/station.json`: `"auto_controller": {"mode": "cpp"}`). `auto_controller_app.py` and its tests stay temporarily as a fallback for `"mode": "python"` until `INT-01` and `INT-06` pass on the platform; `pid_controller.py` and the Python files under `ai/` also stay while Python training and tests still import them.
+
+Build, run, and test from the repository root:
+
+```
+cmake --preset <preset>
+cmake --build build/<preset> --target auto_controller auto_controller_run_test
+build/<preset>/auto-controller/cpp/auto_controller --host 127.0.0.1 --port 1883
+build/<preset>/auto-controller/cpp/auto_controller_run_test D-T3
+python auto-controller/run_test.py D-T4
+```
+
 ## Port to C++
 
 - The C++ runtime (AutoControllerApp, PIDController, OutputShaper, ObservationBuilder, AIController) and the training environment go in `auto-controller/cpp/`. The learning step (BC, PPO) is there too, as `train_models` ([ai/README.md](ai/README.md), Training in C++); the Python one stays until PORTING.md, section 7, is decided again.

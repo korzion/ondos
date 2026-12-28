@@ -3,6 +3,8 @@
 #include "app/plots_panel.h"
 
 #include <gtest/gtest.h>
+#include <implot.h>
+#include <implot_internal.h>  // the place of a legend in its plot
 
 #include <algorithm>
 #include <chrono>
@@ -10,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "app/theme.h"
 #include "cs_app_test_support.h"
 #include "headless_imgui.h"
 
@@ -20,6 +23,7 @@ using std::chrono::milliseconds;
 
 constexpr milliseconds kFramePeriod{16};  // as the app draws
 constexpr int kDefaultPlotCount = 6;
+constexpr ImVec2 kSmallestPanel{520.0F, 400.0F};  // about the Plots panel of the smallest window, 1024x700
 
 class PlotsPanelTest : public CsAppTest {
  protected:
@@ -100,6 +104,22 @@ TEST_F(PlotsPanelTest, ASmallPanelKeepsTheChartsReadableAndScrolls) {
   draw({300.0F, 200.0F});
   draw({300.0F, 200.0F});
   EXPECT_GT(scroll_max_y_, 0.0F);
+}
+
+// Review of #448: the newest values in the legends were cut off in a small window.
+TEST_F(PlotsPanelTest, ALowPanelShowsTheWholeLegends) {
+  theme::apply_style(1.0F);  // the app's padding and text sizes
+  auto_controller_.connect();
+  run_for(loop_, kSettle);
+  publish_every_plotted_topic();
+  draw(kSmallestPanel);
+  draw(kSmallestPanel);  // the legends know their size after the first frame
+  ImPool<ImPlotPlot>& plots = ImPlot::GetCurrentContext()->Plots;
+  ASSERT_EQ(plots.GetBufSize(), kDefaultPlotCount);
+  for (int i = 0; i < plots.GetBufSize(); ++i) {
+    const ImPlotPlot& plot = *plots.GetByIndex(i);
+    EXPECT_LE(plot.Items.Legend.Rect.Max.y, plot.PlotRect.Max.y) << "chart " << i;
+  }
 }
 
 TEST_F(PlotsPanelTest, PlotsTheReplay) {

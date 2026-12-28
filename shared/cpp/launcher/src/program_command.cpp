@@ -9,6 +9,10 @@ namespace {
 
 constexpr std::string_view kStationBrokerConfig = "shared/bus/station.conf";
 
+// Where the C++ Vision keeps its variable values (bus fix 3), relative to the repository root, where it runs. Vision
+// creates the file at the first change; git ignores it.
+constexpr std::string_view kVisionVariablesFile = "vision/cpp/config/vision_variables.json";
+
 constexpr std::string_view kFixPython = "create the virtual environment .venv in the repository root (README)";
 constexpr std::string_view kFixNode = "install Node.js and put node on PATH";
 constexpr std::string_view kFixMosquitto = "install Mosquitto (README)";
@@ -107,6 +111,14 @@ std::vector<std::string> hardware_arguments(const std::string& program, const La
   return {};
 }
 
+std::vector<std::string> cpp_arguments(const std::string& program, const LauncherConfig& config) {
+  std::vector<std::string> arguments = hardware_arguments(program, config);
+  if (program == "vision") {
+    arguments.insert(arguments.end(), {"--variables-file", std::string(kVisionVariablesFile)});
+  }
+  return arguments;
+}
+
 // -u: the output reaches the log file at once, not when a buffer is full or never if the program is killed.
 std::vector<std::string> python_arguments(std::vector<std::string> arguments) {
   arguments.insert(arguments.begin(), "-u");
@@ -124,7 +136,7 @@ ProgramCommand cpp_command(const CppStart& start, const LauncherConfig& config, 
   const std::filesystem::path executable =
       paths.repository / config.cpp_folder / executable_file_name(start.target);
   const std::string fix = "build the C++ programs (README), or set cpp_folder to where they are";
-  return {Command{executable, hardware_arguments(std::string(start.program), config),
+  return {Command{executable, cpp_arguments(std::string(start.program), config),
                   folder_in(paths, start.working_folder)},
           {{executable, fix}}};
 }

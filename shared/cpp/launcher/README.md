@@ -64,6 +64,10 @@ Modes:
 | `stub` | The Python script `stub_script` (relative to the repository), with `.venv` Python, from the repository root |
 | `off` | Not started |
 
+In `cpp` mode Vision also gets `--variables-file vision/cpp/config/vision_variables.json`: it loads the values set in
+the app from this file at start and saves them after every change, so they stay after a restart. Git ignores the file;
+delete it to go back to the defaults.
+
 Before anything starts the launcher checks the file and that every program's executable, interpreter and files
 exist, and lists each problem with what to do.
 
@@ -76,7 +80,10 @@ exist, and lists each problem with what to do.
   every program that did not start, exited or is not online.
 - Programs are started directly, never through a shell. Each one's stdout and stderr go to `logs/<program>.log`
   (`logs/broker.log` for the broker), emptied at every start.
-- A program that exits on its own is reported and not restarted; the station goes on. What it started is killed, and
+- Closing the app's window stops the station, as Ctrl+C does: the app then ends with exit code 0. If the app ends in
+  any other way (a crash), the station goes on, so a game and its recording do too, and the app is started again; an
+  app that fails within 3 s of its start is not. A `stub` app does neither.
+- Any other program that exits on its own is reported and not restarted; the station goes on. What it started is killed, and
   its retained topics are cleared (connected as the user `launcher`, bus fix 4), except `game/state` (GameManager
   restores its game from it), `cs/variables/*` (the Python modules read their values from it) and
   `sys/online/<program>` (its Last Will has set it to false). If the launcher is not connected to the broker at that

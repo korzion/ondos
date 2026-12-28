@@ -7,11 +7,14 @@
 
 #include <algorithm>
 #include <functional>
+#include <limits>
 #include <string_view>
 
 #include "app/app.h"
+#include "app/close_question.h"
 #include "app/theme.h"
 #include "app/top_bar.h"
+#include "app/widgets.h"
 #include "cs_app_test_support.h"
 #include "headless_imgui.h"
 #include "open_room.h"
@@ -39,9 +42,10 @@ constexpr char kMenuOverId[] = "##menu_over_e_stop";
 constexpr char kTopBarWindow[] = "##top_bar";
 // Longer than the E-stop's confirm timeout (1 s), so "E-stop not confirmed", the longest warning, is on.
 constexpr milliseconds kEStopUnconfirmed{1100};
-constexpr ImVec2 kInWarningCard{-100.0F, 50.0F};  // from the E-stop's top left corner
+constexpr ImVec2 kInWarningCard{-100.0F, 20.0F};  // in the warnings, from the E-stop's top left corner
 constexpr float kPixel = 1.0F;
-// So short that the Game panel's buttons leave no room for the log.
+constexpr float kInButton = 10.0F;  // from a button's corner into it
+// So short that the Log panel at the bottom of the page is low.
 constexpr ImVec2 kShortDisplaySize{1280.0F, 400.0F};
 constexpr std::string_view kLogChildName = "##log_";  // ImGui names a child window "<parent>/<id>_<hash>"
 constexpr float kLogMinLines = 5.0F;
@@ -49,6 +53,13 @@ constexpr float kLogMinLines = 5.0F;
 constexpr char kMazeWindow[] = "Maze";
 constexpr char kPlotsWindow[] = "Plots";
 constexpr char kGamePanelWindow[] = "Game";
+constexpr char kLogWindow[] = "Log";
+constexpr std::string_view kGameContentName = "Game/##content_";  // ImGui's name of the region that scrolls
+constexpr std::string_view kStatusContentName = "Status/##content_";
+// A laptop of 1920x1080 at 150 %, without the title bar and the task bar.
+constexpr float kLaptopScale = 1.5F;
+constexpr float kWarningCardHeight = 40.0F;  // of the top bar's warnings (kTagHeight in top_bar.cpp)
+constexpr ImVec2 kLaptopDisplaySize{1920.0F, 963.0F};
 // From the centre of the 3 x 3 maze to the middle of a corner cell, as a part of the height of the panel.
 constexpr float kCornerCellOffset = 0.25F;
 
@@ -131,6 +142,44 @@ class AppFrameTest : public ::testing::Test {
       }
     }
     return right;
+  }
+
+  // The height of the E-stop's reply beside the warning tag: the ordinary text right of everything amber. 0 without it.
+  static float reply_height() {
+    const ImDrawList* draw_list = window_named(kTopBarWindow)->DrawList;
+    const ImU32 amber = ImGui::GetColorU32(theme::kWarn);
+    const ImU32 text = ImGui::GetColorU32(theme::kText);
+    float tag_right = 0.0F;
+    for (const ImDrawVert& point : draw_list->VtxBuffer) {
+      tag_right = point.col == amber ? std::max(tag_right, point.pos.x) : tag_right;
+    }
+    EXPECT_GT(tag_right, 0.0F);
+    float top = std::numeric_limits<float>::max();
+    float bottom = 0.0F;
+    for (const ImDrawVert& point : draw_list->VtxBuffer) {
+      if (point.col == text && point.pos.x > tag_right) {
+        top = std::min(top, point.pos.y);
+        bottom = std::max(bottom, point.pos.y);
+      }
+    }
+    return std::max(0.0F, bottom - top);
+  }
+
+  // The region a panel's content scrolls in; its name begins with name.
+  static const ImGuiWindow* content_window(std::string_view name) {
+    for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
+      if (std::string_view(window->Name).find(name) == 0) {
+        return window;
+      }
+    }
+    ADD_FAILURE() << "no window " << name;
+    return nullptr;
+  }
+
+  // How far the content of the Game panel can be scrolled: 0 when all of it is shown.
+  static float hidden_game_height() {
+    const ImGuiWindow* content = content_window(kGameContentName);
+    return content == nullptr ? 0.0F : content->ScrollMax.y;
   }
 
   ImVec2 display_size_;
@@ -233,6 +282,29 @@ TEST_F(AppFrameTest, TheLongestWarningStaysInItsCard) {
   EXPECT_LE(top_bar_right_edge(), e_stop_corner().x - theme::kGap + kPixel);
 }
 
+// Review of #448: in a narrow bar the reply was wrapped into more lines than the bar shows. All its lines are drawn, or
+// it is left to the pop-up.
+TEST_F(AppFrameTest, TheEStopReplyIsShownWholeOrLeftOut) {
+  click(e_stop_center());
+  run_for(loop_, kEStopUnconfirmed);
+  bool is_ever_shown = false;
+  bool is_ever_wrapped = false;
+  bool is_ever_left_out = false;
+  for (const float width : {1024.0F, 1280.0F, 1600.0F, 1920.0F, 2560.0F}) {
+    display_size_.x = width;
+    draw_frame();
+    draw_frame();
+    const float height = reply_height();
+    EXPECT_LE(height, kWarningCardHeight) << "at a width of " << width;
+    is_ever_wrapped = is_ever_wrapped || height > theme::kBodySize;
+    is_ever_shown = is_ever_shown || height > 0.0F;
+    is_ever_left_out = is_ever_left_out || height == 0.0F;
+  }
+  EXPECT_TRUE(is_ever_shown);
+  EXPECT_TRUE(is_ever_wrapped);
+  EXPECT_TRUE(is_ever_left_out);
+}
+
 // Review of #419: the pop-up took the top bar's padding (16, 0), so its first and last lines were cut.
 TEST_F(AppFrameTest, TheWarningsPopUpHasThePopUpPadding) {
   click(e_stop_center());  // the E-stop's reply is something to show
@@ -245,14 +317,102 @@ TEST_F(AppFrameTest, TheWarningsPopUpHasThePopUpPadding) {
   EXPECT_EQ(popup->WindowPadding.y, ImGui::GetStyle().WindowPadding.y);
 }
 
-// A window that is short from the start, as the app at 1280x800 with the later panels beside Game.
+TEST_F(AppFrameTest, WithoutAGameTheAppClosesAtOnce) {
+  EXPECT_FALSE(app_.is_close_confirmed());
+  app_.request_close();
+  EXPECT_TRUE(app_.is_close_confirmed());
+}
+
+// Closing the app stops the station, so during a game the operator is asked first.
+class CloseQuestionTest : public AppFrameTest {
+ protected:
+  CloseQuestionTest() {
+    game_manager_.connect();
+    run_for(loop_, kSettle);
+  }
+
+  void publish_state(msg::State state) {
+    msg::GameState message;
+    message.state = state;
+    game_manager_.publish(message);
+    run_for(loop_, kSettle);
+  }
+
+  // Presses the window's close button.
+  void ask() {
+    app_.request_close();
+    for (int frame = 0; frame < kLayoutFrames; ++frame) {
+      draw_frame();  // the question takes the size of its text
+    }
+  }
+
+ private:
+  Bus game_manager_{loop_, "game_manager"};
+};
+
+TEST_F(CloseQuestionTest, APausedGameAsksToo) {
+  publish_state(msg::State::kPaused);
+  ask();
+  EXPECT_TRUE(app_.is_close_question_open());
+  EXPECT_FALSE(app_.is_close_confirmed());
+}
+
+// The game may go on without the app's connection, so the last known state counts.
+TEST_F(CloseQuestionTest, AGameIsNotForgottenWhenTheBusIsLost) {
+  publish_state(msg::State::kPlaying);
+  fakes::set_broker_up(false);
+  run_for(loop_, kBusSettle);
+  ask();
+  EXPECT_TRUE(app_.is_close_question_open());
+  EXPECT_FALSE(app_.is_close_confirmed());
+}
+
+TEST_F(CloseQuestionTest, TheQuestionGoesAwayWhenTheGameEnds) {
+  for (const msg::State end : {msg::State::kFinished, msg::State::kEStop}) {
+    publish_state(msg::State::kPlaying);
+    ask();
+    ASSERT_TRUE(app_.is_close_question_open());
+    publish_state(end);
+    draw_frame();
+    EXPECT_FALSE(app_.is_close_question_open()) << msg::to_string(end);
+    EXPECT_FALSE(app_.is_close_confirmed()) << msg::to_string(end);  // the operator did not answer
+  }
+}
+
+// The E-stop works while the question is open (E-R2).
+TEST_F(CloseQuestionTest, DuringAGameTheOperatorIsAskedBeforeTheAppCloses) {
+  publish_state(msg::State::kPlaying);
+  // The buttons stand side by side at the bottom left of the question.
+  const auto keep_open_button = [] {
+    const ImGuiWindow* question = window_named(kCloseQuestionWindow);
+    return ImVec2{question->DC.CursorStartPos.x + kInButton, question->DC.CursorMaxPos.y - kInButton};
+  };
+  ask();
+  EXPECT_FALSE(app_.is_close_confirmed());
+  click(e_stop_center());
+  EXPECT_EQ(e_stop_commands(), 1);
+
+  click(keep_open_button());
+  draw_frame();
+  EXPECT_FALSE(window_named(kCloseQuestionWindow)->Active);
+  EXPECT_FALSE(app_.is_close_confirmed());
+
+  ask();
+  ImVec2 stop_button = keep_open_button();
+  stop_button.x += action_button_width("Keep open") + ImGui::GetStyle().ItemSpacing.x;
+  click(stop_button);
+  EXPECT_TRUE(app_.is_close_confirmed());
+}
+
+// A window that is short from the start.
 class ShortWindowTest : public AppFrameTest {
  protected:
   ShortWindowTest() : AppFrameTest(kShortDisplaySize) {}
 };
 
-// Review of #419: in a short Game panel the buttons left the log 4 px.
-TEST_F(ShortWindowTest, TheLogKeepsItsHeightInAShortGamePanel) {
+// Review of #419: in a short Game panel the buttons left the log 4 px. The log has its own panel now; it still keeps
+// room for its lines.
+TEST_F(ShortWindowTest, TheLogKeepsItsHeightInAShortWindow) {
   const ImGuiWindow* log = nullptr;
   for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
     if (std::string_view(window->Name).find(kLogChildName) != std::string_view::npos) {
@@ -264,15 +424,63 @@ TEST_F(ShortWindowTest, TheLogKeepsItsHeightInAShortGamePanel) {
   EXPECT_GE(log->Size.y, (theme::kLogSize + 4.0F) * kLogMinLines);
 }
 
-// The default layout of the design on #327: MazeView on the left, Plots on the right, both shown.
-TEST_F(AppFrameTest, MazeAndPlotsAreShownInTheirOwnColumns) {
+// The default layout of the redesign of #327: Game in the left column, then MazeView, then Plots, all shown; the Log
+// under MazeView and Plots.
+TEST_F(AppFrameTest, GameMazeAndPlotsAreShownInTheirOwnColumns) {
   const ImGuiWindow* maze = window_named(kMazeWindow);
   const ImGuiWindow* game = window_named(kGamePanelWindow);
   const ImGuiWindow* plots = window_named(kPlotsWindow);
+  const ImGuiWindow* log = window_named(kLogWindow);
   EXPECT_TRUE(maze->DockTabIsVisible);
   EXPECT_TRUE(plots->DockTabIsVisible);
-  EXPECT_LT(maze->Pos.x, game->Pos.x);
-  EXPECT_LT(game->Pos.x, plots->Pos.x);
+  EXPECT_TRUE(log->DockTabIsVisible);
+  EXPECT_LT(game->Pos.x, maze->Pos.x);
+  EXPECT_LT(maze->Pos.x, plots->Pos.x);
+  EXPECT_GE(log->Pos.y, maze->Pos.y + maze->Size.y);
+  EXPECT_GE(log->Pos.y, plots->Pos.y + plots->Size.y);
+}
+
+// Review of #448: "Calibrate glove", the last button, had to be scrolled to in a small window.
+TEST_F(AppFrameTest, EveryGameButtonIsShownWithoutScrolling) {
+  theme::apply_style(1.0F);  // the app's padding and spacing, not ImGui's smaller ones
+  for (const ImVec2 size : {ImVec2{1280.0F, 800.0F}, ImVec2{1024.0F, 700.0F}, ImVec2{1920.0F, 1080.0F}}) {
+    display_size_ = size;
+    for (int frame = 0; frame < kLayoutFrames; ++frame) {
+      draw_frame();
+    }
+    EXPECT_EQ(hidden_game_height(), 0.0F) << size.x << " x " << size.y;
+  }
+}
+
+// Review of #448: at 1920 x 963 and 150 % the Game panel left Status no room for a line.
+TEST_F(AppFrameTest, StatusShowsALineInALowWindow) {
+  theme::apply_style(kLaptopScale);
+  display_size_ = kLaptopDisplaySize;
+  for (int frame = 0; frame < kLayoutFrames; ++frame) {
+    draw_frame();
+  }
+  const float hidden_height = hidden_game_height();
+  const ImGuiWindow* status = content_window(kStatusContentName);
+  const float shown_height = status == nullptr ? 0.0F : status->InnerRect.GetHeight();
+  const float line_height = theme::scaled(theme::kBodySize);
+  theme::apply_style(1.0F);  // the scale outlives this test
+  EXPECT_GE(shown_height, line_height);
+  EXPECT_EQ(hidden_height, 0.0F);
+}
+
+// The app's window moves to a screen with another display scale while it runs.
+TEST_F(AppFrameTest, TheLayoutFollowsANewDisplayScale) {
+  const float width_before = window_named(kGamePanelWindow)->Size.x;
+  theme::apply_style(kLaptopScale);
+  display_size_ = kLaptopDisplaySize;
+  for (int frame = 0; frame < kLayoutFrames; ++frame) {
+    draw_frame();
+  }
+  const float width_after = window_named(kGamePanelWindow)->Size.x;
+  const float hidden_height = hidden_game_height();
+  theme::apply_style(1.0F);  // the scale outlives this test
+  EXPECT_NEAR(width_after, width_before * kLaptopScale, theme::kGap);  // the gaps between panels are not the same
+  EXPECT_EQ(hidden_height, 0.0F);
 }
 
 // The Plots slot takes a change of the window's size, so a smaller window never squeezes the Game panel.
