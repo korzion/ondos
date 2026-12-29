@@ -26,8 +26,9 @@ constexpr int kLastHomographyHoldFrames = 30;
 // STARTING VALUE until the camera is chosen; replace it with the measured field of view (#117, item 6).
 constexpr double kNominalHorizontalFovDeg = 60.0;
 
-// Maze scan (5.5): the plate counts as level below this tilt from the markers.
-constexpr double kPlateLevelLimitDeg = 1.0;
+// Maze scan (5.5): the plate counts as level below this tilt from the markers. The plate hangs on
+// fishing lines, which stretch: with level servos it rests up to about 2 deg off.
+constexpr double kPlateLevelLimitDeg = 2.5;
 
 // There is no valid pixel -> board mapping: the markers are not (or no longer) seen.
 class NotCalibratedError : public std::runtime_error {

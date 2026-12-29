@@ -376,12 +376,12 @@ TEST(BoardCalibratorTilt, AWrongFieldOfViewScalesTheTiltByTheKnownRatio) {
   }
 }
 
-TEST(BoardCalibratorTilt, TheLevelLimitOfOneDegreeSeparatesFlatFromTilted) {
+TEST(BoardCalibratorTilt, TheLevelLimitSeparatesARestingPlateFromATiltedOne) {
   BoardCalibrator calibrator = calibrated_on_flat_plate();
-  calibrator.update(draw_frame(real_plate(), tilted_board_to_pixel(tilt(0.4, 0.3))));
+  calibrator.update(draw_frame(real_plate(), tilted_board_to_pixel(tilt(1.8, 0.0))));
   EXPECT_LT(calibrator.plate_tilt_deg().value(), kPlateLevelLimitDeg);
   EXPECT_TRUE(calibrator.is_plate_level());
-  calibrator.update(draw_frame(real_plate(), tilted_board_to_pixel(tilt(1.8, 0.0))));
+  calibrator.update(draw_frame(real_plate(), tilted_board_to_pixel(tilt(3.5, 0.0))));
   EXPECT_GT(calibrator.plate_tilt_deg().value(), kPlateLevelLimitDeg);
   EXPECT_FALSE(calibrator.is_plate_level());
 }

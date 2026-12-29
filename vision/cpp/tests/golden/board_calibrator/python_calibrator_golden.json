@@ -173,7 +173,7 @@
       "reprojection_error_mm": 0.20868864901700543,
       "camera_height_mm": 395.827892730307,
       "plate_tilt_deg": 1.8492713331643935,
-      "is_plate_level": false,
+      "is_plate_level": true,
       "to_board_mm": [
        [
         -3.685743277496763e-07,
@@ -1679,7 +1679,7 @@
       "reprojection_error_mm": 0.2600008159594863,
       "camera_height_mm": 395.133019965426,
       "plate_tilt_deg": 1.8492713331643935,
-      "is_plate_level": false,
+      "is_plate_level": true,
       "to_board_mm": [
        [
         -3.8308230958436414e-07,
@@ -1720,7 +1720,7 @@
       "reprojection_error_mm": 0.2600008159594863,
       "camera_height_mm": 395.133019965426,
       "plate_tilt_deg": 1.8492713331643935,
-      "is_plate_level": false,
+      "is_plate_level": true,
       "to_board_mm": [
        [
         -3.8308230958436414e-07,
@@ -1852,7 +1852,7 @@
       "reprojection_error_mm": 0.02572315169424265,
       "camera_height_mm": 305.0087407663793,
       "plate_tilt_deg": 1.5649595206406957,
-      "is_plate_level": false,
+      "is_plate_level": true,
       "to_board_mm": [
        [
         -0.005675619319195801,
