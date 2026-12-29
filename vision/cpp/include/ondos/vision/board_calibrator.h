@@ -92,6 +92,9 @@ class BoardCalibrator {
   // Scale of rectify(frame, size_px): pixels per mm along x and along y. Constant over the image.
   [[nodiscard]] cv::Vec2d rectified_px_per_mm(cv::Size size_px) const;
 
+  // Whether this frame shows all configured markers. Changes nothing: for a camera that is not known to be ours (#444).
+  [[nodiscard]] bool sees_all_markers(const cv::Mat& frame) const;
+
   // Looks for the markers in this frame (grey or BGR) and refreshes the homography; true if it is valid.
   bool update(const cv::Mat& frame);
 

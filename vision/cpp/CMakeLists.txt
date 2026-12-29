@@ -19,6 +19,7 @@ add_library(ondos_vision STATIC
   src/aruco_dictionary.cpp
   src/board_calibrator.cpp
   src/camera_reader.cpp
+  src/camera_search.cpp
   src/clip_reader.cpp
   src/clip_writer.cpp
   src/frame_grabber.cpp
@@ -204,7 +205,8 @@ ondos_add_gtest(ondos_vision_tests
   tests/cpu_meter_test.cpp
   tests/overlay_renderer_test.cpp
   tests/overlay_renderer_comparison_test.cpp
-  tests/command_line_test.cpp)
+  tests/command_line_test.cpp
+  tests/camera_search_test.cpp)
 target_include_directories(ondos_vision_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(ondos_vision_tests PRIVATE ondos::vision_test_helpers opencv_imgproc opencv_imgcodecs)
 target_compile_definitions(ondos_vision_tests PRIVATE

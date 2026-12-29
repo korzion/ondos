@@ -177,6 +177,10 @@ cv::Vec2d BoardCalibrator::rectified_px_per_mm(cv::Size size_px) const {
   return {size_px.width / plate_size_mm_.width, size_px.height / plate_size_mm_.height};
 }
 
+bool BoardCalibrator::sees_all_markers(const cv::Mat& frame) const {
+  return detect_markers(frame).size() == static_cast<std::size_t>(kMarkerCount);
+}
+
 bool BoardCalibrator::update(const cv::Mat& frame) {
   register_markers(detect_markers(frame), frame.size());
   return is_calibrated();

@@ -14,8 +14,11 @@ constexpr auto kNoFrameWait = std::chrono::milliseconds(10);
 
 }  // namespace
 
-CameraReader::CameraReader(std::unique_ptr<Camera> camera, FrameCallback on_frame)
-    : camera_(std::move(camera)), on_frame_(std::move(on_frame)), thread_([this] { run(); }) {}
+CameraReader::CameraReader(OpenCamera open_camera, OpenedCallback on_opened, FrameCallback on_frame)
+    : open_camera_(std::move(open_camera)),
+      on_opened_(std::move(on_opened)),
+      on_frame_(std::move(on_frame)),
+      thread_([this] { run(); }) {}
 
 CameraReader::~CameraReader() {
   is_stop_requested_ = true;
@@ -28,6 +31,11 @@ void CameraReader::set_exposure(double exposure, double gain) {
 }
 
 void CameraReader::run() {
+  camera_ = open_camera_();
+  on_opened_(camera_ != nullptr);
+  if (!camera_) {
+    return;
+  }
   while (!is_stop_requested_) {
     apply_requested_exposure();
     if (!camera_->grab()) {

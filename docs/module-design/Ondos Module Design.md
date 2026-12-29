@@ -766,7 +766,7 @@ C owns IF-04 and the maze file format. Path planning can be tested without the c
 
 | What can go wrong | How we detect it | What the module does |
 | --- | --- | --- |
-| Camera lost or unplugged | read() fails or no frame for 1 s | is_camera_ok = false; keeps publishing vision/ball with is_visible = false; retries every 1 s |
+| Camera lost or unplugged | read() fails or no frame for 1 s | is_camera_ok = false; keeps publishing vision/ball with is_visible = false; retries every 1 s. After a loss the camera may come back with another index, so Vision tries its last index and then 0–3 in turn until one camera shows all 4 markers; until then it uses no frame of any of them. At start only camera_index is tried |
 | Markers hidden (hand, cable) | Fewer than 4 markers found | Keeps the last homography for a short time; markers_found in vision/status; is_calibrated = false if it lasts |
 | Ball not found | No blob of the ball colour and size | Filter bridges the gap (is_predicted); after lost_timeout_ms is_visible = false |
 | Wrong maze scan | Validation fails (wall flags disagree, open border) or two scans in a row differ | Not published; keeps the last maze; the problem is shown on vision/image |

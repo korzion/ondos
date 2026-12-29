@@ -123,9 +123,10 @@ VisionNode::VisionNode(EventLoop& loop, const VisionConfig& config, VisionVariab
                     },
                     now_s, calibrator_.marker_corners_mm()),
       overlay_renderer_(calibrator_, variables_, now_s),
+      camera_search_(options_.camera_index),
       grabber_(loop_, CameraSettings{config_.frame_width_px, config_.frame_height_px, config_.camera_fps_hz},
                [this](const cv::Mat& frame, double t_arrival_s) { on_frame(frame, t_arrival_s); },
-               options_.open_camera) {}
+               options_.open_camera, options_.is_camera_opening_threaded) {}
 
 VisionNode::~VisionNode() { stop(); }
 
@@ -138,7 +139,7 @@ void VisionNode::start() {
       throw std::runtime_error("cannot open the clip in " + options_.clip_dir->u8string());
     }
   } else {
-    open_camera();
+    open_camera_if_due();
   }
   publish_variables_spec();
   if (options_.is_edit_monitor_threaded) {
@@ -164,6 +165,9 @@ void VisionNode::stop() {
 // ------------------------------------------------------------ inputs
 
 void VisionNode::on_frame(const cv::Mat& frame, double t_arrival_s) {
+  if (!is_frame_of_our_camera(frame)) {
+    return;
+  }
   last_frame_s_ = t_arrival_s;
   last_frame_ = frame;
   calibrator_.update(frame);
@@ -241,17 +245,37 @@ void VisionNode::on_game_state(const Delivered<msg::GameState>& game_state) { ga
 
 // ------------------------------------------------------------ frame source and timers
 
-void VisionNode::open_camera() {
-  const bool is_open = grabber_.open(options_.camera_index);
-  // Counted from the end of the attempt: opening can take longer than kCameraRetryPeriodS (5 s with DirectShow), and
-  // counted from its start the camera would be opened again before its first frame, without end.
-  next_open_attempt_s_ = now_s() + (is_open ? kFirstFrameTimeoutS : kCameraRetryPeriodS);
-  if (!is_open) {
-    log_warning("camera " + std::to_string(options_.camera_index) + " cannot be opened; retrying every 1 s");
+void VisionNode::open_camera_if_due() {
+  const std::optional<int> camera_index = camera_search_.camera_to_open(now_s());
+  if (!camera_index) {
     return;
   }
-  log_info("camera " + std::to_string(options_.camera_index) + " opened");
+  grabber_.set_recording_paused(camera_search_.is_searching());
+  grabber_.open(*camera_index, [this, index = *camera_index](bool is_open) { on_camera_opened(index, is_open); });
+}
+
+void VisionNode::on_camera_opened(int camera_index, bool is_open) {
+  camera_search_.opening_ended(is_open, now_s());
+  if (!is_open) {
+    log_warning("camera " + std::to_string(camera_index) + " cannot be opened; the next try is in 1 s");
+    return;
+  }
+  log_info("camera " + std::to_string(camera_index) + " opened" +
+           (camera_search_.is_searching() ? "; looking for the markers of the plate" : ""));
   apply_exposure();
+}
+
+bool VisionNode::is_frame_of_our_camera(const cv::Mat& frame) {
+  if (!camera_search_.is_searching()) {
+    camera_search_.frame_used();
+    return true;
+  }
+  if (!camera_search_.candidate_frame(calibrator_.sees_all_markers(frame), now_s())) {
+    return false;
+  }
+  log_info("the camera that sees the plate is back");
+  grabber_.set_recording_paused(false);
+  return true;
 }
 
 void VisionNode::apply_exposure() {
@@ -262,8 +286,8 @@ bool VisionNode::is_camera_ok(double now_s) const {
   return last_frame_s_ && now_s - *last_frame_s_ < kCameraLostTimeoutS;
 }
 
-// C.8: while the camera is lost, it is opened again every kCameraRetryPeriodS, a running scan ends, and vision/ball is
-// still published, with is_visible = false.
+// C.8: while the camera is lost, it is searched (CameraSearch), a running scan ends, and vision/ball is still published,
+// with is_visible = false.
 // ASSUMPTION (#47): C.8 names a failed read() or no frame for 1 s. The camera counts as lost after kCameraLostTimeoutS,
 // as in vision/status, so that one missing frame does not hide the ball. Until then nothing is published.
 void VisionNode::check_missing_frames() {
@@ -271,8 +295,8 @@ void VisionNode::check_missing_frames() {
   if (is_camera_ok(now)) {
     return;
   }
-  if (!options_.clip_dir && now >= next_open_attempt_s_) {
-    open_camera();
+  if (!options_.clip_dir) {
+    open_camera_if_due();
   }
   fail_scan_of_a_lost_camera();
   if (last_ball_) {
