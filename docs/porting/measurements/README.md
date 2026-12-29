@@ -25,7 +25,7 @@ measured again with the same scripts on the final state (#341); its numbers here
 | Installed files | about 1.5 GB (`.venv` 939 MB, `node_modules` 596 MB) | 27 MB (programs and DLLs) |
 | D-T4, 10 runs | 10 of 10 pass | #341 |
 | Languages each shared rule is written in | 2 (Python, TypeScript) | #341 |
-| E-T14 on a 60 Hz screen | open | #341 |
+| E-T14 on a 60 Hz screen: message to screen, p99 (limit 20 ms) | 22.2 and 20.2 ms, fails | 32.9 ms, fails; with #473 18.3 and 17.6 ms, passes |
 
 ## How to read them
 
@@ -38,6 +38,8 @@ measured again with the same scripts on the final state (#341); its numbers here
   the USB cable and the servos are not in it. Frame arrival to serial write is about the sum of the two parts.
 - The old installed files also hold the training packages (PyTorch) and the build tools.
 - D-T4 was already stable in the old version, so it is not an improvement.
+- E-T14 ran with the Twin in front and the window in full view, on the demo laptop's screen set to 60 Hz. The frame
+  rate passes in every run (at least 59.8 FPS, limit 58).
 
 ## How to run
 
