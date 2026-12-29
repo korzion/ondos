@@ -220,20 +220,20 @@ void test_plate_must_be_level_after_clear() {
   assertFollows(PlatformSource::Ai, online(20, State::Playing, Mode::Ai, true));
 }
 
-void test_level_means_both_axes_below_1_deg_and_valid() {
+void test_level_means_both_axes_below_2_5_deg_and_valid() {
   safety.onCommand(code(SerialCommand::EStop));
   safety.onCommand(code(SerialCommand::ClearEStop));
 
-  safety.setPlateTilt(1.0f, 0.0f, true);
+  safety.setPlateTilt(2.5f, 0.0f, true);
   assertLevel(Reason::LevelAfterClear, offline(20));
-  safety.setPlateTilt(0.0f, -1.0f, true);
+  safety.setPlateTilt(0.0f, -2.5f, true);
   assertLevel(Reason::LevelAfterClear, offline(20));
   safety.setPlateTilt(NAN, 0.0f, true);
   assertLevel(Reason::LevelAfterClear, offline(20));
   safety.setPlateTilt(0.0f, 0.0f, false);
   assertLevel(Reason::LevelAfterClear, offline(20));
 
-  safety.setPlateTilt(0.99f, -0.99f, true);
+  safety.setPlateTilt(2.49f, -2.49f, true);
   assertLevel(Reason::WaitingForPress, offline(20));
 }
 
@@ -567,7 +567,7 @@ int main() {
   RUN_TEST(test_ai_target_is_not_followed_in_simple_mode);
   RUN_TEST(test_software_e_stop_locks_until_clear);
   RUN_TEST(test_plate_must_be_level_after_clear);
-  RUN_TEST(test_level_means_both_axes_below_1_deg_and_valid);
+  RUN_TEST(test_level_means_both_axes_below_2_5_deg_and_valid);
   RUN_TEST(test_plate_not_level_after_clear_is_a_motor_fault_until_next_clear);
   RUN_TEST(test_button_without_laptop_retries_after_level_fault);
   RUN_TEST(test_imu_fault_after_clear_is_not_reported_as_motor_fault);

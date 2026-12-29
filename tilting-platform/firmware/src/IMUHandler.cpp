@@ -37,12 +37,19 @@ bool IMUHandler::writeRegister(uint8_t reg, uint8_t value) {
 }
 
 bool IMUHandler::begin(int sda_pin, int scl_pin, uint8_t addr) {
+  sda_pin_ = sda_pin;
+  scl_pin_ = scl_pin;
   addr_ = addr;
+  fault_ = !startSensor();
+  return !fault_;
+}
+
+bool IMUHandler::startSensor() {
   initialized_ = false;
   has_valid_read_ = false;
-  fault_ = true;
+  last_start_ms_ = millis();
 
-  Wire.begin(sda_pin, scl_pin);
+  Wire.begin(sda_pin_, scl_pin_);
   Wire.setClock(I2C_CLOCK_HZ);
   Wire.setTimeOut(I2C_TIMEOUT_MS);
 
@@ -55,7 +62,6 @@ bool IMUHandler::begin(int sda_pin, int scl_pin, uint8_t addr) {
   }
 
   initialized_ = true;
-  fault_ = false;
   consecutive_errors_ = 0;
   last_read_us_ = micros();
   return true;
@@ -76,6 +82,10 @@ bool IMUHandler::readRegisters(uint8_t start_reg, uint8_t* buf, uint8_t len) {
 }
 
 bool IMUHandler::readIMU() {
+  if (fault_ && millis() - last_start_ms_ >= RESTART_PERIOD_MS) {
+    Wire.end();  // a cable that comes loose during a transfer can leave the bus stuck
+    startSensor();  // the fault ends with the first valid read
+  }
   if (!initialized_) {
     fault_ = true;
     return false;

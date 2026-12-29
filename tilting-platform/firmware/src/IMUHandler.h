@@ -20,6 +20,8 @@ class IMUHandler {
              uint8_t addr = DEFAULT_I2C_ADDR);
 
   // Reads MPU6050 accel + gyro and updates filtered plate tilt. Returns false on I2C failure.
+  // During a fault it also starts the sensor again once per RESTART_PERIOD_MS: after a loose
+  // cable the MPU6050 sleeps until it gets its settings again. The calibration is kept.
   bool readIMU();
 
   // Returns the latest filtered plate tilt in degrees (board frame).
@@ -33,15 +35,19 @@ class IMUHandler {
   bool calibrate(uint16_t samples = 50);
 
  private:
+  bool startSensor();
   bool writeRegister(uint8_t reg, uint8_t value);
   bool readRegisters(uint8_t start_reg, uint8_t* buf, uint8_t len);
 
+  int sda_pin_ = DEFAULT_SDA_PIN;
+  int scl_pin_ = DEFAULT_SCL_PIN;
   uint8_t addr_ = DEFAULT_I2C_ADDR;
   bool initialized_ = false;
   bool has_valid_read_ = false;
   bool fault_ = true;
   uint8_t consecutive_errors_ = 0;
   uint32_t last_read_us_ = 0;
+  uint32_t last_start_ms_ = 0;
 
   PlateTilt tilt_;
   float offset_x_deg_ = 0.0f;
@@ -81,6 +87,8 @@ class IMUHandler {
   // ASSUMPTION: not in the spec. A short limit keeps a stuck bus from slowing down loop()
   // (a normal read takes less than 1 ms).
   static constexpr uint16_t I2C_TIMEOUT_MS = 10;
+  // ASSUMPTION: not in the spec.
+  static constexpr uint32_t RESTART_PERIOD_MS = 1000;
   // ASSUMPTION: not in the spec. Larger offsets mean a tilted plate or a badly mounted
   // sensor or servo; a larger gyro range between samples means that the plate moved.
   static constexpr float MAX_LEVEL_OFFSET_DEG = 5.0f;
