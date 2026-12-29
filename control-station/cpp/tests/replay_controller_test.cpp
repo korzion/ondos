@@ -214,6 +214,72 @@ TEST_F(ReplayTimelineTest, ARefusedOrUnansweredSeekKeepsTheOldPosition) {
   EXPECT_EQ(controller_.position_text(), "00:01 / 00:10");
 }
 
+TEST_F(ReplayTimelineTest, AReplyToAnOlderSeekIsIgnored) {
+  start_replay();
+  controller_.seek(8.0);
+  run_for(loop_, std::chrono::milliseconds{1500});  // no answer in time
+  const std::string old_request_id = seeks().back().at("request_id").get<std::string>();
+  controller_.seek(3.0);
+  msg::SysReply late;
+  late.request_id = old_request_id;
+  late.cmd = msg::Command::kReplaySeek;
+  late.result = msg::ReplyResult::kDone;
+  replay_.publish(topics::sys_reply("replay"), message_fields(late));
+  run_for(loop_, kSettle);
+  EXPECT_FALSE(controller_.can_seek());  // still waits for its own answer
+  answer(msg::ReplyResult::kAccepted);
+  answer(msg::ReplyResult::kDone);
+  EXPECT_TRUE(controller_.can_seek());
+  EXPECT_EQ(controller_.position_text(), "00:03 / 00:10");
+}
+
+TEST_F(ReplayTimelineTest, AnAcceptedSeekWithoutDoneIsGivenUp) {
+  start_replay();
+  controller_.pause();
+  controller_.seek(8.0);
+  answer(msg::ReplyResult::kAccepted);
+  run_for(loop_, std::chrono::milliseconds{29000});
+  EXPECT_FALSE(controller_.can_seek());
+  run_for(loop_, std::chrono::milliseconds{1500});
+  EXPECT_TRUE(controller_.can_seek());
+  EXPECT_EQ(controller_.message(), "The replay tool did not reach the position: press Stop and play again");
+}
+
+TEST_F(ReplayTimelineTest, ALostBusEndsTheReplayInThePanelAndPlayWorksAfterwards) {
+  start_replay();
+  run_for(loop_, std::chrono::milliseconds{3600});
+  fakes::set_broker_up(false);
+  EXPECT_FALSE(controller_.can_pause());  // before the app has noticed: no command would be sent
+  EXPECT_FALSE(controller_.can_seek());
+  controller_.on_bus_lost();
+  EXPECT_EQ(controller_.position_text(), "00:03 / 00:10");
+  EXPECT_FALSE(controller_.can_stop());
+  // A restarted broker has no sys/online/replay when the recording ended meanwhile, so nothing more comes.
+  EXPECT_TRUE(controller_.can_play());
+}
+
+TEST_F(ReplayTimelineTest, AfterALostBusAReplayThatStillPlaysCanBeStopped) {
+  start_replay();
+  fakes::set_broker_up(false);
+  controller_.on_bus_lost();
+  fakes::set_broker_up(true);
+  run_for(loop_, std::chrono::milliseconds{3000});
+  EXPECT_FALSE(controller_.can_play());
+  ASSERT_TRUE(controller_.can_stop());
+  controller_.stop();
+  EXPECT_EQ(published_commands().back().at("cmd"), "replay_stop");
+}
+
+TEST_F(ReplayTimelineTest, AStopWithoutTheToolDoesNotEndAReplayStartedLater) {
+  controller_.play(1.0);
+  controller_.stop();
+  run_for(loop_, std::chrono::milliseconds{6000});
+  const std::size_t command_count = published_commands().size();
+  replay_.connect();  // from the command line
+  run_for(loop_, kSettle);
+  EXPECT_EQ(published_commands().size(), command_count);
+}
+
 TEST_F(ReplayTimelineTest, APositionChosenBeforePlayIsWhereTheNextReplayStartsOnly) {
   controller_.seek(5.0);
   EXPECT_EQ(controller_.position_text(), "00:05 / 00:10");

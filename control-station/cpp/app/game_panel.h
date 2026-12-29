@@ -35,7 +35,8 @@ class GamePanel {
   GamePanel& operator=(GamePanel&&) = delete;
 
   // ---- E.5 methods
-  void send_command(msg::CsCommand command);
+  // Returns the request_id, or no value when the command could not be sent.
+  std::optional<std::string> send_command(msg::CsCommand command);
   // Called by ReplayController. file is a name inside the replay tool's recordings folder.
   void start_replay(const std::string& file, double speed);
   // No state (no game/state yet, no GameManager, bus not connected) greys out every button.

@@ -1893,7 +1893,7 @@ Writer is D Auto Controller. Published on start and on configuration change, ret
 | mode | string | – | glove / ai / simple | set_mode only (simple = PID) |
 | file | string | – | recording file name | replay only |
 | speed | float | – | 0.5 / 1 / 2 | replay only |
-| position_s | float | s | ≥ 0, from the first line of the recording | replay_seek only; other commands may leave it out (exception to D4) or send null |
+| position_s | float | s | ≥ 0, from the first replayed line of the recording | replay_seek only; other commands may leave it out (exception to D4) or send null |
 | target_cell | cell | – |  | set_target only; other commands may leave it out (exception to D4, so existing commands stay valid) or send null |
 | request_id | string or null | – | 1–64 letters, digits or -, chosen by the sender | copied into every reply; optional until the Control Station is C++ |
 

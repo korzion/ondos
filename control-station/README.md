@@ -63,11 +63,11 @@ The internal folder layout of this module is decided by the module team.
 
 ## Desktop app
 
-The [launcher](../shared/cpp/launcher/README.md) starts the C++ app (`cpp/app/`) with the rest of the station. To start it alone, with a broker running, from the repository root:
+The [launcher](../shared/cpp/launcher/README.md) starts the C++ app (`cpp/app/`) with the rest of the station. To start it alone, with a broker running, start it in `control-station/`, because the Replay panel lists the files of `recordings/` in the folder the app is started from:
 
 ```
-build/windows-msvc/bin/Release/cs_app.exe                       # Linux: build/linux-gcc-release/bin/Release/cs_app
-build/windows-msvc/bin/Release/cs_app.exe mqtt://host:port      # another broker
+../build/windows-msvc/bin/Release/cs_app.exe                       # Linux: ../build/linux-gcc-release/bin/Release/cs_app
+../build/windows-msvc/bin/Release/cs_app.exe mqtt://host:port      # another broker
 ```
 
 It is one page with panels; the View menu opens and closes them. The replay controls are in the Replay panel, a tab beside the Log; see [Replay](#replay).

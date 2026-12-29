@@ -293,6 +293,7 @@ void App::show_bus_status() {
   top_bar_.set_banner(Banner::kBusNotConnected, !is_connected);
   if (!is_connected) {
     game_panel_.update_buttons(std::nullopt);
+    replay_controller_.on_bus_lost();
   }
 }
 

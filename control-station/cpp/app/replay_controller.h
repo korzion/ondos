@@ -3,6 +3,7 @@
 // with it, read from the file. The TypeScript replayController.ts (control-station/src/renderer) is the specification.
 #pragma once
 
+#include <chrono>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -42,6 +43,10 @@ class ReplayController {
   // Goes to a position of the recording, in seconds since its start. Without a replay, Play starts there.
   void seek(double position_s);
 
+  // The app calls it while the bus is not connected. As when the tool goes offline: the replay ends here, because the
+  // panel no longer hears of it. If the tool still plays after the reconnect, Stop ends it.
+  void on_bus_lost();
+
   // Not in the E.5 table (rule 9): every panel of the ImGui app draws itself once per frame.
   void draw();
   // The controls in the order they appear, for the UI log's layout line (E-T16).
@@ -70,6 +75,7 @@ class ReplayController {
   void on_start_timeout();
   void on_reply(const msg::SysReply& reply);
   void send_seek(double position_s);
+  void wait_for_seek_reply(std::chrono::milliseconds timeout, const char* timeout_text);
   void end_seek();
   void start_clock();
   void finish();
@@ -109,15 +115,16 @@ class ReplayController {
   // offline, because the tool refuses a replay command while it still plays.
   bool is_tool_online_ = false;
   // Stop pressed while starting: the tool may have refused it (nothing was playing yet), so it is sent again when the
-  // tool comes online.
-  bool is_stop_pending_ = false;
+  // tool comes online, but only until then: a replay started later is another one.
+  std::optional<double> stop_pending_until_s_;
   double started_s_ = 0.0;     // when the tool plays the first line
   double stopped_at_s_ = 0.0;  // played_s() when the last replay ended
   std::optional<double> paused_at_s_;
   double paused_total_s_ = 0.0;
   double start_at_s_ = 0.0;           // chosen before Play; back to 0 after a replay
   std::optional<double> seek_to_s_;   // sent to the tool, not reached yet
-  std::optional<EventLoop::TimerId> seek_timer_;  // until the first reply
+  std::string seek_request_id_;       // of seek_to_s_: a late reply may belong to an older seek
+  std::optional<EventLoop::TimerId> seek_timer_;  // until the next reply
   std::optional<double> dragged_to_s_;            // the mouse holds the timeline here
 };
 

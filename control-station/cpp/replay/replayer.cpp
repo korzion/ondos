@@ -24,6 +24,9 @@ constexpr double kMsPerS = 1000.0;
 constexpr std::size_t kLinesPerSeekPart = 1000;
 // After a seek the last message of a topic that is not retained is sent again only if it is this recent.
 constexpr double kRecentS = 1.0;
+// A paused replay also shows what comes this soon after the position. At 0:00 that is the maze (the Recorder writes the
+// retained messages with the time of the first line) and the first ball, which comes one camera frame later.
+constexpr double kPausedLookAheadS = 0.05;
 
 constexpr char kTimestampField[] = "timestamp_s";
 constexpr char kWriterField[] = "writer";
@@ -168,8 +171,11 @@ bool Replayer::is_seeking() const { return seek_.has_value(); }
 void Replayer::read_past_lines() {
   timer_.reset();
   const double target_recv_s = first_recv_s_ + seek_->position_s;
+  const auto is_reached = [this, target_recv_s](const RecordingLine& line) {
+    return paused_at_s_ ? line.t_recv_s > target_recv_s + kPausedLookAheadS : line.t_recv_s >= target_recv_s;
+  };
   for (std::size_t count = 0; count < kLinesPerSeekPart; ++count) {
-    if (!next_line_ || next_line_->t_recv_s >= target_recv_s) {
+    if (!next_line_ || is_reached(*next_line_)) {
       finish_seek();
       return;
     }

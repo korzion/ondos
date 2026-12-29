@@ -67,9 +67,10 @@ class Replayer {
   void resume();
   void stop();
 
-  // Goes to a position, in seconds of the recording since its first line, forward or back; a paused replay stays
-  // paused. Nothing is published until on_sought is called, once and never from inside this call. Not while
-  // is_seeking() or is_finished(). Throws std::runtime_error if the file cannot be read again; the replay then goes on as before.
+  // Goes to a position, in seconds of the recording since its first replayed line, forward or back; a paused replay
+  // stays paused and shows the messages of that position. Nothing is published until on_sought is called, once and
+  // never from inside this call. Not while is_seeking() or is_finished(). Throws std::runtime_error if the file cannot
+  // be read again; the replay then goes on as before.
   void seek(double position_s, Sought on_sought);
   [[nodiscard]] bool is_seeking() const;
 

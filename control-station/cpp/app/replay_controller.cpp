@@ -27,6 +27,8 @@ constexpr std::chrono::milliseconds kStartTimeout{5000};
 constexpr std::size_t kLinesPerPart = 200;
 constexpr double kMsPerS = 1000.0;
 constexpr std::chrono::milliseconds kReplyTimeout{constants::kCommandReplyTimeoutMs};
+// From accepted to done: the tool reads the file up to the position, about 0.1 s per MB.
+constexpr std::chrono::milliseconds kSeekTimeout{30000};
 
 constexpr char kNoFileText[] = "No recording selected";
 constexpr char kNoRecordingsText[] = "No recordings yet";
@@ -34,7 +36,9 @@ constexpr char kWaitingText[] = "Waiting for the replay tool";
 constexpr char kNotStartedText[] = "The replay tool did not start: is it running?";
 constexpr char kToolBusyText[] = "The replay tool is still playing a replay (Stop ends it)";
 constexpr char kBusNotConnectedText[] = "Bus not connected: the replay cannot start";
+constexpr char kBusLostText[] = "Bus not connected: the replay ended here";
 constexpr char kNoSeekReplyText[] = "The replay tool did not answer: the position did not change";
+constexpr char kSeekNotDoneText[] = "The replay tool did not reach the position: press Stop and play again";
 constexpr char kNoGameStateText[] = "Recorded game: no game state yet";
 
 constexpr char kChoiceControl[] = "<select>";  // as the TypeScript app logged a choice list (E-T16)
@@ -156,7 +160,7 @@ void ReplayController::play(double speed) {
   }
   speed_ = speed;
   stopped_at_s_ = start_at_s_;
-  is_stop_pending_ = false;
+  stop_pending_until_s_.reset();
   game_panel_.start_replay(file_, speed);
   message_ = kWaitingText;
   start_timer_ = loop_.call_after(kStartTimeout, [this] { on_start_timeout(); });
@@ -176,7 +180,10 @@ void ReplayController::stop() {
   if (!can_stop()) {
     return;
   }
-  is_stop_pending_ = phase_ == Phase::kStarting;
+  stop_pending_until_s_.reset();
+  if (phase_ == Phase::kStarting) {
+    stop_pending_until_s_ = now_s() + static_cast<double>(kStartTimeout.count()) / kMsPerS;
+  }
   send_command(msg::Command::kReplayStop);
   finish();
   show_file_info();  // "still playing" until the tool goes offline
@@ -199,25 +206,35 @@ void ReplayController::send_seek(double position_s) {
   msg::CsCommand command;
   command.cmd = msg::Command::kReplaySeek;
   command.position_s = position_s;
-  game_panel_.send_command(std::move(command));
-  seek_to_s_ = position_s;
-  seek_timer_ = loop_.call_after(kReplyTimeout, [this] {
-    end_seek();
+  const std::optional<std::string> request_id = game_panel_.send_command(std::move(command));
+  if (!request_id) {
     message_ = kNoSeekReplyText;
+    return;
+  }
+  seek_to_s_ = position_s;
+  seek_request_id_ = *request_id;
+  wait_for_seek_reply(kReplyTimeout, kNoSeekReplyText);
+}
+
+void ReplayController::wait_for_seek_reply(std::chrono::milliseconds timeout, const char* timeout_text) {
+  if (seek_timer_) {
+    loop_.cancel(*seek_timer_);
+  }
+  seek_timer_ = loop_.call_after(timeout, [this, timeout_text] {
+    seek_timer_.reset();
+    end_seek();
+    message_ = timeout_text;
   });
 }
 
 // accepted: the tool reads up to the position. The clock changes only when the tool is there, so a refused seek
 // leaves the position as it was.
 void ReplayController::on_reply(const msg::SysReply& reply) {
-  if (!seek_to_s_ || reply.cmd != msg::Command::kReplaySeek) {
+  if (!seek_to_s_ || reply.request_id != seek_request_id_) {
     return;
   }
   if (reply.result == msg::ReplyResult::kAccepted) {
-    if (seek_timer_) {
-      loop_.cancel(*seek_timer_);
-      seek_timer_.reset();
-    }
+    wait_for_seek_reply(kSeekTimeout, kSeekNotDoneText);
     if (on_seek_) {
       on_seek_();
     }
@@ -246,9 +263,12 @@ void ReplayController::end_seek() {
 void ReplayController::on_replay_online(bool is_online) {
   is_tool_online_ = is_online;
   top_bar_.set_banner(Banner::kReplay, is_online);
-  if (is_online && is_stop_pending_) {
-    is_stop_pending_ = false;
-    send_command(msg::Command::kReplayStop);
+  if (is_online && stop_pending_until_s_) {
+    const bool is_the_stopped_replay = now_s() <= *stop_pending_until_s_;
+    stop_pending_until_s_.reset();
+    if (is_the_stopped_replay) {
+      send_command(msg::Command::kReplayStop);
+    }
   }
   if (is_online && phase_ == Phase::kStarting) {
     start_clock();
@@ -261,6 +281,18 @@ void ReplayController::on_replay_online(bool is_online) {
   if (phase_ == Phase::kIdle) {
     show_file_info();
   }
+}
+
+void ReplayController::on_bus_lost() {
+  stop_pending_until_s_.reset();
+  if (phase_ == Phase::kIdle && !is_tool_online_) {
+    return;
+  }
+  on_replay_online(false);
+  if (phase_ == Phase::kStarting) {
+    finish();
+  }
+  message_ = kBusLostText;
 }
 
 void ReplayController::on_start_timeout() {
@@ -352,16 +384,18 @@ void ReplayController::refresh_files() {
 const std::vector<std::string>& ReplayController::files() const { return files_; }
 
 bool ReplayController::can_play() const {
-  return phase_ == Phase::kPaused || (phase_ == Phase::kIdle && recording_ && !is_tool_online_);
+  return (phase_ == Phase::kPaused && bus_.is_connected()) ||
+         (phase_ == Phase::kIdle && recording_ && !is_tool_online_);
 }
 
-bool ReplayController::can_pause() const { return phase_ == Phase::kPlaying; }
+bool ReplayController::can_pause() const { return phase_ == Phase::kPlaying && bus_.is_connected(); }
 
 bool ReplayController::can_stop() const { return phase_ != Phase::kIdle || is_tool_online_; }
 
 bool ReplayController::can_seek() const {
   const bool is_idle = phase_ == Phase::kIdle && !is_tool_online_;
-  return recording_ && !seek_to_s_ && (is_idle || phase_ == Phase::kPlaying || phase_ == Phase::kPaused);
+  const bool is_replaying = phase_ == Phase::kPlaying || phase_ == Phase::kPaused;
+  return recording_ && !seek_to_s_ && (is_idle || (is_replaying && bus_.is_connected()));
 }
 
 const std::string& ReplayController::message() const { return message_; }

@@ -188,9 +188,10 @@ GamePanel::~GamePanel() {
   }
 }
 
-void GamePanel::send_command(msg::CsCommand command) {
+std::optional<std::string> GamePanel::send_command(msg::CsCommand command) {
   last_command_ = command.cmd;
   last_request_id_ = sender_.send_command(std::move(command));
+  return last_request_id_;
 }
 
 void GamePanel::start_replay(const std::string& file, double speed) {

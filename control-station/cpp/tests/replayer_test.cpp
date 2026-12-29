@@ -373,13 +373,29 @@ TEST_F(ReplayerSeekTest, APausedReplayShowsThePositionAndStaysPaused) {
   received_.clear();
   seek(5.0);
   run_for(milliseconds(3000));
-  EXPECT_EQ(played_balls(), std::vector<double>{4.5});
+  EXPECT_EQ(played_balls(), std::vector<double>{5.0});  // the line at the position itself
   replayer.resume();
-  run_for(milliseconds(600));
+  run_for(milliseconds(1100));
   const auto balls = received_on(topics::kVisionBall);
   ASSERT_EQ(balls.size(), 2U);
   EXPECT_NEAR(timestamp_s(balls[1]), balls[1].t_recv_s, kTimeToleranceS);
-  EXPECT_EQ(played_balls(), (std::vector<double>{5.0, 5.5}));
+  EXPECT_EQ(played_balls(), (std::vector<double>{5.5, 6.0}));  // no line twice
+}
+
+TEST_F(ReplayerSeekTest, APausedReplayShowsTheMazeAndTheFirstBallAtTheStart) {
+  std::vector<Json> lines = seek_lines();
+  lines[1]["t_recv_s"] = lines[1].at("t_recv_s").get<double>() + 0.022;  // as in a real recording: one frame later
+  Replayer& replayer = start(lines);
+  run_for(milliseconds(9000));
+  replayer.pause();
+  received_.clear();
+  seek(0.0);
+  run_for(milliseconds(1000));
+  const auto states = received_on(topics::kVisionEditState);
+  ASSERT_EQ(states.size(), 1U);
+  EXPECT_EQ(states[0].message.at("maze_id"), "first");
+  EXPECT_EQ(played_balls(), std::vector<double>{0.0});
+  EXPECT_EQ(results_, std::vector<bool>{true});
 }
 
 TEST_F(ReplayerSeekTest, ASeekBeforeTheFirstLineSkipsWhatIsBeforeIt) {
