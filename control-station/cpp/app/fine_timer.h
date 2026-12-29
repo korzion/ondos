@@ -1,5 +1,5 @@
 // Makes the timers of this program exact to about 1 ms while it exists (E-R6, E-T14). By default Windows wakes a
-// program only every 15.6 ms, so some 16 ms frames came one step late. Does nothing on Linux: timers are exact there.
+// program only every 15.6 ms, so some frames came one step late. Does nothing on Linux: timers are exact there.
 #pragma once
 
 namespace ondos::control_station {
