@@ -14,6 +14,7 @@
 
 #include "app/app.h"
 #include "app/app_window.h"
+#include "app/fine_timer.h"
 #include "app/gl_camera_texture.h"
 #include "ondos/bus.h"
 #include "ondos/event_loop.h"
@@ -58,6 +59,7 @@ void run_frame(EventLoop& loop, AppWindow& window, App& app, double& logged_hz) 
 
 int run(int argc, char** argv) {
   const BusOptions options = parse_broker_options(argc, argv);
+  const FineTimer fine_timer;  // before the loop: the frame timer needs it
   EventLoop loop;
   AppWindow window;
   Bus bus(loop, std::string(kCsAppProgram), options);

@@ -35,13 +35,13 @@ Agreed in #101 (marked ASSUMPTION in the code, as the design document does not s
 - "≤ 20 ms" is checked on the 99th percentile of all delays (the measure D-T3 uses), not on the worst single value,
   so one hiccup does not fail the test. The worst delay of each second, as the Twin shows it in its corner, is
   printed too.
-- "60 FPS" is checked as a mean of at least 58 over the run, leaving out the first `settle_s`: the app draws at a
-  fixed 60 Hz (`kFrameRateHz` in `cpp/app/main.cpp`), so it gives just under 60.
+- "60 FPS" is checked as a mean of at least 58 over the run, leaving out the first `settle_s`: the app draws a
+  frame every 16 ms (`kFramePeriod` in `cpp/app/main.cpp`), so it gives about 62.
 - The test also prints the refresh rate of the screen the window is on, as the app reports it ("unknown" when
-  it gives 0). The frame rate cannot go above it, so a result on one screen says little about another one.
-- The test needs a screen faster than 60 Hz. On a 60 Hz screen the wait for the next frame alone can be 16.7 ms,
-  so the 99th percentile sits at the 20 ms limit whatever else runs. E-T14 is shown on the demo laptop, whose
-  screen is faster than 60 Hz; on Windows it passed at 240 Hz (p99 about 10 ms).
+  it gives 0). It is only information: vsync is off, so the screen does not limit the frame rate.
+- A message waits up to 16 ms for the next frame, so only about 4 ms are left for everything else. On Windows the
+  app therefore asks for a 1 ms timer step (`cpp/app/fine_timer.h`): with the default step of 15.6 ms some frames
+  come late and the 99th percentile goes over 20 ms.
 
 ## How to run
 
