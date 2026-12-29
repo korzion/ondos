@@ -146,9 +146,10 @@ target_link_libraries(ondos_cs_app PUBLIC ondos::shared imgui::imgui implot::imp
   PRIVATE opencv_core opencv_imgcodecs opencv_imgproc)
 ondos_target_settings(ondos_cs_app)
 
-add_executable(cs_app app/main.cpp app/app_window.cpp app/gl_camera_texture.cpp)
+add_executable(cs_app app/main.cpp app/app_window.cpp app/fine_timer.cpp app/gl_camera_texture.cpp)
 target_link_libraries(cs_app PRIVATE
-  ondos::cs_app ondos::program_support ondos::shared_runtime glfw OpenGL::GL)
+  ondos::cs_app ondos::program_support ondos::shared_runtime glfw OpenGL::GL
+  $<$<PLATFORM_ID:Windows>:winmm>)
 # The fonts of the design (#327), read from the repository at start: IBM Plex Sans and IBM Plex Mono, SIL OFL 1.1.
 target_compile_definitions(cs_app PRIVATE ONDOS_CS_FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/app/fonts")
 ondos_target_settings(cs_app)
