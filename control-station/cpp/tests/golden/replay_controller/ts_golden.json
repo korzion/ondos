@@ -1,0 +1,77 @@
+{
+"scenarios": [
+{"name": "a whole replay at 1x",
+ "steps": [[0,"open"],[50,"check"],[100,"play",1],[150,"check"],[400,"online",true],[450,"check"],[1250,"check"],[2550,"check"],[5550,"check"],[7550,"check"],[9550,"check"],[10750,"online",false],[10800,"check"]],
+ "expected": [
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:00 / 00:10","recorded_state":"Recorded game: no game state yet","can_play":true,"can_pause":false,"can_stop":false,"is_banner_on":false,"sent":[]},
+  {"message":"Waiting for the replay tool (npm run replay)","position":"00:00 / 00:10","recorded_state":"Recorded game: no game state yet","can_play":false,"can_pause":false,"can_stop":true,"is_banner_on":false,"sent":[["replay","20261204-140500.jsonl",1]]},
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:00 / 00:10","recorded_state":"Recorded game: no game state yet","can_play":false,"can_pause":true,"can_stop":true,"is_banner_on":true,"sent":[]},
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:00 / 00:10","recorded_state":"Recorded game: no game state yet","can_play":false,"can_pause":true,"can_stop":true,"is_banner_on":true,"sent":[]},
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:01 / 00:10","recorded_state":"Recorded game: playing · ai · 00:01 · progress 0% · result none","can_play":false,"can_pause":true,"can_stop":true,"is_banner_on":true,"sent":[]},
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:04 / 00:10","recorded_state":"Recorded game: paused · ai · 00:04 · progress 40% · result none","can_play":false,"can_pause":true,"can_stop":true,"is_banner_on":true,"sent":[]},
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:06 / 00:10","recorded_state":"Recorded game: playing · ai · 00:04 · progress 40% · result none","can_play":false,"can_pause":true,"can_stop":true,"is_banner_on":true,"sent":[]},
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:08 / 00:10","recorded_state":"Recorded game: finished · ai · 00:06 · progress 100% · result completed","can_play":false,"can_pause":true,"can_stop":true,"is_banner_on":true,"sent":[]},
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:10 / 00:10","recorded_state":"Recorded game: finished · ai · 00:06 · progress 100% · result completed","can_play":true,"can_pause":false,"can_stop":false,"is_banner_on":false,"sent":[]}
+ ]},
+{"name": "at 2x",
+ "steps": [[0,"open"],[50,"play",2],[100,"online",true],[1450,"check"],[3050,"check"],[4550,"check"],[5450,"online",false],[5500,"check"]],
+ "expected": [
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:02 / 00:10","recorded_state":"Recorded game: playing · ai · 00:01 · progress 0% · result none","can_play":false,"can_pause":true,"can_stop":true,"is_banner_on":true,"sent":[["replay","20261204-140500.jsonl",2]]},
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:05 / 00:10","recorded_state":"Recorded game: paused · ai · 00:04 · progress 40% · result none","can_play":false,"can_pause":true,"can_stop":true,"is_banner_on":true,"sent":[]},
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:08 / 00:10","recorded_state":"Recorded game: playing · ai · 00:04 · progress 40% · result none","can_play":false,"can_pause":true,"can_stop":true,"is_banner_on":true,"sent":[]},
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:10 / 00:10","recorded_state":"Recorded game: finished · ai · 00:06 · progress 100% · result completed","can_play":true,"can_pause":false,"can_stop":false,"is_banner_on":false,"sent":[]}
+ ]},
+{"name": "at 0.5x",
+ "steps": [[0,"open"],[50,"play",0.5],[100,"online",true],[2950,"check"],[8950,"check"],[20450,"online",false],[20500,"check"]],
+ "expected": [
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:01 / 00:10","recorded_state":"Recorded game: no game state yet","can_play":false,"can_pause":true,"can_stop":true,"is_banner_on":true,"sent":[["replay","20261204-140500.jsonl",0.5]]},
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:04 / 00:10","recorded_state":"Recorded game: playing · ai · 00:01 · progress 0% · result none","can_play":false,"can_pause":true,"can_stop":true,"is_banner_on":true,"sent":[]},
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:10 / 00:10","recorded_state":"Recorded game: finished · ai · 00:06 · progress 100% · result completed","can_play":true,"can_pause":false,"can_stop":false,"is_banner_on":false,"sent":[]}
+ ]},
+{"name": "the time of a pause does not count",
+ "steps": [[0,"open"],[50,"play",1],[100,"online",true],[2950,"pause"],[3000,"check"],[8000,"check"],[8050,"play",1],[8100,"check"],[10000,"check"],[10050,"pause"],[10100,"stop"],[10150,"check"],[10200,"online",false],[10250,"check"]],
+ "expected": [
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:02 / 00:10","recorded_state":"Recorded game: playing · ai · 00:01 · progress 0% · result none","can_play":true,"can_pause":false,"can_stop":true,"is_banner_on":true,"sent":[["replay","20261204-140500.jsonl",1],["replay_pause"]]},
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:02 / 00:10","recorded_state":"Recorded game: playing · ai · 00:01 · progress 0% · result none","can_play":true,"can_pause":false,"can_stop":true,"is_banner_on":true,"sent":[]},
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:02 / 00:10","recorded_state":"Recorded game: playing · ai · 00:01 · progress 0% · result none","can_play":false,"can_pause":true,"can_stop":true,"is_banner_on":true,"sent":[["replay_resume"]]},
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:04 / 00:10","recorded_state":"Recorded game: paused · ai · 00:04 · progress 40% · result none","can_play":false,"can_pause":true,"can_stop":true,"is_banner_on":true,"sent":[]},
+  {"message":"The replay tool is still playing a replay (Stop ends it)","position":"00:04 / 00:10","recorded_state":"Recorded game: paused · ai · 00:04 · progress 40% · result none","can_play":false,"can_pause":false,"can_stop":true,"is_banner_on":true,"sent":[["replay_pause"],["replay_stop"]]},
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:04 / 00:10","recorded_state":"Recorded game: paused · ai · 00:04 · progress 40% · result none","can_play":true,"can_pause":false,"can_stop":false,"is_banner_on":false,"sent":[]}
+ ]},
+{"name": "the tool does not start",
+ "steps": [[0,"open"],[50,"play",1],[5000,"check"],[5100,"check"],[5200,"online",true],[5250,"check"],[5300,"play",1],[5350,"stop"],[5400,"check"],[5450,"online",false],[5500,"check"]],
+ "expected": [
+  {"message":"Waiting for the replay tool (npm run replay)","position":"00:00 / 00:10","recorded_state":"Recorded game: no game state yet","can_play":false,"can_pause":false,"can_stop":true,"is_banner_on":false,"sent":[["replay","20261204-140500.jsonl",1]]},
+  {"message":"The replay tool did not start: is npm run replay running?","position":"00:00 / 00:10","recorded_state":"Recorded game: no game state yet","can_play":true,"can_pause":false,"can_stop":false,"is_banner_on":false,"sent":[]},
+  {"message":"The replay tool is still playing a replay (Stop ends it)","position":"00:00 / 00:10","recorded_state":"Recorded game: no game state yet","can_play":false,"can_pause":false,"can_stop":true,"is_banner_on":true,"sent":[]},
+  {"message":"The replay tool is still playing a replay (Stop ends it)","position":"00:00 / 00:10","recorded_state":"Recorded game: no game state yet","can_play":false,"can_pause":false,"can_stop":true,"is_banner_on":true,"sent":[["replay_stop"]]},
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:00 / 00:10","recorded_state":"Recorded game: no game state yet","can_play":true,"can_pause":false,"can_stop":false,"is_banner_on":false,"sent":[]}
+ ]},
+{"name": "stop while the tool starts is sent again",
+ "steps": [[0,"open"],[50,"play",1],[100,"stop"],[150,"check"],[200,"online",true],[250,"check"],[300,"online",false],[350,"check"]],
+ "expected": [
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:00 / 00:10","recorded_state":"Recorded game: no game state yet","can_play":true,"can_pause":false,"can_stop":false,"is_banner_on":false,"sent":[["replay","20261204-140500.jsonl",1],["replay_stop"]]},
+  {"message":"The replay tool is still playing a replay (Stop ends it)","position":"00:00 / 00:10","recorded_state":"Recorded game: no game state yet","can_play":false,"can_pause":false,"can_stop":true,"is_banner_on":true,"sent":[["replay_stop"]]},
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:00 / 00:10","recorded_state":"Recorded game: no game state yet","can_play":true,"can_pause":false,"can_stop":false,"is_banner_on":false,"sent":[]}
+ ]},
+{"name": "the bus is not connected",
+ "steps": [[0,"open"],[50,"bus",false],[100,"play",1],[150,"check"],[200,"bus",true],[250,"play",1],[300,"check"]],
+ "expected": [
+  {"message":"Bus not connected: the replay cannot start","position":"00:00 / 00:10","recorded_state":"Recorded game: no game state yet","can_play":true,"can_pause":false,"can_stop":false,"is_banner_on":false,"sent":[]},
+  {"message":"Waiting for the replay tool (npm run replay)","position":"00:00 / 00:10","recorded_state":"Recorded game: no game state yet","can_play":false,"can_pause":false,"can_stop":true,"is_banner_on":false,"sent":[["replay","20261204-140500.jsonl",1]]}
+ ]},
+{"name": "buttons that are off do nothing",
+ "steps": [[0,"pause"],[10,"stop"],[20,"play",1],[30,"check"],[40,"open"],[50,"pause"],[60,"stop"],[70,"check"]],
+ "expected": [
+  {"message":"No recording selected","position":"","recorded_state":"","can_play":false,"can_pause":false,"can_stop":false,"is_banner_on":false,"sent":[]},
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:00 / 00:10","recorded_state":"Recorded game: no game state yet","can_play":true,"can_pause":false,"can_stop":false,"is_banner_on":false,"sent":[]}
+ ]},
+{"name": "a second replay starts at 0",
+ "steps": [[0,"open"],[50,"play",1],[100,"online",true],[4950,"stop"],[5000,"online",false],[5050,"check"],[5100,"play",2],[5200,"online",true],[6550,"check"],[6600,"online",false],[6650,"check"]],
+ "expected": [
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:04 / 00:10","recorded_state":"Recorded game: paused · ai · 00:04 · progress 40% · result none","can_play":true,"can_pause":false,"can_stop":false,"is_banner_on":false,"sent":[["replay","20261204-140500.jsonl",1],["replay_stop"]]},
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:02 / 00:10","recorded_state":"Recorded game: playing · ai · 00:01 · progress 0% · result none","can_play":false,"can_pause":true,"can_stop":true,"is_banner_on":true,"sent":[["replay","20261204-140500.jsonl",2]]},
+  {"message":"20261204-140500.jsonl · 5 game states","position":"00:02 / 00:10","recorded_state":"Recorded game: playing · ai · 00:01 · progress 0% · result none","can_play":true,"can_pause":false,"can_stop":false,"is_banner_on":false,"sent":[]}
+ ]}
+]
+}

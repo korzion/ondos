@@ -54,6 +54,7 @@ constexpr char kMazeWindow[] = "Maze";
 constexpr char kPlotsWindow[] = "Plots";
 constexpr char kGamePanelWindow[] = "Game";
 constexpr char kLogWindow[] = "Log";
+constexpr char kReplayWindow[] = "Replay";
 constexpr std::string_view kGameContentName = "Game/##content_";  // ImGui's name of the region that scrolls
 constexpr std::string_view kStatusContentName = "Status/##content_";
 // A laptop of 1920x1080 at 150 %, without the title bar and the task bar.
@@ -438,6 +439,15 @@ TEST_F(AppFrameTest, GameMazeAndPlotsAreShownInTheirOwnColumns) {
   EXPECT_LT(maze->Pos.x, plots->Pos.x);
   EXPECT_GE(log->Pos.y, maze->Pos.y + maze->Size.y);
   EXPECT_GE(log->Pos.y, plots->Pos.y + plots->Size.y);
+}
+
+// ReplayController is a tab behind the Log, so the other panels stay in view during a replay (#331).
+TEST_F(AppFrameTest, ReplayIsATabBehindTheLog) {
+  const ImGuiWindow* log = window_named(kLogWindow);
+  const ImGuiWindow* replay = window_named(kReplayWindow);
+  EXPECT_EQ(replay->DockId, log->DockId);
+  EXPECT_TRUE(log->DockTabIsVisible);
+  EXPECT_FALSE(replay->DockTabIsVisible);
 }
 
 // Review of #448: "Calibrate glove", the last button, had to be scrolled to in a small window.

@@ -16,6 +16,7 @@
 #include "ondos/clock.h"
 #include "ondos/generated/topics.h"
 #include "ondos/variable_rules.h"
+#include "recorder/recorder.h"
 
 namespace ondos::control_station {
 namespace {
@@ -29,6 +30,7 @@ constexpr char kTwinPanelTitle[] = "Twin";
 constexpr char kVariablesPanelTitle[] = "Variables";
 constexpr char kLogPanelTitle[] = "Log";
 constexpr char kTopicHealthTitle[] = "TopicHealth";
+constexpr char kReplayTitle[] = "Replay";
 
 constexpr char kAppVariablesKey[] = "cs";
 constexpr char kHealthCheckRateVariable[] = "health_check_rate_hz";
@@ -54,7 +56,8 @@ constexpr int kMenuBarStyleVars = 2;  // window and frame border
 
 // Default layout of the redesign of #327. Left, a column of fixed width: Game over Status. Right of it: MazeView and
 // Twin as tabs (#328, #332), beside Plots, Variables and Camera (#328, #329, #332), and the Log under both, across the
-// page. TopicHealth (#330) is a tab beside Plots; ReplayController (#331) gets its slot when it comes.
+// page. TopicHealth (#330) is a tab beside Plots. Replay (#331) is a tab beside the Log, so that every other panel
+// stays in view and shows the replayed game.
 // The dockspace has one central node: the slot that takes every change of the window's size, and the only one that
 // stays as empty page when no panel is in it (ImGui gives the room of any other empty slot to its neighbour).
 // DockBuilderSplitNode leaves that role with the part that is not split off, so the splits below cut the other slots
@@ -102,6 +105,7 @@ LeftColumn build_default_layout(ImGuiID dockspace_id, ImVec2 size) {
   ImGui::DockBuilderDockWindow(kCameraPanelTitle, plots_slot);
   ImGui::DockBuilderDockWindow(kTopicHealthTitle, plots_slot);
   ImGui::DockBuilderDockWindow(kLogPanelTitle, log_slot);
+  ImGui::DockBuilderDockWindow(kReplayTitle, log_slot);
   ImGui::DockBuilderFinish(dockspace_id);
   return slots;
 }
@@ -164,7 +168,8 @@ App::App(EventLoop& loop, Bus& bus, std::unique_ptr<CameraTexture> camera_textur
       variables_panel_(bus, sender_, ui_log_),
       twin_panel_(bus, TestLog::from_environment(kTwinLogEnvironment)),
       topic_health_(bus, TestLog::from_environment(kHealthLogEnvironment),
-                    [this](std::string_view topic, bool is_missing) { show_missing_data(topic, is_missing); }) {
+                    [this](std::string_view topic, bool is_missing) { show_missing_data(topic, is_missing); }),
+      replay_controller_(loop, bus, game_panel_, top_bar_, kDefaultRecordingFolder) {
   ClosablePanel game;
   game.title = kGamePanelTitle;
   game.draw = [this] {
@@ -231,6 +236,12 @@ App::App(EventLoop& loop, Bus& bus, std::unique_ptr<CameraTexture> camera_textur
   topic_health.draw = [this] { topic_health_.draw(); };
   topic_health.controls = no_controls;
   panels_.push_back(std::move(topic_health));
+
+  ClosablePanel replay;
+  replay.title = kReplayTitle;
+  replay.draw = [this] { replay_controller_.draw(); };
+  replay.controls = [this] { return replay_controller_.controls(); };
+  panels_.push_back(std::move(replay));
 
   open_default_panels(panels_);
 }

@@ -3,8 +3,7 @@
 // the default layout is built at every start (no layout file) and again by View > Reset layout.
 //
 // The look is the redesign of #327 (app/theme.h): dark panels framed in grey lines on a darker page, a thin top bar,
-// and a default layout with Game and Status in a fixed column on the left and the Log across the bottom. The panel of
-// a later issue (ReplayController #331) adds one ClosablePanel entry and docks it in its slot of that layout.
+// and a default layout with Game and Status in a fixed column on the left and the Log across the bottom.
 #pragma once
 
 #include <memory>
@@ -18,6 +17,7 @@
 #include "app/game_panel.h"
 #include "app/maze_view.h"
 #include "app/plots_panel.h"
+#include "app/replay_controller.h"
 #include "app/status_panel.h"
 #include "app/top_bar.h"
 #include "app/topic_health_monitor.h"
@@ -83,6 +83,7 @@ class App {
   VariablesPanel variables_panel_;
   TwinPanel twin_panel_;
   TopicHealthMonitor topic_health_;
+  ReplayController replay_controller_;
   CloseQuestion close_question_;
   std::vector<ClosablePanel> panels_;
   bool is_layout_reset_pending_ = true;  // at every start, after View > Reset layout and at a new display scale

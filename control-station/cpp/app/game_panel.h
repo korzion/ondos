@@ -1,7 +1,7 @@
 // GamePanel (E.5, was StartTab): sends the game commands, greys out the buttons not allowed in the current state
 // (IF-07, ondos/command_rules.h), keeps Resume greyed out until there is a valid route for the current maze_id
 // (section 5.5), shows the reply to the last command and keeps the log. The replay controls are ReplayController's
-// panel (#331), which calls start_replay(). The TypeScript StartTab (control-station/src/renderer/startTab.ts) is the
+// panel, which calls start_replay(). The TypeScript StartTab (control-station/src/renderer/startTab.ts) is the
 // specification.
 #pragma once
 
@@ -36,7 +36,7 @@ class GamePanel {
 
   // ---- E.5 methods
   void send_command(msg::CsCommand command);
-  // Called by ReplayController (#331). file is a name inside the replay tool's recordings folder.
+  // Called by ReplayController. file is a name inside the replay tool's recordings folder.
   void start_replay(const std::string& file, double speed);
   // No state (no game/state yet, no GameManager, bus not connected) greys out every button.
   void update_buttons(std::optional<msg::State> state);
