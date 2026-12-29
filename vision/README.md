@@ -43,7 +43,8 @@ build/windows-msvc/bin/Release/vision.exe --record DIR   # also save every frame
 
 On Linux: `build/linux-gcc-release/bin/Release/vision`. `--help` lists every option.
 
-- **Control variables:** the C++ Vision ignores a retained `cs/variables/vision`. With `--variables-file FILE` it loads its values from the file at start and saves them after every change; without it, it starts with the defaults and saves nothing. The launcher does not pass this option, so in the station the values go back to the defaults when Vision restarts.
+- **Control variables:** the C++ Vision ignores a retained `cs/variables/vision`. With `--variables-file FILE` it loads its values from the file at start and saves them after every change; without it, it starts with the defaults and saves nothing. The launcher passes `vision/cpp/config/vision_variables.json`; delete that file to go back to the defaults.
+- **Lost camera:** when no frame comes for 1 s, Vision looks for the camera again: first its last index, then 0 to 3 in turn. It uses a camera only once that camera shows all 4 markers of the plate, so the laptop's webcam may be opened for a few seconds, but its picture is never used. If the plate is away or a marker is covered, Vision goes on searching. At start only `camera_index` (or `--camera`) is tried, and hidden markers alone never start a search.
 - **Picture:** the overlay is on `vision/image`, shown by the Control Station.
 
 ## Parts (from the design document)

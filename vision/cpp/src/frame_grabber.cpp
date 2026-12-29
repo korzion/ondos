@@ -19,27 +19,41 @@ std::chrono::milliseconds delay_until(double t_s) {
 }  // namespace
 
 FrameGrabber::FrameGrabber(EventLoop& loop, const CameraSettings& settings, FrameHandler on_frame,
-                           CameraOpener open_camera)
+                           CameraOpener open_camera, bool is_opening_threaded)
     : loop_(loop),
       settings_(settings),
       on_frame_(std::move(on_frame)),
       open_camera_(std::move(open_camera)),
+      is_opening_threaded_(is_opening_threaded),
       camera_frames_(loop, [this](CameraFrame camera_frame) { give_camera_frame(std::move(camera_frame)); }) {}
 
 FrameGrabber::~FrameGrabber() { close(); }
 
-bool FrameGrabber::open(int camera_index) {
+void FrameGrabber::open(int camera_index, OpenedHandler on_opened) {
   close_source();
-  std::unique_ptr<Camera> camera = open_camera_(camera_index, settings_);
-  if (!camera) {
-    return false;
-  }
   const std::uint64_t source_number = source_number_;
   auto offer_frame = [this, source_number](cv::Mat frame, double t_arrival_s) {
     camera_frames_.offer(CameraFrame{std::move(frame), t_arrival_s, source_number});
   };
-  camera_reader_ = std::make_unique<CameraReader>(std::move(camera), std::move(offer_frame));
-  return true;
+  if (is_opening_threaded_) {
+    camera_reader_ = std::make_unique<CameraReader>(
+        [this, camera_index] { return open_camera_(camera_index, settings_); },
+        [this, source_number, on_opened = std::move(on_opened)](bool is_open) {
+          loop_.post([this, source_number, on_opened, is_open] {
+            if (source_number == source_number_) {
+              on_opened(is_open);
+            }
+          });
+        },
+        std::move(offer_frame));
+    return;
+  }
+  // std::function needs a copyable lambda, so the camera is handed over through a shared pointer.
+  const auto camera = std::make_shared<std::unique_ptr<Camera>>(open_camera_(camera_index, settings_));
+  const bool is_open = *camera != nullptr;
+  camera_reader_ =
+      std::make_unique<CameraReader>([camera] { return std::move(*camera); }, [](bool) {}, std::move(offer_frame));
+  on_opened(is_open);
 }
 
 bool FrameGrabber::open_clip(const std::filesystem::path& clip_dir) {
@@ -69,6 +83,8 @@ void FrameGrabber::start_recording(const std::filesystem::path& clip_dir) {
 }
 
 void FrameGrabber::stop_recording() { recorder_.reset(); }
+
+void FrameGrabber::set_recording_paused(bool is_paused) { is_recording_paused_ = is_paused; }
 
 void FrameGrabber::close() {
   close_source();
@@ -113,7 +129,7 @@ void FrameGrabber::give_camera_frame(CameraFrame camera_frame) {
 }
 
 void FrameGrabber::give(const cv::Mat& frame, double t_arrival_s) {
-  if (recorder_) {
+  if (recorder_ && !is_recording_paused_) {
     recorder_->write(frame, t_arrival_s);
   }
   on_frame_(frame, t_arrival_s);

@@ -4,7 +4,7 @@ Requirement: E-R12
 
 **Method:** Build the app on both systems and run the fixture tests.
 
-**Pass if:** All tests pass on both; same tabs and controls.
+**Pass if:** All tests pass on both; same panels and controls.
 
 ## How to run
 
@@ -19,41 +19,42 @@ The test prints which system it ran on.
 
 Before the run:
 
-- `npm ci` at the repository root and in `control-station/`, and the Python packages of the venv.
+- The Python packages of the venv, and what the C++ build needs ([Build the C++ part](../../README.md#build-and-test-the-c-part)):
+  `cmake` on the PATH (Windows: use the Developer PowerShell for VS 2022) and `VCPKG_ROOT`. `ONDOS_CPP_FOLDER` is not set.
 - Mosquitto is installed. The test starts the broker if none runs, and stops it again at the end.
 - The app, GameManager, the fixture publisher and every other module program are closed. The test and the tests it
   runs start what they need.
 
 ## What the test checks
 
-1. **Build:** `npm run typecheck` and `npm run build` end without an error, and the build wrote
-   `out/main/main.js`, `out/preload/preload.js` and `out/renderer/index.html`. If the build fails, the test stops here.
-2. **Tabs and controls:** the test starts the app with the UI log on (`ONDOS_UI_LOG`). When the app builds its
-   window, it writes one `layout` line: the controls of the top bar, and the title and controls of each tab in the
-   order of the tab bar. The test compares this line with `layout.json`, in the same order.
+1. **Build:** the app, GameManager, the Recorder, the replay tool and the C++ tests of this module build with the CMake
+   preset of the system (`windows-msvc` or `linux-gcc-release`, Release). If the build fails, the test stops here.
+2. **Panels and controls:** the test starts the C++ app with the UI log on (`ONDOS_UI_LOG`). When the app starts, it
+   writes one `layout` line: the controls of the top bar, and the title and controls of each panel, open or closed.
+   The test compares this line with `layout.json`, in the same order.
 3. **The other tests:** every test in `params.json` `tests` runs in its own process, as
-   `python run_test.py <TEST-ID>` runs it. Its output appears in the same window, so a manual question can still be
+   a person would run it: E-T2 to E-T5 with the C++ `run_test`, the others with `python run_test.py`. Its output appears in the same window, so a manual question can still be
    answered. A test passes when it ends with PASS. All of them use the one broker E-T16 started, so a retained
    message one test leaves behind reaches the next. If a test fails inside E-T16 but passes on its own, look
    there first.
 
 ASSUMPTION (rule 9, recorded in #103): the `layout` line of the UI log is not in the design document. E-R12 asks
-for the same tabs and controls on both systems, and only the app knows what it shows.
+for the same panels and controls on both systems, and only the app knows what it shows.
 
 ## Inputs
 
 | File | What it holds |
 | --- | --- |
-| `layout.json` | The tabs and controls the app must show. |
+| `layout.json` | The panels and controls the app must show. |
 | `params.json` | The tests to run, the UI log path and the build time limit. |
 
 ### `layout.json`
 
 - `top_bar`: the controls of the top bar.
-- `tabs`: one entry per tab, in the order of the tab bar: its `title` and its `controls`.
+- `panels`: one entry per panel, in the order of the View menu: its `title` and its `controls`.
 
 A control is written as the app shows it: a button by its text, a choice list as `<select>`, any other input as
-`<input TYPE>` (for example `<input checkbox>`). The Variables tab has no controls at start. Its rows come later
+`<input TYPE>` (for example `<input checkbox>`). The Variables panel has no controls at start. Its rows come later
 from each module's `variables_spec`, and E-T5 checks them.
 
 Edit this file when the app's screens change on purpose. Then both systems are checked against the new layout.
@@ -64,7 +65,7 @@ Edit this file when the app's screens change on purpose. Then both systems are c
 | --- | --- |
 | `tests` | The tests to run after the build, in order. E-T16 cannot run itself. |
 | `ui_log_path` | Where the app writes its UI log, relative to this module's folder. |
-| `build_timeout_s` | How long `npm run typecheck` and `npm run build` may each take. |
+| `build_timeout_s` | How long configuring and building may each take. The first build also builds the vcpkg packages, which can take most of an hour. |
 
 The list in the file holds the tests that run with nobody at the computer: E-T2, E-T7, E-T8, E-T10, E-T11,
 E-T13 and E-T15. They start everything themselves. To check all of E-R12, put every test from E-T1 to E-T15 in
@@ -81,18 +82,9 @@ E-T13 and E-T15. They start everything themselves. To check all of E-R12, put ev
 Linux can run in a virtual machine, for example VirtualBox with Ubuntu 24.04 LTS (the system the design document
 names, and the one `ubuntu-latest` runs in CI).
 
-- Ubuntu 24.04 does not let Electron start its sandbox until it belongs to root. Run once after every `npm ci`:
-  `sudo chown root:root node_modules/electron/dist/chrome-sandbox` and
-  `sudo chmod 4755 node_modules/electron/dist/chrome-sandbox`.
 - Give it at least 4 CPUs and 8 GB of memory.
 - Run Mosquitto inside the virtual machine. A broker on the host adds network delay, and E-T3 allows only 100 ms.
-- Electron does not trust the virtual graphics card and turns WebGL off, so the window does not open or the Twin
-  tab cannot start. Before the run, in the same terminal:
-  `export ELECTRON_CLI_ARGS='["--ignore-gpu-blocklist","--enable-unsafe-swiftshader"]'`.
-  The tests pass these switches to every app they start. When you start the app yourself (E-T1, E-T6, E-T9 and
-  E-T14 ask you to), give them after `--`, because electron-vite drops the variable when there is no `--`:
-  `npx electron-vite dev -- --ignore-gpu-blocklist --enable-unsafe-swiftshader`. (`npm run dev -- ...` does
-  not work: npm takes the first `--` for itself.)
+- The app needs OpenGL 3.3. Without a graphics card, Mesa draws in software.
 - If the host runs Hyper-V (VirtualBox shows a green turtle in the status bar, for example when Windows Memory
   integrity is on), the virtual machine's timing is uneven. GameManager then misses `platform/state` for more
   than 200 ms and pauses, and E-T10, E-T11 and E-T13 fail although the app is right.

@@ -1,19 +1,21 @@
 {
   "top_bar": ["E-STOP"],
-  "tabs": [
+  "panels": [
     {
-      "title": "Start",
+      "title": "Game",
       "controls": [
         "<select>", "Set mode",
         "Start", "Pause", "Resume", "Stop", "New game", "Clear E-stop",
-        "Read maze", "Calibrate camera", "Calibrate glove",
-        "<select>", "<select>", "Refresh",
-        "Play", "Pause", "Stop"
+        "Read maze", "Calibrate camera", "Calibrate glove"
       ]
     },
-    { "title": "Variables", "controls": [] },
+    { "title": "Log", "controls": [] },
+    { "title": "Status", "controls": [] },
+    { "title": "Maze", "controls": [] },
     { "title": "Plots", "controls": [] },
-    { "title": "Twin", "controls": ["Reset view"] },
-    { "title": "Camera", "controls": [] }
+    { "title": "Variables", "controls": [] },
+    { "title": "Twin", "controls": [] },
+    { "title": "Camera", "controls": [] },
+    { "title": "TopicHealth", "controls": [] }
   ]
 }

@@ -12,4 +12,4 @@ Requirement: E-R5
 
 The test checks that exactly one file is created per game, each starting with a valid IF-09 header followed by the maze data, and that the ball samples of `after_app_close.jsonl` appear in the second file after the app has disconnected.
 
-The test starts `node_modules/tsx/dist/cli.mjs` directly, so run `npm install` at the repo root first.
+The test starts the C++ Recorder, so build it first: [Build the C++ part](../../README.md#build-and-test-the-c-part).

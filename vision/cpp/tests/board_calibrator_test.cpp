@@ -165,6 +165,14 @@ TEST(BoardCalibrator, UpdateFindsAllMarkers) {
   EXPECT_EQ(calibrator.markers_found(), kMarkerCount);
 }
 
+TEST(BoardCalibrator, SeesAllMarkersOnlyWhenAllFourAreInTheFrameAndChangesNothing) {
+  const BoardCalibrator calibrator(real_plate());
+  EXPECT_TRUE(calibrator.sees_all_markers(draw_frame(real_plate(), board_to_pixel_matrix())));
+  EXPECT_FALSE(calibrator.sees_all_markers(draw_frame(real_plate(), board_to_pixel_matrix(), {3})));
+  EXPECT_FALSE(calibrator.is_calibrated());
+  EXPECT_EQ(calibrator.markers_found(), 0);
+}
+
 TEST(BoardCalibrator, ColourFramesAreAccepted) {
   cv::Mat colour;
   cv::cvtColor(draw_frame(real_plate(), board_to_pixel_matrix()), colour, cv::COLOR_GRAY2BGR);

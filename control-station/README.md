@@ -6,14 +6,14 @@ Team: `@korzion/control-station` · Design: *Ondos Module Design*, Part II-E
 | --- | --- |
 | Members | Mohammed, Arif, Beyzanur, Süleyman, Yağmur |
 | Runs on | Station laptop: desktop app plus background services (Windows and Linux) |
-| Languages | C++: GameManager. TypeScript: Electron app, 3D Twin (Three.js) and Recorder (Node.js background process); being ported to C++ |
+| Languages | C++: the app with the 3D Twin, GameManager, Recorder and replay tool. The TypeScript versions stay until the platform reruns pass (#338) |
 | Interfaces | Owns IF-05, IF-07 and IF-09. |
 
 ## Port to C++
 
 - GameManager, the Recorder, the replay tool (from `shared/tools/replay`), the one-page UI with the Twin, and the fixture tools go in `control-station/cpp/`.
 - Plan, owners and status: row E in [PORTING.md, section 13](../docs/porting/PORTING.md#13-modules).
-- All E tests start the programs and read the bus or the log files, so they run unchanged against the C++ binaries; the log lines they read stay the same. At the switch the runner's Electron start is replaced (the log-file environment variables stay) and the `npm` build step of E-T16 becomes the C++ build.
+- The E tests start the programs and read the bus or the log files. They run against the C++ programs; only the Python versions of E-T2 to E-T5 still test the TypeScript app (`run_test` has their C++ versions).
 - What the module keeps, ports or deletes is listed in its first port issue.
 
 ### Build and test the C++ part
@@ -63,7 +63,18 @@ The internal folder layout of this module is decided by the module team.
 
 ## Desktop app
 
-The Electron app: the main process is in `src/main/`, the UI in `src/renderer/`. The UI imports `shared/` from the repository root (`@shared/bus/bus`, `@shared/topics`, `@shared/mazes/mazes`), so both folders need their packages; otherwise typecheck and build fail with `mqtt` and `ajv` not found:
+The [launcher](../shared/cpp/launcher/README.md) starts the C++ app (`cpp/app/`) with the rest of the station. To start it alone, with a broker running, from the repository root:
+
+```
+build/windows-msvc/bin/Release/cs_app.exe                       # Linux: build/linux-gcc-release/bin/Release/cs_app
+build/windows-msvc/bin/Release/cs_app.exe mqtt://host:port      # another broker
+```
+
+It is one page with panels; the View menu opens and closes them. It has no replay controls yet (#331); see [Replay](#replay).
+
+### TypeScript app (old)
+
+It stays until INT-05 and INT-06 pass again on the platform with the C++ app (#338). To go back to it, set `cs_app` to `python` in `shared/cpp/launcher/station.json`. The main process is in `src/main/`, the UI in `src/renderer/`. The UI imports `shared/` from the repository root (`@shared/bus/bus`, `@shared/topics`, `@shared/mazes/mazes`), so both folders need their packages; otherwise typecheck and build fail with `mqtt` and `ajv` not found:
 
 ```
 npm ci              # in the repository root: mqtt and ajv for shared/
@@ -114,18 +125,18 @@ On Linux: `build/linux-gcc-release/bin/Release/game_manager`.
 
 ## Recorder
 
-The Recorder is a Node.js background process and continues running when the desktop app closes. Install the Control Station dependencies once at the repository root with `npm ci`, then start the Recorder from this folder:
+A C++ background process in `cpp/recorder/`, separate from the app: it goes on when the app closes. The launcher starts it with the rest of the station. To start it alone, from this folder:
 
 ```
-npm run recorder                 # broker at mqtt://127.0.0.1:1883
-npm run recorder -- <broker-url> # another broker
+../build/windows-msvc/bin/Release/recorder.exe                    # broker at mqtt://127.0.0.1:1883
+../build/windows-msvc/bin/Release/recorder.exe mqtt://host:port   # another broker
 ```
 
-It writes one IF-09 JSONL file per game into `recordings/` in this folder by default. The recording folder and tail duration come from the Control Station variable spec and applied settings (`recording_folder` and `recording_tail_s`). The tail defaults to 2 seconds.
+It writes one IF-09 JSONL file per game into `recordings/` in this folder by default. The recording folder and tail duration come from the Control Station variable spec and applied settings (`recording_folder` and `recording_tail_s`). The tail defaults to 2 seconds. The TypeScript Recorder is still in `recorder.ts` (`npm run recorder`; `python` mode in the launcher).
 
 ## Station: the background programs in one terminal
 
-The [launcher](../shared/cpp/launcher/README.md) starts the whole station, with the C++ GameManager. `npm run station` is the older way and still starts the TypeScript GameManager, so do not run it next to the launcher.
+The [launcher](../shared/cpp/launcher/README.md) starts the whole station with the C++ programs. `npm run station` is the older way and still starts the TypeScript GameManager and Recorder and the Python replay tool, so do not run it next to the launcher.
 
 GameManager, the Recorder and the shared replay tool (`listen` mode, for the app's replay controls) run outside the app. Run `npm ci` once at the repository root and once in this folder (`concurrently` comes from here). Start the broker first, activate the Python venv (the replay tool is Python), then from this folder:
 
@@ -143,6 +154,16 @@ npm run station
 - The programs connect to the broker at start and stop if it is not there; start the broker first. GameManager and the Recorder print "no broker", the replay tool a `ConnectionRefusedError`.
 
 ## Replay
+
+The launcher starts the C++ replay tool in listen mode: it waits for the replay commands and plays files of `recordings/` in this folder. The C++ app has no replay controls yet (#331). Until then, play a recording from this folder while the station runs; the panels show it:
+
+```
+../build/windows-msvc/bin/Release/replay.exe replay recordings/<game_id>.jsonl --speed 1
+```
+
+The tool skips every topic whose real writer is online. To see a whole game, set `bridge`, `vision`, `auto_controller` and `game_manager` to `off` in a copy of `station.json` and start the launcher with `--config`.
+
+### With the TypeScript app
 
 The replay controls are on the Start tab (ReplayController). They list the files in `recordings/` in this folder, and the shared replay tool plays the chosen file. `npm run station` starts the tool together with GameManager and the Recorder (see above). To start it alone, from this folder with the Python venv active (it runs `python -m shared.tools.replay listen` from the repository root with the same folder):
 
@@ -174,7 +195,7 @@ python run_test.py <TEST-ID>
 
 which prints PASS or FAIL for every check. The test computes the expected result itself and never needs another module.
 
-The tests that need GameManager (E-T2, E-T10 … E-T13, E-T15) start the C++ program, so build it first ([above](#build-and-test-the-c-part)). They take it from `build/windows-msvc/bin/Release` (Linux: `build/linux-gcc-release/bin/Release`); `ONDOS_CPP_FOLDER` names another folder, relative to the repository, for example `build/windows-msvc/bin/Debug`. Each test gives it a variables file of its own in `out/`, so it neither reads nor changes the station's values.
+The tests start the C++ GameManager, Recorder and replay tool, so build them first ([above](#build-and-test-the-c-part)). They take it from `build/windows-msvc/bin/Release` (Linux: `build/linux-gcc-release/bin/Release`); `ONDOS_CPP_FOLDER` names another folder, relative to the repository, for example `build/windows-msvc/bin/Debug`. Each test gives GameManager a variables file of its own in `out/`, so it neither reads nor changes the station's values.
 
 | Test | Requirement | Fixtures |
 | --- | --- | --- |
