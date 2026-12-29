@@ -8,7 +8,6 @@
 namespace ondos::control_station {
 namespace {
 
-constexpr std::array<double, 3> kSpeeds = {0.5, 1.0, 2.0};
 constexpr std::string_view kRecordingExtension = ".jsonl";  // IF-09: <game_id>.jsonl
 constexpr std::string_view kFolderCharacters = "/\\:";
 
@@ -30,7 +29,9 @@ bool ends_with(std::string_view text, std::string_view end) {
 
 }  // namespace
 
-bool is_replay_speed(double speed) { return std::find(kSpeeds.begin(), kSpeeds.end(), speed) != kSpeeds.end(); }
+bool is_replay_speed(double speed) {
+  return std::find(kReplaySpeeds.begin(), kReplaySpeeds.end(), speed) != kReplaySpeeds.end();
+}
 
 bool is_replayable(std::string_view topic) {
   if (std::find(kNeverReplayed.begin(), kNeverReplayed.end(), topic) != kNeverReplayed.end()) {

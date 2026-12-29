@@ -19,9 +19,6 @@ namespace {
 
 constexpr std::chrono::milliseconds kConnectPollPeriod{10};
 constexpr std::chrono::seconds kConnectTimeout{5};  // as the FixturePlayer and bus.py connect()
-// The retained sys/online states arrive in this time. The Control Station counts on it: its position bar starts this
-// long after sys/online/replay = true (REPLAY_TOOL_START_DELAY_MS in replayController.ts).
-constexpr std::chrono::milliseconds kStartDelay{300};
 constexpr double kMsPerS = 1000.0;
 
 constexpr char kTimestampField[] = "timestamp_s";
@@ -100,7 +97,7 @@ void Replayer::start(Finished on_finished) {
 
 void Replayer::wait_for_connection() {
   if (bus_.is_connected()) {
-    timer_ = loop_.call_after(kStartDelay, [this] { begin(); });
+    timer_ = loop_.call_after(kReplayStartDelay, [this] { begin(); });
   } else if (now_s() > connect_deadline_s_) {
     failure_ = "no broker at " + broker_address_ + " answered in " + std::to_string(kConnectTimeout.count()) + " s";
     finish();

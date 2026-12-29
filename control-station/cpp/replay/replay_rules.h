@@ -1,6 +1,8 @@
 // What the replay mode of the playback tool may play (IF-09) and which file a cs/command replay may name (IF-07).
 #pragma once
 
+#include <array>
+#include <chrono>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -9,6 +11,12 @@
 namespace ondos::control_station {
 
 // Speeds of IF-07: the recorded gaps are divided by the speed.
+inline constexpr std::array<double, 3> kReplaySpeeds = {0.5, 1.0, 2.0};
+
+// From sys/online/replay = true to the first played line: the retained sys/online states arrive in this time. The
+// position of the app's ReplayController starts after it too.
+inline constexpr std::chrono::milliseconds kReplayStartDelay{300};
+
 bool is_replay_speed(double speed);
 
 // False for game/state (GameManager keeps running), cs/command and cs/variables/<key> (never executed again),

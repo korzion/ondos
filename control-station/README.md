@@ -70,7 +70,7 @@ build/windows-msvc/bin/Release/cs_app.exe                       # Linux: build/l
 build/windows-msvc/bin/Release/cs_app.exe mqtt://host:port      # another broker
 ```
 
-It is one page with panels; the View menu opens and closes them. It has no replay controls yet (#331); see [Replay](#replay).
+It is one page with panels; the View menu opens and closes them. The replay controls are in the Replay panel, a tab beside the Log; see [Replay](#replay).
 
 ### TypeScript app (old)
 
@@ -155,7 +155,9 @@ npm run station
 
 ## Replay
 
-The launcher starts the C++ replay tool in listen mode: it waits for the replay commands and plays files of `recordings/` in this folder. The C++ app has no replay controls yet (#331). Until then, play a recording from this folder while the station runs; the panels show it:
+The launcher starts the C++ replay tool in listen mode: it waits for the replay commands and plays files of `recordings/` in this folder. In the app, open the Replay panel (a tab beside the Log), choose a recording and a speed (0.5x, 1x, 2x) and press Play. Pause, Play (to continue) and Stop work while it plays. The top bar then shows the "Replay" banner, and the panel shows the position and the recorded state, mode, time, progress and result. The list is read again every time it is opened, newest recording first.
+
+A recording can also be played without the app's controls, from this folder:
 
 ```
 ../build/windows-msvc/bin/Release/replay.exe replay recordings/<game_id>.jsonl --speed 1
