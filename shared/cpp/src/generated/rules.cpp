@@ -195,6 +195,8 @@ bool is_command_allowed(msg::Command cmd, msg::State state) {
       return true;
     case msg::Command::kReplayStop:
       return true;
+    case msg::Command::kReplaySeek:
+      return true;
   }
   return false;
 }

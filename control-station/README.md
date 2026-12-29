@@ -155,7 +155,7 @@ npm run station
 
 ## Replay
 
-The launcher starts the C++ replay tool in listen mode: it waits for the replay commands and plays files of `recordings/` in this folder. In the app, open the Replay panel (a tab beside the Log), choose a recording and a speed (0.5x, 1x, 2x) and press Play. Pause, Play (to continue) and Stop work while it plays. The top bar then shows the "Replay" banner, and the panel shows the position and the recorded state, mode, time, progress and result. The list is read again every time it is opened, newest recording first.
+The launcher starts the C++ replay tool in listen mode: it waits for the replay commands and plays files of `recordings/` in this folder. In the app, open the Replay panel (a tab beside the Log), choose a recording and a speed (0.5x, 1x, 2x) and press Play. Pause, Play (to continue) and Stop work while it plays. Click or drag the timeline to go to another position; before Play, it chooses where the replay starts. The plots start empty at the new position. The top bar then shows the "Replay" banner, and the panel shows the position and the recorded state, mode, time, progress and result. The list is read again every time it is opened, newest recording first.
 
 A recording can also be played without the app's controls, from this folder:
 

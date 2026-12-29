@@ -664,6 +664,14 @@ export const COMMAND_STATES: Record<Command, readonly State[]> = {
     "paused",
     "finished",
     "e_stop"
+  ],
+  "replay_seek": [
+    "setup",
+    "ready",
+    "playing",
+    "paused",
+    "finished",
+    "e_stop"
   ]
 };
 

@@ -157,6 +157,23 @@ TEST_F(PlotsPanelTest, AChartAddedAgainStartsEmptyAndGetsMessagesAgain) {
   EXPECT_EQ(plot("vision/ball (mm)").shown().times_s.size(), 1U);
 }
 
+TEST_F(PlotsPanelTest, ClearEmptiesEveryChartAndNewMessagesAreDrawnAlone) {
+  publish_every_plotted_topic();
+  draw();
+  ASSERT_EQ(plot("vision/ball (mm)").shown().times_s.size(), 1U);
+  panel_.clear();
+  run_for(loop_, milliseconds(100));
+  draw();
+  for (const Plot* chart : panel_.plots()) {
+    EXPECT_TRUE(chart->shown().times_s.empty()) << chart->title();
+    EXPECT_TRUE(chart->has_fields()) << chart->title();
+  }
+  publish_ball(vision_);
+  run_for(loop_, milliseconds(100));
+  draw();
+  EXPECT_EQ(plot("vision/ball (mm)").shown().times_s.size(), 1U);
+}
+
 TEST_F(PlotsPanelTest, AFieldAddedTwiceIsOneLine) {
   panel_.add_field("vision/ball", "x_mm");
   publish_ball(vision_);

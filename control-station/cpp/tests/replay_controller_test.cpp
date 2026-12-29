@@ -50,7 +50,8 @@ class ReplayControllerTest : public CsAppTest {
       std::filesystem::temp_directory_path() / ("ondos_replay_panel_" + std::to_string(std::random_device{}()));
   GamePanel game_panel_{app_bus_, sender_, ui_log_};
   TopBar top_bar_{loop_, app_bus_, sender_, ui_log_};
-  ReplayController controller_{loop_, app_bus_, game_panel_, top_bar_, folder_};
+  int seek_count_ = 0;  // calls of on_seek
+  ReplayController controller_{loop_, app_bus_, game_panel_, top_bar_, folder_, [this] { ++seek_count_; }};
 };
 
 TEST_F(ReplayControllerTest, ListsTheRecordingsNewestFirst) {
@@ -127,7 +128,156 @@ TEST_F(ReplayControllerTest, IsDrawnWithAndWithoutARecording) {
   controller_.open(kFileName);
   run_for(loop_, kSettle);
   imgui.draw_frame(draw);
-  EXPECT_EQ(controller_.controls(), (std::vector<std::string>{"<select>", "<select>", "Play", "Pause", "Stop"}));
+  EXPECT_EQ(controller_.controls(),
+            (std::vector<std::string>{"<select>", "<select>", "Play", "Pause", "Stop", "<timeline>"}));
+}
+
+// A 10 s recording and the replay tool played by the test.
+class ReplayTimelineTest : public ReplayControllerTest {
+ protected:
+  static constexpr int kLines = 1001;  // 10 s
+
+  ReplayTimelineTest() {
+    write_recording(kFileName, kLines);
+    controller_.open(kFileName);
+    run_for(loop_, std::chrono::milliseconds{100});
+  }
+
+  void start_replay(double speed = 1.0) {
+    controller_.play(speed);
+    replay_.connect();
+    run_for(loop_, std::chrono::milliseconds{10});
+  }
+
+  static std::vector<Json> seeks() {
+    std::vector<Json> found;
+    for (const Json& command : published_commands()) {
+      if (command.at("cmd") == "replay_seek") {
+        found.push_back(command);
+      }
+    }
+    return found;
+  }
+
+  void answer(msg::ReplyResult result, std::optional<std::string> reason = std::nullopt) {
+    msg::SysReply reply;
+    reply.request_id = seeks().back().at("request_id").get<std::string>();
+    reply.cmd = msg::Command::kReplaySeek;
+    reply.result = result;
+    reply.reason = std::move(reason);
+    replay_.publish(topics::sys_reply("replay"), message_fields(reply));
+    run_for(loop_, std::chrono::milliseconds{1});
+  }
+};
+
+TEST_F(ReplayTimelineTest, ASeekDuringAReplayMovesTheClockWhenTheToolIsThere) {
+  start_replay(2.0);
+  controller_.seek(6.0);
+  ASSERT_EQ(seeks().size(), 1U);
+  EXPECT_DOUBLE_EQ(seeks()[0].at("position_s").get<double>(), 6.0);
+  EXPECT_FALSE(controller_.can_seek());  // one at a time
+  EXPECT_EQ(controller_.position_text(), "00:06 / 00:10");
+  EXPECT_EQ(seek_count_, 0);
+  answer(msg::ReplyResult::kAccepted);
+  EXPECT_EQ(seek_count_, 1);  // before the messages of the new position
+  run_for(loop_, std::chrono::milliseconds{3000});  // a long recording: the clock waits
+  EXPECT_EQ(controller_.position_text(), "00:06 / 00:10");
+  answer(msg::ReplyResult::kDone);
+  EXPECT_TRUE(controller_.can_seek());
+  run_for(loop_, std::chrono::milliseconds{1000});
+  EXPECT_EQ(controller_.position_text(), "00:08 / 00:10");
+}
+
+TEST_F(ReplayTimelineTest, APausedReplayStaysAtTheNewPositionUntilPlay) {
+  start_replay();
+  controller_.pause();
+  controller_.seek(4.0);
+  answer(msg::ReplyResult::kAccepted);
+  answer(msg::ReplyResult::kDone);
+  run_for(loop_, std::chrono::milliseconds{2000});
+  EXPECT_EQ(controller_.position_text(), "00:04 / 00:10");
+  controller_.play(1.0);
+  run_for(loop_, std::chrono::milliseconds{1100});
+  EXPECT_EQ(controller_.position_text(), "00:05 / 00:10");
+}
+
+TEST_F(ReplayTimelineTest, ARefusedOrUnansweredSeekKeepsTheOldPosition) {
+  start_replay();
+  controller_.seek(8.0);
+  answer(msg::ReplyResult::kRejected, "still going to another position");
+  EXPECT_EQ(seek_count_, 0);
+  EXPECT_EQ(controller_.position_text(), "00:00 / 00:10");
+  EXPECT_TRUE(controller_.can_seek());
+  controller_.seek(8.0);
+  run_for(loop_, std::chrono::milliseconds{1500});
+  EXPECT_EQ(controller_.message(), "The replay tool did not answer: the position did not change");
+  EXPECT_EQ(controller_.position_text(), "00:01 / 00:10");
+}
+
+TEST_F(ReplayTimelineTest, APositionChosenBeforePlayIsWhereTheNextReplayStartsOnly) {
+  controller_.seek(5.0);
+  EXPECT_EQ(controller_.position_text(), "00:05 / 00:10");
+  EXPECT_TRUE(seeks().empty());
+  start_replay();
+  ASSERT_EQ(seeks().size(), 1U);
+  EXPECT_DOUBLE_EQ(seeks()[0].at("position_s").get<double>(), 5.0);
+  answer(msg::ReplyResult::kAccepted);
+  answer(msg::ReplyResult::kDone);
+  run_for(loop_, std::chrono::milliseconds{1100});
+  EXPECT_EQ(controller_.position_text(), "00:06 / 00:10");
+  controller_.stop();
+  replay_.close();
+  run_for(loop_, kSettle);
+  start_replay();
+  EXPECT_EQ(seeks().size(), 1U);
+  EXPECT_EQ(controller_.position_text(), "00:00 / 00:10");
+}
+
+TEST_F(ReplayTimelineTest, WithoutARecordingOrOutsideItsEndsThePositionStaysInside) {
+  controller_.seek(99.0);
+  EXPECT_EQ(controller_.position_text(), "00:10 / 00:10");
+  controller_.seek(-1.0);
+  EXPECT_EQ(controller_.position_text(), "00:00 / 00:10");
+  controller_.open("20270101-000000.jsonl");
+  EXPECT_FALSE(controller_.can_seek());
+}
+
+TEST_F(ReplayTimelineTest, DraggingShowsThePositionAndSendsItWhenTheMouseIsReleased) {
+  start_replay();
+  HeadlessImGui imgui;
+  ImVec2 timeline_min;
+  ImVec2 timeline_max;
+  const auto frame = [&] {
+    imgui.draw_frame([&] {
+      ImGui::SetNextWindowPos({0.0F, 0.0F});
+      ImGui::SetNextWindowSize({1000.0F, 300.0F});
+      ImGui::Begin("Replay");
+      controller_.draw();
+      const float line_height = ImGui::GetTextLineHeightWithSpacing();
+      timeline_max = {ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x,
+                      ImGui::GetCursorScreenPos().y - line_height};  // above the recorded state
+      timeline_min = {0.0F, timeline_max.y - line_height};
+      ImGui::End();
+    });
+  };
+  frame();
+  frame();
+  ImGuiIO& io = ImGui::GetIO();
+  const float y = (timeline_min.y + timeline_max.y) / 2.0F;
+  io.AddMousePosEvent(timeline_max.x - 200.0F, y);
+  frame();
+  io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+  frame();
+  frame();
+  EXPECT_NE(controller_.position_text(), "00:00 / 00:10");
+  io.AddMousePosEvent(timeline_max.x + 50.0F, y + 100.0F);  // the mouse may leave the bar
+  frame();
+  EXPECT_EQ(controller_.position_text(), "00:10 / 00:10");
+  EXPECT_TRUE(seeks().empty());
+  io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+  frame();
+  ASSERT_EQ(seeks().size(), 1U);
+  EXPECT_DOUBLE_EQ(seeks()[0].at("position_s").get<double>(), 10.0);
 }
 
 }  // namespace

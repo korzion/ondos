@@ -301,7 +301,7 @@ bool from_string(std::string_view text, Policy& out) {
 }
 
 namespace {
-constexpr std::array<std::string_view, 16> kCommandText = {std::string_view{"start"}, std::string_view{"pause"}, std::string_view{"resume"}, std::string_view{"stop"}, std::string_view{"new_game"}, std::string_view{"set_mode"}, std::string_view{"e_stop"}, std::string_view{"clear_e_stop"}, std::string_view{"read_maze"}, std::string_view{"calibrate_camera"}, std::string_view{"set_target"}, std::string_view{"calibrate_glove"}, std::string_view{"replay"}, std::string_view{"replay_pause"}, std::string_view{"replay_resume"}, std::string_view{"replay_stop"}};
+constexpr std::array<std::string_view, 17> kCommandText = {std::string_view{"start"}, std::string_view{"pause"}, std::string_view{"resume"}, std::string_view{"stop"}, std::string_view{"new_game"}, std::string_view{"set_mode"}, std::string_view{"e_stop"}, std::string_view{"clear_e_stop"}, std::string_view{"read_maze"}, std::string_view{"calibrate_camera"}, std::string_view{"set_target"}, std::string_view{"calibrate_glove"}, std::string_view{"replay"}, std::string_view{"replay_pause"}, std::string_view{"replay_resume"}, std::string_view{"replay_stop"}, std::string_view{"replay_seek"}};
 }  // namespace
 
 std::string_view to_string(Command value) { return kCommandText.at(static_cast<std::size_t>(value)); }
@@ -485,7 +485,7 @@ constexpr std::array<std::string_view, 8> kFieldsControlTargetTilt = {std::strin
 constexpr std::array<std::string_view, 9> kFieldsAiStatusMessage = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"active_controller"}, std::string_view{"status"}, std::string_view{"policy"}, std::string_view{"model_version"}, std::string_view{"target_points_mm"}};
 constexpr std::array<std::string_view, 15> kFieldsPlatformState = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"tilt_x_deg"}, std::string_view{"tilt_y_deg"}, std::string_view{"applied_tilt_x_deg"}, std::string_view{"applied_tilt_y_deg"}, std::string_view{"source"}, std::string_view{"mode"}, std::string_view{"mode_button_presses"}, std::string_view{"is_e_stop"}, std::string_view{"is_laptop_connected"}, std::string_view{"is_glove_connected"}, std::string_view{"fault"}};
 constexpr std::array<std::string_view, 17> kFieldsGloveState = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"hand_tilt_x_deg"}, std::string_view{"hand_tilt_y_deg"}, std::string_view{"ax_m_s2"}, std::string_view{"ay_m_s2"}, std::string_view{"az_m_s2"}, std::string_view{"gx_deg_s"}, std::string_view{"gy_deg_s"}, std::string_view{"gz_deg_s"}, std::string_view{"battery_pct"}, std::string_view{"rssi_dbm"}, std::string_view{"is_calibrated"}, std::string_view{"is_connected"}, std::string_view{"firmware_version"}};
-constexpr std::array<std::string_view, 10> kFieldsCsCommand = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"cmd"}, std::string_view{"mode"}, std::string_view{"file"}, std::string_view{"speed"}, std::string_view{"target_cell"}, std::string_view{"request_id"}};
+constexpr std::array<std::string_view, 11> kFieldsCsCommand = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"cmd"}, std::string_view{"mode"}, std::string_view{"file"}, std::string_view{"speed"}, std::string_view{"target_cell"}, std::string_view{"position_s"}, std::string_view{"request_id"}};
 constexpr std::array<std::string_view, 8> kFieldsSysReply = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"request_id"}, std::string_view{"cmd"}, std::string_view{"result"}, std::string_view{"reason"}};
 constexpr std::array<std::string_view, 5> kFieldsVariablesSpec = {std::string_view{"timestamp_s"}, std::string_view{"seq"}, std::string_view{"version"}, std::string_view{"writer"}, std::string_view{"variables"}};
 
@@ -1568,6 +1568,15 @@ std::optional<msg::CsCommand> parse_message<msg::CsCommand>(const Json& message,
       read_Cell(c, (*f), p, (*out.target_cell));
     }
   }
+  if (const Json* f = optional_field(message, "position_s")) {
+    const Path p = path.field("position_s");
+    if (!(*f).is_null()) {
+      out.position_s.emplace();
+      if (read_value(c, (*f), p, (*out.position_s))) {
+        check_range(c, p, (*out.position_s), Range{0.0, std::nullopt, false});
+      }
+    }
+  }
   if (const Json* f = optional_field(message, "request_id")) {
     const Path p = path.field("request_id");
     if (!(*f).is_null()) {
@@ -1589,6 +1598,9 @@ std::optional<msg::CsCommand> parse_message<msg::CsCommand>(const Json& message,
   if (out.cmd == msg::Command::kSetTarget && !out.target_cell) {
     c.reject(path.field("target_cell"), "required when cmd is set_target");
   }
+  if (out.cmd == msg::Command::kReplaySeek && !out.position_s) {
+    c.reject(path.field("position_s"), "required when cmd is replay_seek");
+  }
   if (log.is_rejected()) {
     return std::nullopt;
   }
@@ -1605,6 +1617,9 @@ Json message_fields<msg::CsCommand>(const msg::CsCommand& message) {
   out["speed"] = to_json_value(message.speed);
   if (message.target_cell) {
     out["target_cell"] = to_json_value(*message.target_cell);
+  }
+  if (message.position_s) {
+    out["position_s"] = to_json_value(*message.position_s);
   }
   if (message.request_id) {
     out["request_id"] = to_json_value(*message.request_id);

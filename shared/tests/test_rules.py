@@ -45,6 +45,7 @@ IF07_ALLOWED_IN = {
     "replay_pause": EVERY_STATE,
     "replay_resume": EVERY_STATE,
     "replay_stop": EVERY_STATE,
+    "replay_seek": EVERY_STATE,
 }
 
 

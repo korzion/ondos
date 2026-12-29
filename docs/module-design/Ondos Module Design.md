@@ -53,6 +53,7 @@ Revision 1 is the version submitted on November 9, 2026. The port plan is in doc
 | 16 | 5.3, D.5, IF-04, IF-06 | plan/distance_map and plan/route carry target_cell (required; null = the exit marker), so a route for an old target can be told apart from the new one; start, resume and the controllers check target_cell as they check maze_id |
 | 17 | IF-07 | Receivers of cs/command and cs/variables clamp out-of-range numeric values and log a warning; they reject malformed messages and values that are not in their set (e.g. a target_cell outside the maze) |
 | 18 | 5.5, 7 (D16) | A maze needs at least one route from the start to the exit instead of two; with several, the route follows one of the shortest (#202) |
+| 20 | E.5, IF-07, IF-09 | A replay can go to another position: cs/command replay_seek with position_s, ReplayController seek(position_s) |
 
 ## Part I – System
 
@@ -1044,7 +1045,7 @@ Background process and replay:
 | Class | Responsibility (one sentence) | Main public methods |
 | --- | --- | --- |
 | GameManager | Decides state, mode, progress, finish and warnings and publishes game/state and game/warning. | on_command(msg: object) -> void; on_ball(msg: object) -> void; on_maze(msg: object) -> void; on_route(msg: object) -> void; on_edit_state(msg: object) -> void; on_platform_state(msg: object) -> void; on_glove_state(msg: object) -> void; tick(now_s: number) -> void |
-| ReplayController | Gives the app its replay controls and calls the shared replay tool (shared/tools/replay) in replay mode; reads the game/state lines of the recording file and gives the app the state, time, progress and result in step with the replay tool. | open(file: string) -> void; play(speed: number) -> void; pause() -> void; stop() -> void |
+| ReplayController | Gives the app its replay controls and calls the shared replay tool (shared/tools/replay) in replay mode; reads the game/state lines of the recording file and gives the app the state, time, progress and result in step with the replay tool. | open(file: string) -> void; play(speed: number) -> void; pause() -> void; stop() -> void; seek(position_s: number) -> void |
 
 The app is one window with docking panels; details open in pop-ups, and every panel can be shown or hidden. The app runs one event loop (IF-03); file dialogs run in a helper thread.
 
@@ -1892,6 +1893,7 @@ Writer is D Auto Controller. Published on start and on configuration change, ret
 | mode | string | – | glove / ai / simple | set_mode only (simple = PID) |
 | file | string | – | recording file name | replay only |
 | speed | float | – | 0.5 / 1 / 2 | replay only |
+| position_s | float | s | ≥ 0, from the first line of the recording | replay_seek only; other commands may leave it out (exception to D4) or send null |
 | target_cell | cell | – |  | set_target only; other commands may leave it out (exception to D4, so existing commands stay valid) or send null |
 | request_id | string or null | – | 1–64 letters, digits or -, chosen by the sender | copied into every reply; optional until the Control Station is C++ |
 
@@ -1911,6 +1913,7 @@ Writer is D Auto Controller. Published on start and on configuration change, ret
 | calibrate_glove | platform bridge → ESP32 → glove | setup, ready, paused | glove calibration, same as the long press |
 | replay | Shared replay tool, started by the Control Station | any; topics whose real writer runs are skipped | play a recording; replayed messages are published with retain = false; the replay tool never publishes cs/command or cs/variables/\* |
 | replay_pause / replay_resume / replay_stop | Shared replay tool | during replay | pause, continue or stop playback |
+| replay_seek | Shared replay tool | during replay | go to position_s, forward or back; a paused replay stays paused |
 
 The app greys out buttons that are not allowed in the current state. E-stop is always enabled. The commands allowed in each state come from shared/interfaces/ (IF-03).
 
@@ -1945,6 +1948,7 @@ A command that finishes at once gets one reply: done or rejected. A command that
 | e_stop | GameManager and the platform bridge | GameManager: done. Bridge: accepted, then done only when the platform reports is_e_stop = true, or failed if it does not within 1 s (E_STOP_CONFIRM_TIMEOUT_MS) |
 | clear_e_stop | GameManager and the platform bridge | both: accepted, then done only when the platform reports is_e_stop = false. Both answer failed if it does not within 1 s (E_STOP_CONFIRM_TIMEOUT_MS), e.g. because the E-stop button is still pressed (IF-02); they cannot see the cause, so the reason says that the platform still reports the E-stop. GameManager then forgets the request and stays in e_stop: clear_e_stop must be sent again. In GameManager, a newer clear_e_stop or e_stop ends the waiting clear_e_stop with failed, reason "replaced by a newer clear_e_stop" or "replaced by a newer e_stop". After a new e_stop, a late platform/state can then not complete the old clear_e_stop |
 | calibrate_glove | platform bridge | accepted, then done or failed; it may stop at accepted if the glove is already calibrated, because the bridge cannot see when a new calibration ends |
+| replay_seek | replay tool | accepted, then done when the position is reached, or failed if the replay is stopped first |
 | every other command | the program in the "Acted on by" column | done or rejected |
 | cs/variables/<key> | the program that owns the key | done or rejected, with cmd = null; if a value was limited to its range, done with a reason that says so |
 
@@ -2112,6 +2116,7 @@ The playback tool is shared infrastructure, not a module. Any module can call it
 - timestamp_s is moved to the replay clock: new timestamp_s = replay start + (original timestamp_s − first original timestamp_s) / speed, so it always matches the arrival time at any speed. seq and all other fields stay as recorded.
 - Replay shows the recorded game state and controller outputs; it does not re-execute cs/command or cs/variables/\* as live operations, and it never plays sys/online/\* or sys/reply/\* lines (an old reply must not answer a live command).
 - Started from the command line or by cs/command replay; pause, resume and stop from the command line or by cs/command replay_pause, replay_resume, replay_stop (IF-07). While paused nothing is published, and the paused time is added to the timestamp_s shift.
+- cs/command replay_seek goes to a position of the recording, forward or back. The lines before it are read but not played; then the last message of each retained topic, and of every other topic with one in the last second, is sent again, so the views show that position also while paused. The timestamp_s shift is set again for the new position.
 - game/state is always skipped, because GameManager keeps running; the Control Station shows the recorded game state from the file through ReplayController.
 
 **Fixture mode** – feeding a module under test (section 3):

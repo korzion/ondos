@@ -268,5 +268,187 @@ TEST_F(ReplayerTest, AFileThatIsNotARecordingAndAnUnknownSpeedAreRefused) {
   EXPECT_THROW(Replayer(loop_, BusOptions{}, recording, 3.0), std::invalid_argument);
 }
 
+// A recording for the seeks: vision/edit_state (retained) at the start and at 6 s, and a ball every 0.5 s
+// with x_mm = its time.
+class ReplayerSeekTest : public ReplayerTest {
+ protected:
+  static constexpr int kBallCount = 21;  // up to 10 s
+
+  static std::vector<Json> seek_lines() {
+    std::vector<Json> lines;
+    for (int index = 0; index < kBallCount; ++index) {
+      const double at_s = index * 0.5;
+      if (index == 0) {
+        lines.push_back(maze_line(at_s, "first"));
+      } else if (at_s == 6.0) {
+        lines.push_back(maze_line(at_s, "second"));
+      }
+      lines.push_back(ball_line(at_s));
+      lines.back()["msg"]["x_mm"] = at_s;
+    }
+    return lines;
+  }
+
+  static Json maze_line(double at_s, const char* maze_id) {
+    return line(at_s, topics::kVisionEditState,
+                Json{{"state", "clear"}, {"maze_id", maze_id}, {"game_id", nullptr}, {"reason", nullptr}});
+  }
+
+  void seek(double position_s) {
+    replayer_->seek(position_s, [this](bool is_done) { results_.push_back(is_done); });
+  }
+
+  // x_mm of the balls since the last call: the recorded times that were played.
+  std::vector<double> played_balls() {
+    std::vector<double> times;
+    for (const ReceivedMessage& received : received_on(topics::kVisionBall)) {
+      times.push_back(received.message.at("x_mm").get<double>());
+    }
+    received_.clear();
+    return times;
+  }
+
+  std::vector<bool> results_;
+};
+
+TEST_F(ReplayerSeekTest, ForwardPlaysOnFromThePositionWithTheTimestampsOfTheReplayClock) {
+  for (const double speed : {0.5, 1.0, 2.0}) {
+    SCOPED_TRACE(speed);
+    results_.clear();
+    start(seek_lines(), speed);
+    run_for(milliseconds(400));
+    received_.clear();
+    seek(8.0);
+    EXPECT_TRUE(results_.empty());  // never from inside the call
+    const double sought_s = now_s();
+    run_for(milliseconds(6000));
+    EXPECT_EQ(results_, std::vector<bool>{true});
+    const auto balls = received_on(topics::kVisionBall);
+    // 7.0 and 7.5 are at most 1 s old: only the last one is sent again.
+    ASSERT_EQ(balls.size(), 6U);
+    EXPECT_DOUBLE_EQ(balls[0].message.at("x_mm").get<double>(), 7.5);
+    for (std::size_t i = 1; i < balls.size(); ++i) {
+      const double recorded_s = balls[i].message.at("x_mm").get<double>();
+      EXPECT_DOUBLE_EQ(recorded_s, 7.5 + static_cast<double>(i) * 0.5);
+      const double expected_s = sought_s + (recorded_s - 8.0) / speed;
+      EXPECT_NEAR(balls[i].t_recv_s, expected_s, kTimeToleranceS);
+      EXPECT_NEAR(timestamp_s(balls[i]), expected_s, kTimeToleranceS);
+    }
+    EXPECT_EQ(finished_count_, 1);
+  }
+}
+
+TEST_F(ReplayerSeekTest, BackPlaysTheLinesAgain) {
+  start(seek_lines());
+  run_for(milliseconds(9000));
+  received_.clear();
+  seek(1.0);
+  run_for(milliseconds(1100));
+  EXPECT_EQ(played_balls(), (std::vector<double>{0.5, 1.0, 1.5, 2.0}));
+  EXPECT_EQ(results_, std::vector<bool>{true});
+}
+
+TEST_F(ReplayerSeekTest, TheLastRetainedMessageIsSentAgainHoweverOldItIs) {
+  start(seek_lines());
+  run_for(milliseconds(9000));
+  received_.clear();
+  seek(5.0);
+  run_for(milliseconds(10));
+  auto states = received_on(topics::kVisionEditState);
+  ASSERT_EQ(states.size(), 1U);
+  EXPECT_EQ(states[0].message.at("maze_id"), "first");
+  EXPECT_NEAR(timestamp_s(states[0]), now_s() - 5.0, 0.02);
+  received_.clear();
+  seek(9.0);
+  run_for(milliseconds(10));
+  states = received_on(topics::kVisionEditState);
+  ASSERT_EQ(states.size(), 1U);
+  EXPECT_EQ(states[0].message.at("maze_id"), "second");
+}
+
+TEST_F(ReplayerSeekTest, APausedReplayShowsThePositionAndStaysPaused) {
+  Replayer& replayer = start(seek_lines());
+  run_for(milliseconds(500));
+  replayer.pause();
+  received_.clear();
+  seek(5.0);
+  run_for(milliseconds(3000));
+  EXPECT_EQ(played_balls(), std::vector<double>{4.5});
+  replayer.resume();
+  run_for(milliseconds(600));
+  const auto balls = received_on(topics::kVisionBall);
+  ASSERT_EQ(balls.size(), 2U);
+  EXPECT_NEAR(timestamp_s(balls[1]), balls[1].t_recv_s, kTimeToleranceS);
+  EXPECT_EQ(played_balls(), (std::vector<double>{5.0, 5.5}));
+}
+
+TEST_F(ReplayerSeekTest, ASeekBeforeTheFirstLineSkipsWhatIsBeforeIt) {
+  start(seek_lines());
+  run_for(milliseconds(50));  // connected, the first line has not come yet
+  seek(3.0);
+  run_for(milliseconds(200));
+  EXPECT_TRUE(received_on(topics::kVisionBall).empty());
+  EXPECT_TRUE(results_.empty());
+  run_for(milliseconds(700));
+  EXPECT_EQ(played_balls(), (std::vector<double>{2.5, 3.0, 3.5}));
+  EXPECT_EQ(results_, std::vector<bool>{true});
+}
+
+TEST_F(ReplayerSeekTest, BeyondTheEndAPlayingReplayEndsAndAPausedOneWaits) {
+  start(seek_lines());
+  run_for(milliseconds(500));
+  seek(60.0);
+  run_for(milliseconds(10));
+  EXPECT_EQ(finished_count_, 1);
+  EXPECT_EQ(results_, std::vector<bool>{true});
+
+  Replayer& paused = start(seek_lines());
+  run_for(milliseconds(500));
+  paused.pause();
+  seek(60.0);
+  run_for(milliseconds(1000));
+  EXPECT_FALSE(paused.is_finished());
+  received_.clear();
+  seek(9.0);  // and it can go back from there
+  paused.resume();
+  run_for(milliseconds(100));
+  EXPECT_EQ(played_balls(), (std::vector<double>{8.5, 9.0}));
+}
+
+TEST_F(ReplayerSeekTest, ALongSeekIsDoneInPartsAndPauseResumeAndStopWorkMeanwhile) {
+  std::vector<Json> lines;
+  constexpr int kManyLines = 5000;  // several parts
+  for (int index = 0; index < kManyLines; ++index) {
+    lines.push_back(ball_line(index * 0.01));
+  }
+  Replayer& replayer = start(lines);
+  run_for(milliseconds(400));
+  seek(45.0);
+  replayer.pause();
+  replayer.resume();
+  EXPECT_TRUE(replayer.is_seeking());
+  received_.clear();
+  run_for(milliseconds(105));
+  EXPECT_FALSE(replayer.is_seeking());
+  EXPECT_NEAR(static_cast<double>(received_.size()), 12.0, 1.0);  // the last one again, then 100 per second
+
+  seek(1.0);
+  replayer.stop();
+  run_for(milliseconds(100));
+  EXPECT_EQ(results_, (std::vector<bool>{true, false}));
+  EXPECT_EQ(finished_count_, 1);
+}
+
+TEST_F(ReplayerSeekTest, AnInvalidLineThatIsReadTwiceCountsOnce) {
+  std::vector<Json> lines = seek_lines();
+  lines.insert(lines.begin() + 2, warning_line(0.1, 101.0));
+  start(lines);
+  run_for(milliseconds(1000));
+  EXPECT_EQ(replayer_->invalid_count(), 1U);
+  seek(0.0);
+  run_for(milliseconds(1000));
+  EXPECT_EQ(replayer_->invalid_count(), 1U);
+}
+
 }  // namespace
 }  // namespace ondos::control_station

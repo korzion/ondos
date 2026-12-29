@@ -17,6 +17,6 @@
     { "title": "Twin", "controls": [] },
     { "title": "Camera", "controls": [] },
     { "title": "TopicHealth", "controls": [] },
-    { "title": "Replay", "controls": ["<select>", "<select>", "Play", "Pause", "Stop"] }
+    { "title": "Replay", "controls": ["<select>", "<select>", "Play", "Pause", "Stop", "<timeline>"] }
   ]
 }

@@ -194,6 +194,12 @@ std::vector<const Plot*> PlotsPanel::plots() const {
   return plots;
 }
 
+void PlotsPanel::clear() {
+  for (const TopicPlot& topic_plot : plots_) {
+    topic_plot.plot->clear();
+  }
+}
+
 std::vector<PlotsPanel::TopicPlot>::iterator PlotsPanel::find_plot(std::string_view topic, std::string_view unit) {
   return std::find_if(plots_.begin(), plots_.end(), [topic, unit](const TopicPlot& topic_plot) {
     return topic_plot.topic == topic && topic_plot.unit == unit;
