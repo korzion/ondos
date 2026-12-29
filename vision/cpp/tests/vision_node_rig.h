@@ -81,6 +81,7 @@ class NodeRig {
       }
     }
     options_.is_edit_monitor_threaded = false;
+    options_.is_camera_opening_threaded = false;
     options_.open_camera = [this](int camera_index, const CameraSettings&) -> std::unique_ptr<Camera> {
       opened_cameras.push_back(camera_index);
       return nullptr;  // no camera: the frames come from the test
@@ -158,6 +159,12 @@ class NodeRig {
       game_bus_.publish(game_state);
     });
   }
+  // Runs any task then.
+  void at(double t_s, std::function<void()> task) {
+    const double delay_s = start_s_ + t_s - now_s();
+    loop_.call_after(std::chrono::milliseconds(static_cast<long long>(std::lround(std::max(0.0, delay_s) * 1000.0))),
+                     std::move(task));
+  }
   // Runs the loop (the node started) until t_s.
   void run_until(double t_s) {
     if (!is_started_) {
@@ -203,11 +210,6 @@ class NodeRig {
     command.target_cell = cell;
     command.request_id = std::move(request_id);
     return command;
-  }
-  void at(double t_s, std::function<void()> task) {
-    const double delay_s = start_s_ + t_s - now_s();
-    loop_.call_after(std::chrono::milliseconds(static_cast<long long>(std::lround(std::max(0.0, delay_s) * 1000.0))),
-                     std::move(task));
   }
 
   FakesReset reset_;

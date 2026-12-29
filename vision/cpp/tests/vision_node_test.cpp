@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <opencv2/imgproc.hpp>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -615,6 +616,76 @@ TEST(VisionNode, TheBallIsVisibleAgainWhenALostCameraComesBack) {
     expected_seqs[i] = static_cast<std::int64_t>(i);
   }
   EXPECT_EQ(seqs_of(balls), expected_seqs);
+}
+
+// ------------------------------------------------------------ the search for a lost camera (#444)
+
+// The laptop's webcam: a red spot that looks like the ball, but no markers.
+cv::Mat webcam_frame() {
+  cv::Mat frame = grey_frame();
+  cv::circle(frame, {frame.cols / 2, frame.rows / 2}, 10, cv::Scalar(0, 0, 220), cv::FILLED);
+  return frame;
+}
+
+// Frames from t_s on for duration_s; the time after the last one.
+double frames_for(NodeRig& rig, double t_s, double duration_s, const cv::Mat& frame) {
+  return rig.frames_from(t_s, repeated(frame, static_cast<int>(duration_s / kFramePeriodS)));
+}
+
+TEST(VisionNode, ALostCameraIsSearchedAndAnotherCameraIsNeverUsed) {
+  NodeRig rig;
+  rig.options().camera_index = 0;
+  rig.publish_images();
+  const double lost_s = rig.frames_from(0.0, repeated(ball_frame(), 6));
+  // The webcam now has index 0. It gives frames until Vision goes on to the next camera, and longer.
+  const double webcam_s = lost_s + kCameraLostTimeoutS + 0.2;
+  const double webcam_end_s = frames_for(rig, webcam_s, kMarkerSearchTimeoutS, webcam_frame());
+  std::size_t images_before = 0;
+  rig.at(webcam_s - 0.01, [&] { images_before = rig.images.size(); });
+  rig.run_until(webcam_end_s + 0.2);
+
+  EXPECT_EQ(rig.opened_cameras.front(), 0);
+  EXPECT_EQ(rig.opened_cameras.back(), 1);
+  EXPECT_EQ(rig.images.size(), images_before);
+  EXPECT_GT(images_before, 0U);
+  const std::vector<Json> balls = NodeRig::messages(topics::kVisionBall);
+  for (std::size_t i = 6; i < balls.size(); ++i) {
+    EXPECT_FALSE(balls[i].at("is_visible").get<bool>());
+    EXPECT_TRUE(balls[i].at("meas_x_mm").is_null());
+  }
+  EXPECT_FALSE(NodeRig::messages(topics::kVisionStatus).back().at("is_camera_ok").get<bool>());
+}
+
+TEST(VisionNode, TheCameraThatSeesTheMarkersIsUsedAgainWithAnotherIndex) {
+  NodeRig rig;
+  const double lost_s = rig.frames_from(0.0, repeated(ball_frame(), 6));
+  const double webcam_s = lost_s + kCameraLostTimeoutS + 0.2;
+  const double webcam_end_s = frames_for(rig, webcam_s, kMarkerSearchTimeoutS, webcam_frame());
+  const double back_s = webcam_end_s + 0.3;  // camera 1 has been opened by now
+  const double end_s = frames_for(rig, back_s, 1.5, ball_frame());
+  rig.run_until(end_s);
+  EXPECT_EQ(rig.opened_cameras.back(), 1);
+  EXPECT_TRUE(NodeRig::messages(topics::kVisionStatus).back().at("is_camera_ok").get<bool>());
+  EXPECT_TRUE(NodeRig::messages(topics::kVisionBall).back().at("is_visible").get<bool>());
+
+  // Lost again: the search begins with the camera that worked last.
+  const std::size_t opened_before = rig.opened_cameras.size();
+  rig.run_until(end_s + kCameraLostTimeoutS + 0.2);
+  ASSERT_GT(rig.opened_cameras.size(), opened_before);
+  EXPECT_EQ(rig.opened_cameras[opened_before], 1);
+}
+
+TEST(VisionNode, HiddenMarkersDoNotStartASearch) {
+  NodeRig rig;
+  const double hidden_s = rig.frames_from(0.0, repeated(ball_frame(), 6));
+  const double end_s = frames_for(rig, hidden_s, 2.0 * kMarkerSearchTimeoutS, grey_frame());
+  rig.run_until(end_s);
+  // Opened once or, as this rig has no camera to open, again before the first frame came; never another index.
+  for (const int index : rig.opened_cameras) {
+    EXPECT_EQ(index, 0);
+  }
+  EXPECT_LE(rig.opened_cameras.size(), 2U);
+  EXPECT_TRUE(NodeRig::messages(topics::kVisionStatus).back().at("is_camera_ok").get<bool>());
 }
 
 // ------------------------------------------------------------ vision/edit_state (5.5)

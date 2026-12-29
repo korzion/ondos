@@ -32,6 +32,7 @@
 #include "ondos/vision/ball_tracker.h"
 #include "ondos/vision/board_calibrator.h"
 #include "ondos/vision/camera.h"
+#include "ondos/vision/camera_search.h"
 #include "ondos/vision/cpu_meter.h"
 #include "ondos/vision/edit_monitor.h"
 #include "ondos/vision/event_detector.h"
@@ -49,10 +50,6 @@ namespace ondos::vision {
 inline constexpr std::string_view kProgramId = "vision";  // envelope writer and sys/online/vision (IF-03)
 constexpr double kStatusPeriodS = 1.0;                    // vision/status at 1 Hz (IF-04)
 constexpr double kCameraLostTimeoutS = 1.0;               // no frame for 1 s: the camera is lost (C.8)
-constexpr double kCameraRetryPeriodS = 1.0;               // a lost camera is opened again every 1 s (C.8)
-// ASSUMPTION (#309): C.8 does not say how long the first frame of an opened camera may take. A USB camera can need more
-// than kCameraRetryPeriodS to start; opened again before that, it would never give a frame. STARTING VALUE.
-constexpr double kFirstFrameTimeoutS = 5.0;
 // ASSUMPTION (#117): a start-up calibration that fails is tried again on a frame at least this long after the last
 // try, so that a failing one neither blocks the loop nor fills the log. STARTING VALUE.
 constexpr double kStartUpCalibrationRetryS = 1.0;
@@ -74,7 +71,8 @@ inline constexpr std::string_view kReasonStartCell = "start_cell";          // t
 inline constexpr std::string_view kReasonNoExitMarker = "no_exit_marker";  // null, but the scan found no exit marker
 
 struct VisionNodeOptions {
-  // Set at start (C.7, IF-03): a different camera means a restart of Vision, never a live change.
+  // Set at start (C.7, IF-03): a different camera means a restart of Vision, never a live change. Only a camera that
+  // was lost is searched on other indexes too (CameraSearch).
   int camera_index = 0;
   std::optional<std::filesystem::path> clip_dir;    // play this recorded clip instead of the camera
   std::optional<std::filesystem::path> record_dir;  // record every frame and its arrival time here
@@ -88,6 +86,8 @@ struct VisionNodeOptions {
   // False: EditMonitor runs in the loop instead of its own thread, so a test on the fakes' virtual clock gets its
   // edit states at fixed points (shared/cpp fakes.h: threads do not follow the virtual clock).
   bool is_edit_monitor_threaded = true;
+  // False: a camera is opened in the loop instead of in its helper thread, for the same reason.
+  bool is_camera_opening_threaded = true;
 };
 
 class VisionNode {
@@ -122,7 +122,10 @@ class VisionNode {
 
  private:
   // ---- frame source and timers
-  void open_camera();
+  void open_camera_if_due();
+  void on_camera_opened(int camera_index, bool is_open);
+  // False for a frame of a camera that may not be ours: after a loss, until all markers are seen (#444).
+  bool is_frame_of_our_camera(const cv::Mat& frame);
   void apply_exposure();
   [[nodiscard]] bool is_camera_ok(double now_s) const;
   void check_missing_frames();  // timer: a lost camera (C.8)
@@ -183,6 +186,7 @@ class VisionNode {
   MazeScanPath maze_scan_path_;
   EditMonitor edit_monitor_;
   OverlayRenderer overlay_renderer_;
+  CameraSearch camera_search_;
   FrameGrabber grabber_;
   FrameStats frame_stats_;
   CpuMeter cpu_meter_;
@@ -201,7 +205,6 @@ class VisionNode {
   std::optional<BallState> last_visible_ball_;  // where the ball was last seen, for no_path (#50)
   cv::Mat last_frame_;
   std::optional<double> last_frame_s_;
-  double next_open_attempt_s_ = 0.0;  // while there are no frames
   double next_image_s_ = 0.0;
   OverlayExtras overlay_extras_;  // what the overlay shows besides the frame, the ball and the maze
   std::vector<EventLoop::TimerId> timers_;

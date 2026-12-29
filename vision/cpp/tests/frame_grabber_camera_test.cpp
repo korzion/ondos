@@ -3,11 +3,13 @@
 // (shared/cpp fakes.h), so this test links ondos::shared_runtime and runs in real time, a fraction of a second.
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <random>
 #include <string>
 #include <thread>
@@ -110,6 +112,14 @@ void run_for(EventLoop& loop, std::chrono::milliseconds duration) {
   loop.run();
 }
 
+// Opens the camera and runs the loop until the result is there.
+bool is_opened(EventLoop& loop, FrameGrabber& grabber, int camera_index) {
+  std::optional<bool> result;
+  grabber.open(camera_index, [&](bool is_open) { result = is_open; });
+  run_until(loop, [&] { return result.has_value(); });
+  return result.value_or(false);
+}
+
 TEST(FrameGrabberCamera, FramesComeInTheLoopThreadInArrivalOrder) {
   EventLoop loop;
   auto log = std::make_shared<CameraLog>();
@@ -120,7 +130,7 @@ TEST(FrameGrabberCamera, FramesComeInTheLoopThreadInArrivalOrder) {
         given.push_back({t_arrival_s, now_s(), std::this_thread::get_id()});
       },
       opener_for(log));
-  ASSERT_TRUE(grabber.open(0));
+  ASSERT_TRUE(is_opened(loop, grabber, 0));
   run_until(loop, [&] { return given.size() >= static_cast<std::size_t>(kWantedFrames); });
   grabber.close();
 
@@ -138,7 +148,7 @@ TEST(FrameGrabberCamera, TheHelperThreadSetsTheExposure) {
   EventLoop loop;
   auto log = std::make_shared<CameraLog>();
   FrameGrabber grabber(loop, kSettings, [](const cv::Mat&, double) {}, opener_for(log));
-  ASSERT_TRUE(grabber.open(0));
+  ASSERT_TRUE(is_opened(loop, grabber, 0));
   grabber.set_exposure(-6.0, 4.0);
   run_until(loop, [&] { return log->has_exposure(); });
   grabber.close();
@@ -155,10 +165,49 @@ TEST(FrameGrabberCamera, ACameraThatCannotBeOpenedGivesNoFrames) {
   FrameGrabber grabber(
       loop, kSettings, [&](const cv::Mat&, double) { ++given; },
       [](int, const CameraSettings&) -> std::unique_ptr<Camera> { return nullptr; });
-  EXPECT_FALSE(grabber.open(0));
+  EXPECT_FALSE(is_opened(loop, grabber, 0));
   grabber.set_exposure(-6.0, 4.0);  // no camera: nothing to do
   run_for(loop, kQuietTime);
   EXPECT_EQ(given, 0);
+}
+
+// Opening takes about 5 s with DirectShow: the loop goes on meanwhile, so that Vision still answers commands (#444).
+TEST(FrameGrabberCamera, ASlowOpeningDoesNotStopTheLoop) {
+  EventLoop loop;
+  auto log = std::make_shared<CameraLog>();
+  std::atomic<bool> may_open{false};
+  std::thread::id opening_thread;
+  FrameGrabber grabber(loop, kSettings, [](const cv::Mat&, double) {},
+                       [&](int camera_index, const CameraSettings& settings) {
+                         opening_thread = std::this_thread::get_id();
+                         while (!may_open) {
+                           std::this_thread::sleep_for(kFramePeriod);
+                         }
+                         return opener_for(log)(camera_index, settings);
+                       });
+  bool is_open = false;
+  grabber.open(0, [&](bool result) { is_open = result; });
+  int ticks = 0;
+  const auto ticking = loop.call_every(kCheckPeriod, [&] { ++ticks; });
+  run_for(loop, kQuietTime);
+  EXPECT_GT(ticks, 0);
+  EXPECT_FALSE(is_open);
+  may_open = true;
+  run_until(loop, [&] { return is_open; });
+  loop.cancel(ticking);
+  grabber.close();
+  EXPECT_TRUE(is_open);
+  EXPECT_NE(opening_thread, std::this_thread::get_id());
+}
+
+TEST(FrameGrabberCamera, AClosedCameraGivesNoOpeningResult) {
+  EventLoop loop;
+  FrameGrabber grabber(loop, kSettings, [](const cv::Mat&, double) {}, opener_for(std::make_shared<CameraLog>()));
+  int results = 0;
+  grabber.open(0, [&](bool) { ++results; });
+  grabber.close();
+  run_for(loop, kQuietTime);
+  EXPECT_EQ(results, 0);
 }
 
 TEST(FrameGrabberCamera, NoFrameIsGivenAfterClose) {
@@ -166,7 +215,7 @@ TEST(FrameGrabberCamera, NoFrameIsGivenAfterClose) {
   auto log = std::make_shared<CameraLog>();
   int given = 0;
   FrameGrabber grabber(loop, kSettings, [&](const cv::Mat&, double) { ++given; }, opener_for(log));
-  ASSERT_TRUE(grabber.open(0));
+  ASSERT_TRUE(is_opened(loop, grabber, 0));
   run_until(loop, [&] { return given >= kWantedFrames; });
   grabber.close();
   const int given_at_close = given;
@@ -187,8 +236,8 @@ TEST(FrameGrabberCamera, OpeningAnotherCameraClosesTheFirst) {
         ++opened;
         return opener_for(camera_index == 0 ? first : second)(camera_index, settings);
       });
-  ASSERT_TRUE(grabber.open(0));
-  ASSERT_TRUE(grabber.open(1));
+  ASSERT_TRUE(is_opened(loop, grabber, 0));
+  ASSERT_TRUE(is_opened(loop, grabber, 1));
   EXPECT_TRUE(first->was_closed());
   run_until(loop, [&] { return given >= kWantedFrames; });
   grabber.close();
@@ -196,17 +245,22 @@ TEST(FrameGrabberCamera, OpeningAnotherCameraClosesTheFirst) {
   EXPECT_GE(given, kWantedFrames);
 }
 
-TEST(FrameGrabberCamera, RecordingSavesEveryGivenFrame) {
+TEST(FrameGrabberCamera, RecordingSavesEveryGivenFrameUnlessItIsPaused) {
   const fs::path clip_dir = fs::temp_directory_path() /
                             (std::string("ondos_camera_recording_") + std::to_string(std::random_device{}()));
   EventLoop loop;
   auto log = std::make_shared<CameraLog>();
   int given = 0;
+  int given_while_paused = 0;
   {
     FrameGrabber grabber(loop, kSettings, [&](const cv::Mat&, double) { ++given; }, opener_for(log));
     grabber.start_recording(clip_dir);
-    ASSERT_TRUE(grabber.open(0));
+    grabber.set_recording_paused(true);
+    ASSERT_TRUE(is_opened(loop, grabber, 0));
     run_until(loop, [&] { return given >= kWantedFrames; });
+    given_while_paused = given;
+    grabber.set_recording_paused(false);
+    run_until(loop, [&] { return given >= given_while_paused + kWantedFrames; });
     grabber.close();
   }
   ClipReader reader(clip_dir);
@@ -214,7 +268,7 @@ TEST(FrameGrabberCamera, RecordingSavesEveryGivenFrame) {
   while (reader.read_frame()) {
     ++recorded;
   }
-  EXPECT_EQ(recorded, given);
+  EXPECT_EQ(recorded, given - given_while_paused);
   std::error_code ignored;
   fs::remove_all(clip_dir, ignored);
 }

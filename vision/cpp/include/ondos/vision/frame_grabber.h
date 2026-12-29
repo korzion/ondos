@@ -31,16 +31,22 @@ class FrameGrabber {
   // Runs in the loop thread with each frame and its laptop arrival time; no frame is given when none came.
   using FrameHandler = std::function<void(const cv::Mat& frame, double t_arrival_s)>;
 
+  // Runs in the loop thread once the opening of a camera has ended, before its first frame.
+  using OpenedHandler = std::function<void(bool is_open)>;
+
+  // is_opening_threaded: false opens the camera in the loop instead of in the helper thread, for tests on the fakes'
+  // virtual clock (shared/cpp fakes.h: threads do not follow it).
   FrameGrabber(EventLoop& loop, const CameraSettings& settings, FrameHandler on_frame,
-               CameraOpener open_camera = open_usb_camera);
+               CameraOpener open_camera = open_usb_camera, bool is_opening_threaded = true);
   ~FrameGrabber();
   FrameGrabber(const FrameGrabber&) = delete;
   FrameGrabber& operator=(const FrameGrabber&) = delete;
   FrameGrabber(FrameGrabber&&) = delete;
   FrameGrabber& operator=(FrameGrabber&&) = delete;
 
-  // Opens a USB camera (the previous source is closed); false if it cannot be opened.
-  bool open(int camera_index);
+  // Opens a USB camera (the previous source is closed) without waiting for it; on_opened gets the result, unless the
+  // source is closed before.
+  void open(int camera_index, OpenedHandler on_opened);
 
   // Plays a recorded clip folder instead of the camera, starting now; false if it cannot be read.
   bool open_clip(const std::filesystem::path& clip_dir);
@@ -54,6 +60,8 @@ class FrameGrabber {
   // Record mode: saves every frame given from now on to clip_dir. Throws ClipExistsError when clip_dir holds a clip.
   void start_recording(const std::filesystem::path& clip_dir);
   void stop_recording();
+  // While paused, frames are given but not saved (the frames of a camera that is not known to be ours, #444).
+  void set_recording_paused(bool is_paused);
 
   // Closes the source and ends the recording.
   void close();
@@ -75,6 +83,7 @@ class FrameGrabber {
   CameraSettings settings_;
   FrameHandler on_frame_;
   CameraOpener open_camera_;
+  bool is_opening_threaded_;
 
   LatestOnly<CameraFrame> camera_frames_;
   std::uint64_t source_number_ = 0;
@@ -85,6 +94,7 @@ class FrameGrabber {
   std::optional<EventLoop::TimerId> clip_timer_;
 
   std::unique_ptr<ClipWriter> recorder_;
+  bool is_recording_paused_ = false;
 };
 
 }  // namespace ondos::vision
