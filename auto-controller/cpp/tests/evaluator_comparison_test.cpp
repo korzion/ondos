@@ -38,9 +38,13 @@ const Json& golden() {
   return kGolden;
 }
 
+// The config of the golden data: the tilt limit and the latency of the file were changed later (#442).
 TrainEnvConfig default_config() {
-  return load_train_env_config(std::filesystem::path(ONDOS_REPO_DIR) / "auto-controller" / "ai" / "config" /
-                               "train_env.json");
+  TrainEnvConfig config = load_train_env_config(std::filesystem::path(ONDOS_REPO_DIR) / "auto-controller" / "ai" /
+                                                "config" / "train_env.json");
+  config.max_tilt_deg = 4.0;
+  config.latency_ms = {100.0, 70.0, 130.0};
+  return config;
 }
 
 // [x_mm, y_mm, vx_mm_s, vy_mm_s, tilt_x_deg, tilt_y_deg]

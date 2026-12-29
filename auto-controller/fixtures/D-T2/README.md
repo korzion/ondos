@@ -38,9 +38,9 @@ The test loads the saved model and builds the PID Controller from `pid_settings`
 
 The output shows a report for each controller: success rate, median time, mean wall hits and mean tilt change, with the model version, the maze and the seeds that were used, so an edited `params.json` can be seen in the result.
 
-The numbers differ a little between machines (measured: an AI median time of 11.27 s, 11.19 s and 10.40 s on three machines, with the PID at 27.87 s, 27.70 s and 27.87 s), so they need not equal the report in the model's JSON, which has the numbers of the machine that trained the model.
+The numbers differ a little between machines (measured in Python with the first values of `ai/config/train_env.json`, 4 deg and 70 to 130 ms: an AI median time of 11.27 s, 11.19 s and 10.40 s on three machines, with the PID at 27.87 s, 27.70 s and 27.87 s), so they need not equal the report in the model's JSON, which has the numbers of the machine that trained the model.
 
-**C++ and Python.** The same seed gives another episode in C++, because its random numbers are not numpy's (`cpp/tests/golden/train_env/README.md`), so single cases differ and only the totals can be compared (measured in C++, all 20 of 20: `ppo-20261201-2` 10.75 s, `ppo-20261223-4` 12.38 s, PID 27.90 s). The newest model in C++ is `ppo-20261223-4`; Python does not see it, because it has no `.zip` (`ai/README.md`, "Training in C++"). In C++ the time and the PID's `dt` also count dropped frames, as at runtime; Python does not see them (1 % of the frames).
+**C++ and Python.** The same seed gives another episode in C++, because its random numbers are not numpy's (`cpp/tests/golden/train_env/README.md`), so single cases differ and only the totals can be compared. The newest model in C++ is `ppo-20261228-2`, played with `RestingBallPush` as at runtime; Python does not see it, because it has no `.zip` (`ai/README.md`, "Training in C++"). Measured, all 20 of 20: in C++ the AI 16.30 s and the PID 29.31 s, in Python `ppo-20261201-2` 11.49 s and the PID 28.23 s. In C++ the time and the PID's `dt` also count dropped frames, as at runtime; Python does not see them (1 % of the frames).
 
 ASSUMPTION (#68): D-T2 says "same 20 maze/seed cases" but not which. The seeds count up from `first_seed`. With the default values they are the first 20 seeds of the evaluation that `ai/train_models.py` saves in the JSON of the models (`ai/README.md`, "Training script"). `first_seed` is 1000, above every seed that the Python training uses; the C++ training used these seeds in other mazes (`fixtures/D-T1/README.md`).
 
@@ -52,4 +52,4 @@ ASSUMPTION (#68): D-T2 does not name its maze. Step 5 of the demo says "on the d
 
 Every value in `params.json`, for example another `model_version` (such as the bc model), other seeds, fewer cases or other PID gains, or use another folder with `--input DIR`.
 
-**To see a FAIL:** copy this folder, set `model_version` to `bc-20261201-1`, `pid_kp_deg_per_mm` to `0.2`, `pid_ki_deg_per_mm_per_s` to `0.0` and `pid_kd_deg_per_mm_s` to `0.05`, and run with `--input <copy>`. The bc model is then slower than this PID, so the median time check fails.
+**To see a FAIL:** copy this folder, set `model_version` to `bc-20261201-1`, and run with `--input <copy>`. The bc model is slower than the PID, so the median time check fails.

@@ -685,6 +685,7 @@ TEST(AutoControllerAppTest, ShakesThePlateForAStuckBallOnlyWhenAsked) {
 TEST(AutoControllerAppTest, TheAiSeesTheTiltOfTheShakeAsItsPreviousCommand) {
   AutoControllerApp::Options opts;
   opts.rescue_stuck_ball = true;
+  opts.push_resting_ball = false;  // the command after the shake is the one of the model
   AppHarness h(std::move(opts));
   constexpr double kTiltLimitDeg = 10.0;  // of feed_valid_setup()
   std::vector<TargetTiltDeg> tilts;
@@ -727,6 +728,58 @@ TEST(AutoControllerAppTest, PauseStopsTheShake) {
   h.send_pair(51, "maze-1");
   EXPECT_DOUBLE_EQ(h.last_on(topics::kControlTargetTilt)->fields.at("target_tilt_x_deg").get<double>(),
                    tilts_x.front());
+}
+
+// Plays 2.5 s with a ball that does not move and returns the larger axis of every tilt on the topic.
+std::vector<double> largest_tilts_with_a_resting_ball(AppHarness& h, msg::Mode mode, std::string_view topic) {
+  tilts_x_with_a_stuck_ball(h, mode, topic);
+  std::vector<double> tilts;
+  for (const Published& item : h.events_on(topic)) {
+    tilts.push_back(std::max(std::abs(item.fields.at("target_tilt_x_deg").get<double>()),
+                             std::abs(item.fields.at("target_tilt_y_deg").get<double>())));
+  }
+  return tilts;
+}
+
+AutoControllerApp::Options without_push() {
+  AutoControllerApp::Options opts;
+  opts.push_resting_ball = false;
+  return opts;
+}
+
+TEST(AutoControllerAppTest, TiltsFurtherWhileTheBallRestsInAiMode) {
+  AppHarness pushing;
+  AppHarness normal(without_push());
+  const std::vector<double> pushed = largest_tilts_with_a_resting_ball(pushing, msg::Mode::kAi, topics::kAiTargetTilt);
+  const std::vector<double> plain = largest_tilts_with_a_resting_ball(normal, msg::Mode::kAi, topics::kAiTargetTilt);
+  ASSERT_EQ(pushed.size(), 50U);
+  ASSERT_EQ(plain.size(), 50U);
+  EXPECT_DOUBLE_EQ(pushed.front(), plain.front());
+  EXPECT_NEAR(pushed.back(), 10.0, 1e-9);  // max_tilt_deg of feed_valid_setup()
+  EXPECT_LT(plain.back(), 9.0);
+}
+
+TEST(AutoControllerAppTest, DoesNotPushInPidMode) {
+  AppHarness pushing;
+  AppHarness normal(without_push());
+  EXPECT_EQ(largest_tilts_with_a_resting_ball(pushing, msg::Mode::kSimple, topics::kControlTargetTilt),
+            largest_tilts_with_a_resting_ball(normal, msg::Mode::kSimple, topics::kControlTargetTilt));
+}
+
+TEST(AutoControllerAppTest, TheTiltScaleOfTheOperatorLimitsThePush) {
+  AppHarness h;
+  h.app->on_ai_variables(Json{{"tilt_scale_pct", 50.0}});
+  const std::vector<double> tilts = largest_tilts_with_a_resting_ball(h, msg::Mode::kAi, topics::kAiTargetTilt);
+  EXPECT_NEAR(tilts.back(), 5.0, 1e-9);
+}
+
+TEST(AutoControllerAppTest, PauseStopsThePush) {
+  AppHarness h;
+  const std::vector<double> tilts = largest_tilts_with_a_resting_ball(h, msg::Mode::kAi, topics::kAiTargetTilt);
+  h.app->on_game_state(
+      wrap_delivered(make_game_state(msg::State::kPaused, msg::Mode::kAi, "g-1", "maze-1"), h.now_s));
+  h.now_s += 0.05;
+  EXPECT_DOUBLE_EQ(largest_tilts_with_a_resting_ball(h, msg::Mode::kAi, topics::kAiTargetTilt).front(), tilts.front());
 }
 
 }  // namespace

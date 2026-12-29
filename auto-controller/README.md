@@ -39,6 +39,12 @@ Uses `shared/mazes/` (same route function as Vision) and recordings from `shared
 
 The internal folder layout of this module is decided by the module team.
 
+## When the ball rests
+
+On the real plate a resting ball needs 2 to 3 deg before it rolls, and a part of a command is lost in the play of the plate. In AI mode the C++ Auto Controller therefore tilts the plate further while the ball rests away from its target (`RestingBallPush`): after 0.12 s the command grows by 12 deg/s in its own direction, up to `max_tilt_deg` times `tilt_scale_pct`, and the first sample of a rolling ball gets the command of the model again. The PID Controller does not need it, its integral does the same.
+
+It is on without an option. To compare, start the C++ program by hand with `auto_controller --no-resting-ball-push`. The numbers are starting values at the top of `cpp/src/resting_ball_push.cpp`, chosen in simulation and not yet tested on the platform.
+
 ## When the ball gets stuck
 
 On the real plate the ball can get stuck on the surface. With this option the C++ Auto Controller shakes the plate from corner to corner when the ball has not moved for 2 s and is not at its target (`StuckBallRescue`), in AI and in PID mode:

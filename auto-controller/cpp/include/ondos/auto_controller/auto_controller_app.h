@@ -16,6 +16,7 @@
 #include "ondos/auto_controller/ai_controller.h"
 #include "ondos/auto_controller/output_shaper.h"
 #include "ondos/auto_controller/pid_controller.h"
+#include "ondos/auto_controller/resting_ball_push.h"
 #include "ondos/auto_controller/stuck_ball_rescue.h"
 #include "ondos/auto_controller/target_tilt.h"
 #include "ondos/freshness.h"
@@ -31,6 +32,7 @@ struct AutoControllerAppOptions {
   std::optional<std::filesystem::path> config_path;
   bool load_default_model = true;
   std::optional<AIController> initial_ai_controller;
+  bool push_resting_ball = true;   // RestingBallPush, in AI mode
   bool rescue_stuck_ball = false;  // StuckBallRescue
 };
 
@@ -130,6 +132,7 @@ class AutoControllerApp {
   PIDController pid_;
   OutputShaper ai_shaper_;
   OutputShaper pid_shaper_;
+  RestingBallPush resting_ball_push_;
   StuckBallRescue stuck_ball_rescue_;
 
   struct PendingModelSwitch {

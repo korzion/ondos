@@ -15,11 +15,13 @@ namespace ondos::auto_controller {
 
 using EpisodeController = std::function<TargetTiltDeg(const ControllerInput&)>;
 
-// The AI Controller as at runtime: its observation, its action and the scaling to degrees. The AIController must
-// outlive the result. Throws NoModelError without a loaded model.
+// The model as at runtime: its observation, its action and the scaling to degrees. The AIController must outlive the
+// result. Throws NoModelError without a loaded model.
 [[nodiscard]] EpisodeController episode_controller(const AIController& controller, double max_tilt_deg);
 // The PID Controller; its integral starts from zero whenever the controller starts again. A copy is played.
 [[nodiscard]] EpisodeController episode_controller(PIDController controller);
+// The commands of this controller with RestingBallPush, as AutoControllerApp sends those of the AI Controller.
+[[nodiscard]] EpisodeController with_resting_ball_push(EpisodeController controller, double max_tilt_deg);
 
 struct EpisodeSummary {
   bool reached_exit = false;
