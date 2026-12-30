@@ -16,6 +16,7 @@
     "replay": "any",
     "replay_pause": "any",
     "replay_resume": "any",
-    "replay_stop": "any"
+    "replay_stop": "any",
+    "replay_seek": "any"
   }
 }

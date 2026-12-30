@@ -25,8 +25,10 @@ class ReplayCommandsTest : public ReplayTest {
   }
 
   // Sends the command as the Control Station does and returns the replies that came back for it.
-  std::vector<Json> send(msg::Command cmd, const std::optional<std::string>& file = std::nullopt) {
+  std::vector<Json> send(msg::Command cmd, const std::optional<std::string>& file = std::nullopt,
+                         const std::optional<double>& position_s = std::nullopt) {
     msg::CsCommand command;
+    command.position_s = position_s;
     command.cmd = cmd;
     if (file) {
       command.file = file;
@@ -45,6 +47,10 @@ class ReplayCommandsTest : public ReplayTest {
       }
     }
     return replies;
+  }
+
+  std::vector<Json> send_seek(double position_s) {
+    return send(msg::Command::kReplaySeek, std::nullopt, position_s);
   }
 
   static void expect_done(const std::vector<Json>& replies) {
@@ -188,6 +194,45 @@ TEST_F(ReplayCommandsTest, CloseEndsARunningReplay) {
   run_for(milliseconds(10));
   EXPECT_FALSE(commands_->is_playing());
   EXPECT_EQ(replay_online_states(), (std::vector<bool>{true, false}));
+}
+
+TEST_F(ReplayCommandsTest, ASeekIsAcceptedAndDoneWhenTheReplayIsThere) {
+  write_recording({ball_line(0.0), ball_line(5.0), ball_line(20.0)});
+  listen();
+  expect_done(send(msg::Command::kReplay, kFileName));
+  run_for(milliseconds(500));
+  const std::vector<Json> replies = send_seek(4.5);
+  ASSERT_EQ(replies.size(), 2U);
+  EXPECT_EQ(replies[0].at("result"), "accepted");
+  EXPECT_EQ(replies[1].at("result"), "done");
+  run_for(milliseconds(600));
+  EXPECT_EQ(received_on(topics::kVisionBall).size(), 2U);
+}
+
+TEST_F(ReplayCommandsTest, ASeekWithoutAReplayOrDuringAnotherOneIsRejected) {
+  write_recording({ball_line(0.0), ball_line(20.0)});
+  listen();
+  expect_rejected(send_seek(1.0), "no replay is playing");
+  expect_done(send(msg::Command::kReplay, kFileName));
+  const std::vector<Json> waiting = send_seek(5.0);  // the replay starts 0.3 s later, so this one is still open
+  ASSERT_EQ(waiting.size(), 1U);
+  EXPECT_EQ(waiting[0].at("result"), "accepted");
+  expect_rejected(send_seek(6.0), "still going to another position");
+}
+
+TEST_F(ReplayCommandsTest, ASeekThatIsStoppedFails) {
+  write_recording({ball_line(0.0), ball_line(20.0)});
+  listen();
+  expect_done(send(msg::Command::kReplay, kFileName));
+  ASSERT_EQ(send_seek(5.0).size(), 1U);
+  expect_done(send(msg::Command::kReplayStop));
+  std::vector<std::string> results;
+  for (const ReceivedMessage& received : received_on(topics::sys_reply("replay"))) {
+    if (received.message.at("cmd") == "replay_seek") {
+      results.push_back(received.message.at("result"));
+    }
+  }
+  EXPECT_EQ(results, (std::vector<std::string>{"accepted", "failed"}));
 }
 
 }  // namespace

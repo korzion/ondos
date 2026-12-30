@@ -1,5 +1,5 @@
 // The replay commands of cs/command (IF-07) and their replies on sys/reply/replay: replay, replay_pause,
-// replay_resume and replay_stop. One replay plays at a time.
+// replay_resume, replay_stop and replay_seek. One replay plays at a time.
 //
 // The commands arrive on a Bus of their own that does not announce sys/online/replay: the Control Station reads that
 // topic as "a file is playing now", so only the Bus of the Replayer announces it.
@@ -44,8 +44,11 @@ class ReplayCommands {
   void on_command(const msg::CsCommand& command);
   Rejection start_replay(const std::string& file_name, double speed);
   Rejection control_replay(msg::Command cmd);
+  void seek(const msg::CsCommand& command);
   void start(std::unique_ptr<Replayer> replayer, Replayer::Finished on_finished);
+  // One reply: done, or rejected.
   void reply(const msg::CsCommand& command, const Rejection& rejection);
+  void send_reply(const msg::CsCommand& command, msg::ReplyResult result, const std::optional<std::string>& reason);
 
   EventLoop& loop_;
   BusOptions options_;

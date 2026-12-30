@@ -54,6 +54,7 @@ TEST(AnsweringPrograms, FollowTheActedOnByColumnOfIf07) {
   EXPECT_EQ(answering_programs(Command::kSetTarget), (Programs{"vision"}));
   EXPECT_EQ(answering_programs(Command::kCalibrateGlove), (Programs{"bridge"}));
   EXPECT_EQ(answering_programs(Command::kReplayStop), (Programs{"replay"}));
+  EXPECT_EQ(answering_programs(Command::kReplaySeek), (Programs{"replay"}));
 }
 
 TEST_F(ReplyTrackerTest, WaitsBeforeTheFirstReply) {

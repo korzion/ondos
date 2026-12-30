@@ -92,7 +92,7 @@ enum class Policy { kRl, kImitation };
 std::string_view to_string(Policy value);
 bool from_string(std::string_view text, Policy& out);
 
-enum class Command { kStart, kPause, kResume, kStop, kNewGame, kSetMode, kEStop, kClearEStop, kReadMaze, kCalibrateCamera, kSetTarget, kCalibrateGlove, kReplay, kReplayPause, kReplayResume, kReplayStop };
+enum class Command { kStart, kPause, kResume, kStop, kNewGame, kSetMode, kEStop, kClearEStop, kReadMaze, kCalibrateCamera, kSetTarget, kCalibrateGlove, kReplay, kReplayPause, kReplayResume, kReplayStop, kReplaySeek };
 std::string_view to_string(Command value);
 bool from_string(std::string_view text, Command& out);
 
@@ -290,6 +290,7 @@ struct CsCommand {
   std::optional<std::string> file;
   std::optional<double> speed;
   std::optional<Cell> target_cell;
+  std::optional<double> position_s;
   std::optional<std::string> request_id;
 };
 

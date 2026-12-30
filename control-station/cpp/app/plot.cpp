@@ -103,6 +103,14 @@ void Plot::renew() {
   is_renewal_logged_ = false;
 }
 
+void Plot::clear() {
+  data_.times_s.clear();
+  for (PlotSeries& series : data_.series) {
+    series.values.clear();
+  }
+  is_changed_ = true;
+}
+
 void Plot::draw(ImVec2 size) {
   const theme::FontScope font(theme::fonts().mono, theme::kPlotTextSize);  // as the prototype's plots
   ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0F);                 // ImPlot draws its own border

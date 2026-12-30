@@ -169,7 +169,8 @@ App::App(EventLoop& loop, Bus& bus, std::unique_ptr<CameraTexture> camera_textur
       twin_panel_(bus, TestLog::from_environment(kTwinLogEnvironment)),
       topic_health_(bus, TestLog::from_environment(kHealthLogEnvironment),
                     [this](std::string_view topic, bool is_missing) { show_missing_data(topic, is_missing); }),
-      replay_controller_(loop, bus, game_panel_, top_bar_, kDefaultRecordingFolder) {
+      replay_controller_(loop, bus, game_panel_, top_bar_, kDefaultRecordingFolder,
+                         [this] { plots_panel_.clear(); }) {
   ClosablePanel game;
   game.title = kGamePanelTitle;
   game.draw = [this] {
@@ -292,6 +293,7 @@ void App::show_bus_status() {
   top_bar_.set_banner(Banner::kBusNotConnected, !is_connected);
   if (!is_connected) {
     game_panel_.update_buttons(std::nullopt);
+    replay_controller_.on_bus_lost();
   }
 }
 

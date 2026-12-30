@@ -35,6 +35,8 @@ class PlotsPanel {
 
   // Not in the E.5 table (rule 9, noted on #328): the charts in the order the panel shows them.
   [[nodiscard]] std::vector<const Plot*> plots() const;
+  // Empties every chart, so that one line never joins two positions of a replay.
+  void clear();
 
  private:
   struct TopicPlot {

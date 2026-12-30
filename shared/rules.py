@@ -469,7 +469,8 @@ COMMAND_STATES = {'start': ('ready',),
  'replay': ('setup', 'ready', 'playing', 'paused', 'finished', 'e_stop'),
  'replay_pause': ('setup', 'ready', 'playing', 'paused', 'finished', 'e_stop'),
  'replay_resume': ('setup', 'ready', 'playing', 'paused', 'finished', 'e_stop'),
- 'replay_stop': ('setup', 'ready', 'playing', 'paused', 'finished', 'e_stop')}
+ 'replay_stop': ('setup', 'ready', 'playing', 'paused', 'finished', 'e_stop'),
+ 'replay_seek': ('setup', 'ready', 'playing', 'paused', 'finished', 'e_stop')}
 
 
 def is_command_allowed(cmd: str, state: str) -> bool:

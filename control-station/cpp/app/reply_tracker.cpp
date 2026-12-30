@@ -62,6 +62,7 @@ std::vector<std::string_view> answering_programs(msg::Command cmd) {
     case msg::Command::kReplayPause:
     case msg::Command::kReplayResume:
     case msg::Command::kReplayStop:
+    case msg::Command::kReplaySeek:
       return {kReplayId};
   }
   return {};
