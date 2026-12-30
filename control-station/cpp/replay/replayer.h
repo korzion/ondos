@@ -98,7 +98,6 @@ class Replayer {
   void finish_seek();
   void play(const RecordingLine& line);
   void read_next_line();
-  void keep_first_timestamp(const RecordingLine& line);
   void count_invalid(const std::string& topic, std::size_t line_number, const std::string& reason);
   void finish();
   void cancel_timer();
@@ -125,7 +124,6 @@ class Replayer {
   std::optional<double> paused_at_s_;
   double paused_total_s_ = 0.0;
   std::optional<Seek> seek_;
-  std::optional<double> first_timestamp_s_;  // recorded timestamp_s that belongs to the start of the replay
 
   std::size_t sent_count_ = 0;
   std::size_t skipped_count_ = 0;

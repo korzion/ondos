@@ -7,6 +7,7 @@
   "set_target_to": {"row": 1, "col": 1},
   "replay_file": "e-t10.jsonl",
   "replay_speed": 1,
+  "replay_seek_to_s": 5,
   "paths": {
     "setup": [["read_maze", "setup"]],
     "ready": [],
