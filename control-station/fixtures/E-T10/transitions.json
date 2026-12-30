@@ -5,14 +5,14 @@
       "set_mode": {"states": [], "mode": "simple"},
       "e_stop": ["e_stop"], "clear_e_stop": [], "read_maze": [],
       "calibrate_camera": [], "calibrate_glove": [],
-      "replay": [], "replay_pause": [], "replay_resume": [], "replay_stop": [], "set_target": []
+      "replay": [], "replay_pause": [], "replay_resume": [], "replay_stop": [], "replay_seek": [], "set_target": []
     },
     "ready": {
       "start": ["playing"], "pause": [], "resume": [], "stop": [], "new_game": [],
       "set_mode": {"states": [], "mode": "simple"},
       "e_stop": ["e_stop"], "clear_e_stop": [], "read_maze": ["setup"],
       "calibrate_camera": [], "calibrate_glove": [],
-      "replay": [], "replay_pause": [], "replay_resume": [], "replay_stop": [], "set_target": []
+      "replay": [], "replay_pause": [], "replay_resume": [], "replay_stop": [], "replay_seek": [], "set_target": []
     },
     "playing": {
       "start": [], "pause": ["paused"], "resume": [],
@@ -22,7 +22,7 @@
       "e_stop": {"states": ["e_stop"], "result": "aborted"},
       "clear_e_stop": [], "read_maze": [],
       "calibrate_camera": [], "calibrate_glove": [],
-      "replay": [], "replay_pause": [], "replay_resume": [], "replay_stop": [], "set_target": []
+      "replay": [], "replay_pause": [], "replay_resume": [], "replay_stop": [], "replay_seek": [], "set_target": []
     },
     "paused": {
       "start": [], "pause": [],
@@ -33,7 +33,7 @@
       "e_stop": {"states": ["e_stop"], "result": "aborted"},
       "clear_e_stop": [], "read_maze": [],
       "calibrate_camera": [], "calibrate_glove": [],
-      "replay": [], "replay_pause": [], "replay_resume": [], "replay_stop": [], "set_target": []
+      "replay": [], "replay_pause": [], "replay_resume": [], "replay_stop": [], "replay_seek": [], "set_target": []
     },
     "finished": {
       "start": [], "pause": [], "resume": [], "stop": [],
@@ -41,14 +41,14 @@
       "set_mode": {"states": [], "mode": "glove"},
       "e_stop": ["e_stop"], "clear_e_stop": [], "read_maze": [],
       "calibrate_camera": [], "calibrate_glove": [],
-      "replay": [], "replay_pause": [], "replay_resume": [], "replay_stop": [], "set_target": []
+      "replay": [], "replay_pause": [], "replay_resume": [], "replay_stop": [], "replay_seek": [], "set_target": []
     },
     "e_stop": {
       "start": [], "pause": [], "resume": [], "stop": [], "new_game": [],
       "set_mode": {"states": [], "mode": "glove"},
       "e_stop": [], "clear_e_stop": ["setup", "ready"], "read_maze": [],
       "calibrate_camera": [], "calibrate_glove": [],
-      "replay": [], "replay_pause": [], "replay_resume": [], "replay_stop": [], "set_target": []
+      "replay": [], "replay_pause": [], "replay_resume": [], "replay_stop": [], "replay_seek": [], "set_target": []
     }
   },
   "events": [

@@ -14,6 +14,7 @@
 
 #include "app/app.h"
 #include "app/app_window.h"
+#include "app/fine_timer.h"
 #include "app/gl_camera_texture.h"
 #include "ondos/bus.h"
 #include "ondos/event_loop.h"
@@ -22,8 +23,9 @@
 namespace ondos::control_station {
 namespace {
 
-// A fixed frame rate above plot_rate_hz and maze_view_rate_hz (E.7); the panels limit their own redraws (E-T1).
-constexpr int kFrameRateHz = 60;
+// A fixed frame rate above plot_rate_hz and maze_view_rate_hz (E.7); the panels limit their own redraws (E-T1). More
+// than the 60 FPS of E-R6: a message waits up to one frame, and at 60 that left too little of the 20 ms (E-T14).
+constexpr int kFrameRateHz = 75;
 constexpr int kMsPerS = 1000;
 constexpr std::chrono::milliseconds kFramePeriod{kMsPerS / kFrameRateHz};
 
@@ -58,6 +60,7 @@ void run_frame(EventLoop& loop, AppWindow& window, App& app, double& logged_hz) 
 
 int run(int argc, char** argv) {
   const BusOptions options = parse_broker_options(argc, argv);
+  const FineTimer fine_timer;  // before the loop: the frame timer needs it
   EventLoop loop;
   AppWindow window;
   Bus bus(loop, std::string(kCsAppProgram), options);

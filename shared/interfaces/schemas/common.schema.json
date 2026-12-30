@@ -223,7 +223,8 @@
         "replay",
         "replay_pause",
         "replay_resume",
-        "replay_stop"
+        "replay_stop",
+        "replay_seek"
       ]
     },
     "replay_speed": {

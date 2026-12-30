@@ -39,6 +39,8 @@ class Plot {
   // Takes over what changed since the last call: new samples, or a field added or removed. PlotsPanel calls it at
   // plot_rate_hz. Without a change the chart stays as it is, so its time axis stops when the source stops (E.8).
   void renew();
+  // Drops the samples and keeps the fields.
+  void clear();
   [[nodiscard]] const std::string& title() const;
   [[nodiscard]] bool has_fields() const;
   // What draw() shows.

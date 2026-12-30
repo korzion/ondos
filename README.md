@@ -75,7 +75,6 @@ The old Python and TypeScript versions stay in the repository until the C++ vers
 Still open:
 
 - Integration tests INT-01 (platform and glove) and INT-06 (E-stop and lost connections) with the C++ programs
-- Replay controls in the C++ app ([#331](https://github.com/korzion/ondos/issues/331))
 - The remaining switches to C++ and the final cleanup ([#339](https://github.com/korzion/ondos/issues/339))
 
 The plan is in [PORTING.md](docs/porting/PORTING.md); daily progress is on the [team activity page](https://korzion.github.io/ondos/).

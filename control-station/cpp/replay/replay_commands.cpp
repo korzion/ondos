@@ -70,6 +70,9 @@ void ReplayCommands::on_command(const msg::CsCommand& command) {
     case msg::Command::kReplayStop:
       reply(command, control_replay(command.cmd));
       return;
+    case msg::Command::kReplaySeek:
+      seek(command);
+      return;
     default:
       return;  // another program acts on it
   }
@@ -109,6 +112,31 @@ ReplayCommands::Rejection ReplayCommands::control_replay(msg::Command cmd) {
   return std::nullopt;
 }
 
+// A long recording takes seconds to read, so the answer is accepted first, then done or failed.
+void ReplayCommands::seek(const msg::CsCommand& command) {
+  if (!is_playing()) {
+    reply(command, "no replay is playing");
+    return;
+  }
+  if (replayer_->is_seeking()) {
+    reply(command, "the replay is still going to another position");
+    return;
+  }
+  try {
+    replayer_->seek(*command.position_s, [this, command](bool is_done) {
+      if (is_done) {
+        send_reply(command, msg::ReplyResult::kDone, std::nullopt);
+      } else {
+        send_reply(command, msg::ReplyResult::kFailed, "the replay was stopped");
+      }
+    });
+  } catch (const std::exception& error) {
+    reply(command, as_utf8(error.what()));
+    return;
+  }
+  send_reply(command, msg::ReplyResult::kAccepted, std::nullopt);
+}
+
 void ReplayCommands::start(std::unique_ptr<Replayer> replayer, Replayer::Finished on_finished) {
   replayer_ = std::move(replayer);
   replayer_->start([this, on_finished = std::move(on_finished)] {
@@ -123,19 +151,24 @@ void ReplayCommands::start(std::unique_ptr<Replayer> replayer, Replayer::Finishe
   });
 }
 
-// One reply per command: done when it took effect (replay: the file is open and starts to play), or rejected.
+// Done when it took effect (replay: the file is open and starts to play), or rejected.
 void ReplayCommands::reply(const msg::CsCommand& command, const Rejection& rejection) {
   if (rejection) {
     std::cout << "refused cs/command " << msg::to_string(command.cmd) << ": " << *rejection << std::endl;
   }
+  send_reply(command, rejection ? msg::ReplyResult::kRejected : msg::ReplyResult::kDone, rejection);
+}
+
+void ReplayCommands::send_reply(const msg::CsCommand& command, msg::ReplyResult result,
+                                const std::optional<std::string>& reason) {
   if (!command.request_id) {
     return;
   }
   msg::SysReply answer;
   answer.request_id = *command.request_id;
   answer.cmd = command.cmd;
-  answer.result = rejection ? msg::ReplyResult::kRejected : msg::ReplyResult::kDone;
-  answer.reason = rejection;
+  answer.result = result;
+  answer.reason = reason;
   bus_.publish(topics::sys_reply(kReplayProgram), message_fields(answer));
 }
 

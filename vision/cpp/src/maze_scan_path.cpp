@@ -128,7 +128,9 @@ ScanOutcome MazeScanPath::succeeded(const ScannedMaze& scan, std::optional<Cell>
   // Only a maze file has a start cell.
   const bool is_target_on_start = target_cell && matched && matched->start_cell() == target_cell;
   if (is_target_on_start && !scan.is_exit_marker_found) {
-    return failed(msg::EditReason::kExitHidden, std::nullopt);
+    // Not `return failed(...)`: with two different return values gcc 13 gives a false -Wmaybe-uninitialized in Release.
+    outcome = failed(msg::EditReason::kExitHidden, std::nullopt);
+    return outcome;
   }
   const bool is_target_on_marker = scan.is_exit_marker_found && target_cell == scan.maze.exit_cell();
   outcome.target_cell = is_target_on_start || is_target_on_marker ? std::nullopt : target_cell;

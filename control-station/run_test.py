@@ -2882,7 +2882,7 @@ def worst_delay_per_second(frames: list[dict], start_s: float) -> list[float]:
 
 
 def print_display_hz(log: list[dict]) -> None:
-    """The refresh rate of the screen the window was on last (written by the main process): it limits the frame rate."""
+    """The refresh rate of the screen the window was on last (written by the app); information only, vsync is off."""
     rates_hz = [line["display_hz"] for line in log if "display_hz" in line]
     known = bool(rates_hz) and rates_hz[-1] > 0
     print(f"  INFO  screen refresh rate {rates_hz[-1]:g} Hz" if known else "  INFO  screen refresh rate unknown")

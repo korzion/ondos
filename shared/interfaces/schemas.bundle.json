@@ -323,7 +323,8 @@
       "replay",
       "replay_pause",
       "replay_resume",
-      "replay_stop"
+      "replay_stop",
+      "replay_seek"
      ]
     },
     "replay_speed": {
@@ -410,7 +411,7 @@
    "$schema": "https://json-schema.org/draft/2020-12/schema",
    "$id": "https://ondos.local/schemas/cs.command.schema.json",
    "title": "cs/command",
-   "description": "Payload of cs/command (IF-07). mode is set only for set_mode, file and speed only for replay; otherwise null (D4). request_id is optional until the Control Station switches to C++ (#338); when it is set, the receiver answers on sys/reply/<program>. target_cell is set only for set_target; other commands leave it out or set it to null.",
+   "description": "Payload of cs/command (IF-07). mode is set only for set_mode, file and speed only for replay; otherwise null (D4). position_s is set only for replay_seek; other commands leave it out or set it to null. request_id is optional until the Control Station switches to C++ (#338); when it is set, the receiver answers on sys/reply/<program>. target_cell is set only for set_target; other commands leave it out or set it to null.",
    "x-interface": "IF-07",
    "type": "object",
    "allOf": [
@@ -473,6 +474,28 @@
        }
       }
      }
+    },
+    {
+     "if": {
+      "required": [
+       "cmd"
+      ],
+      "properties": {
+       "cmd": {
+        "const": "replay_seek"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "position_s"
+      ],
+      "properties": {
+       "position_s": {
+        "type": "number"
+       }
+      }
+     }
     }
    ],
    "properties": {
@@ -519,6 +542,18 @@
       }
      ],
      "description": "Selected target; Vision rejects a cell outside the maze (IF-07 Checks)"
+    },
+    "position_s": {
+     "anyOf": [
+      {
+       "type": "number",
+       "minimum": 0
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Seconds of the recording, from its first replayed line"
     },
     "request_id": {
      "anyOf": [

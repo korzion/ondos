@@ -148,6 +148,7 @@ TEST(CommandRules, FollowTheIf07Table) {
       {Command::kReplayPause, every_state},
       {Command::kReplayResume, every_state},
       {Command::kReplayStop, every_state},
+      {Command::kReplaySeek, every_state},
   };
   for (const auto& [cmd, allowed] : table) {
     for (const State state : every_state) {

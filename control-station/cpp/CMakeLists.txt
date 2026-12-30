@@ -127,6 +127,8 @@ add_library(ondos_cs_app STATIC
   app/maze_view.cpp
   app/plot.cpp
   app/plots_panel.cpp
+  app/recording_states.cpp
+  app/replay_controller.cpp
   app/reply_tracker.cpp
   app/status_panel.cpp
   app/test_log.cpp
@@ -141,14 +143,16 @@ add_library(ondos_cs_app STATIC
   app/widgets.cpp)
 add_library(ondos::cs_app ALIAS ondos_cs_app)
 target_include_directories(ondos_cs_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-# OpenCV decodes the camera's JPEGs (#332); it is in vcpkg.json for Vision already.
+# OpenCV decodes the camera's JPEGs (#332); it is in vcpkg.json for Vision already. ondos::replay (below) has the rules
+# of what the replay tool plays.
 target_link_libraries(ondos_cs_app PUBLIC ondos::shared imgui::imgui implot::implot
-  PRIVATE opencv_core opencv_imgcodecs opencv_imgproc)
+  PRIVATE ondos::replay opencv_core opencv_imgcodecs opencv_imgproc)
 ondos_target_settings(ondos_cs_app)
 
-add_executable(cs_app app/main.cpp app/app_window.cpp app/gl_camera_texture.cpp)
+add_executable(cs_app app/main.cpp app/app_window.cpp app/fine_timer.cpp app/gl_camera_texture.cpp)
 target_link_libraries(cs_app PRIVATE
-  ondos::cs_app ondos::program_support ondos::shared_runtime glfw OpenGL::GL)
+  ondos::cs_app ondos::program_support ondos::shared_runtime glfw OpenGL::GL
+  $<$<PLATFORM_ID:Windows>:winmm>)
 # The fonts of the design (#327), read from the repository at start: IBM Plex Sans and IBM Plex Mono, SIL OFL 1.1.
 target_compile_definitions(cs_app PRIVATE ONDOS_CS_FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/app/fonts")
 ondos_target_settings(cs_app)
@@ -165,7 +169,10 @@ ondos_add_gtest(ondos_cs_app_tests
   tests/plot_test.cpp
   tests/plots_panel_comparison_test.cpp
   tests/plots_panel_test.cpp
+  tests/recording_states_test.cpp
   tests/redraw_timer_test.cpp
+  tests/replay_controller_comparison_test.cpp
+  tests/replay_controller_test.cpp
   tests/reply_tracker_test.cpp
   tests/status_panel_test.cpp
   tests/test_log_test.cpp
