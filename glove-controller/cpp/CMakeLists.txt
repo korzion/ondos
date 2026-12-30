@@ -1,13 +1,18 @@
 # glove-controller/cpp: the C++ part of B · Glove Controller (docs/porting/PORTING.md, section 13).
 #
-# ondos_glove_controller: offline analyses for B-T1..B-T4 (#294) and the session log (#295), with public headers in
-# include/ondos/glove_controller/ included as "ondos/glove_controller/<name>.h".
+# ondos_glove_controller: offline analyses for B-T1..B-T4 (#294), the session log (#295), and bench tools (#296), with
+# public headers in include/ondos/glove_controller/ included as "ondos/glove_controller/<name>.h".
+
+find_package(asio CONFIG REQUIRED)
 
 add_library(ondos_glove_controller STATIC
+  src/bench_session.cpp
   src/bt1_analysis.cpp
   src/bt2_analysis.cpp
   src/bt3_analysis.cpp
   src/bt4_analysis.cpp
+  src/capture_serial.cpp
+  src/line_joiner.cpp
   src/number_text.cpp
   src/session_log.cpp)
 add_library(ondos::glove_controller ALIAS ondos_glove_controller)
@@ -29,18 +34,42 @@ add_library(ondos_glove_controller_header_check OBJECT ${ONDOS_GLOVE_CONTROLLER_
 target_link_libraries(ondos_glove_controller_header_check PRIVATE ondos::glove_controller)
 ondos_target_settings(ondos_glove_controller_header_check)
 
-# Unit tests and golden comparison tests against the Python analyses (tests/golden/bt_analyses/README.md).
+# Unit tests and golden comparison tests against the Python analyses (#294) and bench tools (#296).
 ondos_add_gtest(ondos_glove_controller_tests
+  tests/bench_session_test.cpp
+  tests/bench_tools_comparison_test.cpp
   tests/bt1_analysis_test.cpp
   tests/bt2_analysis_test.cpp
   tests/bt3_analysis_test.cpp
   tests/bt4_analysis_test.cpp
   tests/bt_analyses_comparison_test.cpp
+  tests/capture_serial_test.cpp
+  tests/line_joiner_test.cpp
   tests/session_log_test.cpp)
 target_link_libraries(ondos_glove_controller_tests PRIVATE ondos::glove_controller ondos::shared)
 target_compile_definitions(ondos_glove_controller_tests PRIVATE
+  ONDOS_BENCH_TOOLS_GOLDEN_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/bench_tools/python_bench_tools_golden.json"
   ONDOS_BT_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/bt_analyses"
   ONDOS_GLOVE_FIXTURES_DIR="${PROJECT_SOURCE_DIR}/glove-controller/fixtures")
+
+# B bench tools (#296): serial capture utilities using ondos::SerialPort (DTR/RTS off, #260) on one EventLoop.
+add_executable(bench_session tools/bench_session_main.cpp)
+target_link_libraries(bench_session PRIVATE
+  ondos::glove_controller ondos::shared_serial ondos::shared_runtime asio::asio)
+target_compile_definitions(bench_session PRIVATE
+  ONDOS_GLOVE_MODULE_DIR="${PROJECT_SOURCE_DIR}/glove-controller")
+if(WIN32)
+  target_compile_definitions(bench_session PRIVATE _WIN32_WINNT=0x0A00)
+endif()
+ondos_target_settings(bench_session)
+
+add_executable(capture_serial tools/capture_serial_main.cpp)
+target_link_libraries(capture_serial PRIVATE
+  ondos::glove_controller ondos::shared_serial ondos::shared_runtime asio::asio)
+if(WIN32)
+  target_compile_definitions(capture_serial PRIVATE _WIN32_WINNT=0x0A00)
+endif()
+ondos_target_settings(capture_serial)
 
 # The B requirement tests (run_test/), one function each, used by run_test and by their comparison test (#295).
 add_library(ondos_glove_controller_requirement_tests STATIC
