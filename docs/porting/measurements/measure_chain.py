@@ -7,6 +7,7 @@ that both versions are measured by the same code. See README.md.
     python measure_chain.py OLD_ROOT old
     python measure_chain.py OLD_ROOT new EXE_FOLDER
 """
+import contextlib
 import json
 import math
 import os
@@ -27,7 +28,11 @@ RUN_S, WARM_UP_S = 18.0, 2.0
 START_TIMEOUT_S = 30.0
 ENVELOPE_FIELDS = ("seq", "timestamp_s", "version", "writer")
 
+if not (len(sys.argv) == 3 and sys.argv[2] == "old" or len(sys.argv) == 4 and sys.argv[2] == "new"):
+    sys.exit(__doc__)  # here and not in main(): the imports below need OLD_ROOT
 OLD_ROOT = Path(sys.argv[1]).resolve()
+if not (OLD_ROOT / "tilting-platform" / "tools" / "pretend_esp32.py").is_file():
+    sys.exit(f"{OLD_ROOT} is not a checkout of tag v0.3-module-demo")
 sys.path[:0] = [str(OLD_ROOT), str(OLD_ROOT / "tilting-platform" / "tools")]
 import pretend_esp32  # noqa: E402
 from shared.bus import Bus  # noqa: E402
@@ -173,9 +178,10 @@ def main() -> None:
             report(mode, play(mode, game_id, vision, game, messages), list(platform.target_times_s))
     finally:
         for process in processes:
-            parent = psutil.Process(process.pid)
-            for member in [*parent.children(recursive=True), parent]:
-                member.kill()
+            with contextlib.suppress(psutil.NoSuchProcess):  # it can have ended by itself
+                parent = psutil.Process(process.pid)
+                for member in [*parent.children(recursive=True), parent]:
+                    member.kill()
 
 
 if __name__ == "__main__":
