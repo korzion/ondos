@@ -39,6 +39,8 @@ ondos::BusOptions broker_from_arguments(int argc, char** argv) {
 int main(int argc, char** argv) {
   namespace a = ondos::tilting_platform::requirement_tests;
   ondos::TestSuite suite(ONDOS_MODULE_DIR);
+  suite.add("A-T2", "Glove control", "A-R2",
+            [argc, argv](ondos::TestContext& t) { a::a_t2(t, broker_from_arguments(argc, argv)); });
   suite.add("A-T3", "Laptop commands", "A-R3",
             [argc, argv](ondos::TestContext& t) { a::a_t3(t, broker_from_arguments(argc, argv)); });
   suite.add("A-T4", "State publishing", "A-R4",
