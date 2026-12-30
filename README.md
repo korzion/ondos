@@ -64,24 +64,23 @@ Each module folder has its own README with its parts, commands and tests.
 
 ## Status
 
-*28 December 2026*
+*30 December 2026*
 
 On 27 December the whole station ran in C++ on the real platform for the first time. Glove, PID and AI games all reached the exit, and a PID game continued after a wall was added in the middle of it.
 
-All seven laptop programs (platform bridge, Vision, Auto Controller, GameManager, recorder, Control Station app and replay tool) now have a C++17 version, and that station ran all of them in C++. The steps in [Run it](#run-it) start the same setup.
+All seven laptop programs (platform bridge, Vision, Auto Controller, GameManager, recorder, Control Station app and replay tool) now have a C++17 version, and that station ran all of them in C++. The steps in [Run it](#run-it) start the same setup. On 29 December the last integration tests, INT-01 (platform and glove) and INT-06 (E-stop and lost connections), passed with the C++ programs.
 
-The old Python and TypeScript versions stay in the repository until the C++ versions pass the last integration tests on the platform. Until every switch is merged, the default [`station.json`](shared/cpp/launcher/station.json) still starts some of the old versions.
+The default [`station.json`](shared/cpp/launcher/station.json) starts every program in C++. The old Python and TypeScript versions stay in the repository until the final cleanup.
 
 Still open:
 
-- Integration tests INT-01 (platform and glove) and INT-06 (E-stop and lost connections) with the C++ programs
-- The remaining switches to C++ and the final cleanup ([#339](https://github.com/korzion/ondos/issues/339))
+- The remaining tests in C++ ([#336](https://github.com/korzion/ondos/issues/336)) and the final cleanup ([#339](https://github.com/korzion/ondos/issues/339))
 
 The plan is in [PORTING.md](docs/porting/PORTING.md); daily progress is on the [team activity page](https://korzion.github.io/ondos/).
 
 ## Run it
 
-These steps run the whole station in C++; they need no Python or Node.js.
+These steps run the whole station in C++; they need no Python or Node.js. The [installation guide and user manual](docs/guide/README.md) has every step in detail, from the firmware to playing a game.
 
 **You need**
 
@@ -106,7 +105,6 @@ cmake --build --preset linux-gcc-release
 
 **2. Configure.** Copy [`shared/cpp/launcher/station.json`](shared/cpp/launcher/station.json) to `my_station.json` in the repository root (keep it out of git) and change:
 
-- every program's `mode` to `"cpp"`
 - `serial_port` to the port of the platform, for example `COM3` or `/dev/ttyUSB0`
 - `camera_index` to the camera above the maze
 - on Linux, `cpp_folder` to `build/linux-gcc-release/bin/Release`
@@ -154,6 +152,7 @@ The C++ code of a module is in `<module>/cpp/`; the Python and TypeScript next t
 | Document | What it is |
 | --- | --- |
 | [Module Design Document](docs/module-design/Ondos%20Module%20Design.md) | Architecture, interfaces, requirements and tests; the code follows it |
+| [Installation guide and user manual](docs/guide/README.md) | How to set up the station, play, and solve problems (draft) |
 | [PORTING.md](docs/porting/PORTING.md) | The move to C++: goal, plan and reasons |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Team workflow and code rules (English and Turkish) |
 | [docs/](docs/) | Project proposal and presentation |
