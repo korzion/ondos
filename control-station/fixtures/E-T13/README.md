@@ -16,6 +16,8 @@ Requirement: E-R10
   value stays, and `null` is an unknown distance. `"visible": false` hides the ball for the step (keep it below
   ball_lost_pause_s, 2 s, or the game pauses). A step `{"command": "pause"}` or `{"command": "resume"}` sends that
   command; it takes no time. Resume needs a visible ball, so keep the ball visible around it.
+- In "rolls, then stops" the ball rolls fast enough (more than `not_moving_radius_mm` per frame) that each frame
+  starts a new window. The last window then does not depend on which frame GameManager counts first.
 - `ready_s` (optional): the ball stays at `start_mm` this long in ready, before start. It must not count
   (IF-05: warnings only in playing).
 
