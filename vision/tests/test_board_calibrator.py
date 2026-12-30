@@ -269,7 +269,7 @@ def test_rectify_needs_a_valid_homography(config):
 # ------------------------------------------------------------------ plate_tilt_deg
 CAMERA_HEIGHT_MM = 400.0
 FOCAL_PX = PIXELS_PER_MM * CAMERA_HEIGHT_MM  # 560 px: about the nominal field of view of 60 degrees
-TILT_TOLERANCE_DEG = 0.5  # exact synthetic frames; the level limit of the maze scan is 1 degree (5.5)
+TILT_TOLERANCE_DEG = 0.5  # exact synthetic frames; the level limit of the maze scan is 2.5 degrees (5.5)
 
 
 def rotation_matrix(tilt_x_deg: float, tilt_y_deg: float, yaw_deg: float = 0.0) -> np.ndarray:

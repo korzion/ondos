@@ -85,7 +85,7 @@ class BoardCalibrator:
     def plate_tilt_deg(self) -> float | None:
         """Angle between the plate now and the plate at the last calibrate() (which needs the plate flat), in degrees.
 
-        The level check of the maze scan uses it (5.5: "the plate is level, below 1 degree from the markers").
+        The level check of the maze scan uses it (5.5: "the plate is level, below 2.5 degrees from the markers").
         None before calibrate(). With markers lost, the value of the last frame with all of them is kept for the frames
         that is_calibrated allows, then None.
 

@@ -55,6 +55,7 @@ Revision 1 is the version submitted on November 9, 2026. The port plan is in doc
 | 18 | 5.5, 7 (D16) | A maze needs at least one route from the start to the exit instead of two; with several, the route follows one of the shortest (#202) |
 | 19 | 5.5, IF-04 | The plate counts as level for a maze scan below 2.5° instead of 1°: it hangs on fishing lines, which stretch, so with level servos it rests up to about 2° off. A-R5 (1° in the safe state) stays |
 | 20 | E.5, IF-07, IF-09 | A replay can go to another position: cs/command replay_seek with position_s, ReplayController seek(position_s) |
+| 21 | A.8, IF-02 | After an IMU fault the ESP32 starts the sensor again by itself. Without the laptop, the glove needs a new short press after any fault. After clear_e_stop the plate counts as level below 2.5° |
 
 ## Part I – System
 
@@ -525,7 +526,7 @@ A owns IF-02. It uses IF-01 (owned by B), IF-05, IF-06 and IF-07.
 
 | What can go wrong | How we detect it | What the module does |
 | --- | --- | --- |
-| IMU failure | Invalid or missing sensor data | Stop normal control and enter safe state. |
+| IMU failure | Invalid or missing sensor data | Stop normal control and enter safe state. The ESP32 starts the sensor again once per second; the fault ends with the first valid reading and the level position from the start is kept. |
 | Motor failure | Servo does not reach the angle (the plate IMU differs from the target) | Stop motor outputs and report fault. |
 | Glove disconnection | No GloveData received within 300 ms | Stop following glove commands and level the platform if control is available; GameManager pauses the game after glove_lost_pause_s (1 s). |
 | Laptop disconnection | No HostState (serial) received within 300 ms | Glove mode: keep following the hand only if the last state was playing, otherwise level; AI/PID modes enter safe state. |
@@ -1371,13 +1372,13 @@ The bridge accepts only commands for the active game maze and current mode, neve
 
 - **Glove mode with the laptop:** follows the hand only in playing; level in setup, ready, paused, finished, e_stop.
 
-- Without the laptop the ESP32 follows the glove only after one short button press: at power-on, after the E-stop button is released, and after the laptop is lost while the game was not playing. Laptop lost (no HostState for 300 ms) while playing in glove mode: it keeps following the hand. In AI or PID mode it levels and stays level until one short press switches to glove mode. Further presses do nothing until the laptop is back. When the laptop is back, the laptop wins: the ESP32 follows the state and mode in HostState.
+- Without the laptop the ESP32 follows the glove only after one short button press: at power-on, after the E-stop button is released, after a fault ends, and after the laptop is lost while the game was not playing. Laptop lost (no HostState for 300 ms) while playing in glove mode: it keeps following the hand. In AI or PID mode it levels and stays level until one short press switches to glove mode. Further presses do nothing until the laptop is back. When the laptop is back, the laptop wins: the ESP32 follows the state and mode in HostState.
 
 - **Power-on:** glove mode after one short press (see above).
 
 - **Mode button:** short press = mode request (counted in mode_button_presses; with the laptop GameManager decides). Long press (~3 s) = glove calibration; ignored in playing. Mode LED shows the current mode. Stays on the platform, not on the glove.
 
-- **E-stop:** a latching mushroom E-stop button (22 mm, 1NO + 1NC, turn to release, e.g. XB2 or LAY37-11ZS series). The NC contact cuts the servo power directly – no software. The NO contact goes to an ESP32 input; the ESP32 is powered before the button, so it sets is_e_stop = true and GameManager goes to e_stop. The e_stop command → level and locked. With the laptop, the ESP32 leaves the E-stop only on clear_e_stop and then levels before it follows targets again; without the laptop it leaves it when the button is released and stays level until one short press (see above). The ESP32 software watchdog stays.
+- **E-stop:** a latching mushroom E-stop button (22 mm, 1NO + 1NC, turn to release, e.g. XB2 or LAY37-11ZS series). The NC contact cuts the servo power directly – no software. The NO contact goes to an ESP32 input; the ESP32 is powered before the button, so it sets is_e_stop = true and GameManager goes to e_stop. The e_stop command → level and locked. With the laptop, the ESP32 leaves the E-stop only on clear_e_stop and then levels (below 2.5° on both axes) before it follows targets again; without the laptop it leaves it when the button is released and stays level until one short press (see above). The ESP32 software watchdog stays.
 
 - **Bridge:** reconnects to the serial port by itself after a USB unplug or laptop sleep. The port (e.g. COM3 on Windows, /dev/ttyUSB0 on Linux) is set at start in the launcher configuration (serial_port); changing it restarts the bridge.
 

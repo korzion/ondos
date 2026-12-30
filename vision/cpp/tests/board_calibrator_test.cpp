@@ -32,7 +32,7 @@ constexpr double kPixelCentreOffset = 0.5;
 constexpr double kHeightToleranceMm = 15.0;
 constexpr double kCameraHeightMm = 400.0;
 constexpr double kFocalPx = kPixelsPerMm * kCameraHeightMm;  // 560 px: about the nominal field of view of 60 degrees
-constexpr double kTiltToleranceDeg = 0.5;  // exact synthetic frames; the level limit of the maze scan is 1 degree
+constexpr double kTiltToleranceDeg = 0.5;  // exact synthetic frames; the level limit of the maze scan is 2.5 degrees
 constexpr double kFlatToleranceDeg = 0.1;
 constexpr double kPi = 3.14159265358979323846;
 
