@@ -1,7 +1,7 @@
 {
   "games": [
     {"name": "rolls, then stops", "start_mm": [-60, 0], "start_distance": 8,
-     "steps": [{"to_mm": [60, 0], "s": 2}, {"s": 5}]},
+     "steps": [{"to_mm": [60, 0], "s": 0.7}, {"s": 5}]},
     {"name": "still for 8 s, warned again after the cooldown", "start_mm": [0, 0], "start_distance": 8,
      "steps": [{"s": 8}]},
     {"name": "small wobble inside the radius", "start_mm": [0, 0], "start_distance": 8,

@@ -179,7 +179,6 @@ void Replayer::read_past_lines() {
       finish_seek();
       return;
     }
-    keep_first_timestamp(*next_line_);
     const std::string topic = next_line_->topic;
     seek_->last_lines.insert_or_assign(topic, std::move(*next_line_));
     read_next_line();
@@ -239,23 +238,16 @@ void Replayer::play(const RecordingLine& line) {
     return;
   }
   const double recorded_s = line.message.at(kTimestampField).get<double>();
-  keep_first_timestamp(line);
   if (is_writer_online(line.topic)) {
     ++skipped_count_;
     return;
   }
   Json message = line.message;
   message[kWriterField] = std::string(kReplayProgram);
-  message[kTimestampField] = start_s_ + (recorded_s - *first_timestamp_s_) / speed_ + paused_total_s_;
+  // From the arrival time of the first line, not from its timestamp_s: a retained first message can be minutes old.
+  message[kTimestampField] = start_s_ + (recorded_s - first_recv_s_) / speed_ + paused_total_s_;
   bus_.publish_raw(line.topic, message, /*retain=*/false);
   ++sent_count_;
-}
-
-// From a valid line: an invalid first line may have no timestamp_s.
-void Replayer::keep_first_timestamp(const RecordingLine& line) {
-  if (!first_timestamp_s_ && find_problem(line).empty()) {
-    first_timestamp_s_ = line.message.at(kTimestampField).get<double>() - (line.t_recv_s - first_recv_s_);
-  }
 }
 
 bool Replayer::is_writer_online(std::string_view topic) const {
