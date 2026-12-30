@@ -4,30 +4,11 @@
 #include <cstdint>
 #include <stdexcept>
 
+#include "cli_options.h"
 #include "text_parsing.h"
 
 namespace ondos::glove_controller {
 namespace {
-
-bool matches_option(std::string_view arg, std::string_view name) {
-  if (arg == name) {
-    return true;
-  }
-  return arg.size() > name.size() && arg.substr(0, name.size()) == name && arg[name.size()] == '=';
-}
-
-std::string require_option_value(const std::vector<std::string>& args, std::size_t& index, std::string_view name) {
-  const std::string& arg = args[index];
-  const std::string prefix = std::string(name) + "=";
-  if (arg.rfind(prefix, 0) == 0) {
-    return arg.substr(prefix.size());
-  }
-  if (index + 1 >= args.size()) {
-    throw std::invalid_argument("missing value for " + std::string(name));
-  }
-  ++index;
-  return args[index];
-}
 
 double parse_positive_seconds(std::string_view text) {
   const auto parsed = detail::parse_double(text);
@@ -35,14 +16,6 @@ double parse_positive_seconds(std::string_view text) {
     throw std::invalid_argument("invalid --seconds value: " + std::string(text));
   }
   return *parsed;
-}
-
-unsigned parse_positive_baud(std::string_view text) {
-  const auto parsed = detail::parse_int64(text);
-  if (!parsed || *parsed <= 0 || *parsed > 10000000) {
-    throw std::invalid_argument("invalid --baud value: " + std::string(text));
-  }
-  return static_cast<unsigned>(*parsed);
 }
 
 std::string_view strip_trailing_crlf(std::string_view line) {
@@ -97,10 +70,10 @@ CaptureOptions parse_capture_options(const std::vector<std::string>& args) {
       options.show_help = true;
       return options;
     }
-    if (matches_option(arg, "--seconds")) {
-      options.seconds = parse_positive_seconds(require_option_value(args, i, "--seconds"));
-    } else if (matches_option(arg, "--baud")) {
-      options.baud_rate = parse_positive_baud(require_option_value(args, i, "--baud"));
+    if (detail::matches_option(arg, "--seconds")) {
+      options.seconds = parse_positive_seconds(detail::require_option_value(args, i, "--seconds"));
+    } else if (detail::matches_option(arg, "--baud")) {
+      options.baud_rate = detail::parse_positive_baud(detail::require_option_value(args, i, "--baud"));
     } else if (!arg.empty() && arg[0] == '-') {
       throw std::invalid_argument("unknown option: " + arg);
     } else {

@@ -13,6 +13,9 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <memory>
+#include <mutex>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -37,6 +40,9 @@ using ondos::SerialPort;
 using namespace ondos::glove_controller;
 
 struct Interrupted {};
+struct SerialFailed {
+  std::string message;
+};
 
 std::string read_file(const std::filesystem::path& path) {
   std::ifstream input(path, std::ios::binary);
@@ -70,7 +76,11 @@ class SerialBench : public Bench {
     };
     const auto make_err = [this](std::string_view source) {
       return [this, source](const std::error_code& error) {
-        std::cerr << source << " serial error: " << error.message() << std::endl;
+        const std::string detail = std::string(source) + " serial error: " + error.message();
+        std::cerr << detail << std::endl;
+        if (!serial_error_) {
+          serial_error_ = detail;
+        }
         loop_.stop();
       };
     };
@@ -86,6 +96,7 @@ class SerialBench : public Bench {
   void note(std::string_view text) override { sink_.note(text); }
 
   void send(std::string_view command) override {
+    throw_if_stopped();
     sink_.note(command);  // before write: timestamp is not later than when the command takes effect
     std::vector<std::uint8_t> bytes;
     bytes.reserve(command.size() + 1);
@@ -97,35 +108,41 @@ class SerialBench : public Bench {
   }
 
   void wait(double seconds) override {
-    if (interrupted_.load()) {
-      throw Interrupted{};
-    }
+    throw_if_stopped();
     const auto delay = std::max(std::chrono::milliseconds{1},
                                 std::chrono::duration_cast<std::chrono::milliseconds>(
                                     std::chrono::duration<double>(seconds)));
     const auto timer = loop_.call_after(delay, [this] { loop_.stop(); });
     loop_.run();
     loop_.cancel(timer);
-    if (interrupted_.load()) {
-      throw Interrupted{};
-    }
+    throw_if_stopped();
   }
 
   void ask(std::string_view message) override {
-    if (interrupted_.load()) {
-      throw Interrupted{};
-    }
+    throw_if_stopped();
     std::cout << "\n>>> " << message << "\n" << std::flush;
+    struct PromptGuard {
+      std::mutex mutex;
+      bool active = true;
+    };
+    auto guard = std::make_shared<PromptGuard>();
     // Keep reading both serial ports on the EventLoop while waiting for Enter so a native-USB receiver never stalls.
-    std::thread stdin_thread([this] {
+    std::thread stdin_thread([this, guard] {
       std::string ignored;
       std::getline(std::cin, ignored);
-      loop_.post([this] { loop_.stop(); });
+      std::lock_guard<std::mutex> lock(guard->mutex);
+      if (guard->active) {
+        loop_.post([this] { loop_.stop(); });
+      }
     });
     loop_.run();
-    if (interrupted_.load()) {
-      stdin_thread.detach();  // stdin getline may stay blocked on Windows after Ctrl+C
-      throw Interrupted{};
+    if (serial_error_ || interrupted_.load()) {
+      {
+        std::lock_guard<std::mutex> lock(guard->mutex);
+        guard->active = false;
+      }
+      stdin_thread.detach();  // stdin getline may stay blocked after a serial error or Ctrl+C
+      throw_if_stopped();
     }
     stdin_thread.join();
   }
@@ -136,10 +153,20 @@ class SerialBench : public Bench {
   [[nodiscard]] std::size_t receiver_line_count() const { return sink_.receiver_line_count(); }
 
  private:
+  void throw_if_stopped() const {
+    if (serial_error_) {
+      throw SerialFailed{*serial_error_};
+    }
+    if (interrupted_.load()) {
+      throw Interrupted{};
+    }
+  }
+
   EventLoop& loop_;
   SerialPort& receiver_;
   BenchLogSink sink_;
   asio::signal_set signals_;
+  std::optional<std::string> serial_error_;
   std::atomic<bool> interrupted_{false};
 };
 
@@ -168,6 +195,7 @@ int main(int argc, char** argv) {
     SerialPort receiver(loop, options.receiver_port, options.baud_rate);
     SerialBench bench(loop, glove, receiver, options.out_file);
 
+    bool had_serial_error = false;
     try {
       switch (options.test_id) {
         case BenchTestId::kBt1:
@@ -186,6 +214,8 @@ int main(int argc, char** argv) {
       bench.wait(kFinalTailWaitS);
     } catch (const Interrupted&) {
       // Ctrl+C: flush what was captured so far, matching bench_session.py.
+    } catch (const SerialFailed&) {
+      had_serial_error = true;
     }
 
     glove.close();
@@ -194,6 +224,9 @@ int main(int argc, char** argv) {
 
     std::cout << bench.glove_line_count() << " glove lines and " << bench.receiver_line_count()
               << " receiver lines written to " << options.out_file.string() << std::endl;
+    if (had_serial_error) {
+      return 1;
+    }
     if (options.test_id == BenchTestId::kBt1) {
       const Bt1LogPaths paths = write_b_t1_logs(options.out_file);
       std::cout << "written: " << paths.glove.string() << "\nwritten: " << paths.receiver.string() << std::endl;
