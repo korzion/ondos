@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "cli_options.h"
 #include "ondos/glove_controller/log_entry.h"
 #include "ondos/glove_controller/number_text.h"
 #include "ondos/glove_controller/session_log.h"
@@ -59,34 +60,6 @@ std::optional<BenchTestId> parse_test_id(std::string_view text) {
     return BenchTestId::kBt4;
   }
   return std::nullopt;
-}
-
-unsigned parse_positive_baud(std::string_view text) {
-  const auto parsed = detail::parse_int64(text);
-  if (!parsed || *parsed <= 0 || *parsed > 10000000) {
-    throw std::invalid_argument("invalid --baud value: " + std::string(text));
-  }
-  return static_cast<unsigned>(*parsed);
-}
-
-std::string require_option_value(const std::vector<std::string>& args, std::size_t& index, std::string_view name) {
-  const std::string& arg = args[index];
-  const std::string prefix = std::string(name) + "=";
-  if (arg.rfind(prefix, 0) == 0) {
-    return arg.substr(prefix.size());
-  }
-  if (index + 1 >= args.size()) {
-    throw std::invalid_argument("missing value for " + std::string(name));
-  }
-  ++index;
-  return args[index];
-}
-
-bool matches_option(std::string_view arg, std::string_view name) {
-  if (arg == name) {
-    return true;
-  }
-  return arg.size() > name.size() && arg.substr(0, name.size()) == name && arg[name.size()] == '=';
 }
 
 }  // namespace
@@ -237,18 +210,18 @@ BenchOptions parse_bench_options(const std::vector<std::string>& args, const std
       options.show_help = true;
       return options;
     }
-    if (matches_option(arg, "--glove")) {
-      options.glove_port = require_option_value(args, i, "--glove");
-    } else if (matches_option(arg, "--receiver")) {
-      options.receiver_port = require_option_value(args, i, "--receiver");
-    } else if (matches_option(arg, "--out")) {
-      options.out_file = std::filesystem::u8path(require_option_value(args, i, "--out"));
+    if (detail::matches_option(arg, "--glove")) {
+      options.glove_port = detail::require_option_value(args, i, "--glove");
+    } else if (detail::matches_option(arg, "--receiver")) {
+      options.receiver_port = detail::require_option_value(args, i, "--receiver");
+    } else if (detail::matches_option(arg, "--out")) {
+      options.out_file = std::filesystem::u8path(detail::require_option_value(args, i, "--out"));
       has_out = true;
-    } else if (matches_option(arg, "--cases")) {
-      options.cases_file = std::filesystem::u8path(require_option_value(args, i, "--cases"));
+    } else if (detail::matches_option(arg, "--cases")) {
+      options.cases_file = std::filesystem::u8path(detail::require_option_value(args, i, "--cases"));
       has_cases = true;
-    } else if (matches_option(arg, "--baud")) {
-      options.baud_rate = parse_positive_baud(require_option_value(args, i, "--baud"));
+    } else if (detail::matches_option(arg, "--baud")) {
+      options.baud_rate = detail::parse_positive_baud(detail::require_option_value(args, i, "--baud"));
     } else if (!arg.empty() && arg[0] == '-') {
       throw std::invalid_argument("unknown option: " + arg);
     } else if (!test_id) {

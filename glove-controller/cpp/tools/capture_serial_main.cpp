@@ -44,12 +44,14 @@ int main(int argc, char** argv) {
       }
     });
 
+    bool had_serial_error = false;
     port.start_reading(
         [&sink](const std::uint8_t* data, std::size_t size) {
           sink.on_bytes(std::string_view(reinterpret_cast<const char*>(data), size));
         },
-        [&loop](const std::error_code& error) {
+        [&loop, &had_serial_error](const std::error_code& error) {
           std::cerr << "serial error: " << error.message() << std::endl;
+          had_serial_error = true;
           loop.stop();
         });
 
@@ -65,7 +67,7 @@ int main(int argc, char** argv) {
     sink.close();
 
     std::cout << sink.line_count() << " lines written to " << options.out_file.string() << std::endl;
-    return sink.line_count() > 0 ? 0 : 1;
+    return (!had_serial_error && sink.line_count() > 0) ? 0 : 1;
   } catch (const std::invalid_argument& exc) {
     std::cerr << exc.what() << "\n" << capture_serial_usage() << std::endl;
     return 2;
