@@ -6,9 +6,9 @@ Requirement: B-R1
 
 **Pass if:** 50 ± 2 Hz, ≤ 2 % loss, 95th percentile of RTT/2 ≤ 30 ms.
 
-Run: `python run_test.py B-T1` (from `glove-controller/`), or with a new capture: `python run_test.py B-T1 --input DIR`.
-The C++ version has the same test, with the same inputs, checks and output (`cpp/run_test/b_t1.cpp`):
-`build/<preset>/glove-controller/cpp/run_test B-T1`, or `... B-T1 --input DIR`.
+Run from the repository root (after building `glove-controller/cpp/`):
+`build/windows-msvc/glove-controller/cpp/Release/run_test.exe B-T1` (Linux: `build/linux-gcc-release/glove-controller/cpp/run_test B-T1`),
+or with a new capture: `... B-T1 --input DIR`.
 
 ## Inputs
 
@@ -16,7 +16,7 @@ The C++ version has the same test, with the same inputs, checks and output (`cpp
 | --- | --- |
 | `glove.log` | Serial output of the glove test build (`pio run -e esp32-c3-bt1 -t upload`): `tx,<seq>,<t_us>`, `txfail,<seq>,<t_us>`, `echo,<seq>,<t_us>`, `err,<word>`. |
 | `receiver.log` | Serial output of the receiver board: `rx,<seq>,<t_us>,<tilt_x_deg>,<tilt_y_deg>,<is_calibrated>`, `err,<word>`. |
-| `capture.log` | What `tools/bench_session.py B-T1` wrote: the lines of both boards with the time of the PC; `glove.log` and `receiver.log` are split from it. |
+| `capture.log` | What `bench_session B-T1` wrote: the lines of both boards with the time of the PC; `glove.log` and `receiver.log` are split from it. |
 
 ## The real capture (2026-12-01)
 
@@ -29,12 +29,12 @@ real capture" below for why one script is used now.
 
 ## Taking the real capture
 
-1. Put the glove and the receiver 1 m apart. Flash the glove with `esp32-c3-bt1`, the receiver with its normal firmware (`glove-controller/receiver`). `pip install pyserial` once. Keep both ports free (no monitor open).
-2. From `glove-controller/`:
+1. Put the glove and the receiver 1 m apart. Flash the glove with `esp32-c3-bt1`, the receiver with its normal firmware (`glove-controller/receiver`). Keep both ports free (no monitor open).
+2. From the repository root (Windows Release build; on Linux use `build/linux-gcc-release/glove-controller/cpp/`):
 
 ```
-python tools/bench_session.py B-T1 --glove GLOVE_PORT --receiver RECEIVER_PORT
-python run_test.py B-T1
+build/windows-msvc/glove-controller/cpp/Release/bench_session.exe B-T1 --glove GLOVE_PORT --receiver RECEIVER_PORT
+build/windows-msvc/glove-controller/cpp/Release/run_test.exe B-T1
 ```
 
 The script reads both ports for 65 s and then writes `glove.log` and `receiver.log` (the lines of each board, as printed) next to `capture.log` (both together, with the time of the PC). Both ports are opened with DTR and RTS off, so the glove is not reset.
@@ -48,11 +48,11 @@ Both ports must be read **the whole time**, from one script. The B-T1 build of t
 - Add a line `err,echo_queue_full` to either file: FAIL (a sample is missing).
 - Cut the files to less than 58 s: FAIL.
 
-## How the numbers are made (`tools/bt1_analysis.py`)
+## How the numbers are made (`cpp/src/bt1_analysis.cpp`)
 
 - **Rate:** arrivals of different seqs in `receiver.log`, divided by the time from the first to the last (receiver clock).
 - **Loss:** seqs with a `tx` or `txfail` line in `glove.log` that have no `rx` line in `receiver.log`.
 - **Duplicates:** a seq that has more than one `rx` line is counted; more than 0 fails the test, because it means two runs are in one capture.
 - **Delay:** for every `echo`, (its `t_us` − the `tx` time of the same seq) / 2, all on the glove clock; the 95th percentile is the nearest rank.
 - The clocks wrap after 71.6 minutes; times are compared as differences modulo 2³².
-- Assumptions (ASSUMPTION #41) are at the top of the module and next to the constants in `run_test.py`.
+- Assumptions (ASSUMPTION #41) are next to the constants in `cpp/run_test/b_t1.cpp`.

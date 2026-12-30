@@ -6,15 +6,15 @@ Requirement: B-R4
 
 **Pass if:** Within 1 s the glove plays the "disconnected" pattern; GloveData keeps arriving.
 
-Run: `python run_test.py B-T3` (from `glove-controller/`), or with a new capture: `python run_test.py B-T3 --input DIR`.
-The C++ version has the same test, with the same inputs, checks and output (`cpp/run_test/b_t3.cpp`):
-`build/<preset>/glove-controller/cpp/run_test B-T3`, or `... B-T3 --input DIR`.
+Run from the repository root (after building `glove-controller/cpp/`):
+`build/windows-msvc/glove-controller/cpp/Release/run_test.exe B-T3` (Linux: `build/linux-gcc-release/glove-controller/cpp/run_test B-T3`),
+or with a new capture: `... B-T3 --input DIR`.
 
 ## Inputs
 
 | File | What it is |
 | --- | --- |
-| `capture.log` | What `tools/bench_session.py B-T3` wrote: the lines of the glove and of the receiver with the time of the PC (`<t_s>`, TAB, `glove`/`receiver`/`pc`, TAB, text). |
+| `capture.log` | What `bench_session B-T3` wrote: the lines of the glove and of the receiver with the time of the PC (`<t_s>`, TAB, `glove`/`receiver`/`pc`, TAB, text). |
 
 **Needs the firmware of `main` (#198 or later) on the glove:** the "disconnected" pattern and the `motor_on` line come with the main loop of #198.
 
@@ -29,12 +29,12 @@ longest gap between `rx` lines 62 ms.
 
 ## Taking the real capture
 
-1. Connect the glove and the receiver board. `pip install pyserial` once. Keep both ports free (no monitor open).
-2. From `glove-controller/`:
+1. Connect the glove and the receiver board. Keep both ports free (no monitor open).
+2. From the repository root (Windows Release build; on Linux use `build/linux-gcc-release/glove-controller/cpp/`):
 
 ```
-python tools/bench_session.py B-T3 --glove GLOVE_PORT --receiver RECEIVER_PORT
-python run_test.py B-T3
+build/windows-msvc/glove-controller/cpp/Release/bench_session.exe B-T3 --glove GLOVE_PORT --receiver RECEIVER_PORT
+build/windows-msvc/glove-controller/cpp/Release/run_test.exe B-T3
 ```
 
 The script sends `gameinfo on`, waits 3 s (the glove is connected and quiet), sends `gameinfo off`, waits 3 s, and sends
