@@ -238,7 +238,7 @@ Every game is saved in `control-station/recordings`.
 3. Switch the servo power off, then the glove.
 4. Disconnect the USB cables.
 
-If the connection to the laptop is lost during a glove game, the plate keeps following the hand. In every other case it goes level. The E-STOP in the app does not reach the plate then: use the red button. Keep your hands away from the plate when you connect the cable again.
+If the connection to the laptop is lost during a glove game, the plate keeps following the hand. In every other case it goes level; one short press on the platform's mode button lets it follow the glove again. The press is also needed after a [fault](#platform-faults). The E-STOP in the app does not reach the plate then: use the red button. Keep your hands away from the plate when you connect the cable again.
 
 ## Part 3: Problems
 
@@ -277,11 +277,13 @@ Each button works only in some states of the game:
 | Read maze, Calibrate glove | Before the game and while it is paused |
 | New game | After a game |
 
+After an emergency stop, press **Clear E-stop** first.
+
 ### Platform faults
 
 | Fault | What to do |
 | --- | --- |
-| `imu` | Check the cable of the plate's sensor. If the fault stays, restart the board (below) |
+| `imu` | Check the cable of the plate's sensor. The board tries the sensor again every second and the fault ends by itself. If it stays, restart the board (below) |
 | `motor` | The plate did not go level after an emergency stop. Check the servo power and cables, and that the plate moves freely. Then restart the board |
 | `calibration` | The board has not measured the level position yet. Switch the servo power on, release the red button and do not touch the plate |
 | `watchdog` | The board was too slow for a moment. It ends by itself; if it comes back, restart the board |
@@ -293,7 +295,7 @@ To restart the board, leave the servo power on, keep your hands away from the pl
 | Status | What to do |
 | --- | --- |
 | `markers_hidden` | All four markers must be visible and clean |
-| `plate_not_level` | Wait until the plate is level. If it stays tilted, check the strings and the servos |
+| `plate_not_level` | Wait until the plate is level (tilted less than 2.5°). If it stays tilted, check the strings and the servos |
 | `exit_hidden` | Take the ball or your hand off the exit marker; check the `exit_` colour values |
 | `scan_differs`, `scan_invalid` | Push the walls fully into place, avoid shadows, press **Read maze** |
 | "No path to the exit" | Open a wall, or choose another target |
@@ -313,6 +315,6 @@ To restart the board, leave the servo power on, keep your hands away from the pl
 - The circuit of the servo power (switch, transistors, regulators, fuse) needs a drawing.
 - Not checked on the platform yet, for when the USB cable was out and is back: the tilt limit is set again, and an E-STOP pressed in the app in the meantime is sent first.
 - Paths and folder names change with the final cleanup (#339).
-- The limit for "plate not level" and the recovery from an `imu` fault change with #478 and #472.
+- Not checked on the platform yet: the new press on the mode button after a fault without the laptop.
 - The marker positions of the final plate are not in `vision_config.json` yet (#444).
 - The final AI model and its `max_tilt_deg` are decided after the platform games of #470.
