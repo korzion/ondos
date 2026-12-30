@@ -27,7 +27,12 @@ From `glove-controller/firmware/`:
 pio run -e esp32-c3                 # normal glove firmware
 pio run -e esp32-c3 -t upload       # flash the glove
 pio run -e esp32-c3-bt1 -t upload   # B-T1 serial-logging test build
-pio test -e native                  # host unit tests
+```
+
+Host unit tests for the B-T1 log lines and `EchoQueue` (run from the repository root, as in `firmware/test/test_bt1_log.cpp`):
+
+```bash
+g++ -std=gnu++17 -Wall -Wextra -Werror glove-controller/firmware/test/test_bt1_log.cpp -o /tmp/test_bt1_log && /tmp/test_bt1_log
 ```
 
 ### C++ test runner and bench tools
@@ -37,7 +42,10 @@ From the repository root (Windows MSVC 2022 + `VCPKG_ROOT`; on Linux use `linux-
 ```bash
 cmake --preset windows-msvc
 cmake --build --preset windows-release
+# Four B-T1..B-T4 requirement tests:
 ctest --preset windows-release -R glove_controller
+# All Module B requirement, unit and comparison tests:
+ctest --preset windows-release -R "glove_controller|BenchSession|BenchTools|Bt[1-4]Analysis|BtAnalyses|CaptureSerial|LineJoiner|SessionLog|FixedText"
 ```
 
 ### Requirement tests (`run_test`)
