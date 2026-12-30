@@ -490,6 +490,30 @@ void test_imu_fault_levels_without_laptop() {
   assertLevel(Reason::Fault, offline(100));
 }
 
+void test_imu_fault_without_laptop_needs_a_new_press() {
+  safety.onShortPress(now_ms);
+  assertFollows(PlatformSource::Glove, offline(20));
+  safety.setImuFault(true);
+  offline(100);
+  safety.setImuFault(false);  // the sensor starts again by itself
+  assertLevel(Reason::WaitingForPress, offline(100));
+
+  safety.onShortPress(now_ms);
+  assertFollows(PlatformSource::Glove, offline(20));
+}
+
+void test_imu_fault_after_laptop_loss_needs_a_press() {
+  online(200, State::Playing, Mode::Glove);
+  assertFollows(PlatformSource::Glove, offline(1000));
+  safety.setImuFault(true);
+  offline(100);
+  safety.setImuFault(false);
+  assertLevel(Reason::LaptopLost, offline(100));
+
+  safety.onShortPress(now_ms);
+  assertFollows(PlatformSource::Glove, offline(20));
+}
+
 void test_press_during_fault_does_not_count_after_it() {
   safety.setImuFault(true);
   safety.onShortPress(now_ms);
@@ -586,6 +610,8 @@ int main() {
   RUN_TEST(test_timeout_and_imu_fault_keep_power_to_level);
   RUN_TEST(test_imu_fault_levels_while_active);
   RUN_TEST(test_imu_fault_levels_without_laptop);
+  RUN_TEST(test_imu_fault_without_laptop_needs_a_new_press);
+  RUN_TEST(test_imu_fault_after_laptop_loss_needs_a_press);
   RUN_TEST(test_press_during_fault_does_not_count_after_it);
   RUN_TEST(test_plate_stays_level_until_imu_is_calibrated);
   RUN_TEST(test_motor_fault_is_reported_before_imu_fault);
