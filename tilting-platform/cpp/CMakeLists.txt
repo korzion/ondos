@@ -84,18 +84,20 @@ target_compile_definitions(ondos_pretend_esp32_tests PRIVATE
 
 # The parts of the A requirement tests (run_test/, #293) that need no broker and no bridge.
 add_library(ondos_platform_requirement_tests STATIC
+  run_test/glove_checks.cpp
   run_test/state_checks.cpp
   run_test/target_checks.cpp)
 target_include_directories(ondos_platform_requirement_tests PUBLIC run_test)
 target_link_libraries(ondos_platform_requirement_tests PUBLIC ondos::testing)
 ondos_target_settings(ondos_platform_requirement_tests)
 
-# run_test <TEST-ID>; the inputs are in tilting-platform/fixtures/<TEST-ID>/. A-T3 and A-T4 are not in TESTS: they need a
-# broker and the board (or pretend_esp32), which ctest does not start.
+# run_test <TEST-ID>; the inputs are in tilting-platform/fixtures/<TEST-ID>/. A-T2, A-T3 and A-T4 are not in TESTS:
+# they need a broker and the board (or pretend_esp32), which ctest does not start.
 ondos_add_run_test(tilting_platform_run_test
   MODULE_DIR "${PROJECT_SOURCE_DIR}/tilting-platform"
   SOURCES
     run_test.cpp
+    run_test/a_t2.cpp
     run_test/a_t3.cpp
     run_test/a_t4.cpp
     run_test/bridge_process.cpp
@@ -108,12 +110,16 @@ target_compile_definitions(tilting_platform_run_test PRIVATE
   ONDOS_BRIDGE_EXECUTABLE="$<TARGET_FILE:platform_bridge>")
 
 ondos_add_gtest(ondos_platform_run_test_tests
+  tests/comparison/glove_checks_comparison_test.cpp
   tests/comparison/state_checks_comparison_test.cpp
   tests/comparison/target_checks_comparison_test.cpp
+  tests/glove_checks_test.cpp
   tests/state_checks_test.cpp
   tests/target_checks_test.cpp)
 target_link_libraries(ondos_platform_run_test_tests PRIVATE ondos_platform_requirement_tests)
 target_compile_definitions(ondos_platform_run_test_tests PRIVATE
+  ONDOS_GLOVE_CHECKS_GOLDEN_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/glove_checks/python_glove_checks_golden.json"
   ONDOS_STATE_CHECKS_GOLDEN_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/state_checks/python_state_checks_golden.json"
   ONDOS_TARGET_CHECKS_GOLDEN_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/target_checks/python_target_checks_golden.json"
+  ONDOS_A_T2_FIXTURE_FILE="${ONDOS_BRIDGE_FIXTURES_DIR}/A-T2/glove_data.json"
   ONDOS_A_T3_CASES_FILE="${ONDOS_BRIDGE_FIXTURES_DIR}/A-T3/cases.json")

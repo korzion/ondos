@@ -6,6 +6,7 @@
 
 namespace ondos::tilting_platform::requirement_tests {
 
+void a_t2(TestContext& t, const BusOptions& broker);
 void a_t3(TestContext& t, const BusOptions& broker);
 void a_t4(TestContext& t, const BusOptions& broker);
 

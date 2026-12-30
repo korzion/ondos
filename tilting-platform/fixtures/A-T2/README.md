@@ -31,15 +31,17 @@ Flash the ESP32 test build (`pio run -e esp32-s3-n16r8-test -t upload` from `til
 # all from the repository root, each program in its own terminal
 mosquitto -c shared/bus/mosquitto.conf
 build/windows-msvc/bin/Release/platform_bridge.exe --port <PORT> --inject tilting-platform/fixtures/A-T2/glove_data.json
-python tilting-platform/run_test.py A-T2
-python tilting-platform/run_test.py A-T2 --input /path/to/custom/dir
+build/windows-msvc/tilting-platform/cpp/Release/run_test.exe A-T2
+build/windows-msvc/tilting-platform/cpp/Release/run_test.exe A-T2 --input /path/to/custom/dir
 ~~~
+
+On Linux: `build/linux-gcc-release/tilting-platform/cpp/run_test A-T2`. The Python runner (`python tilting-platform/run_test.py A-T2`) stays until all five A tests are ported (#293).
 
 > **Restart between runs:** The bridge's `--inject` loop runs once per bridge start and keeps sending even after the game leaves `playing`, so a second A-T2 run needs a bridge restart.
 
 ### Offline unit tests
 
-`tilting-platform/tests/` is not run automatically by CI; run the A-T2 unit tests manually with:
+The C++ unit tests and Python golden comparison tests run under `ctest` (`ondos_platform_run_test_tests`). The Python offline unit tests can still be run manually with:
 
 ~~~bash
 python tilting-platform/tests/test_a_t2.py
