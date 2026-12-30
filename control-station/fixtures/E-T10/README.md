@@ -36,6 +36,7 @@ change). The test does not read GameManager's code to decide what is right.
 | `set_mode_to` | The mode `set_mode` asks for. |
 | `set_target_to` | The cell `set_target` asks for. Vision acts on it, not GameManager, so the state must not change. |
 | `replay_file`, `replay_speed` | Fields of the `replay` command (GameManager ignores it). |
+| `replay_seek_to_s` | The position of the `replay_seek` command (GameManager ignores it). |
 | `paths` | How the test reaches each start state from ready: `[command, state reached]` pairs. |
 
 `settle_s`, `state_timeout_s` and the `wait_s` of the events are our choice; the design document gives no timing

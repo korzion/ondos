@@ -2127,14 +2127,15 @@ class GameRun(NamedTuple):
 
 
 def send_command(run: GameRun, cmd: str, mode: str | None = None) -> None:
-    """cs/command as the app sends it (IF-07): mode only for set_mode, file and speed only for replay, target_cell only
-    for set_target."""
+    """cs/command as the app sends it (IF-07): mode only for set_mode, file and speed only for replay, position_s
+    only for replay_seek, target_cell only for set_target."""
     is_replay = cmd == "replay"
     run.app.publish(T.CS_COMMAND, {
         "cmd": cmd,
         "mode": (mode or run.params["set_mode_to"]) if cmd == "set_mode" else None,
         "file": run.params["replay_file"] if is_replay else None,
         "speed": run.params["replay_speed"] if is_replay else None,
+        "position_s": run.params["replay_seek_to_s"] if cmd == "replay_seek" else None,
         "target_cell": run.params["set_target_to"] if cmd == "set_target" else None,
     })
 
