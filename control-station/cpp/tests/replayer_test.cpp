@@ -57,6 +57,41 @@ TEST_F(ReplayerTest, TheGapsAreDividedByTheSpeedAndTimestampsFollowTheReplayCloc
   }
 }
 
+// The Recorder writes the retained messages first, all with the arrival time of its start: they can be minutes old.
+TEST_F(ReplayerTest, AnOldRetainedFirstMessageDoesNotMoveTheOtherTimestamps) {
+  constexpr double kAgeS = 215.5;
+  Json old_state =
+      line(0.0, topics::kVisionEditState,
+           Json{{"state", "clear"}, {"maze_id", "demo"}, {"game_id", nullptr}, {"reason", nullptr}});
+  old_state["msg"]["timestamp_s"] = kRecordedStartS - kAgeS;
+  for (const double speed : {0.5, 1.0, 2.0}) {
+    SCOPED_TRACE(speed);
+    const double start_s = now_s() + kStartDelayS;
+    Replayer& replayer = start({old_state, ball_line(0.02), ball_line(1.0), ball_line(2.0)}, speed);
+    run_for(milliseconds(1000));
+    replayer.pause();
+    run_for(milliseconds(500));
+    replayer.resume();
+    run_for(milliseconds(5000));
+
+    const auto states = received_on(topics::kVisionEditState);
+    ASSERT_EQ(states.size(), 1U);
+    EXPECT_NEAR(timestamp_s(states[0]), start_s - kAgeS / speed, kTimeToleranceS);  // it is still an old message
+    const auto balls = received_on(topics::kVisionBall);
+    ASSERT_EQ(balls.size(), 3U);
+    for (const ReceivedMessage& ball : balls) {
+      EXPECT_NEAR(timestamp_s(ball), ball.t_recv_s, kTimeToleranceS);
+    }
+
+    start({old_state, ball_line(0.02), ball_line(1.0), ball_line(2.0)}, speed);
+    replayer_->seek(1.5, [](bool) {});
+    run_for(milliseconds(5000));
+    const auto sought_balls = received_on(topics::kVisionBall);
+    ASSERT_FALSE(sought_balls.empty());
+    EXPECT_NEAR(timestamp_s(sought_balls.back()), sought_balls.back().t_recv_s, kTimeToleranceS);
+  }
+}
+
 TEST_F(ReplayerTest, EveryMessageSaysReplayIsNotRetainedAndKeepsItsOtherFields) {
   start({warning_line(0.0, 40.0),
          line(0.1, topics::kVisionEditState,
@@ -176,7 +211,7 @@ TEST_F(ReplayerTest, InvalidLinesAreSkippedCountedAndLoggedOncePerTopic) {
       "replayed 1 messages, skipped 0 (real writer online), 4 invalid (line 2: vision/ball: ";
   EXPECT_EQ(replayer_->summary().substr(0, expected_start.size()), expected_start);
 
-  // The replay clock starts from the first valid line, so the ball is fresh when it arrives.
+  // An invalid first line does not move the replay clock, so the ball is fresh when it arrives.
   const auto balls = received_on(topics::kVisionBall);
   ASSERT_EQ(balls.size(), 1U);
   EXPECT_NEAR(timestamp_s(balls[0]), balls[0].t_recv_s, kTimeToleranceS);

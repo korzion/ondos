@@ -54,6 +54,7 @@ Revision 1 is the version submitted on November 9, 2026. The port plan is in doc
 | 17 | IF-07 | Receivers of cs/command and cs/variables clamp out-of-range numeric values and log a warning; they reject malformed messages and values that are not in their set (e.g. a target_cell outside the maze) |
 | 18 | 5.5, 7 (D16) | A maze needs at least one route from the start to the exit instead of two; with several, the route follows one of the shortest (#202) |
 | 20 | E.5, IF-07, IF-09 | A replay can go to another position: cs/command replay_seek with position_s, ReplayController seek(position_s) |
+| 21 | IF-09 | A replayed timestamp_s counts from t_recv_s of the first replayed line, not from its timestamp_s, which can be minutes old for a retained message (#416) |
 
 ## Part I – System
 
@@ -2113,7 +2114,7 @@ The playback tool is shared infrastructure, not a module. Any module can call it
 - Plays the lines back on their original topics with the original time gaps; speed 0.5 / 1 / 2 (gaps divided by the speed).
 - Never plays a topic whose real writer is running (sys/online/<program> = true). Publishes sys/online/replay = true before the first replayed message; writer = replay in every message.
 - The platform bridge, GameManager and the controllers ignore every message whose writer is replay (the bridge turns no replayed game/state or game/warning into a serial packet); the Recorder drops every message whose writer is replay and keeps recording the live messages.
-- timestamp_s is moved to the replay clock: new timestamp_s = replay start + (original timestamp_s − first original timestamp_s) / speed, so it always matches the arrival time at any speed. seq and all other fields stay as recorded.
+- timestamp_s is moved to the replay clock: new timestamp_s = replay start + (original timestamp_s − t_recv_s of the first replayed line) / speed, so a message that was live in the recording matches its arrival time at any speed, and a retained message that was old at the start stays old. seq and all other fields stay as recorded.
 - Replay shows the recorded game state and controller outputs; it does not re-execute cs/command or cs/variables/\* as live operations, and it never plays sys/online/\* or sys/reply/\* lines (an old reply must not answer a live command).
 - Started from the command line or by cs/command replay; pause, resume and stop from the command line or by cs/command replay_pause, replay_resume, replay_stop (IF-07). While paused nothing is published, and the paused time is added to the timestamp_s shift.
 - cs/command replay_seek goes to a position of the recording, forward or back. The lines before it are read but not played; then the last message of each retained topic, and of every other topic with one in the last second, is sent again, so the views show that position also while paused. The timestamp_s shift is set again for the new position.
