@@ -6,16 +6,16 @@ Requirement: B-R2
 
 **Pass if:** ≤ 100 ms from arrival to motor on; with is_vibration_enabled = false the motor stays off.
 
-Run: `python run_test.py B-T2` (from `glove-controller/`), or with a new capture: `python run_test.py B-T2 --input DIR`.
-The C++ version has the same test, with the same inputs, checks and output (`cpp/run_test/b_t2.cpp`):
-`build/<preset>/glove-controller/cpp/run_test B-T2`, or `... B-T2 --input DIR`.
+Run from the repository root (after building `glove-controller/cpp/`):
+`build/windows-msvc/glove-controller/cpp/Release/run_test.exe B-T2` (Linux: `build/linux-gcc-release/glove-controller/cpp/run_test B-T2`),
+or with a new capture: `... B-T2 --input DIR`.
 
 ## Inputs
 
 | File | What it is |
 | --- | --- |
 | `haptic_cases.csv` | One Haptic per row: `pattern_id,intensity_pct,duration_ms,vibration_enabled` (0/1). |
-| `capture.log` | What `tools/bench_session.py B-T2` wrote: the lines of the glove and of the receiver with the time of the PC (`<t_s>`, TAB, `glove`/`receiver`/`pc`, TAB, text). |
+| `capture.log` | What `bench_session B-T2` wrote: the lines of the glove and of the receiver with the time of the PC (`<t_s>`, TAB, `glove`/`receiver`/`pc`, TAB, text). |
 
 The glove (firmware of `main`, #198 or later) prints `haptic_rx,<pattern_id>,<t_us>` when the packet arrives and
 `motor_on,<pattern_id>,<t_us>` when the motor is switched on, both with its own `micros()`.
@@ -37,17 +37,17 @@ purpose afterwards (pattern 4 and 1 in turn, and 3 then 4 as in B-T2) all arrive
 is not felt. Follow-up (after the demo): check the send status and send the Haptic once more when it failed, on the
 receiver and on the platform. The test limits are not changed for this.
 
-Run `python run_test.py B-T2 --input DIR` on a folder with one of the other runs (renamed to `capture.log`, with
+Run `run_test B-T2 --input DIR` on a folder with one of the other runs (renamed to `capture.log`, with
 `haptic_cases.csv`) to see the FAIL.
 
 ## Taking the real capture
 
-1. Connect the glove and the receiver board. `pip install pyserial` once. Keep both ports free (no monitor open).
-2. From `glove-controller/`:
+1. Connect the glove and the receiver board. Keep both ports free (no monitor open).
+2. From the repository root (Windows Release build; on Linux use `build/linux-gcc-release/glove-controller/cpp/`):
 
 ```
-python tools/bench_session.py B-T2 --glove GLOVE_PORT --receiver RECEIVER_PORT
-python run_test.py B-T2
+build/windows-msvc/glove-controller/cpp/Release/bench_session.exe B-T2 --glove GLOVE_PORT --receiver RECEIVER_PORT
+build/windows-msvc/glove-controller/cpp/Release/run_test.exe B-T2
 ```
 
 For every row the script sends `vibration on|off` to the receiver, waits 0.6 s (three GameInfo, so the glove has the

@@ -6,15 +6,15 @@ Requirement: B-R3
 
 **Pass if:** The held position reads 0 ± 1°; each tilt changes the right axis with the right sign; after the second calibration the new position reads 0 ± 1°.
 
-Run: `python run_test.py B-T4` (from `glove-controller/`), or with a new capture: `python run_test.py B-T4 --input DIR`.
-The C++ version has the same test, with the same inputs, checks and output (`cpp/run_test/b_t4.cpp`):
-`build/<preset>/glove-controller/cpp/run_test B-T4`, or `... B-T4 --input DIR`.
+Run from the repository root (after building `glove-controller/cpp/`):
+`build/windows-msvc/glove-controller/cpp/Release/run_test.exe B-T4` (Linux: `build/linux-gcc-release/glove-controller/cpp/run_test B-T4`),
+or with a new capture: `... B-T4 --input DIR`.
 
 ## Inputs
 
 | File | What it is |
 | --- | --- |
-| `capture.log` | What `tools/bench_session.py B-T4` wrote: the receiver lines (`rx,<seq>,<t_us>,<tilt_x_deg>,<tilt_y_deg>,<is_calibrated>`, `ok,calibrate,...`) and the glove lines (`motor_on,4,<t_us>`) with the time of the PC (`<t_s>`, TAB, `glove`/`receiver`/`pc`, TAB, text), and the markers of the script (`pc phase,<name>` ... `pc phase_end`). |
+| `capture.log` | What `bench_session B-T4` wrote: the receiver lines (`rx,<seq>,<t_us>,<tilt_x_deg>,<tilt_y_deg>,<is_calibrated>`, `ok,calibrate,...`) and the glove lines (`motor_on,4,<t_us>`) with the time of the PC (`<t_s>`, TAB, `glove`/`receiver`/`pc`, TAB, text), and the markers of the script (`pc phase,<name>` ... `pc phase_end`). |
 
 ## The real capture (2026-12-01)
 
@@ -30,12 +30,12 @@ Glove: ESP32-C3 with the firmware of `main` after #198; receiver: the demo board
 
 ## Taking the real capture
 
-1. Connect the glove and the receiver board. `pip install pyserial` once. Keep both ports free (no monitor open).
-2. From `glove-controller/`:
+1. Connect the glove and the receiver board. Keep both ports free (no monitor open).
+2. From the repository root (Windows Release build; on Linux use `build/linux-gcc-release/glove-controller/cpp/`):
 
 ```
-python tools/bench_session.py B-T4 --glove GLOVE_PORT --receiver RECEIVER_PORT
-python run_test.py B-T4
+build/windows-msvc/glove-controller/cpp/Release/bench_session.exe B-T4 --glove GLOVE_PORT --receiver RECEIVER_PORT
+build/windows-msvc/glove-controller/cpp/Release/run_test.exe B-T4
 ```
 
 The script asks for each position and waits for Enter:

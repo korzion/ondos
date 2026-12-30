@@ -6,34 +6,60 @@ Team: `@korzion/glove-controller` · Design: *Ondos Module Design*, Part II-B
 | --- | --- |
 | Members | Aayan, Arif, Mert |
 | Runs on | Glove ESP32 (ESP32-C3) |
-| Languages | C++ (PlatformIO); Python 3.11 for the test analyses and bench tools (being ported to C++) |
+| Languages | C++ (PlatformIO firmware); C++17 (`cpp/` for the test runner, analyses and bench tools) |
 | Interfaces | Owns IF-01. B never talks to the laptop. |
-
-## Port to C++
-
-- The firmware is already C++. The analyses (`bt1`–`bt4`), the test runner and the bench tools go in `glove-controller/cpp/`.
-- Plan, owners and status: row B in [PORTING.md, section 13](../docs/porting/PORTING.md#13-modules).
-- B-T1 … B-T4 are rewritten in C++ and must give the same results from the same logs.
-- What the module keeps, ports or deletes is listed in its first port issue.
 
 ## Parts (from the design document)
 
-- Glove firmware: ImuFilter, HapticController, EspNowLink
-- Receiver ESP32 test firmware (stand-in for the platform on Dec 4): sends GameInfo at 5 Hz, prints packets, sends Haptic commands
+- Glove firmware (`firmware/`): `ImuFilter`, `HapticController`, `EspNowLink`
+- Receiver ESP32 test firmware (`receiver/`): stand-in for the platform on the bench; sends `GameInfo` at 5 Hz, prints packets, sends `Haptic` commands
+- C++ test runner, offline analyses and bench tools (`cpp/`): `run_test`, `bench_session`, `capture_serial`
 
-ESP-NOW packet headers (IF-01) and the pairing MAC config header in `shared/` are owned by B. Firmware and bridge use the generated packet definitions in `shared/firmware/include/` (C++) and `shared/protocol/` (Python) instead of writing packet structs by hand; the byte layout is a DRAFT to be confirmed by A and B (`shared/interfaces/README.md`).
+ESP-NOW packet headers (IF-01) and the pairing MAC config header in `shared/` are owned by B. Firmware and bridge use the generated packet definitions in `shared/firmware/include/`.
 
-The internal folder layout of this module is decided by the module team.
+## Build, run and test
 
-## Tests and Dec 4 demo
+### Firmware (ESP32-C3, PlatformIO)
 
-Every test has its inputs in `fixtures/<TEST-ID>/` (input files + a README saying what can be edited) and runs with
+From `glove-controller/firmware/`:
 
+```bash
+pio run -e esp32-c3                 # normal glove firmware
+pio run -e esp32-c3 -t upload       # flash the glove
+pio run -e esp32-c3-bt1 -t upload   # B-T1 serial-logging test build
 ```
-python run_test.py <TEST-ID>
+
+Host unit tests for the B-T1 log lines and `EchoQueue` (run from the repository root, as in `firmware/test/test_bt1_log.cpp`):
+
+```bash
+g++ -std=gnu++17 -Wall -Wextra -Werror glove-controller/firmware/test/test_bt1_log.cpp -o /tmp/test_bt1_log && /tmp/test_bt1_log
 ```
 
-which prints PASS or FAIL for every check. The test computes the expected result itself and never needs another module.
+### C++ test runner and bench tools
+
+From the repository root (Windows MSVC 2022 + `VCPKG_ROOT`; on Linux use `linux-gcc-release` to run and `linux-gcc-debug` for tests with sanitizers):
+
+```bash
+cmake --preset windows-msvc
+cmake --build --preset windows-release
+# Four B-T1..B-T4 requirement tests:
+ctest --preset windows-release -R glove_controller
+# All Module B requirement, unit and comparison tests:
+ctest --preset windows-release -R "glove_controller|BenchSession|BenchTools|Bt[1-4]Analysis|BtAnalyses|CaptureSerial|LineJoiner|SessionLog|FixedText"
+```
+
+### Requirement tests (`run_test`)
+
+Every test has its inputs in `fixtures/<TEST-ID>/` (input files + a README saying what can be edited) and prints `PASS` or `FAIL` for every check. The test computes the expected result itself and never needs another module.
+
+```bash
+# Windows (from the repository root)
+build/windows-msvc/glove-controller/cpp/Release/run_test.exe <TEST-ID>
+build/windows-msvc/glove-controller/cpp/Release/run_test.exe <TEST-ID> --input <DIR>
+
+# Linux
+build/linux-gcc-release/glove-controller/cpp/run_test <TEST-ID>
+```
 
 | Test | Requirement | Fixtures |
 | --- | --- | --- |
@@ -42,16 +68,18 @@ which prints PASS or FAIL for every check. The test computes the expected result
 | B-T3 Disconnect | B-R4 | [fixtures/B-T3](fixtures/B-T3/) |
 | B-T4 Calibration and signs | B-R3 | [fixtures/B-T4](fixtures/B-T4/) |
 
-### Live demo with the receiver board
+### Bench capture tools (`bench_session`, `capture_serial`)
 
-The glove on its battery, the receiver board on USB. `tools/demo_console.py` gives a numbered menu (the four Haptic patterns, vibration on/off, calibrate, GameInfo off/on) and a log view in a second terminal, because only one program can open the receiver's port. From `glove-controller/`, with `pip install pyserial` once:
+To re-record fixture captures with the glove and receiver boards on USB (both ports are opened with DTR and RTS off via `ondos::SerialPort`, so the ESP32-C3 is not reset):
 
+```bash
+# Windows (from the repository root)
+build/windows-msvc/glove-controller/cpp/Release/bench_session.exe B-T1 --glove COM4 --receiver COM5
+build/windows-msvc/glove-controller/cpp/Release/capture_serial.exe COM5 out.log --seconds 70
+
+# Linux
+build/linux-gcc-release/glove-controller/cpp/bench_session B-T1 --glove /dev/ttyACM0 --receiver /dev/ttyUSB0
 ```
-python tools/demo_console.py menu --receiver COM5     # terminal 1 (/dev/ttyUSB0 on Linux)
-python tools/demo_console.py log                      # terminal 2
-```
-
-The log view shows every command and answer, and a few of the 50 tilt lines a second with the measured rate (`--tilt-hz`). The log file is in the temp folder of the system, not in the repository.
 
 ## Serial Log Lines (B-T2)
 
