@@ -117,7 +117,7 @@ If the new version has this change by then, `frame_age_ms` as logged is already 
 
 | Row | How |
 | --- | --- |
-| D-T4, 10 runs | Old, in `auto-controller/` of the old checkout: `1..10 \| ForEach-Object { python run_test.py D-T4 }`. New: `1..10 \| ForEach-Object { build/windows-msvc/auto-controller/cpp/Release/run_test.exe D-T4 --port 1894 }`, from the repository root (`ctest` does not have this test, because it needs a broker) |
+| D-T4, 10 runs | Old, in `auto-controller/` of the old checkout: `1..10 \| ForEach-Object { python run_test.py D-T4 --port 1894 }`. New: `1..10 \| ForEach-Object { build/windows-msvc/auto-controller/cpp/Release/run_test.exe D-T4 --port 1894 }`, from the repository root (`ctest` does not have this test, because it needs a broker) |
 | E-T14 | As in [its README](../../../control-station/fixtures/E-T14/README.md), with the screen set to 60 Hz. Old app: `$env:ONDOS_TWIN_LOG = "out/e-t14-twin-log.jsonl"`, then `node_modules/electron/dist/electron.exe .` in `control-station/` |
 | Installed files, old | Size of `.venv`, `node_modules` and `control-station/node_modules` |
 | Installed files, new | Size of `build/windows-msvc/bin/Release`, only the station's programs and the DLLs |
