@@ -178,7 +178,7 @@ def test_marker_size_from_the_config_reaches_the_calibrator(config):
 
 
 def test_main_gives_the_maze_scan_the_level_check_of_the_calibrator(monkeypatch):
-    """The scan path asks calibrator.is_plate_level (5.5: the plate is level, below 1 degree)."""
+    """The scan path asks calibrator.is_plate_level (5.5: the plate is level, below 2.5 degrees)."""
     created = []
 
     class FakeNode:
@@ -269,7 +269,7 @@ def test_rectify_needs_a_valid_homography(config):
 # ------------------------------------------------------------------ plate_tilt_deg
 CAMERA_HEIGHT_MM = 400.0
 FOCAL_PX = PIXELS_PER_MM * CAMERA_HEIGHT_MM  # 560 px: about the nominal field of view of 60 degrees
-TILT_TOLERANCE_DEG = 0.5  # exact synthetic frames; the level limit of the maze scan is 1 degree (5.5)
+TILT_TOLERANCE_DEG = 0.5  # exact synthetic frames; the level limit of the maze scan is 2.5 degrees (5.5)
 
 
 def rotation_matrix(tilt_x_deg: float, tilt_y_deg: float, yaw_deg: float = 0.0) -> np.ndarray:
@@ -360,16 +360,16 @@ def test_is_plate_level_follows_the_limit_and_an_unknown_tilt_is_not_level(confi
     assert calibrator.is_plate_level is False  # before calibrate(): tilt unknown
     calibrator = calibrated_on_flat_plate(config)
     assert calibrator.is_plate_level is True
-    calibrator.update(draw_frame(config, tilted_board_to_pixel(1.8, 0.0)))
+    calibrator.update(draw_frame(config, tilted_board_to_pixel(3.5, 0.0)))
     assert calibrator.is_plate_level is False
 
 
-def test_the_level_limit_of_one_degree_separates_flat_from_tilted(config):
+def test_the_level_limit_separates_a_resting_plate_from_a_tilted_one(config):
     calibrator = calibrated_on_flat_plate(config)
-    calibrator.update(draw_frame(config, tilted_board_to_pixel(0.4, 0.3)))
-    assert calibrator.plate_tilt_deg < 1.0
     calibrator.update(draw_frame(config, tilted_board_to_pixel(1.8, 0.0)))
-    assert calibrator.plate_tilt_deg > 1.0
+    assert calibrator.plate_tilt_deg < 2.5
+    calibrator.update(draw_frame(config, tilted_board_to_pixel(3.5, 0.0)))
+    assert calibrator.plate_tilt_deg > 2.5
 
 
 def test_plate_tilt_is_kept_briefly_when_markers_are_lost_then_none(config):

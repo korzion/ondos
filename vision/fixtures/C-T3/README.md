@@ -74,7 +74,7 @@ ASSUMPTIONs (#55):
 - No plate has been recorded under lab light yet. Until then the clips are made from the maze files (`vision/tests/camera_frames.py`): a camera frame of 640 x 480 with the 4 ArUco markers, every clip with its own light and plate pose drawn from the ranges of `synthetic`, every frame with its own camera noise. Recorded clips replace them with `"synthetic": null`.
 - The plate has no start marker (IF-04), so the start is correct when it is the start cell of the maze file the scan was matched with.
 - One scan is one clip, and `read_maze` comes after the first frames of it, as an operator presses Read maze while the plate is still.
-- A scan only starts on a level plate (below 1° from the markers, `BoardCalibrator.is_plate_level`), as in `__main__.py`; the start-up calibration runs on the first frame of each clip. The synthetic plate is level; recorded clips must show a level plate, or every scan ends with `plate_not_level`.
+- A scan only starts on a level plate (below 2.5° from the markers, `BoardCalibrator.is_plate_level`), as in `__main__.py`; the start-up calibration runs on the first frame of each clip. The synthetic plate is level; recorded clips must show a level plate, or every scan ends with `plate_not_level`.
 
 `vision/tests/camera_frames.py` can also make frames for other tests: `camera_frame(maze, config, pose, lighting, ball_mm)`.
 

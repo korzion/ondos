@@ -32,7 +32,7 @@ constexpr double kPixelCentreOffset = 0.5;
 constexpr double kHeightToleranceMm = 15.0;
 constexpr double kCameraHeightMm = 400.0;
 constexpr double kFocalPx = kPixelsPerMm * kCameraHeightMm;  // 560 px: about the nominal field of view of 60 degrees
-constexpr double kTiltToleranceDeg = 0.5;  // exact synthetic frames; the level limit of the maze scan is 1 degree
+constexpr double kTiltToleranceDeg = 0.5;  // exact synthetic frames; the level limit of the maze scan is 2.5 degrees
 constexpr double kFlatToleranceDeg = 0.1;
 constexpr double kPi = 3.14159265358979323846;
 
@@ -376,12 +376,12 @@ TEST(BoardCalibratorTilt, AWrongFieldOfViewScalesTheTiltByTheKnownRatio) {
   }
 }
 
-TEST(BoardCalibratorTilt, TheLevelLimitOfOneDegreeSeparatesFlatFromTilted) {
+TEST(BoardCalibratorTilt, TheLevelLimitSeparatesARestingPlateFromATiltedOne) {
   BoardCalibrator calibrator = calibrated_on_flat_plate();
-  calibrator.update(draw_frame(real_plate(), tilted_board_to_pixel(tilt(0.4, 0.3))));
+  calibrator.update(draw_frame(real_plate(), tilted_board_to_pixel(tilt(1.8, 0.0))));
   EXPECT_LT(calibrator.plate_tilt_deg().value(), kPlateLevelLimitDeg);
   EXPECT_TRUE(calibrator.is_plate_level());
-  calibrator.update(draw_frame(real_plate(), tilted_board_to_pixel(tilt(1.8, 0.0))));
+  calibrator.update(draw_frame(real_plate(), tilted_board_to_pixel(tilt(3.5, 0.0))));
   EXPECT_GT(calibrator.plate_tilt_deg().value(), kPlateLevelLimitDeg);
   EXPECT_FALSE(calibrator.is_plate_level());
 }
