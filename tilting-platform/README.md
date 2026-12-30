@@ -40,7 +40,7 @@ MotorController's own tests are separate; the command is at the top of `firmware
 
 Connects the ESP32 (USB serial, IF-02) to the MQTT bus. A C++ program in `cpp/bridge/`: one event loop, no threads of its own and no locks. The [launcher](../shared/cpp/launcher/README.md) starts it with the rest of the station. Only one program can have the serial port, so never start two bridges.
 
-> **Warning: don't run the bridge with the servos powered yet.** The bridge resends Settings every second (an ESP32 that restarted gets its limits back), and sends a saved `e_stop` before any other packet after it reconnects. Until these are checked on the board, test with the servos unpowered.
+> **Warning: keep your hands away from the plate when the bridge reconnects.** Two cases are not checked with powered servos yet: the bridge resends Settings every second, so an ESP32 that restarted gets its limits back, and it sends a saved `e_stop` before any other packet after it reconnects.
 
 Build and test (Windows, from the repository root; needs CMake, Visual Studio 2022 and `VCPKG_ROOT`; on Linux use the presets `linux-gcc-release` to run the bridge and `linux-gcc-debug` for the tests, after installing the system packages listed in [the Control Station README](../control-station/README.md#build-and-test-the-c-part)):
 

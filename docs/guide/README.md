@@ -19,7 +19,21 @@ This guide is for a person who sets up or operates Ondos and does not know the p
 | Camera | USB camera, fixed above the plate, that sees the whole plate and all four markers |
 | Laptop | Windows 11 or Linux, with two free USB ports |
 
-The wiring is in the [platform README](../../tilting-platform/README.md) and the [glove README](../../glove-controller/README.md).
+The signal wires, from the firmware. Both buttons and the E-stop contact connect their pin to GND:
+
+| Board | Part | GPIO |
+| --- | --- | --- |
+| Platform | Servo signal x / y | 4 / 5 |
+| Platform | MPU6050 SDA / SCL | 8 / 9 |
+| Platform | Mode button | 6 |
+| Platform | E-stop button, normally open contact | 10 |
+| Platform | Servo power switch (transistor circuit, high = on) | 11 |
+| Platform | Mode LED | 7 |
+| Glove | MPU6050 SDA / SCL | 8 / 9 |
+| Glove | Calibration button | 5 |
+| Glove | Vibration motor, through a 2N2222 transistor | 4 |
+
+The servos have their own 6 V supply from the battery and a common ground with the board. The normally closed contact of the E-stop button is in the servo supply line. The parts are listed in A.4 and B.4 of the [Module Design Document](../module-design/Ondos%20Module%20Design.md).
 
 ### 1.2 Build on Windows
 
@@ -137,7 +151,7 @@ The order matters: when the platform board starts, it takes the plate's position
 ### 2.2 Before the first game
 
 1. Press **Calibrate camera** while the plate is level and empty of hands.
-2. Look at the **Camera** panel: the ball must be marked. If it is not, set the `ball_` colour values, the exposure and the gain in the **Variables** panel. The start values are for a red ball.
+2. Open the **Camera** panel in the **View** menu: the ball must be marked. If it is not, set the `ball_` colour values, the exposure and the gain in the **Variables** panel. The start values are for a red ball.
 3. Press **Read maze**. The **Maze** panel must show the same walls as the plate, and the exit.
 4. For a glove game, hold your hand still in a comfortable position and press **Calibrate glove**. One short vibration means it is done. This position is now "level".
 
@@ -147,7 +161,7 @@ The order matters: when the platform board starts, it takes the plate's position
 2. Put the ball on the plate and take your hand away.
 3. To use another target, click a cell in the Maze panel.
 4. Press **Start**. If the game does not start, the app shows the reason; see [Part 3](#part-3-problems).
-5. The game ends when the ball stays on the target for a short time. Press **New game** to play again.
+5. The game ends when the ball stays on the target for a short time. To play again, press **New game**, then start again from step 1.
 
 | Button | Use |
 | --- | --- |
@@ -155,7 +169,7 @@ The order matters: when the platform board starts, it takes the plate's position
 | Stop | Ends the game |
 | E-STOP | Levels the plate and locks it, at any time |
 
-In AI mode the newest model is used. Another one can be chosen with `model_version` in the Variables panel; it is used from the next game.
+In AI mode the newest model is used until a setting of the AI or PID is changed; after that the saved model stays. Check `model_version` in the **Variables** panel. Another model chosen there is used from the next game.
 
 The glove tells you what happens:
 
@@ -224,7 +238,7 @@ Every game is saved in `control-station/recordings`.
 3. Switch the servo power off, then the glove.
 4. Disconnect the USB cables.
 
-If the connection to the laptop is lost during a glove game, the plate keeps following the hand. In every other case it goes level.
+If the connection to the laptop is lost during a glove game, the plate keeps following the hand. In every other case it goes level. The E-STOP in the app does not reach the plate then: use the red button. Keep your hands away from the plate when you connect the cable again.
 
 ## Part 3: Problems
 
@@ -245,11 +259,23 @@ Every program writes a log in `logs/`, for example `logs/vision.log`.
 | --- | --- |
 | "playfield not clear" | Take your hand away. If it stays, press **Read maze** |
 | "ball not visible" | Put the ball on the plate, away from walls and reflections; check its colour values |
+| "ball not in the start cell" | The cell of the ball is not known. Do the same as for "ball not visible" |
 | "no fresh platform/state" | The platform sends no data: check the USB cable. If that does not help, restart the board, see [Platform faults](#platform-faults) |
 | "platform in e-stop" | Release the red button and press **Clear E-stop** |
 | "fault: ..." | See the next table |
 | "no fresh valid route for the current maze" | Press **Read maze** and check that a way leads to the target |
 | "glove not connected" | Switch the glove on, or charge it |
+
+### A button is grey
+
+Each button works only in some states of the game:
+
+| Button | Works |
+| --- | --- |
+| Set mode, Calibrate camera, choosing a target | Before the game. After a game, press **New game** first |
+| Start | Before the game, when the maze is read |
+| Read maze, Calibrate glove | Before the game and while it is paused |
+| New game | After a game |
 
 ### Platform faults
 
@@ -280,10 +306,12 @@ To restart the board, leave the servo power on, keep your hands away from the pl
 | The plate does not move | Check the main switch, the battery and the servo cables |
 | The glove tilts the plate when the hand is level | Calibrate the glove again |
 | The ball is lost often | More even light; set the exposure, the gain and the `ball_` colour values |
-| The camera moved | Level the plate and press **Calibrate camera** |
+| The camera moved | Press **Stop** if a game runs, then **New game**. When the plate is level, press **Calibrate camera** |
 
 ## Open points of this draft
 
+- The circuit of the servo power (switch, transistors, regulators, fuse) needs a drawing.
+- Not checked on the platform yet, for when the USB cable was out and is back: the tilt limit is set again, and an E-STOP pressed in the app in the meantime is sent first.
 - Paths and folder names change with the final cleanup (#339).
 - The limit for "plate not level" and the recovery from an `imu` fault change with #478 and #472.
 - The marker positions of the final plate are not in `vision_config.json` yet (#444).
