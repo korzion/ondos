@@ -8,6 +8,10 @@ function(ondos_target_settings target)
   endif()
 
   target_compile_options(${target} PRIVATE -Wall -Wextra -Werror)
+  # gcc 12 (Debian 12) gives false -Wmaybe-uninitialized warnings for std::optional in Release (gcc bug 80635).
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 13)
+    target_compile_options(${target} PRIVATE -Wno-error=maybe-uninitialized)
+  endif()
   if(ONDOS_SANITIZE)
     set(sanitizer_flags -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all)
     target_compile_options(${target} PRIVATE ${sanitizer_flags})
