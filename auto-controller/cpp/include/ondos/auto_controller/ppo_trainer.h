@@ -36,8 +36,9 @@ struct PpoTrainerSettings {
   // In the rollouts that start before this many steps only the value network learns: the start model has none, and its
   // poor first values would spoil the policy.
   std::size_t warmup_steps = 100'000;
-  // The start model has no random part of its actions either: it starts at exp(-1) = 0.37 of the range -1...1.
-  float start_log_std = -1.0F;
+  // The start model has no random part of its actions either: it starts at exp(-2.1) = 0.12 of the range -1...1. Noise
+  // costs tilt_change_penalty_per_deg2; with too much of it the model learns to keep the plate still (#442).
+  float start_log_std = -2.1F;
   PpoSettings ppo;
 };
 

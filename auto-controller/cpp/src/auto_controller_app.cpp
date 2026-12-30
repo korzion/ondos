@@ -339,6 +339,7 @@ void AutoControllerApp::reset_controllers() {
   pid_.reset();
   ai_shaper_.reset();
   pid_shaper_.reset();
+  resting_ball_push_.reset();
   stuck_ball_rescue_.reset();
   previous_action_ = {};
   previous_ball_ts_.reset();
@@ -728,7 +729,13 @@ void AutoControllerApp::publish_ai_command(const Delivered<msg::VisionBall>& bal
   if (!std::isfinite(shaped.target_tilt_x_deg) || !std::isfinite(shaped.target_tilt_y_deg)) {
     throw std::invalid_argument("non-finite shaped AI tilt");
   }
-  const TargetTiltDeg tilt = with_rescue(shaped, ball, route, max_tilt_deg);
+  // tilt_scale_pct limits the push too: the operator lowered the tilt on purpose.
+  const TargetTiltDeg pushed =
+      options_.push_resting_ball
+          ? resting_ball_push_.apply(shaped, ball.message, route.message.target_points_mm,
+                                     ball.envelope.timestamp_s, max_tilt_deg * tilt_scale_pct / 100.0)
+          : shaped;
+  const TargetTiltDeg tilt = with_rescue(pushed, ball, route, max_tilt_deg);
   previous_action_ = tilt;
 
   if (publish_) {

@@ -22,7 +22,8 @@ double median(std::vector<double> values) {
 Evaluator::Evaluator(TrainEnvConfig config) : config_(std::move(config)) {}
 
 std::vector<RunResult> Evaluator::run(const AIController& controller, const std::vector<Scenario>& scenarios) const {
-  return play(episode_controller(controller, config_.max_tilt_deg), scenarios);
+  const double max_tilt_deg = config_.max_tilt_deg;
+  return play(with_resting_ball_push(episode_controller(controller, max_tilt_deg), max_tilt_deg), scenarios);
 }
 
 std::vector<RunResult> Evaluator::run(const PIDController& controller, const std::vector<Scenario>& scenarios) const {

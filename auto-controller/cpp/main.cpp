@@ -44,15 +44,17 @@ struct CliOptions {
 #endif
   std::optional<std::filesystem::path> config_path =
       std::filesystem::path(ONDOS_AUTO_CONTROLLER_DEFAULT_CONFIG);
+  bool push_resting_ball = true;
   bool rescue_stuck_ball = false;
   bool help = false;
 };
 
 void print_usage(std::ostream& out) {
   out << "Usage: auto_controller [--host HOST] [--port PORT] [--models-dir DIR] [--config FILE]\n"
-      << "                       [--rescue-stuck-ball]\n"
+      << "                       [--no-resting-ball-push] [--rescue-stuck-ball]\n"
       << "  --config FILE  variable config file (default: " ONDOS_AUTO_CONTROLLER_DEFAULT_CONFIG
       << "; pass \"\" to disable)\n"
+      << "  --no-resting-ball-push  in AI mode, do not tilt further while the ball rests\n"
       << "  --rescue-stuck-ball  shake the plate when the ball has not moved for 2 s\n";
 }
 
@@ -103,6 +105,8 @@ bool parse_args(int argc, char** argv, CliOptions& options, std::string& error_o
       } else {
         options.config_path = std::filesystem::path(value);
       }
+    } else if (arg == "--no-resting-ball-push") {
+      options.push_resting_ball = false;
     } else if (arg == "--rescue-stuck-ball") {
       options.rescue_stuck_ball = true;
     } else {
@@ -144,6 +148,7 @@ int main(int argc, char** argv) {
     ondos::auto_controller::AutoControllerApp::Options app_options;
     app_options.models_dir = cli.models_dir;
     app_options.config_path = cli.config_path;
+    app_options.push_resting_ball = cli.push_resting_ball;
     app_options.rescue_stuck_ball = cli.rescue_stuck_ball;
 
     ondos::auto_controller::AutoControllerApp app(

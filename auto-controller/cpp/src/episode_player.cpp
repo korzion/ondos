@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "ondos/auto_controller/action_scaling.h"
+#include "ondos/auto_controller/resting_ball_push.h"
 
 namespace ondos::auto_controller {
 namespace {
@@ -35,6 +36,17 @@ EpisodeController episode_controller(PIDController controller) {
       controller.reset();
     }
     return controller.compute(input.ball, input.target_points_mm.front(), input.dt_s);
+  };
+}
+
+EpisodeController with_resting_ball_push(EpisodeController controller, double max_tilt_deg) {
+  return [controller = std::move(controller), push = RestingBallPush(), time_s = 0.0,
+          max_tilt_deg](const ControllerInput& input) mutable {
+    if (!input.dt_s) {
+      push.reset();
+    }
+    time_s += input.dt_s.value_or(0.0);
+    return push.apply(controller(input), input.ball, input.target_points_mm, time_s, max_tilt_deg);
   };
 }
 

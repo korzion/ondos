@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -185,6 +186,25 @@ TEST(Evaluator, AnAiControllerWithoutAModelIsRefused) {
   EXPECT_THROW((void)Evaluator(default_config()).run(AIController(models_dir()), {{corridor(), 1, {}}}), NoModelError);
 }
 
+TEST(Evaluator, TheAiPlaysWithThePushForARestingBall) {
+  AIController controller(models_dir());
+  controller.load("ppo-20261228-2");
+  const TrainEnvConfig config = config_with_limit(5.0);
+  const EpisodeController alone = episode_controller(controller, config.max_tilt_deg);
+  const auto tilt_change_deg = [&](std::uint64_t seed, const EpisodeController& episode_controller) {
+    TrainEnv env(config, {});
+    const EpisodeStep step = [&env](const std::array<double, 2>& action_deg) { return env.step(action_deg); };
+    return play_episode(start_episode(env, demo_maze(), seed), step, episode_controller).tilt_change_deg;
+  };
+  int pushed_runs = 0;
+  for (const std::uint64_t seed : {1U, 9U, 17U, 23U, 27U}) {  // in these runs the ball rests for a moment
+    const double with_push = tilt_change_deg(seed, with_resting_ball_push(alone, config.max_tilt_deg));
+    EXPECT_EQ(Evaluator(config).run(controller, {{demo_maze(), seed, {}}}).at(0).tilt_change_deg, with_push) << seed;
+    pushed_runs += tilt_change_deg(seed, alone) != with_push ? 1 : 0;
+  }
+  EXPECT_GT(pushed_runs, 0);  // another compiler gives a slightly different ball path
+}
+
 TEST(Evaluator, TheObservationIsBuiltWithTheScalesOfTheModel) {
   // The same weights with other scales in the metadata give another run.
   const fs::path folder = fs::temp_directory_path() / ("ondos_evaluator_" + std::to_string(std::random_device{}()));
@@ -342,6 +362,22 @@ TEST(PlayEpisode, WithoutARouteThePlateIsLevelledAndTheControllerStartsAgain) {
   EXPECT_EQ(controller.inputs[1].ball.x_mm, 2.0);  // the first state with a route again
   EXPECT_EQ(controller.inputs[1].previous_command.target_tilt_x_deg, 0.0);
   EXPECT_FALSE(controller.inputs[1].dt_s);
+}
+
+TEST(PlayEpisode, ThePushGrowsWhileTheBallRestsAndStartsAgainWithTheController) {
+  constexpr int kRestingSteps = 100;  // the ball of ScriptedSteps has no speed
+  ScriptedSteps steps;
+  for (int i = 0; i < kRestingSteps; ++i) {
+    steps.add(kRoute);
+  }
+  steps.add(kNoRoute).add(kRoute).add(kRoute).ends(true);
+  const EpisodeController gentle = [](const ControllerInput&) { return TargetTiltDeg{2.0, 1.0}; };
+  play_episode(scripted_reset(), steps.step(), with_resting_ball_push(gentle, 4.0));
+  ASSERT_EQ(steps.actions_deg.size(), kRestingSteps + 3U);
+  EXPECT_EQ(steps.actions_deg.front(), (std::array<double, 2>{2.0, 1.0}));
+  EXPECT_EQ(steps.actions_deg.at(kRestingSteps), (std::array<double, 2>{4.0, 2.0}));
+  EXPECT_EQ(steps.actions_deg.at(kRestingSteps + 1), (std::array<double, 2>{0.0, 0.0}));  // no route: level
+  EXPECT_EQ(steps.actions_deg.back(), (std::array<double, 2>{2.0, 1.0}));
 }
 
 TEST(PlayEpisode, SumsUpTheWholeEpisode) {

@@ -9,7 +9,7 @@ Used by `evaluator_comparison_test.cpp` (issue #320). The data was made once wit
 | Part | What it holds |
 | --- | --- |
 | `scripted` | 9 episodes of `Evaluator.run` on a scripted TrainEnv: the PID Controller, `bc-20261201-1` and `ppo-20261201-2`, each with an episode of 40 steps that ends on the exit, one of 40 steps that ends at the time limit while the ball is hidden, and one of a single step. `state` is `[x_mm, y_mm, vx_mm_s, vy_mm_s, tilt_x_deg, tilt_y_deg]`; states, routes of 1 to 3 points and wall hits are random, and now and then some steps in a row have no route. `actions_deg` are the actions the Python Evaluator gave, one per step, with the level plate in the steps without a route. Every step lasts `step_dt_s`. |
-| `runs` | 8 runs of the PID Controller in the real TrainEnv with seed 1: `CORRIDOR` (1 × 4) and `ROOM` (3 × 3) of `ai/tests/test_train_env.py` until the exit, and the 6 files of `shared/mazes/` for 2 s. The config is `ai/config/train_env.json` with every random range set to its nominal value, no noise, no occlusions and no frame drops, so Python and C++ draw nothing that differs. |
+| `runs` | 8 runs of the PID Controller in the real TrainEnv with seed 1: `CORRIDOR` (1 × 4) and `ROOM` (3 × 3) of `ai/tests/test_train_env.py` until the exit, and the 6 files of `shared/mazes/` for 2 s. The config is `ai/config/train_env.json` with every random range set to its nominal value, no noise, no occlusions and no frame drops, so Python and C++ draw nothing that differs. `max_tilt_deg` was 4 and `latency_ms` 100 (70 to 130) then; the test uses these values, also for `scripted`, because the file was changed later (#442). |
 | `reports` | 3 times `Evaluator.report`, for 1, 4 and 7 random runs. |
 
 ## Tolerance

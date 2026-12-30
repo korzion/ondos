@@ -32,7 +32,12 @@ The files of the two models of 1 December were made on commit `af36e76` with the
 | `bc-20261201-1` | 29 | 18 | 13 |
 | `ppo-20261201-2` | 43 | 26 | 23 |
 
-`ppo-20261223-4` was trained in C++ and has no `.zip`, so the exporter cannot read it. Its file was made from the weight file: the weights were loaded into a PyTorch network (float32), which gave the actions for the same 109 observations. 69 cases have a clipped action, with 35 values at −1 and 49 at +1.
+`ppo-20261223-4` and `ppo-20261228-2` were trained in C++ and have no `.zip`, so the exporter cannot read them. Their files were made from the weight files: the weights were loaded into a PyTorch network (float32), which gave the actions for the same 109 observations:
+
+| Model | Cases with a clipped action | Values at −1 | Values at +1 |
+| --- | ---: | ---: | ---: |
+| `ppo-20261223-4` | 69 | 35 | 49 |
+| `ppo-20261228-2` | 24 | 13 | 11 |
 
 The C++ network must give the same action within 1e-5. Stable-Baselines3 computes in float32, and another order of the sums or another `tanh` changes the last digits: a plain double-precision reader of the weight files differs by at most 5.1e-7 on these cases. A wrong weight, input order or activation, or a missing limit, differs by far more.
 

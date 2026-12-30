@@ -11,6 +11,7 @@
 #include "ondos/json.h"
 #include "ondos/maze_grid.h"
 #include "run_test/d_t7.h"
+#include "run_test/train_env_inputs.h"
 #include "run_test_fixture.h"
 
 namespace ondos::auto_controller::test_runner {
@@ -43,8 +44,9 @@ class SignsTest : public RunTestFixture {
 TEST_F(SignsTest, PassesOnTheFixture) {
   const Outcome outcome = run(run_d_t7, params());
   EXPECT_TRUE(outcome.passed) << outcome.out;
-  expect_line(outcome, "PASS  tilt_deg is positive and within max_tilt_deg  (3 deg, max_tilt_deg 4; "
-                       "maze d-t7-open-room, seed 7, randomize false)");
+  expect_line(outcome, "PASS  tilt_deg is positive and within max_tilt_deg  (3 deg, max_tilt_deg " +
+                           number_text("%g", load_config().max_tilt_deg) +
+                           "; maze d-t7-open-room, seed 7, randomize false)");
   expect_line(outcome, "PASS  +tilt_x moves the ball towards +x");
   expect_line(outcome, "PASS  +tilt_y moves the ball towards +y");
 }
@@ -108,7 +110,8 @@ TEST_F(SignsTest, ALongHoldStopsWithTheEpisode) {
 }
 
 TEST_F(SignsTest, RefusesATiltThatIsNotPositiveOrAboveTheLimit) {
-  for (const double tilt_deg : {-3.0, 0.0, 4.1}) {
+  const double max_tilt_deg = load_config().max_tilt_deg;
+  for (const double tilt_deg : {-3.0, 0.0, max_tilt_deg + 0.1}) {
     Json changed = params();
     changed["tilt_deg"] = tilt_deg;
     const Outcome outcome = run(run_d_t7, changed);
@@ -117,7 +120,7 @@ TEST_F(SignsTest, RefusesATiltThatIsNotPositiveOrAboveTheLimit) {
     EXPECT_EQ(outcome.out.find("moves the ball"), std::string::npos) << outcome.out;
   }
   Json limit = params();
-  limit["tilt_deg"] = 4.0;
+  limit["tilt_deg"] = max_tilt_deg;
   EXPECT_TRUE(run(run_d_t7, limit).passed);
 }
 

@@ -92,7 +92,7 @@ Only the first argument of `BCTrainer` and the first two of `PPOTrainer` are nee
 - **Time (#68):** TrainEnv does not report the time, so `time_s` is the number of frames times `step_dt_s`; a dropped frame is not seen, for both controllers. A run that does not reach the exit counts as `time_limit_s` (D-R2).
 - **Tilt smoothness (#68):** D.5 does not define it. `tilt_change_deg` is the mean absolute change between successive commands; lower is smoother. The first command, and the first one after frames without a route, is compared with the level plate, as in AutoControllerApp.
 - **PID `dt` (#68):** the frame period of the episode (`step_dt_s`), as in the PID demonstrations; frame drops stay on, so both controllers play under the same conditions.
-- **AI settings (#68):** the AI plays with the default runtime settings (full tilt scale, no smoothing). With them OutputShaper does not change the command, so it is not called.
+- **AI settings (#68):** the AI plays with the default runtime settings (full tilt scale, no smoothing). With them OutputShaper does not change the command, so it is not called. The C++ Evaluator also plays the AI with `RestingBallPush`, which is on at runtime.
 
 ## Training script (`train_models.py`)
 
@@ -150,16 +150,42 @@ build/linux-gcc-release/auto-controller/cpp/train_models    # trains and evaluat
 
 **Random mazes.** `config/training_mazes/` has 100 mazes with random walls, start and exit cells and the grid of the demo maze (8 x 8 cells of 25 mm). Each was made as a maze without loops, and then every inner wall was taken away with the same chance, which was between 0 and 30 % for each maze. They are not in `shared/mazes/`, because the Python training plays every maze of that folder.
 
-**The committed model.** `ppo-20261223-4` was trained with the committed `config/training.json` and `config/train_env.json`: the random mazes and the demo maze, 30 000 000 PPO steps, about 30 minutes on a laptop. Its start model, a bc model, is much weaker and is not committed. Measured in the C++ TrainEnv:
+**The committed model.** `ppo-20261228-2` was trained for the platform: 6 deg, 100 to 230 ms and 0.1 to 1.0 mm of noise, as in `config/train_env.json`, with the committed `config/training.json` (30 000 000 PPO steps).
 
-| | `ppo-20261223-4` | `ppo-20261201-2` (trained with one exit) | PID |
-| --- | --- | --- | --- |
-| Every target of the demo maze, 10 runs each | 630 of 630 | 332 of 630 | 315 of 315 (5 runs each) |
-| Exit, 100 runs (D-R1): reached, median time | 100, 12.67 s | 100, 10.94 s | – |
-| Exit, 20 cases (D-R2): reached, median time | 20, 12.38 s | 20, 10.75 s | 20, 27.90 s |
-| `maze-1` to `maze-5`, which no model was trained on: every target, 5 runs each | 1575 of 1575 | 1095 of 1575 | 1575 of 1575 |
-| 60 other random mazes, which no model was trained on: every target, 2 runs each | 7560 of 7560 | – | 7560 of 7560 |
-| The same runs: median time of a target, mean of all targets | 3.9 s | – | 8.3 s |
+**It cannot be made again with the files of this repository yet.** It was trained in a copy of TrainEnv with three effects that were measured in 54 recorded games of 25 and 27 December and that TrainEnv does not have:
+
+| Effect | Measured on the platform | In the training, drawn for each episode |
+| --- | --- | --- |
+| Play: a part of the command that does not reach the plate | 1.5 to 2 deg in total | 0 to 2.5 deg |
+| The plate leans to one side at the command 0 | up to about 1 deg on each axis | -1.3 to 1.3 deg |
+| The tilt that starts a resting ball | mostly 2 to 3 deg, at some places 4 deg | 0.5 to 2.8 deg, in a quarter of the cells up to 1.7 deg more |
+
+**The model needs `RestingBallPush`** (`cpp/src/resting_ball_push.cpp`, on in AI mode). It sees one ball sample at a time, so it cannot know how long the ball has rested, and it does not make a command larger that is too small. The noise of the actions hides this in the training: it starts the ball by chance. The Evaluator plays the AI with the push, as at runtime.
+
+**The `evaluation` in the JSON of this model is older than the push.** It was measured in the copy with the three effects and without the push: 5669 of 6363 runs reached their target. The `train_env` fields of that file do not list the three effects.
+
+Measured in the C++ TrainEnv with the committed `config/train_env.json`, runs that reach the target within 120 s:
+
+| | `ppo-20261228-2` with the push | PID |
+| --- | --- | --- |
+| Every target of the demo maze, 10 runs each | 629 of 630 | 630 of 630 |
+| Exit, 100 runs (D-R1): reached, median time | 100, 16.5 s | 100, 29.1 s |
+| `maze-1` to `maze-5`, which no model was trained on: every target, 5 runs each | 1573 of 1575 | 1575 of 1575 |
+| 60 other random mazes, which no model was trained on: every target, 2 runs each | 7524 of 7560 | 7560 of 7560 |
+| The same runs: within 30 s, median time | 7498, 4.5 s | 7550, 7.4 s |
+
+35 of the 36 runs that end without the target have the same maze and seed: there the model rolls to and fro between two cells.
+
+Measured in the copy with the three effects, runs that end within 30 s. `ppo-20261223-4` plays with its own limit of 4 deg:
+
+| | `ppo-20261228-2` with the push, 6 deg | `ppo-20261223-4`, 4 deg |
+| --- | --- | --- |
+| Good plate: demo maze and `maze-1` to `maze-5`, every target, 3 runs each | 1134 of 1134 | 968 of 1134 |
+| Plate as on the evening of 27 December, the same runs | 1048 of 1134 | 918 of 1134 |
+
+**Set `max_tilt_deg` to 6 on the platform.** The model gives its command as a share of the `max_tilt_deg` of `platform/variables_spec`, and the platform starts with 12. The model has not been tested on the platform yet.
+
+**Watch the first 2 000 000 steps of a training.** The share of episodes that reach the target must stay near 100 %. In two trainings with 6 deg, a `tilt_change_penalty_per_deg2` of 0.001 and a `start_log_std` of -1 it was 50 to 65 % there and almost 0 later: the noise of the actions cost more than an episode in which the plate stays level (#442).
 
 **The formulas are those of Stable-Baselines3.** `cpp/tests/golden/training/` compares the network, the advantages, the PPO updates and behaviour cloning with it. A whole training cannot be compared number by number, because the random numbers differ.
 
@@ -169,7 +195,7 @@ Differences from the Python training:
 - **A first frame without a route:** with bad luck the noise puts the ball of the first frame outside the grid. The Python training then stops with an error (`_model_env.py`); here another episode is started.
 - **Frame drops in the demonstrations:** they stay on, because the C++ TrainEnv reports how long a step lasted, so the PID's `dt` is right.
 - **Files:** only `<model_version>.weights.json` and `<model_version>.json` are written, no `.zip`. The C++ AI Controller needs no more; the Python AI Controller cannot load such a model.
-- **PPO starts from a saved model** as in Python, but the value network is new: only the policy is in the model file, and behaviour cloning does not train the value network.
+- **PPO starts from a saved model** as in Python, but the value network is new: only the policy is in the model file, and behaviour cloning does not train the value network. The action noise starts at 0.12 of the action range, in Python at 0.37.
 - **JSON of the models:** `training.source` holds `config/training.json` instead of a list of mazes. `evaluation` is `{"train_env", "first_seed", "mazes"}`; each maze has `d_r1` and `d_r2` as in Python, and `targets` with the runs and the median time for every target.
 - **Learning curve:** there is no `--curve`; the curve is printed during the training and saved in the model's JSON. `exit_rate` counts the episodes that ended on the target; Python counts those whose last frame was on it.
 
