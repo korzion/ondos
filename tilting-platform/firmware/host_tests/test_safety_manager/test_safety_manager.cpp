@@ -220,20 +220,20 @@ void test_plate_must_be_level_after_clear() {
   assertFollows(PlatformSource::Ai, online(20, State::Playing, Mode::Ai, true));
 }
 
-void test_level_means_both_axes_below_1_deg_and_valid() {
+void test_level_means_both_axes_below_2_5_deg_and_valid() {
   safety.onCommand(code(SerialCommand::EStop));
   safety.onCommand(code(SerialCommand::ClearEStop));
 
-  safety.setPlateTilt(1.0f, 0.0f, true);
+  safety.setPlateTilt(2.5f, 0.0f, true);
   assertLevel(Reason::LevelAfterClear, offline(20));
-  safety.setPlateTilt(0.0f, -1.0f, true);
+  safety.setPlateTilt(0.0f, -2.5f, true);
   assertLevel(Reason::LevelAfterClear, offline(20));
   safety.setPlateTilt(NAN, 0.0f, true);
   assertLevel(Reason::LevelAfterClear, offline(20));
   safety.setPlateTilt(0.0f, 0.0f, false);
   assertLevel(Reason::LevelAfterClear, offline(20));
 
-  safety.setPlateTilt(0.99f, -0.99f, true);
+  safety.setPlateTilt(2.49f, -2.49f, true);
   assertLevel(Reason::WaitingForPress, offline(20));
 }
 
@@ -490,6 +490,30 @@ void test_imu_fault_levels_without_laptop() {
   assertLevel(Reason::Fault, offline(100));
 }
 
+void test_imu_fault_without_laptop_needs_a_new_press() {
+  safety.onShortPress(now_ms);
+  assertFollows(PlatformSource::Glove, offline(20));
+  safety.setImuFault(true);
+  offline(100);
+  safety.setImuFault(false);  // the sensor starts again by itself
+  assertLevel(Reason::WaitingForPress, offline(100));
+
+  safety.onShortPress(now_ms);
+  assertFollows(PlatformSource::Glove, offline(20));
+}
+
+void test_imu_fault_after_laptop_loss_needs_a_press() {
+  online(200, State::Playing, Mode::Glove);
+  assertFollows(PlatformSource::Glove, offline(1000));
+  safety.setImuFault(true);
+  offline(100);
+  safety.setImuFault(false);
+  assertLevel(Reason::LaptopLost, offline(100));
+
+  safety.onShortPress(now_ms);
+  assertFollows(PlatformSource::Glove, offline(20));
+}
+
 void test_press_during_fault_does_not_count_after_it() {
   safety.setImuFault(true);
   safety.onShortPress(now_ms);
@@ -567,7 +591,7 @@ int main() {
   RUN_TEST(test_ai_target_is_not_followed_in_simple_mode);
   RUN_TEST(test_software_e_stop_locks_until_clear);
   RUN_TEST(test_plate_must_be_level_after_clear);
-  RUN_TEST(test_level_means_both_axes_below_1_deg_and_valid);
+  RUN_TEST(test_level_means_both_axes_below_2_5_deg_and_valid);
   RUN_TEST(test_plate_not_level_after_clear_is_a_motor_fault_until_next_clear);
   RUN_TEST(test_button_without_laptop_retries_after_level_fault);
   RUN_TEST(test_imu_fault_after_clear_is_not_reported_as_motor_fault);
@@ -586,6 +610,8 @@ int main() {
   RUN_TEST(test_timeout_and_imu_fault_keep_power_to_level);
   RUN_TEST(test_imu_fault_levels_while_active);
   RUN_TEST(test_imu_fault_levels_without_laptop);
+  RUN_TEST(test_imu_fault_without_laptop_needs_a_new_press);
+  RUN_TEST(test_imu_fault_after_laptop_loss_needs_a_press);
   RUN_TEST(test_press_during_fault_does_not_count_after_it);
   RUN_TEST(test_plate_stays_level_until_imu_is_calibrated);
   RUN_TEST(test_motor_fault_is_reported_before_imu_fault);

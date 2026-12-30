@@ -55,8 +55,9 @@ class SafetyManager {
   // platform/state: 200 ms) to see fault = watchdog and pause the game.
   static constexpr uint32_t WATCHDOG_FAULT_HOLD_MS = 2000;
 
-  // "Level" in A-R5: both axes below this angle.
-  static constexpr float LEVEL_TILT_DEG = 1.0f;
+  // "Level" after clear_e_stop: both axes below this angle. The strings that hold the
+  // plate stretch: with level outputs it rests up to about 2 deg off.
+  static constexpr float LEVEL_TILT_DEG = 2.5f;
 
   // ASSUMPTION: not in the spec. Twice the 1 s of A-R5. A plate that is still
   // not level this long after an E-stop was cleared is a motor fault (A.8). It

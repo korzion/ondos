@@ -175,8 +175,8 @@ void test_slowest_speed_levels_within_1_s() {
   assertTilt(PlatformController::HW_MAX_TILT_DEG, -PlatformController::HW_MAX_TILT_DEG);
 
   online(ondos::COMMAND_TIMEOUT_MS + 1000, State::Playing, Mode::Ai);
-  TEST_ASSERT_TRUE(std::fabs(platform.getAppliedTiltX()) < SafetyManager::LEVEL_TILT_DEG);
-  TEST_ASSERT_TRUE(std::fabs(platform.getAppliedTiltY()) < SafetyManager::LEVEL_TILT_DEG);
+  TEST_ASSERT_TRUE(std::fabs(platform.getAppliedTiltX()) < 1.0f);
+  TEST_ASSERT_TRUE(std::fabs(platform.getAppliedTiltY()) < 1.0f);
 }
 
 void test_target_is_limited_to_max_tilt() {

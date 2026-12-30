@@ -137,6 +137,9 @@ SafetyManager::Output SafetyManager::update(uint32_t now_ms) {
   releaseButtonLatchOffline();
   expireWatchdogFault(now_ms);
   updateLevelAfterClear(now_ms);
+  if (getFault() != Fault::None) {
+    forgetStandaloneGlove();  // the glove must not start by itself when the fault ends
+  }
 
   Output output = decide(now_ms);
   output.state = getState();
